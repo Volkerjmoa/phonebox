@@ -1974,6 +1974,7 @@ public static class WorkFeed
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
+            today = Today(rows, workbuddy?.ShowToday == true, homeDir),
         };
     }
 
@@ -1989,6 +1990,26 @@ public static class WorkFeed
             if (Directory.Exists(Path.Combine(home, edition.Folder)))
                 list.Add(edition.Id);
         return list;
+    }
+
+    /// <summary>
+    /// The day's totals for the "today" card: what WorkBuddy finished, touched and wrote since local midnight, plus
+    /// how many chats are working right now. The live count comes from the rows this frame already carries — the
+    /// snapshot is read once per frame, and a second read could count a chat this frame does not show. Read under the
+    /// same switch as the rest: a day's file counts say as much about someone's work as their task list does.
+    /// </summary>
+    internal static WorkBuddyTodayCard? Today(IReadOnlyList<AgentSession> rows, bool show, string? homeDir)
+    {
+        // null rather than zeroes: a card of four zeros reads as "you did nothing today", which is not what a
+        // switched-off feature means. The card is simply absent.
+        if (!show) return null;
+        var day = WorkBuddyDaily.Read(homeDir);
+        // a chat running a command is working as much as one writing a reply, and the phone already paints the two
+        // the same colour; "waiting" is the opposite — it is a chat stopped on a question, not one making progress
+        var live = 0;
+        foreach (var row in rows)
+            if (row.Status is "busy" or "shell") live++;
+        return new WorkBuddyTodayCard(day.TasksDone, day.Files, day.Additions, day.Deletions, live);
     }
 
     /// <summary>
@@ -2068,3 +2089,11 @@ public static class WorkFeed
         return false;
     }
 }
+
+/// <summary>
+/// The "today" card's numbers. <paramref name="Live"/> is counted from the rows in the same frame rather than from
+/// a second snapshot, so it always agrees with the list drawn beneath it; the other four come from files and are
+/// therefore cached (see <see cref="WorkBuddyDaily"/>).
+/// </summary>
+/// <param name="Live">Chats working right now (busy or running a command).</param>
+public readonly record struct WorkBuddyTodayCard(int TasksDone, int Files, long Additions, long Deletions, int Live);

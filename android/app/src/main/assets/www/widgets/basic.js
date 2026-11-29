@@ -1519,7 +1519,16 @@ W.sessions = {
       for (const b of wbFilter.children) b.setAttribute('aria-pressed', String(b.dataset.edition === edition));
     };
     paintEditions();
-    box.append(head, wbFilter, list);
+    const todayCard = h('div', 'wb-today');
+    // Thousands are rounded, not spelled out: the agent's real figure is 11334 lines, and five digits in a widget is
+    // a number nobody reads at a glance. A count of lines is never exact in this card's purpose, so 11.3k is the whole
+    // of what it needs to say — unlike the token counts, which use the same shape for the same reason.
+    const shortNum = (n) => n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
+    // One figure under its label. The value can be a node (the two line counts share a cell), so it is appended rather
+    // than stringified — a caller passing both additions and deletions is not a caller passing a class name.
+    const todayStat = (label, ...values) => h('div', 'wb-t-item',
+      h('strong', null, ...values), h('span', null, label));
+    box.append(head, wbFilter, todayCard, list);
     box.style.setProperty('--c', '#d97757');
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
     // and is never handed to notifyTransitions — a history row is not a live session and must not trip a
@@ -2101,6 +2110,28 @@ W.sessions = {
             light.setAttribute('role', 'img');
             light.setAttribute('aria-label', tp(verdict === 'red' ? 'Needs attention' : verdict === 'amber' ? 'Work in progress' : 'All clear'));
           }
+        // The day's totals, or nothing at all: null is the agent saying the feature is off, so the card is not drawn
+        // rather than drawn with zeroes (see SessionMonitor.Today). Four figures and the live count, never a fifth for
+        // failures — a WorkBuddy task file has only pending | in_progress | completed, so a failure count would be a
+        // number nothing on disk supports. No name, no folder, no task subject: the agent sends none of those on
+        // purpose, and this card is the one place that would put someone's work on a screen without being asked.
+        const today = D.work?.today || null;
+        if (!today) { if (todayCard.childElementCount) todayCard.replaceChildren(); }
+        else {
+          const t0 = today.tasksDone | 0, files = today.files | 0;
+          todayCard.replaceChildren(
+            h('div', 'wb-t-head', h('span', 'wb-t-label', tp('Today')),
+              // the live count is the one figure that moves with the list under it, so it sits in the head next to the
+              // word "working" rather than in the grid: it is a state, not a total of what the day produced
+              today.live > 0 ? h('span', 'wb-t-live', tpv('{n} working', { n: today.live | 0 })) : null),
+            h('div', 'wb-t-grid',
+              todayStat(tp('Tasks'), String(t0)),
+              todayStat(tp('Files'), String(files)),
+              // added and removed are their own cells, not one "Lines" cell holding two figures: side by side each
+              // keeps its own label and neither can be clipped away to make room for the other on a narrow card
+              todayStat(tp('Added'), h('b', 'add', '+' + shortNum(today.additions | 0))),
+              todayStat(tp('Removed'), h('b', 'del', '−' + shortNum(today.deletions | 0)))));
+        }
         }
         const counts = { waiting: 0, busy: 0, shell: 0, idle: 0 };
         sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
