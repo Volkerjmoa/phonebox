@@ -123,5 +123,31 @@ fun main() {
         PhoneMediaModel.queueId("12a") == null && PhoneMediaModel.queueId("99999999999999999999") == null && PhoneMediaModel.queueId("1-2") == null &&
         PhoneMediaModel.queueId("0x10") == null && PhoneMediaModel.queueId("1".repeat(30)) == null)
 
+    // pinned player never auto-switches to another app
+    check("a pinned player is chosen even when another player is actively playing",
+        PhoneMediaModel.pick(OWN, listOf(s("com.yt", playing = true), s("com.spotify", paused = true)), "com.spotify") == 1)
+    check("a pinned player in STOPPED state with metadata is still chosen instead of another app",
+        PhoneMediaModel.pick(OWN, listOf(s("com.yt", paused = true), SessionFacts("com.spotify", playing = false, paused = false, hasTitle = true, stopped = true)), "com.spotify") == 1)
+    check("when the pinned player disappears from sessions, pick returns -1 rather than jumping to another app",
+        PhoneMediaModel.pick(OWN, listOf(s("com.yt", playing = true), s("com.amazon", paused = true)), "com.spotify") == -1)
+    val standby = PhoneMediaModel.standbyTrack("com.spotify.music", "Spotify")
+    check("standby track marks idle and carries the pinned package",
+        standby.idle && standby.pkg == "com.spotify.music" && PhoneMediaModel.json(standby).contains("\"idle\":true") &&
+            PhoneMediaModel.json(standby).contains("\"pkg\":\"com.spotify.music\""))
+    val pj = PhoneMediaModel.playersJson(listOf(
+        PhonePlayer("com.spotify.music", "Spotify", true, false, true),
+        PhonePlayer("com.amazon.mp3", "Amazon Music", false, true, false),
+    ))
+    check("players JSON serializes discovered players and selection state",
+        pj.contains("\"pkg\":\"com.spotify.music\"") && pj.contains("\"selected\":true") && pj.contains("\"name\":\"Amazon Music\""))
+    check("auto-return on_playing triggers as soon as playback begins",
+        !PhoneMediaModel.shouldReturnToPanel("on_playing", "", false, "k1") &&
+            PhoneMediaModel.shouldReturnToPanel("on_playing", "", true, "k1"))
+    check("auto-return on_new_track triggers only when a different track starts playing",
+        !PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", true, "k1") &&
+            !PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", false, "k2") &&
+            !PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", true, "") &&
+            PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", true, "k2"))
+
     println("$passed phone media checks passed")
 }
