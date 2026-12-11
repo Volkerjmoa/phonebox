@@ -148,6 +148,23 @@ fun main() {
             !PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", false, "k2") &&
             !PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", true, "") &&
             PhoneMediaModel.shouldReturnToPanel("on_new_track", "k1", true, "k2"))
+    val sampleLabels = mapOf(
+        "com.amazon.mp3" to "Amazon Music",
+        "deezer.android.app" to "Deezer",
+        "com.spotify.music" to "Spotify",
+        "com.google.android.youtube" to "YouTube",
+        "com.google.android.apps.youtube.music" to "YouTube Music",
+    )
+    check("default player sort keeps music apps before YouTube video",
+        PhoneMediaModel.sortPackages(sampleLabels.keys, sampleLabels) == listOf(
+            "com.amazon.mp3", "deezer.android.app", "com.spotify.music",
+            "com.google.android.apps.youtube.music", "com.google.android.youtube",
+        ))
+    check("preferred player order places chosen apps first while keeping the rest sorted",
+        PhoneMediaModel.sortPackages(sampleLabels.keys, sampleLabels, listOf("deezer.android.app")) == listOf(
+            "deezer.android.app", "com.amazon.mp3", "com.spotify.music",
+            "com.google.android.apps.youtube.music", "com.google.android.youtube",
+        ))
 
     println("$passed phone media checks passed")
 }

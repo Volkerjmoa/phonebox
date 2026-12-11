@@ -65,6 +65,32 @@ object PhoneMediaModel {
     fun standbyTrack(pkg: String, app: String): PhoneTrack =
         PhoneTrack(pkg, app, "", "", "", playing = false, posMs = 0, durMs = 0, canSeek = false, rate = 1.0, artId = 0, idle = true)
 
+    private val VIDEO_LAST_PACKAGES = setOf(
+        "com.google.android.youtube",
+        "com.netflix.mediaclient",
+        "com.amazon.avod.thirdpartyclient",
+        "com.disney.disneyplus",
+        "tv.twitch.android.app",
+    )
+
+    /**
+     * Orders discovered phone media players: explicitly prioritized packages come first in their given order, followed
+     * by music/audio players alphabetically by label, with general video apps (such as YouTube) grouped after music apps.
+     */
+    fun sortPackages(packages: Collection<String>, labels: Map<String, String>, preferredOrder: List<String> = emptyList()): List<String> {
+        val rank = HashMap<String, Int>(preferredOrder.size)
+        preferredOrder.forEachIndexed { i, pkg -> if (pkg !in rank) rank[pkg] = i }
+        return packages.distinct().sortedWith { a, b ->
+            val ra = rank[a] ?: Int.MAX_VALUE
+            val rb = rank[b] ?: Int.MAX_VALUE
+            if (ra != rb) return@sortedWith ra.compareTo(rb)
+            val va = if (a in VIDEO_LAST_PACKAGES) 1 else 0
+            val vb = if (b in VIDEO_LAST_PACKAGES) 1 else 0
+            if (va != vb) return@sortedWith va.compareTo(vb)
+            (labels[a] ?: a).compareTo(labels[b] ?: b, ignoreCase = true)
+        }
+    }
+
     /**
      * Decides when an automatic return to the PhoneBox panel should trigger after launching a player:
      * - "on_playing": fallback launch after tapping play; returns as soon as the player enters PLAYING.

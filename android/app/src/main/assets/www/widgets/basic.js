@@ -356,7 +356,7 @@ W.media = {
     let playersSig = '';
     const renderPhonePlayers = (sw, m) => {
       const players = source === 'pc' ? [] : phoneMediaPlayers();
-      const show = players.length > 0 && (source === 'phone' || sw.swapPhone || !m);
+      const show = players.length > 0 && (source === 'phone' || sw.swapPhone);
       playersBar.hidden = !show;
       if (!show) return;
       const activePkg = m?.phone && m.pkg ? m.pkg : (players.find((p) => p.selected)?.pkg || '');

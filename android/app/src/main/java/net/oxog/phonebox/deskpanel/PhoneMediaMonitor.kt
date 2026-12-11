@@ -484,7 +484,8 @@ object PhoneMediaMonitor {
         } catch (_: Exception) {}
         found.addAll(sessionPkgs)
         if (pinned != null) found.add(pinned)
-        val sorted = found.sortedWith { a, b -> label(app, a).compareTo(label(app, b), ignoreCase = true) }
+        val labelMap = found.associateWith { label(app, it) }
+        val sorted = PhoneMediaModel.sortPackages(found, labelMap, BridgePrefs.phoneMediaPlayerOrder(app))
         cachedPlayerPkgs = sorted
         playersCachedAt = now
         return sorted
