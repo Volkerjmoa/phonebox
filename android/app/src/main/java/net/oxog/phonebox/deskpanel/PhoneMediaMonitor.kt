@@ -122,6 +122,14 @@ object PhoneMediaMonitor {
         if (hadSong) publish("null") // the page is told only when it had a song to forget
     }
 
+    /** Pauses any actively playing phone media session (e.g. when routing computer audio to the phone's speaker/Bluetooth). */
+    fun pauseActive() = onMain {
+        for (h in held) {
+            if (PhoneMediaModel.isPlaying(h.state?.state ?: 0)) {
+                try { h.controller.transportControls.pause() } catch (_: Exception) {}
+            }
+        }
+    }
     private fun release() {
         for (h in held) try { h.controller.unregisterCallback(h.callback) } catch (_: Exception) {}
         held = emptyList()

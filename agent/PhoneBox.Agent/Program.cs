@@ -209,6 +209,7 @@ AddMonitor<RuleEngine>(builder.Services);
 AddMonitor<ChargeGuard>(builder.Services);
 // the phone's microphone into a virtual cable (off by default)
 AddMonitor<PhoneMic>(builder.Services);
+builder.Services.AddSingleton<PcAudioRouter>();
 builder.Services.AddHostedService<Tray>();
 // #1008: names a background service that failed and stopped the host, for the exit code below
 builder.Services.AddSingleton(sp => new HostFailure(() => sp.GetServices<IHostedService>(), sp.GetRequiredService<ILogger<HostFailure>>()));
@@ -1806,6 +1807,19 @@ app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDe
     if (ok) StateSignal.Poke();
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
 });
+
+// Computer audio output routing (computer speakers <-> paired phone over USB/Wi-Fi; gated by desktop listening opt-in)
+app.MapGet("/api/media/output", (PcAudioRouter router, ConfigStore cfg) =>
+    Results.Json(router.Snapshot(PcAudioRouter.IsAllowed(cfg.Get()))));
+app.MapPost("/api/media/output", (string? target, PcAudioRouter router, ConfigStore cfg) =>
+{
+    var allowed = PcAudioRouter.IsAllowed(cfg.Get());
+    var toPhone = string.Equals(target, "phone", StringComparison.OrdinalIgnoreCase);
+    if (toPhone && !allowed) return Results.StatusCode(StatusCodes.Status403Forbidden);
+    return Results.Json(router.SetTarget(target, allowed));
+});
+app.MapGet("/api/media/audio-stream", async (HttpContext ctx, PcAudioRouter router, ConfigStore cfg, CancellationToken ct) =>
+    await router.StreamAsync(ctx, () => PcAudioRouter.IsAllowed(cfg.Get()), ct));
 
 // Now Playing's volume row: the playing app's own volume in the mixer (Chrome for a YouTube video, Spotify for
 // Spotify), not the whole computer's. A player without its own mixer session falls back to the master volume.

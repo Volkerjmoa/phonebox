@@ -526,7 +526,12 @@ body.night #navCard, body.night #navChip { display: none; }
 .art-wrap img.on + .art-ph { opacity: 0; }
 .m-text { min-width: 0; display: flex; flex-direction: column; justify-content: center; gap: 3px; }
 .m-app { display: flex; align-items: center; gap: 5px; font-size: clamp(9px, 4.5cqh, 13px); letter-spacing: .12em; text-transform: uppercase; color: rgb(var(--ambient)); font-weight: 600; }
-.m-swap { position: absolute; top: clamp(6px, 3cqh, 12px); inset-inline-end: clamp(8px, 2.5cqw, 14px); z-index: 1; display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
+.m-head-actions { position: absolute; top: clamp(6px, 3cqh, 12px); inset-inline-end: clamp(8px, 2.5cqw, 14px); z-index: 2; display: inline-flex; align-items: center; gap: 6px; }
+.m-audio-out { display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(var(--ambient), .35); background: rgba(255,255,255,.06); color: var(--text); font: 600 11px/1.15 system-ui, sans-serif; white-space: nowrap; cursor: pointer; transition: background .15s, border-color .15s, color .15s, transform .12s; }
+.m-audio-out[hidden] { display: none; }
+.m-audio-out:active { transform: scale(.95); }
+.m-audio-out.phone { background: rgba(var(--ambient), .22); border-color: rgb(var(--ambient)); color: rgb(var(--ambient)); }
+.m-swap { display: inline-flex; font-size: 12px; padding: 2px; gap: 2px; border: 1px solid rgba(var(--ambient), .45); border-radius: 999px; background: rgba(255,255,255,.06); color: rgb(var(--ambient)); cursor: pointer; }
 .m-swap[hidden] { display: none; }
 .m-swap svg { width: 1.5em; height: 1.5em; padding: .25em; border-radius: 999px; fill: currentColor; opacity: .55; box-sizing: content-box; }
 .m-swap .sw-pc { background: rgb(var(--ambient)); color: #000; opacity: 1; }

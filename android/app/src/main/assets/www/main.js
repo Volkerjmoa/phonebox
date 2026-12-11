@@ -88,7 +88,7 @@ export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
-  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
+  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'setPcAudioOutput', 'pcAudioOutputToPhone', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
   'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
@@ -1495,6 +1495,51 @@ export function effectiveMedia(fromAgentState, fresh = true) {
   return r.media;
 }
 export const phoneMediaControl = (action, ms) => { try { return !!bridge?.phoneMediaControl?.(action, ms || 0); } catch (_) { return false; } };
+let pcOutAt = -1e9, pcOutPending = false, pcOutState = { supported: false, target: 'pc', streaming: false };
+export const pcAudioOutput = () => {
+  const localActive = !!bridge?.pcAudioOutputToPhone?.();
+  return { ...pcOutState, target: localActive ? 'phone' : pcOutState.target };
+};
+export function refreshPcAudioOutput(force = false) {
+  if (!online || PREVIEW || !bridge?.setPcAudioOutput || pcOutPending) return;
+  const now = performance.now();
+  if (!force && now - pcOutAt < 5000 && now >= pcOutAt) return;
+  pcOutPending = true;
+  pcOutAt = now;
+  api('/media/output').then((res) => {
+    if (!res || typeof res !== 'object') return;
+    const next = {
+      supported: !!res.supported,
+      target: res.target === 'phone' ? 'phone' : 'pc',
+      streaming: !!res.streaming,
+    };
+    const changed = next.supported !== pcOutState.supported || next.target !== pcOutState.target || next.streaming !== pcOutState.streaming;
+    pcOutState = next;
+    if (changed) emit('state');
+  }).catch(() => {}).finally(() => { pcOutPending = false; });
+}
+export async function togglePcAudioOutput() {
+  if (!bridge?.setPcAudioOutput || !pcOutState.supported || PREVIEW) return false;
+  const toPhone = pcAudioOutput().target !== 'phone';
+  try {
+    if (!toPhone) bridge.setPcAudioOutput(false);
+    const res = await api('/media/output?target=' + (toPhone ? 'phone' : 'pc'), 'POST');
+    if (toPhone) bridge.setPcAudioOutput(true);
+    pcOutState = {
+      supported: res?.supported !== undefined ? !!res.supported : pcOutState.supported,
+      target: toPhone ? 'phone' : 'pc',
+      streaming: toPhone,
+    };
+    pcOutAt = performance.now();
+    emit('state');
+    return true;
+  } catch (_) {
+    try { bridge.setPcAudioOutput(false); } catch (__) {}
+    pcOutState = { ...pcOutState, target: 'pc', streaming: false };
+    emit('state');
+    return false;
+  }
+}
 // the volume row follows the song shown: the phone's own media volume for the phone's song, the computer's otherwise
 // a bridge call every second the widget redraws would be wasteful: the reading is kept for a few seconds, and dropped when the panel changes it
 let audioAt = -1e9, audioNow = null;
@@ -1601,7 +1646,10 @@ export const setAmbient = (rgb) => document.documentElement.style.setProperty('-
 
 /** The empty media card. A function, not a constant: its texts are translated when the widget is built. */
 export const mediaHtml = () => `
-  <button class="m-swap" hidden aria-label="${t('w.mediaSwitch')}" title="${t('w.mediaSwitch')}" data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
+  <div class="m-head-actions">
+    <button type="button" class="m-audio-out" hidden></button>
+    <button class="m-swap" hidden aria-label="${t('w.mediaSwitch')}" title="${t('w.mediaSwitch')}" data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
+  </div>
   <div class="m-top">
     <div class="art-wrap"><img class="art" alt=""><div class="art-ph">♪</div></div>
     <div class="m-text"><div class="m-app"><span class="m-source-icon" aria-hidden="true"></span><span class="m-app-name">Media</span></div><div class="m-title">${t('w.nothingPlaying')}</div><div class="m-artist">${t('w.startOnPc')}</div></div>

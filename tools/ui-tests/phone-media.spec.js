@@ -22,6 +22,10 @@ async function open(page, initial = null, pages = PAGES) {
       phoneVolume: (key, percent) => { window.__calls.push(['volume', percent]); return true; },
       phoneMute: () => { window.__calls.push(['mute']); return true; },
     };
+    window.__pcAudioOut = false;
+    window.__pcAudioOutCalls = [];
+    window.Android.setPcAudioOutput = (key, toPhone) => { window.__pcAudioOut = !!toPhone; window.__pcAudioOutCalls.push(!!toPhone); return true; };
+    window.Android.pcAudioOutputToPhone = () => !!window.__pcAudioOut;
   }, initial);
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
   await page.goto('/panel/');
@@ -539,4 +543,54 @@ test('tapping pause in an auto-phone widget keeps the phone track while the paus
   // once the phone confirms it paused, auto-phone switches to the playing PC track
   await phoneSays(page, song({ playing: false }));
   await expect(page.locator('.m-title').first()).toHaveText('Mac song');
+});
+
+test('computer sound output label toggles between Computer and Phone on the computer side and hides on the phone side', async ({ page }) => {
+  await open(page, song({ app: 'Spotify', playing: false }), PAGES);
+  await page.evaluate(() => {
+    const inner = window.fetch.bind(window);
+    window.__outTarget = 'pc';
+    window.__outPosts = [];
+    window.fetch = (input, init = {}) => {
+      const url = typeof input === 'string' ? input : input?.url || '';
+      if (url.includes('/api/media/output')) {
+        if ((init.method || 'GET').toUpperCase() === 'POST') {
+          const u = new URL(url, location.href);
+          window.__outTarget = u.searchParams.get('target') === 'phone' ? 'phone' : 'pc';
+          window.__outPosts.push(window.__outTarget);
+        }
+        return Promise.resolve(new Response(JSON.stringify({
+          supported: true, target: window.__outTarget, streaming: window.__outTarget === 'phone', sampleRate: 48000, channels: 2,
+        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+      }
+      return inner(input, init);
+    };
+  });
+
+  await frame(page, mac());
+  const outBtn = page.locator('.m-audio-out').first();
+  await expect(outBtn).toBeVisible();
+  await expect(outBtn).toHaveText('Sound out: Computer');
+
+  // single tap switches PC sound output to the phone, and volume/mute now control the phone
+  await outBtn.click();
+  await expect(outBtn).toHaveText('Sound out: Phone');
+  await expect(outBtn).toHaveClass(/phone/);
+  expect(await page.evaluate(() => window.__outPosts)).toEqual(['phone']);
+  expect(await page.evaluate(() => window.__pcAudioOutCalls)).toEqual([true]);
+  await page.locator('.volr').first().fill('75');
+  await page.clock.runFor(300);
+  await page.locator('.mute').first().click();
+  expect(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'volume' || c[0] === 'mute'))).toEqual([['volume', 75], ['mute']]);
+
+  // tapping again switches back to the computer
+  await outBtn.click();
+  await expect(outBtn).toHaveText('Sound out: Computer');
+  await expect(outBtn).not.toHaveClass(/phone/);
+  expect(await page.evaluate(() => window.__outPosts)).toEqual(['phone', 'pc']);
+  expect(await page.evaluate(() => window.__pcAudioOutCalls)).toEqual([true, false]);
+
+  // switching to phone media hides the PC sound output label and shows phone player icons
+  await page.locator('.m-swap').first().click();
+  await expect(outBtn).toBeHidden();
 });

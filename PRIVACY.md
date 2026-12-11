@@ -475,6 +475,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   `parec`, never moved or first linked to a microphone. It goes to that phone only, over your USB or Wi-Fi connection,
   at most to two phones at once. Nothing is recorded or kept, and silence is not sent. On Linux, KDE Plasma's tray shows
   it as microphone use.
+- **Routing computer audio output to the phone** (Now playing *Sound out: Computer / Phone*; Linux on PipeWire): off
+  until the same desktop listening switch (`controls.linuxListening`) is turned on and an enabled page contains a Now
+  playing widget, and then only while switched to **Phone** on the phone. While active, the agent creates a temporary
+  PipeWire virtual sink (`phonebox-phone-audio`) via `pw-cat`, sets it as the default output sink so playback moves from
+  the computer's speakers to the phone (e.g. a Bluetooth speaker or headphones connected to the phone), and streams raw
+  48 kHz stereo PCM over your USB or Wi-Fi connection to that phone only. Switching back to **Computer**, disconnecting,
+  or turning `controls.linuxListening` off closes the virtual sink within a second and restores the previous PipeWire
+  output sink. Nothing is recorded, logged, or sent off the local network.
 - **This computer's screen in a Camera widget** (Windows): off until **Show this computer’s screen in Camera
   widgets** is turned on in **Settings › General › Cameras** and the screen is added there as a camera. Then, only while
   an enabled page shows a Camera widget for it, ffmpeg on this computer captures the whole desktop (gdigrab) and the

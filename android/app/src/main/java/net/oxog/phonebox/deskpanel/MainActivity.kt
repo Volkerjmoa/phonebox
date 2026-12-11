@@ -115,6 +115,7 @@ class MainActivity : Activity(), SensorEventListener {
             haVoiceRequests.clear()
         }
     }
+    private val pcAudioPlayer by lazy { PcAudioPlayer(link) }
     @Volatile private var resumed = false
     /** Safe graphics (see [SafeGraphics]): decided at the start of onCreate, changed by the owner through the bridge. */
     @Volatile private var graphicsState = SafeGraphics.State()
@@ -1111,6 +1112,7 @@ class MainActivity : Activity(), SensorEventListener {
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
+        pcAudioPlayer.stop()
         link.trackpadSocket.close()
         link.close()
         if (hasWeb) {
@@ -1302,6 +1304,23 @@ class MainActivity : Activity(), SensorEventListener {
             val queueId = PhoneMediaModel.queueId(id) ?: return false
             return PhoneMediaMonitor.playQueued(queueId)
         }
+
+        /** Starts or stops receiving the computer's audio output on this phone (for playback on Bluetooth / headphones). */
+        @JavascriptInterface
+        fun setPcAudioOutput(key: String, toPhone: Boolean): Boolean {
+            if (!ok(key)) return false
+            if (toPhone) {
+                PhoneMediaMonitor.pauseActive()
+                pcAudioPlayer.start()
+            } else {
+                pcAudioPlayer.stop()
+            }
+            return true
+        }
+
+        /** Whether this phone is currently receiving the computer's audio output stream. */
+        @JavascriptInterface
+        fun pcAudioOutputToPhone(key: String): Boolean = ok(key) && pcAudioPlayer.active
 
         @JavascriptInterface
         fun trackpad(key: String, type: String, dx: Float, dy: Float, delta: Float) {
