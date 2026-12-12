@@ -248,6 +248,25 @@ public sealed class RuleConditionTests : IDisposable
     }
 
     [Fact]
+    public void NestedMailAndWebsiteConditionsPickTheirAccountsAndSites()
+    {
+        var rule = new RuleConfig { When = "any", Conditions = [
+            new() { When = "always" },
+            new() { When = "all", Conditions = [new() { When = "mail-unread", Match = "Work" }, new() { When = "website-down", Match = "blog", Not = true }] }] };
+        var cfg = new AgentConfig
+        {
+            Mail = new MailConfig { Accounts = [new() { Name = "Home" }, new() { Name = "Work" }] },
+            Websites = new WebsiteConfig { Sites = [new() { Id = "home", Name = "Home" }, new() { Id = "blog", Name = "Blog" }] },
+            Rules = [rule],
+        };
+        Assert.Equal(["Work"], MailMonitor.InUse(cfg).Select(a => a.Name));
+        Assert.Equal(["blog"], WebsiteMonitor.InUse(cfg).Select(s => s.Id));
+        rule.Enabled = false;
+        Assert.Empty(MailMonitor.InUse(cfg));
+        Assert.Empty(WebsiteMonitor.InUse(cfg));
+    }
+
+    [Fact]
     public void OldSingleConditionRulesLoadUnchanged()
     {
         const string old = """
@@ -270,6 +289,9 @@ public sealed class RuleConditionTests : IDisposable
         Assert.DoesNotContain("\"conditions\"", json);
         Assert.DoesNotContain("\"holdSec\"", json);
         Assert.DoesNotContain("\"releaseArg\"", json);
+        // in the order they were written before the condition fields moved to a base class
+        Assert.Equal(["id", "name", "enabled", "when", "match", "then", "text", "level", "whileActive", "priority", "forSec", "cooldownMin", "op", "arg", "sound"],
+            JsonDocument.Parse(json).RootElement.EnumerateObject().Select(p => p.Name));
     }
 
     // the rule the settings page's editor saves for "all of: temperature above 35 (released at 32), and any of: not away
@@ -347,6 +369,8 @@ public sealed class RuleConditionTests : IDisposable
             """).Get().Rules;
         Assert.Equal(["deep", "odd", "empty", "fine"], rules.Select(r => r.Id));
         Assert.Equal([false, false, false, true], rules.Select(r => r.Enabled));
+        Assert.Equal("Rule 'odd': unknown condition 'nope'", rules[1].LoadProblem);   // for the log, once
+        Assert.Null(rules[3].LoadProblem);
         // what is left can be evaluated safely: never deeper than allowed, no unknown triggers, no empty groups
         static int Depth(RuleCondition c) => c.IsGroup ? 1 + c.Conditions!.Select(Depth).DefaultIfEmpty(0).Max() : 0;
         Assert.All(rules, r => Assert.True(Depth(r) <= RuleCondition.MaxDepth));

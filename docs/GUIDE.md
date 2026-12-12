@@ -1112,8 +1112,10 @@ rule ends 4 s after its condition), **rest** for a while before acting again, an
 **More than one condition.** **+ Condition** next to a rule's condition turns it into a group: **all of these are
 true** (and) or **any of these is true** (or). **+ Group** puts a group inside a group, up to three levels, and a rule
 has at most 20 conditions in all. **not** in front of a condition or a group turns it around: "not away from the PC"
-holds while you are at the computer. `{detail}` joins what the conditions that hold report (`31 · open`); a condition
-with **not** reports nothing. Removing all conditions but one makes it a plain rule again.
+holds while you are at the computer. A condition with nothing to read (no sensor reading, OBS not connected, no recent
+battery report from the phone) does not hold, so with **not** it does. `{detail}` joins what the conditions that hold
+report (`31 · open`); a condition with **not** reports nothing. A CPU condition anywhere in the rule gives the whole
+rule the CPU's 15 s wait, unless the rule sets its own. Removing all conditions but one makes it a plain rule again.
 
 **A release value for pushed numbers.** A pushed value that is *above*, *at least*, *below* or *at most* a number can
 have a separate **release at** value, so a value hovering around the limit does not turn the rule on and off: *above
@@ -1126,7 +1128,7 @@ In the settings file a condition is `when` with its `match`, `value`, `op`, `arg
 / `"any"` with `conditions`; `"not": true` turns either around, and `holdSec` is the rule's hold. A rule with one
 condition is written as before. Settings refuse an unknown condition, an empty group, groups nested more than three
 deep, more than 20 conditions and a release value that cannot work; such a rule in a file edited by hand loads turned
-off, with the reason in the agent's error output.
+off, with the reason in the agent's log.
 
 ```json
 {

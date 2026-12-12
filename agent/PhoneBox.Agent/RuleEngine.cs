@@ -38,6 +38,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     private readonly Dictionary<string, RuleState> _states = [];
     // last time each rule (by id) fired, for the cooldown; survives edits of the rule
     private readonly Dictionary<string, long> _fired = [];
+    // the problems of rules turned off when the settings file was read, each logged once
+    private readonly HashSet<string> _reported = [];
     private volatile string[] _active = [];
     private long _pausedUntil; // unix ms
     private HashSet<string>? _procs;
@@ -75,7 +77,10 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
 
     internal void Evaluate() // internal: the tests drive it directly
     {
-        var rules = config.Get().Rules.Where(r => r.Enabled).ToList();
+        var all = config.Get().Rules;
+        foreach (var r in all)
+            if (r.LoadProblem is { } problem && _reported.Add(problem)) log.LogWarning("rules: {Problem}; the rule is turned off", problem);
+        var rules = all.Where(r => r.Enabled).ToList();
         var keys = rules.ToDictionary(r => JsonSerializer.Serialize(r), r => r);
         var paused = PausedUntil() is not null;
 

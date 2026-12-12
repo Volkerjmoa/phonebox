@@ -247,8 +247,9 @@ public sealed class AgentConfig
             return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, toggle = s.Toggle || s.Cmd is "builtin:mute" or PhoneDevices.MicCmd, hold = s.LongPress is not null, cycle = s.Cmd == "builtin:cycle" && s.Cycle is { Count: > 0 }, iconRev = pic?.Rev, iconUpload = pic?.Upload == true };
         }),
         // names, what a rule reacts to and its action (the phone keeps a rule's page and, for the "night" action,
-        // shows the night screen while the rule is active); what a rule matches on stays here
-        rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, r.When, r.Then }),
+        // shows the night screen while the rule is active); what a rule matches on stays here. A rule with a group of
+        // conditions names its first trigger, which the phone draws an icon for
+        rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, When = r.Leaves().FirstOrDefault()?.When ?? r.When, r.Then }),
         charge = new { Charge.Enabled, Charge.Min, Charge.Max, Charge.Reminders, Charge.ReminderAutoDismiss },
         // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern)
         opencode = new { OpenCode.AlwaysCountdownSec },
@@ -1103,27 +1104,36 @@ public sealed class GridPlace
 /// </summary>
 public class RuleCondition
 {
+    // the order the settings file has always had, with a rule's own fields around its condition's
     /// <summary>A trigger (see <see cref="RuleConfig.Triggers"/>), or "all" / "any" for a group of <see cref="Conditions"/>.</summary>
+    [JsonPropertyOrder(4)]
     public string When { get; set; } = "session-waiting";
     /// <summary>App / process names ("zoom|Teams"), a time window ("22:00-07:00") or a push key, depending on <see cref="When"/>.</summary>
+    [JsonPropertyOrder(5)]
     public string? Match { get; set; }
     /// <summary>CPU percent, idle minutes, or the minutes before a calendar event starts.</summary>
+    [JsonPropertyOrder(6)]
     public double? Value { get; set; }
     /// <summary>
     /// Push trigger: compare the value instead of "is on" (&gt;, &gt;=, &lt;, &lt;=, =, !=) with <see cref="Arg"/>, or
     /// "stale": the value has not been updated for <see cref="Arg"/> seconds (or is not there at all).
     /// </summary>
+    [JsonPropertyOrder(22)]
     public string? Op { get; set; }
+    [JsonPropertyOrder(23)]
     public string? Arg { get; set; }
     /// <summary>
     /// Push trigger with &gt;, &gt;=, &lt; or &lt;=: once the value has crossed <see cref="Arg"/>, the condition holds until
     /// it crosses back over this one (above 35, released below 32). Null releases at <see cref="Arg"/>.
     /// </summary>
+    [JsonPropertyOrder(24)]
     public string? ReleaseArg { get; set; }
     /// <summary>The condition holds while its trigger or group does not.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [JsonPropertyOrder(25)]
     public bool Not { get; set; }
     /// <summary>For "all" / "any": the conditions of the group.</summary>
+    [JsonPropertyOrder(26)]
     public List<RuleCondition>? Conditions { get; set; }
 
     /// <summary>"all" or "any".</summary>
@@ -1151,38 +1161,60 @@ public class RuleCondition
 
 public sealed class RuleConfig : RuleCondition
 {
+    [JsonPropertyOrder(1)]
     public string Id { get; set; } = "";
+    [JsonPropertyOrder(2)]
     public string Name { get; set; } = "";
+    [JsonPropertyOrder(3)]
     public bool Enabled { get; set; } = true;
     /// <summary>goto, notify, push, shortcut or night (the phone shows its night screen while the rule is active).</summary>
+    [JsonPropertyOrder(7)]
     public string Then { get; set; } = "goto";
+    [JsonPropertyOrder(8)]
     public string? Page { get; set; }
+    [JsonPropertyOrder(9)]
     public string? Text { get; set; }
+    [JsonPropertyOrder(10)]
     public string? Level { get; set; }
+    [JsonPropertyOrder(11)]
     public string? Key { get; set; }
+    [JsonPropertyOrder(12)]
     public string? PushValue { get; set; }
+    [JsonPropertyOrder(13)]
     public bool WhileActive { get; set; } = true;
     /// <summary>Shortcut id for the "shortcut" action.</summary>
+    [JsonPropertyOrder(14)]
     public string? Shortcut { get; set; }
 
     /// <summary>0-9; a page switch of a higher rule wins and is not replaced by a lower one while it lasts.</summary>
+    [JsonPropertyOrder(15)]
     public int Priority { get; set; } = 5;
     /// <summary>The condition has to hold this many seconds before the rule acts (0 = at once; the CPU rule defaults to 15).</summary>
+    [JsonPropertyOrder(16)]
     public int ForSec { get; set; }
     /// <summary>The rule stays active this many seconds after its condition ends (0 = the usual 4 s release).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    [JsonPropertyOrder(17)]
     public int HoldSec { get; set; }
     /// <summary>After acting, the rule waits this many minutes before it may act again.</summary>
+    [JsonPropertyOrder(18)]
     public int CooldownMin { get; set; }
     /// <summary>Only on these days ("mon,tue,wed,thu,fri"); null = every day.</summary>
+    [JsonPropertyOrder(19)]
     public string? Days { get; set; }
     /// <summary>Only in this time window ("09:00-18:00"); null = all day.</summary>
+    [JsonPropertyOrder(20)]
     public string? During { get; set; }
     /// <summary>Seconds the phone counts down before switching pages; null = the phone's setting, 0 = at once.</summary>
+    [JsonPropertyOrder(21)]
     public int? CountdownSec { get; set; }
     /// <summary>Notify action: chime even when <see cref="DisplayConfig.NotifySound"/> is off; false follows that option.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
+    [JsonPropertyOrder(27)]
     public bool Sound { get; set; }
+    /// <summary>Why the rule was turned off when the file was read (a file edited by hand), for the log; never saved.</summary>
+    [JsonIgnore]
+    public string? LoadProblem { get; set; }
 
     public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
         "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "idle", "time", "push", "quota-above", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always"];
@@ -2055,7 +2087,7 @@ public sealed partial class ConfigStore(string path)
             // never acts on half of what was meant (Save refuses it with the same message)
             if (RuleProblem(r) is { } problem)
             {
-                if (r.Enabled) Console.Error.WriteLine($"{problem}; the rule is turned off");
+                if (r.Enabled) r.LoadProblem = problem; // the rule engine logs it
                 r.Enabled = false;
             }
             var budget = RuleCondition.MaxConditions;
