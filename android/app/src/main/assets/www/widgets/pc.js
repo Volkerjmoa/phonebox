@@ -2700,10 +2700,12 @@ W.gpu = {
           g.memTemp != null ? tpv('memory {n}°', { n: Math.round(g.memTemp) }) : null].filter(Boolean);
         // A short card only shows the first meter. Keep watts next to the temperature when memory takes that slot.
         const watts = (mem || shared) && g.power != null ? `${Math.round(g.power)} ${tp('W')}` : null;
-        const summary = g.temp != null ? [temps[0], watts].filter(Boolean).join(' · ') : temps[0] || watts;
+        const summary = [temps[0], watts].filter(Boolean);
+        const readings = values => values.map(t => h('span', null, t));
         big.replaceChildren(h('b', null, g.util != null ? String(Math.round(g.util)) : '—'),
           h('small', 'gd-full', tp('% load')), h('small', 'gd-compact', '%'),
-          h('span', 'gd-temp gd-full', temps.map(t => h('span', null, t))), h('span', 'gd-temp gd-compact', summary));
+          h('span', 'gd-temp gd-full', readings(temps)),
+          h('span', 'gd-temp gd-compact', g.temp != null ? summary.join(' · ') : readings(summary)));
 
         const list = [];
         if (mem) list.push(meter(tp(mem.label === 'VRAM' ? 'VRAM' : 'GPU memory'), `${r1(mem.used)} / ${Math.round(mem.total)} ${tp('GB')}`, (mem.used / mem.total) * 100));

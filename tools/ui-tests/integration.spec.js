@@ -105,6 +105,33 @@ test('GPU details fits complete readings and whole meters as the card grows', as
   }
 });
 
+test('compact GPU details keeps watts alongside a secondary temperature without clipping the memory bar', async ({ page }) => {
+  await layout(page, [{ ...widget('gpu'), w: 3, h: 2 }]);
+  const card = page.locator('#pager .w-gpu');
+  await expect(card.locator('.meter').first()).toBeVisible();
+  const readings = await card.evaluate(async el => {
+    const { D, emit } = await import('/panel/main.js');
+    const gpu = { ...D.state.pc.gpus[0], util: 100, temp: null, power: 186 };
+    // Read each layout before the demo's next state poll.
+    return [[185, 106, 78, null], [158, 92, 78, null], [145, 92, null, 72], [145, 92, null, null]].map(([w, h, hotSpot, memTemp]) => {
+      el.style.width = w + 'px';
+      el.style.height = h + 'px';
+      D.state.pc.gpus = [{ ...gpu, hotSpot, memTemp }];
+      emit('state');
+      const summary = el.querySelector('.gd-temp.gd-compact');
+      const rows = el.querySelector('.gd-rows');
+      return { text: summary.innerText.replace(/\s+/g, ' '),
+        fits: summary.scrollWidth <= summary.clientWidth && rows.scrollHeight <= rows.clientHeight + 1 };
+    });
+  });
+  expect(readings).toEqual([
+    { text: 'hot spot 78° 186 W', fits: true },
+    { text: 'hot spot 78° 186 W', fits: true },
+    { text: 'memory 72° 186 W', fits: true },
+    { text: '186 W', fits: true },
+  ]);
+});
+
 test('the memory widget selects one GPU VRAM while keeping RAM, swap and disks visible', async ({ page }) => {
   await page.goto('/panel/style.css');
   await page.evaluate(() => {
