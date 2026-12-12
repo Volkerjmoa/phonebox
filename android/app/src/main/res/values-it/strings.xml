@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">L\'ultima notifica non ha raggiunto il Mac; viene conservata per due minuti</string>
     <string name="bridge_access_idle">L\'accesso alle notifiche è consentito, ma Android non ha ancora avviato l\'ascoltatore. Riapri questa schermata o controlla l\'impostazione della batteria di PhoneBox.</string>
     <string name="no_clock_app">Nessuna app Orologio trovata</string>
+    <string name="bridge_players_title">Ordine dei lettori</string>
+    <string name="bridge_players_help">Scegli l’ordine delle icone dei lettori in In riproduzione. Puoi anche tenere premuta e trascinare un’icona sul pannello.</string>
+    <string name="bridge_players_empty">Nessun lettore multimediale trovato su questo telefono.</string>
+    <string name="bridge_players_reset">Ripristina ordine</string>
+    <string name="bridge_players_up">Sposta %1$s in alto</string>
+    <string name="bridge_players_down">Sposta %1$s in basso</string>
 </resources>

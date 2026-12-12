@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">最近一則通知未能送達 Mac；它會保留兩分鐘</string>
     <string name="bridge_access_idle">已允許通知存取權，但 Android 尚未啟動監聽服務。請再次開啟此畫面，或檢查 PhoneBox 的電池設定。</string>
     <string name="no_clock_app">找不到時鐘 App</string>
+    <string name="bridge_players_title">播放器順序</string>
+    <string name="bridge_players_help">選擇「正在播放」中顯示的播放器圖示順序。您也可以在面板上長按並拖曳圖示。</string>
+    <string name="bridge_players_empty">在此手機上找不到媒體播放器。</string>
+    <string name="bridge_players_reset">重設順序</string>
+    <string name="bridge_players_up">將 %1$s 上移</string>
+    <string name="bridge_players_down">將 %1$s 下移</string>
 </resources>

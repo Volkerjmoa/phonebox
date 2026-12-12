@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">آخرین اعلان به Mac نرسید؛ به مدت دو دقیقه نگه داشته می‌شود</string>
     <string name="bridge_access_idle">دسترسی به اعلان‌ها مجاز است، اما اندروید هنوز شنونده را شروع نکرده است. این صفحه را دوباره باز یا تنظیم باتری PhoneBox را بررسی کنید.</string>
     <string name="no_clock_app">برنامه ساعتی یافت نشد</string>
+    <string name="bridge_players_title">ترتیب پخش‌کننده‌ها</string>
+    <string name="bridge_players_help">ترتیب آیکون پخش‌کننده‌ها در «در حال پخش» را انتخاب کنید. همچنین می‌توانید آیکون را مستقیماً روی پنل نگه دارید و بکشید.</string>
+    <string name="bridge_players_empty">هیچ پخش‌کننده رسانه‌ای روی این گوشی پیدا نشد.</string>
+    <string name="bridge_players_reset">بازنشانی ترتیب</string>
+    <string name="bridge_players_up">انتقال %1$s به بالا</string>
+    <string name="bridge_players_down">انتقال %1$s به پایین</string>
 </resources>

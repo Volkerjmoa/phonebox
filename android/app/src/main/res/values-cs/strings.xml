@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">Poslední oznámení se do Macu nedostalo; uchovává se dvě minuty</string>
     <string name="bridge_access_idle">Přístup k oznámením je povolen, ale Android ještě nespustil naslouchání. Otevřete tuto obrazovku znovu nebo zkontrolujte nastavení baterie PhoneBoxu.</string>
     <string name="no_clock_app">Nenašla se žádná aplikace hodin</string>
+    <string name="bridge_players_title">Pořadí přehrávačů</string>
+    <string name="bridge_players_help">Zvolte pořadí ikon přehrávačů zobrazených v Právě hraje. Ikonu můžete také podržet a přetáhnout přímo na panelu.</string>
+    <string name="bridge_players_empty">V tomto telefonu nebyly nalezeny žádné přehrávače médií.</string>
+    <string name="bridge_players_reset">Obnovit pořadí</string>
+    <string name="bridge_players_up">Posunout %1$s nahoru</string>
+    <string name="bridge_players_down">Posunout %1$s dolů</string>
 </resources>

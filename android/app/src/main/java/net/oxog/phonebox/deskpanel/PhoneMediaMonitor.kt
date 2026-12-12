@@ -69,8 +69,8 @@ object PhoneMediaMonitor {
     private const val FALLBACK_LAUNCH_MS = 2_000L
     private const val PLAY_RETURN_WINDOW_MS = 25_000L
     private const val BROWSE_RETURN_WINDOW_MS = 180_000L
-    private var cachedPlayerPkgs: List<String> = emptyList()
-    private var playersCachedAt = 0L
+    @Volatile private var cachedPlayerPkgs: List<String> = emptyList()
+    @Volatile private var playersCachedAt = 0L
     private var playSeq = 0
     private var activeBrowser: MediaBrowser? = null
 
@@ -433,6 +433,38 @@ object PhoneMediaMonitor {
             startPlayback(ctx, pkg)
         }
         return true
+    }
+
+    /** Discovered media players on this phone in their current display order as `(packageName, label)` pairs. */
+    fun discoveredPlayers(app: Context): List<Pair<String, String>> {
+        val ctx = app.applicationContext
+        return discoverPackages(ctx).map { pkg -> pkg to label(ctx, pkg) }
+    }
+
+    /** Saves a user-defined player icon order (comma-separated package names) and refreshes the player list cache. */
+    fun setPlayerOrder(app: Context, csv: String): Boolean {
+        val ctx = app.applicationContext
+        val pkgs = PhoneMediaModel.parsePlayerOrder(csv, ctx.packageName, PhoneAppRules::isPackageName)
+        return setPlayerOrder(ctx, pkgs)
+    }
+
+    /** Saves a user-defined player icon order and refreshes the player list cache. */
+    fun setPlayerOrder(app: Context, pkgs: List<String>): Boolean {
+        val ctx = app.applicationContext
+        val clean = pkgs.filter { PhoneAppRules.isPackageName(it) && it != ctx.packageName }.distinct()
+        if (clean.isEmpty()) return false
+        BridgePrefs.setPhoneMediaPlayerOrder(ctx, clean)
+        playersCachedAt = 0L
+        cachedPlayerPkgs = emptyList()
+        return true
+    }
+
+    /** Restores the default automatic player order (music apps alphabetically, video apps last). */
+    fun resetPlayerOrder(app: Context) {
+        val ctx = app.applicationContext
+        BridgePrefs.setPhoneMediaPlayerOrder(ctx, emptyList())
+        playersCachedAt = 0L
+        cachedPlayerPkgs = emptyList()
     }
 
     /** Opens [pkg] (or the currently selected phone player) so the user can pick a playlist, returning to PhoneBox once a new track starts playing. */

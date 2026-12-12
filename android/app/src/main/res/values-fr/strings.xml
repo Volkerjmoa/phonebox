@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">La dernière notification n\'a pas atteint le Mac ; elle est conservée deux minutes</string>
     <string name="bridge_access_idle">L\'accès aux notifications est autorisé, mais Android n\'a pas encore démarré l\'écouteur. Rouvrez cet écran ou vérifiez le réglage de batterie de PhoneBox.</string>
     <string name="no_clock_app">Aucune app d\'horloge trouvée</string>
+    <string name="bridge_players_title">Ordre des lecteurs</string>
+    <string name="bridge_players_help">Choisissez l’ordre des icônes des lecteurs dans Lecture en cours. Vous pouvez aussi maintenir et faire glisser une icône sur le panneau.</string>
+    <string name="bridge_players_empty">Aucun lecteur multimédia trouvé sur ce téléphone.</string>
+    <string name="bridge_players_reset">Réinitialiser l’ordre</string>
+    <string name="bridge_players_up">Monter %1$s</string>
+    <string name="bridge_players_down">Descendre %1$s</string>
 </resources>

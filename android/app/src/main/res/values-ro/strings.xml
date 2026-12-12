@@ -51,4 +51,10 @@
     <string name="bridge_pair_again">Mac-ul nu mai recunoaște acest telefon: conectează-l o dată prin USB sau asociază-l din nou.</string>
     <string name="bridge_send_unknown">Niciun răspuns de la Mac: textul poate să fi ajuns. Verifică pe Mac înainte de a-l trimite din nou.</string>
     <string name="no_clock_app">Nu s-a găsit nicio aplicație de ceas</string>
+    <string name="bridge_players_title">Ordinea playerelor</string>
+    <string name="bridge_players_help">Alege ordinea pictogramelor playerelor afișate în „În redare”. Poți și să ții apăsat și să tragi o pictogramă direct pe panou.</string>
+    <string name="bridge_players_empty">Nu s-au găsit playere media pe acest telefon.</string>
+    <string name="bridge_players_reset">Resetează ordinea</string>
+    <string name="bridge_players_up">Mută %1$s mai sus</string>
+    <string name="bridge_players_down">Mută %1$s mai jos</string>
 </resources>

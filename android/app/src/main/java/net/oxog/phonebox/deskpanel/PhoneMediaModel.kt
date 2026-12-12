@@ -73,6 +73,17 @@ object PhoneMediaModel {
         "tv.twitch.android.app",
     )
 
+    private const val MAX_PLAYER_ORDER = 50
+
+    /** Parses and sanitizes a comma-separated list of package names saved from the panel's player bar reorder gesture. */
+    fun parsePlayerOrder(csv: String?, ownPkg: String, validPkg: (String) -> Boolean): List<String> =
+        csv.orEmpty()
+            .split(',')
+            .map { it.trim() }
+            .filter { it.isNotEmpty() && it != ownPkg && validPkg(it) }
+            .distinct()
+            .take(MAX_PLAYER_ORDER)
+
     /**
      * Orders discovered phone media players: explicitly prioritized packages come first in their given order, followed
      * by music/audio players alphabetically by label, with general video apps (such as YouTube) grouped after music apps.

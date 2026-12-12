@@ -51,4 +51,10 @@
     <string name="bridge_last_failed">Останнє сповіщення не дійшло до Mac; воно зберігається дві хвилини</string>
     <string name="bridge_access_idle">Доступ до сповіщень дозволено, але Android ще не запустив слухач. Відкрийте цей екран знову або перевірте налаштування батареї PhoneBox.</string>
     <string name="no_clock_app">Застосунок «Годинник» не знайдено</string>
+    <string name="bridge_players_title">Порядок плеєрів</string>
+    <string name="bridge_players_help">Виберіть порядок значків плеєрів у «Зараз грає». Значок також можна утримувати й перетягувати прямо на панелі.</string>
+    <string name="bridge_players_empty">На цьому телефоні не знайдено медіаплеєрів.</string>
+    <string name="bridge_players_reset">Скинути порядок</string>
+    <string name="bridge_players_up">Перемістити %1$s вище</string>
+    <string name="bridge_players_down">Перемістити %1$s нижче</string>
 </resources>
