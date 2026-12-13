@@ -117,6 +117,19 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     /// <summary>Attached devices that haven't accepted this computer's adb key yet ("unauthorized"), for the settings page.</summary>
     public string[] Unauthorized => _unauthorized;
 
+    internal AdbDeviceNames Names { get; init; } = new();
+
+    /// <summary>
+    /// One entry per attached phone for the settings page (#951), with the names read so far; starts reading the missing ones
+    /// in the background (see <see cref="AdbDeviceNames"/>), so the first answer may have serials alone.
+    /// </summary>
+    internal DeviceEntry[] DeviceEntries()
+    {
+        var all = _all;
+        Names.Observe(ResolveAdb(), all);
+        return AdbDeviceNames.Group(all, Names.Snapshot(), cfg.Get().DeviceSerial);
+    }
+
     /// <summary>
     /// Whether the agent uses this attached device now, by the same rule as its own round (<see cref="AdbAutoConnect.Choose"/>):
     /// "Phone to use" naming a remembered phone's serial number, its USB / Wi-Fi choice and its Wi-Fi connection all count.
