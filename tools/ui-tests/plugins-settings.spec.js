@@ -28,6 +28,14 @@ function installFakeAgent() {
   const list = () => ({ plugins: agent.plugins, limits: { maxPlugins: 30, maxZipBytes: 4 * 1024 * 1024 }, version: String(agent.version), before: null });
   window.fetch = async (input, init = {}) => {
     const url = new URL(String(input), location.href);
+    if (url.pathname === '/api/catalog') {
+      // the agent adds the widgets of the plugins that are on to its catalog (PluginCatalog.cs)
+      const catalog = await (await real(input, init)).json();
+      for (const p of agent.plugins.filter((x) => x.status === 'on'))
+        for (const w of p.plugin.widgets) catalog.widgets.push({ type: w.type, category: 'Plugins', name: w.name, icon: '🧩', desc: w.desc,
+          w: w.w, h: w.h, minW: w.minW, minH: w.minH, options: w.options, plugin: { id: p.id, name: p.plugin.name } });
+      return json(catalog);
+    }
     if (!url.pathname.startsWith('/api/plugins')) return real(input, init);
     const method = (init.method || 'GET').toUpperCase();
     const route = url.pathname.slice('/api/plugins'.length);
@@ -145,7 +153,7 @@ test('Install sends the hash that was shown, installs it switched off and the sw
   await zip(page);
   await page.getByRole('button', { name: 'Install', exact: true }).click();
   await expect(page.locator('#pluginStatus')).toHaveText(/Plugin installed\. It is switched off/);
-  const block = page.locator('#plugin-weather-station');
+  const block = page.locator('#plugin-box-weather-station');
   await expect(block).toContainText('Weather station');
   await expect(block).toContainText('Version 1.2.0 · Jane Example · MIT');
   await expect(block.locator('.pill')).toHaveText('Off');
@@ -170,7 +178,7 @@ test('a switch that the agent refuses goes back and says why in plain words', as
   await open(page, { plugins: [entry('off', summary())] });
   await page.evaluate(() => { window.__agent.fail = { code: 'plugin.changed' }; });
   const sw = page.getByRole('checkbox', { name: 'Use Weather station' });
-  await page.locator('#plugin-weather-station label.switch').click();
+  await page.locator('#plugin-box-weather-station label.switch').click();
   await expect(page.locator('#pluginStatus')).toHaveText('Its files changed since you approved them. Review it again.');
   await expect(sw).not.toBeChecked();
   await expect(sw).toBeEnabled();
@@ -180,15 +188,15 @@ test('a change made here keeps the settings version in step, one made elsewhere 
   await open(page, { plugins: [entry('off', summary())] });
   const before = await page.evaluate(() => cfgVersion);
   expect(before).toBeTruthy();
-  await page.locator('#plugin-weather-station label.switch').click();
-  await expect(page.locator('#plugin-weather-station .pill')).toHaveText('On');
+  await page.locator('#plugin-box-weather-station label.switch').click();
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('On');
   // the page took the version the change moved the file to, so a Save afterwards is not refused as a conflict
   expect(await page.evaluate(() => cfgVersion)).toBe(String(await page.evaluate(() => window.__agent.version)));
   // the settings changed elsewhere meanwhile: the agent's "before" is not what this page loaded
   await page.evaluate(() => { window.__agent.beforeOverride = '1'; });
   const kept = await page.evaluate(() => cfgVersion);
-  await page.locator('#plugin-weather-station label.switch').click();
-  await expect(page.locator('#plugin-weather-station .pill')).toHaveText('Off');
+  await page.locator('#plugin-box-weather-station label.switch').click();
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('Off');
   expect(await page.evaluate(() => cfgVersion)).toBe(kept);
 });
 
@@ -232,7 +240,7 @@ test('an update shows the old and new version, a changed author, a downgrade and
   await page.getByRole('button', { name: 'Update', exact: true }).click();
   await expect(page.locator('#pluginStatus')).toHaveText(/Plugin updated\. It is switched off/);
   // an update leaves the plugin off until it is switched on again
-  await expect(page.locator('#plugin-weather-station .pill')).toHaveText('Off');
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('Off');
 });
 
 test('names, authors and descriptions from a plugin are text, never markup', async ({ page }) => {
@@ -245,7 +253,7 @@ test('names, authors and descriptions from a plugin are text, never markup', asy
   await expect(dialog).toContainText(hostile);
   await expect(dialog.locator('img')).toHaveCount(0);
   await dialog.getByRole('button', { name: 'Install', exact: true }).click();
-  const block = page.locator('#plugin-weather-station');
+  const block = page.locator('#plugin-box-weather-station');
   await expect(block).toContainText(hostile);
   await expect(block.locator('img')).toHaveCount(0);
   await expect(page.getByRole('checkbox', { name: `Use ${hostile}` })).toHaveCount(1);
@@ -283,7 +291,7 @@ test('a confirmation the agent refuses keeps the dialog open with the reason', a
   await expect(alert).toContainText('PhoneBox could not save the change.');
   await expect(page.getByRole('button', { name: 'Install', exact: true })).toBeEnabled();
   await page.getByRole('button', { name: 'Install', exact: true }).click(); // the second try goes through
-  await expect(page.locator('#plugin-weather-station')).toBeVisible();
+  await expect(page.locator('#plugin-box-weather-station')).toBeVisible();
 });
 
 test('a plugin copied in by hand, or changed since, is reviewed before it can be switched on', async ({ page }) => {
@@ -294,22 +302,22 @@ test('a plugin copied in by hand, or changed since, is reviewed before it can be
     entry('changed', grown, { approved: { enabled: false, version: '1.0.0', sha256: 'b'.repeat(64), reads: { push: [], state: [] } } }),
     entry('invalid', null, { id: 'broken', problem: { code: 'manifest.unknownField', detail: 'wibble' } }),
   ] });
-  await expect(page.locator('#plugin-kept .pill')).toHaveText('Not reviewed yet');
-  await expect(page.locator('#plugin-kept')).toContainText('Reads nothing from PhoneBox.');
-  await expect(page.locator('#plugin-kept input[type=checkbox]')).toHaveCount(0); // no switch before it is approved
-  await expect(page.locator('#plugin-grown .pill')).toHaveText('Changed since you approved it');
-  await expect(page.locator('#plugin-broken')).toContainText('plugin.json has a mistake in it. (wibble)');
-  await expect(page.locator('#plugin-broken input[type=checkbox]')).toHaveCount(0);
-  await expect(page.locator('#plugin-broken .pill')).toHaveText('Cannot be used');
+  await expect(page.locator('#plugin-box-kept .pill')).toHaveText('Not reviewed yet');
+  await expect(page.locator('#plugin-box-kept')).toContainText('Reads nothing from PhoneBox.');
+  await expect(page.locator('#plugin-box-kept input[type=checkbox]')).toHaveCount(0); // no switch before it is approved
+  await expect(page.locator('#plugin-box-grown .pill')).toHaveText('Changed since you approved it');
+  await expect(page.locator('#plugin-box-broken')).toContainText('plugin.json has a mistake in it. (wibble)');
+  await expect(page.locator('#plugin-box-broken input[type=checkbox]')).toHaveCount(0);
+  await expect(page.locator('#plugin-box-broken .pill')).toHaveText('Cannot be used');
 
-  await page.locator('#plugin-grown').getByRole('button', { name: 'Review…' }).click();
+  await page.locator('#plugin-box-grown').getByRole('button', { name: 'Review…' }).click();
   const dialog = page.getByRole('dialog', { name: 'Approve plugin' });
   await expect(dialog).toContainText('Its files changed since you approved them.');
   await expect(dialog.locator('b', { hasText: 'It reads more than you approved before:' })).toBeVisible();
   await dialog.getByRole('button', { name: 'Approve', exact: true }).click();
   await expect(page.locator('#pluginStatus')).toHaveText('Plugin approved. Switch it on to use it.');
   expect((await agentState(page)).calls.filter((c) => c.route === '/grown/approve')).toEqual([{ method: 'POST', route: '/grown/approve', sha: SHA }]);
-  await expect(page.locator('#plugin-grown .pill')).toHaveText('Off');
+  await expect(page.locator('#plugin-box-grown .pill')).toHaveText('Off');
   await expect(page.getByRole('checkbox', { name: 'Use Grown' })).toBeEnabled();
 });
 
@@ -333,7 +341,7 @@ test('Remove names how many placed widgets use the plugin and leaves them alone 
   await expect(also).not.toBeChecked(); // off by default
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.locator('#pluginStatus')).toHaveText('Plugin removed.');
-  await expect(page.locator('#plugin-weather-station')).toHaveCount(0);
+  await expect(page.locator('#plugin-box-weather-station')).toHaveCount(0);
   await expect(page.locator('#pluginList')).toContainText('No plugin is installed.');
   expect((await agentState(page)).calls.some((c) => c.method === 'DELETE' && c.route === '/weather-station')).toBe(true);
   // the pages are untouched, so nothing is waiting to be saved
@@ -363,7 +371,7 @@ test('removing a plugin nothing uses says so, and a refused removal keeps the di
   await page.evaluate(() => { window.__agent.fail = { code: 'plugin.removeFailed' }; });
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
   await expect(page.getByRole('alert')).toContainText('PhoneBox could not save the change.');
-  await expect(page.locator('#plugin-weather-station')).toBeVisible();
+  await expect(page.locator('#plugin-box-weather-station')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Remove Weather station' })).toBeFocused();
@@ -399,6 +407,77 @@ test('an enabled plugin\'s widgets are in the catalog under Plugins with a mark,
   // a plugin widget whose plugin is off or gone keeps its place and is named for its plugin
   await page.evaluate(() => { catalogRaw.widgets.pop(); localizeCatalog(); renderCanvas(); renderInspector(); });
   await expect(page.locator('#inspector')).toContainText('Eklenti: weather-station');
+});
+
+test('switching a plugin on offers its widgets in the layout editor, and switching it off takes them away', async ({ page }) => {
+  const widget = { id: 'outdoor', type: 'plugin:weather-station:outdoor', name: 'Outdoor reading', desc: 'Temperature and wind.', w: 3, h: 2, minW: 2, minH: 1,
+    options: [{ key: 'station', label: 'Station key', type: 'text', default: 'weather-station.garden' }, { key: 'showWind', label: 'Show wind', type: 'bool', default: true }] };
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => localStorage.setItem('pb-demo-config', JSON.stringify({ display: { language: 'en', theme: 'default' }, pages: [{ id: 'p1', title: 'One', widgets: [] }] })));
+  await page.goto('/settings/#pages');
+  await expect(page.locator('#palette .pal').first()).toBeVisible();
+  await page.evaluate(installFakeAgent);
+  await page.evaluate((p) => { window.__agent.plugins = [{ id: p.id, status: 'off', problem: null, plugin: p, approved: null }]; }, summary({ widgets: [widget] }));
+  await page.goto('/settings/#s/system/plugins'); // same page: only the hash changes
+  await page.click('#pluginRescan');
+  await expect(page.locator('#pluginStatus')).toHaveText(/rescanned/i);
+  await expect(page.locator('#palette .pal-cat', { hasText: 'Plugins' })).toHaveCount(0);
+
+  await page.locator('#plugin-box-weather-station label.switch').click();
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('On');
+  // the catalog is read again, so the widget can be placed without reloading Settings
+  const entry = page.locator('#palette .pal', { hasText: 'Outdoor reading' });
+  await expect(page.locator('#palette .pal-cat', { hasText: 'Plugins' })).toHaveCount(1);
+  await expect(entry).toContainText('Plugin: Weather station');
+  await entry.evaluate((el) => el.click());
+  expect(await page.evaluate(() => cfg.pages[0].widgets.map((w) => w.type))).toEqual(['plugin:weather-station:outdoor']);
+  await expect(page.locator('#inspector')).toContainText('Station key');
+  await expect(page.locator('#inspector')).toContainText('Show wind');
+
+  await page.locator('#plugin-box-weather-station label.switch').click();
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('Off');
+  await expect(page.locator('#palette .pal', { hasText: 'Outdoor reading' })).toHaveCount(0);
+  await expect(page.locator('#palette .pal-cat', { hasText: 'Plugins' })).toHaveCount(0);
+  // the widget that was placed keeps its place, named for its plugin
+  expect(await page.evaluate(() => cfg.pages[0].widgets.map((w) => w.type))).toEqual(['plugin:weather-station:outdoor']);
+  await expect(page.locator('#inspector')).toContainText('Plugin: weather-station');
+});
+
+test('DOM ids stay apart for plugin ids that look alike, and a folder name with a space still labels its block', async ({ page }) => {
+  const named = summary({ id: 'name-x', name: 'Named' });
+  const other = summary({ id: 'x', name: 'Other' });
+  await open(page, { plugins: [entry('off', named), entry('off', other), entry('invalid', null, { id: 'bad folder', problem: { code: 'plugin.badFolderName' } })] });
+  await expect(page.getByRole('group', { name: 'Named' })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'Other' })).toHaveCount(1);
+  await expect(page.getByRole('group', { name: 'bad folder' })).toHaveCount(1);
+  const ids = await page.evaluate(() => [...document.querySelectorAll('#pluginList [id]')].map((e) => e.id));
+  expect(ids.length).toBeGreaterThanOrEqual(6);
+  expect(new Set(ids).size).toBe(ids.length);
+  await expect(page.locator('#plugin-box-x2 .plug-problem')).toContainText('not allowed'); // no Remove: a name the agent cannot be given
+  await expect(page.getByRole('button', { name: /^Remove bad folder/ })).toHaveCount(0);
+});
+
+test('a placed plugin widget is left alone by the panel while there is no plugin delivery: no error, and a Smart Stack card says unknown', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+  await page.goto('/panel/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [], display: { language: 'en' },
+      pages: [{ id: 'one', title: 'One', widgets: [
+        { id: 'a', type: 'plugin:weather-station:outdoor', x: 0, y: 0, w: 3, h: 2, options: {} },
+        { id: 'b', type: 'clock', x: 3, y: 0, w: 3, h: 2, options: {} },
+        { id: 's', type: 'stack', x: 6, y: 0, w: 4, h: 2, options: { widgets: [{ id: 'c1', type: 'plugin:weather-station:outdoor', enabled: true, options: {} }] } },
+      ] }] }));
+  });
+  await page.reload();
+  await expect(page.locator('.w-clock')).toBeVisible();
+  // the only element for the plugin type is the Smart Stack's card; the widget placed on the page itself is not drawn
+  await expect(page.locator('.w-plugin\\:weather-station\\:outdoor')).toHaveCount(1);
+  await expect(page.locator('.w-stack .w-plugin\\:weather-station\\:outdoor')).toHaveCount(1);
+  await expect(page.locator('.w-stack')).toContainText('Unknown widget: plugin:weather-station:outdoor');
+  expect(errors).toEqual([]);
 });
 
 test('every problem code the agent can send has a plain-words message, and every string exists in every language', async ({ page }) => {

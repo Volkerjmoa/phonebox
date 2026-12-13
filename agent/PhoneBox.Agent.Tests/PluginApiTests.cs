@@ -131,6 +131,59 @@ public class PluginApiTests
     }
 
     [Fact]
+    public async Task TheAnswersCarryEveryNameTheSettingsPageReads()
+    {
+        // Settings › Plugins reads these by name (settings.html); the fake agent in its UI test can't catch a renamed one
+        await using var s = new Server();
+        await s.Start();
+        var (_, review) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/install"), ZipBody(Zip(Files(), "weather-station/")));
+        var plugin = review.GetProperty("plugin");
+        foreach (var name in new[] { "id", "name", "description", "version", "author", "license", "homepage", "sha256", "rev", "icon", "files", "bytes", "locales", "widgets" })
+            Assert.True(plugin.TryGetProperty(name, out _), name);
+        var reads = plugin.GetProperty("reads");
+        Assert.Equal(["weather-station.*"], reads.GetProperty("push").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(["pc"], reads.GetProperty("state").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(JsonValueKind.Array, reads.GetProperty("personal").ValueKind);
+        Assert.Equal("Outdoor", plugin.GetProperty("widgets")[0].GetProperty("name").GetString());
+        Assert.Equal("Jane Example", plugin.GetProperty("author").GetString());
+        Assert.True(plugin.GetProperty("bytes").GetInt64() > 0);
+        var token = review.GetProperty("token").GetString()!;
+        var sha = plugin.GetProperty("sha256").GetString()!;
+        await Send(s.Client, HttpMethod.Post, s.Url($"/api/plugins/install/{token}?sha256={sha}"));
+
+        // an update: what the review dialog compares
+        var manifest = Manifest();
+        manifest["version"] = "1.3.0";
+        manifest["author"] = "Someone Else";
+        manifest["reads"]!["state"] = new System.Text.Json.Nodes.JsonArray("pc", "media");
+        var changed = Files(manifest);
+        var (_, update) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/install"), ZipBody(Zip(changed, "weather-station/")));
+        var u = update.GetProperty("update");
+        Assert.Equal("1.2.0", u.GetProperty("installed").GetProperty("version").GetString());
+        Assert.Equal("Jane Example", u.GetProperty("installed").GetProperty("author").GetString());
+        Assert.True(u.GetProperty("authorChanged").GetBoolean());
+        Assert.False(u.GetProperty("downgrade").GetBoolean());
+        Assert.Equal(["media"], u.GetProperty("readsAdded").GetProperty("state").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(JsonValueKind.Array, u.GetProperty("readsAdded").GetProperty("push").ValueKind);
+        foreach (var name in new[] { "filesAdded", "filesChanged", "filesRemoved" }) Assert.True(u.TryGetProperty(name, out _), name);
+        Assert.Equal(["media"], update.GetProperty("plugin").GetProperty("reads").GetProperty("personal").EnumerateArray().Select(x => x.GetString()).ToArray());
+
+        // the list: a status, the approval and the problem of an entry that cannot be used
+        Directory.CreateDirectory(Path.Combine(s.Env.PluginsDir, "broken-one"));
+        File.WriteAllText(Path.Combine(s.Env.PluginsDir, "broken-one", "plugin.json"), "{ nope");
+        var (_, list) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/rescan"));
+        var items = list.GetProperty("plugins").EnumerateArray().ToDictionary(i => i.GetProperty("id").GetString()!);
+        Assert.Equal("off", items["weather-station"].GetProperty("status").GetString());
+        var approved = items["weather-station"].GetProperty("approved");
+        Assert.Equal(sha, approved.GetProperty("sha256").GetString());
+        Assert.Equal(["pc"], approved.GetProperty("reads").GetProperty("state").EnumerateArray().Select(x => x.GetString()).ToArray());
+        Assert.Equal(JsonValueKind.Array, approved.GetProperty("reads").GetProperty("push").ValueKind);
+        Assert.Equal("invalid", items["broken-one"].GetProperty("status").GetString());
+        Assert.Equal("json.invalid", items["broken-one"].GetProperty("problem").GetProperty("code").GetString());
+        Assert.Equal(PluginPackage.MaxZipBytes, list.GetProperty("limits").GetProperty("maxZipBytes").GetInt32());
+    }
+
+    [Fact]
     public async Task AFolderUploadKeepsItsRelativePaths()
     {
         await using var s = new Server();

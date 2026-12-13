@@ -1566,7 +1566,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <p class="hint" id="pluginStatus" role="status" aria-live="polite" style="margin:0 0 8px"></p>
         <div id="pluginList" aria-busy="true"><p class="hint" data-i18n="s.plugins.loading">Loading the plugins…</p></div>
-        <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">Install plugins only from people you trust: a plugin you do not trust could send what it reads, its settings and what you type into it to someone else.</p>
+        <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">A plugin you don't trust could send what it reads, its settings, and what you type into it, to someone else. Install plugins only from people you trust.</p>
       </div>
       <div class="card" data-area="system">
         <h3 data-i18n="s.localPort.title">Local port</h3>
@@ -3040,7 +3040,7 @@ function renderStackWidgetsOption(w, o) {
       syncAttentionRows();
       const configBox = h('div', { class: 'stack-sub-config' },
         h('div', { class: 'stack-sub-header' },
-          h('span', { style: { fontWeight: '600', fontSize: '12px', color: 'var(--accent)' } }, icon('settings', 'm'), rich(`${d.icon} ` + tcv('{name} settings', { name: tc(d.name) }))),
+          h('span', { style: { fontWeight: '600', fontSize: '12px', color: 'var(--accent)' } }, icon('settings', 'm'), rich(`${d.icon} ` + tcv('{name} settings', { name: d.plugin ? d.name : tc(d.name) }))),
           h('button', { type: 'button', class: 'stack-btn-sm', title: t('panel.close'), onclick: (e) => { e.stopPropagation(); activeStackSubIdx = -1; renderInspector(); } }, icon('x'))
         ),
         ...attentionRows,
@@ -3769,7 +3769,7 @@ async function pluginCall(path, method = 'POST') {
   return { ok: true, body };
 }
 
-async function loadPlugins() {
+async function loadPlugins(refresh = true) {
   let body = null;
   try {
     const res = await fetch('/api/plugins');
@@ -3783,6 +3783,7 @@ async function loadPlugins() {
   }
   pluginData = body;
   renderPlugins();
+  if (refresh) refreshCatalog();
 }
 
 // the reads of a plugin, in words; a field that is personal data says so in text as well as in the list marker
@@ -3801,10 +3802,29 @@ function renderPlugins() {
   host.replaceChildren(...(list.length ? list.map(pluginBlock) : [h('p', { class: 'hint' }, t('s.plugins.none'))]));
 }
 
-function pluginBlock(e) {
+// the block's and its name's DOM ids: different prefixes, so no plugin id can make one equal the other; a folder whose name is
+// not a plugin id (it may hold a space) gets its position instead, which an id attribute and aria-labelledby can hold
+const pluginDomKey = (e, i) => (/^[a-z0-9][a-z0-9-]{0,39}$/.test(e.id) ? e.id : 'x' + i);
+const pluginBox = (id) => document.getElementById('plugin-box-' + id);
+
+// the layout editor's widget list is the agent's catalog, which holds the widgets of the plugins that are on: it is read
+// again after every change to a plugin, so a plugin that was just switched on can be placed and one switched off is gone
+async function refreshCatalog() {
+  if (!catalogRaw || !cfg) return; // the page is still loading: it reads the catalog itself
+  try {
+    const res = await fetch('/api/catalog');
+    if (!res.ok) return;
+    catalogRaw = await res.json();
+  } catch (_) { return; }
+  localizeCatalog();
+  renderPalette(); renderCanvas(); renderInspector();
+}
+
+function pluginBlock(e, i) {
   const p = e.plugin;
   const name = p ? p.name : e.id;
-  const nameId = 'plugin-name-' + e.id;
+  const key = pluginDomKey(e, i);
+  const nameId = 'plugin-label-' + key;
   const state = e.status; // on, off, notApproved, changed, invalid
   const kids = [h('div', { class: 'plug-head' },
     p?.icon ? h('img', { class: 'plug-icon', src: p.icon, alt: '' }) : null,
@@ -3831,7 +3851,7 @@ function pluginBlock(e) {
     actions.append(h('button', { type: 'button', class: 'btn sm danger', style: { marginInlineStart: 'auto' },
       'aria-label': t('s.plugins.removeNamed', { name }), onclick: (ev) => removePlugin(e, ev.currentTarget) }, t('s.plugins.remove')));
   kids.push(actions);
-  return h('div', { class: 'plug', id: 'plugin-' + e.id, role: 'group', 'aria-labelledby': nameId }, ...kids);
+  return h('div', { class: 'plug', id: 'plugin-box-' + key, role: 'group', 'aria-labelledby': nameId }, ...kids);
 }
 
 async function switchPlugin(e, box) {
@@ -3851,7 +3871,7 @@ async function switchPlugin(e, box) {
     return;
   }
   await loadPlugins();
-  document.getElementById('plugin-' + e.id)?.querySelector('input[type=checkbox]')?.focus();
+  pluginBox(e.id)?.querySelector('input[type=checkbox]')?.focus();
 }
 
 async function rescanPlugins() {
@@ -3871,6 +3891,7 @@ async function rescanPlugins() {
   adoptPluginVersion(body);
   pluginData = body;
   renderPlugins();
+  refreshCatalog();
   pluginStatusLine(t('s.plugins.rescanned'));
 }
 
@@ -8186,7 +8207,7 @@ $('modalClose').onclick = closeModal;
 $('lanPair').onclick = pairOverWifi;
 $('browserAdd').onclick = addBrowser;
 loadBrowsers();
-loadPlugins();
+loadPlugins(false); // the page reads the catalog itself while it loads
 $('modal').onclick = (e) => { if (e.target.id === 'modal') closeModal(); };
 const whTry = (fn, ok) => async () => { try { await fn(); toast(tc(ok)); loadPushed(); } catch (e) { toast(e.message, true); } };
 $('whNotify').onclick = whTry(() => postJson('/api/notify', { title: 'PhoneBox', text: tc('Hello from the settings page'), level: 'ok' }), 'Sent — look at the phone');

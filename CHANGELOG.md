@@ -15,7 +15,8 @@
   pages too (unticked by default; it is an unsaved page change). A plugin that cannot be used says why in plain words,
   in all 25 languages. Widgets of a plugin that is switched on appear in the layout editor's widget list under
   **Plugins**, with the plugin's name and the usual option editor. Nothing reaches the phone yet: delivery and the
-  widget itself come in the next step, so a placed plugin widget shows as unavailable on the panel for now. The plugin
+  widget itself come in the next step, so a plugin widget you place is not drawn on the panel for now (a Smart Stack
+  card says "Unknown widget"). The plugin
   routes now answer with the settings version, so Save is not refused after you switch a plugin on or off.
 
 ## 0.11.2 — 2026-12-13

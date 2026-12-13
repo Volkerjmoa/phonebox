@@ -84,4 +84,14 @@ public class PluginCatalogTests
         Assert.Empty(PluginWidgets(Catalog(store, env.Config)));
         Assert.Equal("plugin:weather-station:outdoor", env.Config.Get().Pages[0].Widgets![0].Type);
     }
+    [Fact]
+    public void TheCatalogNamingPluginsStaysOnTheComputer()
+    {
+        // it now names enabled plugins, their widgets and options: not for the phone, a paired browser or the USB link
+        Assert.False(Lan.AllowedOverLan("/api/catalog"));
+        Assert.False(BrowserPanel.AllowedForBrowser("/api/catalog"));
+        Assert.False(UsbLink.Allowed("GET", "/api/catalog"));
+        Assert.False(Lan.AllowedOverLan("/api/plugins"));
+        Assert.False(Lan.AllowedOverLan("/api/plugin"));
+    }
 }
