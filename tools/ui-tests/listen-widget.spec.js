@@ -121,6 +121,30 @@ test('by default, rotating the Listen card away in a Smart Stack stops listening
   await expect(page.locator('.pb-listen-sign')).toBeHidden();
 });
 
+test('a media widget with Listen on carries the button and names itself to the agent', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, minDwellSec: 0, switchCountdownSec: 0 },
+      pages: [
+        { id: 'deck', title: 'Deck', widgets: [{ id: 'player', type: 'media', x: 0, y: 0, w: 12, h: 6, options: { listen: true, keepPlaying: true } }] },
+        { id: 'music', title: 'Music', widgets: [{ id: 'n', type: 'note', x: 0, y: 0, w: 12, h: 6, options: { text: 'Music' } }] },
+      ] }));
+  });
+  await stubListen(page);
+  await expect(page.locator('#dots .dot')).toHaveCount(2);
+  await page.locator('section[data-id="deck"]').getByRole('button', { name: 'Listen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__listen.length)).toBe(1);
+  await expect.poll(() => page.evaluate(() => window.__listen[0].search)).toBe('?widget=deck%2Fplayer');
+  await page.locator('#dots .dot').nth(1).click();
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(false);
+  await expect(page.locator('.pb-listen-sign')).toBeVisible();
+  await page.locator('.pb-listen-sign').click();
+  await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
+});
+
 async function settings(page, os, controls) {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/panel/style.css');

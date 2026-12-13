@@ -74,5 +74,5 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   },
   "fa": {
     "catalog": {"Keep playing on other pages": "پخش در صفحات دیگر ادامه یابد"}
-  },
+  }
 }));

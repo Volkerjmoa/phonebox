@@ -852,32 +852,53 @@ async function startListenPlayer(key, box, keep) {
   finally { if (listenPlayer.ctl === own) stopListenPlayer(); }
 }
 
-function listening(box, key, o) {
-  const state = h('div', 'deck-caption', t('w.listeningOff'));
+// The Listen toggle button itself, for the pc-listen widget and for a media widget that carries its own (#1661):
+// both drive the one shared player above. compact keeps only the headphone glyph (the words stay in the aria-label).
+export function listenToggleButton(key, o, guardBox, compact = false) {
   let allowed = false;   // the desktop permission from render(); toggle.disabled also flaps while a tap is handled
   // not awaited: the stream loop runs until stopped, and button() keeps the button disabled while its handler runs
   const toggle = button(t('w.listen'), async () => {
     if (listenPlayer.ctl) stopListenPlayer();
-    else startListenPlayer(key, box, o?.keepPlaying === true);
+    else startListenPlayer(key, guardBox, o?.keepPlaying === true);
   });
   const paint = () => {
     const on = !!listenPlayer.ctl;
-    toggle.textContent = t(on ? 'w.stopListening' : 'w.listen');
-    toggle.setAttribute('aria-label', toggle.textContent);
-    if (on) state.textContent = t('w.listeningOn');
-    else if (allowed) state.textContent = t('w.listeningOff');
+    toggle.textContent = compact ? '🎧' : t(on ? 'w.stopListening' : 'w.listen');
+    toggle.setAttribute('aria-label', t(on ? 'w.stopListening' : 'w.listen'));
+    toggle.setAttribute('aria-pressed', String(on));
+    toggle.classList.toggle('on', on);
   };
   listenPlayer.views.add(paint);
   toggle.disabled = true;
-  box.append(toggle, state);
+  paint();
   return {
+    toggle,
     render(data) {
       allowed = !!data.allowListening;
       toggle.disabled = !allowed;
-      if (!allowed) state.textContent = tp('Enable listening in desktop settings');
-      else paint();
+      paint();
     },
     destroy() { listenPlayer.views.delete(paint); },
+    get allowed() { return allowed; },
+  };
+}
+
+function listening(box, key, o) {
+  const state = h('div', 'deck-caption', t('w.listeningOff'));
+  const parts = listenToggleButton(key, o, box);
+  const paintCaption = () => {
+    if (listenPlayer.ctl) state.textContent = t('w.listeningOn');
+    else if (parts.allowed) state.textContent = t('w.listeningOff');
+  };
+  listenPlayer.views.add(paintCaption);
+  box.append(parts.toggle, state);
+  return {
+    render(data) {
+      parts.render(data);
+      if (!parts.allowed) state.textContent = tp('Enable listening in desktop settings');
+      else paintCaption();
+    },
+    destroy() { parts.destroy(); listenPlayer.views.delete(paintCaption); },
   };
 }
 
