@@ -89,6 +89,48 @@ public class PluginApiTests
     }
 
     [Fact]
+    public async Task EveryChangeAnswersWithTheSettingsVersionBeforeAndAfter()
+    {
+        // the settings page keeps the version it loaded and sends it with Save: a change that moves it on without saying
+        // so would make the next Save look like a conflict
+        await using var s = new Server();
+        await s.Start();
+        s.Env.Installed(store: s.Store);
+        var sha = s.Store.Entries[0].Plugin!.Hash;
+        var (_, list) = await Send(s.Client, HttpMethod.Get, s.Url("/api/plugins"));
+        var loaded = list.GetProperty("version").GetString()!;
+        Assert.Equal(s.Env.Config.VersionText, loaded);
+
+        var (status, on) = await Send(s.Client, HttpMethod.Post, s.Url($"/api/plugins/weather-station/enable?sha256={sha}"));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.Equal(loaded, on.GetProperty("before").GetString());
+        Assert.NotEqual(loaded, on.GetProperty("version").GetString());
+        Assert.Equal(s.Env.Config.VersionText, on.GetProperty("version").GetString());
+
+        var (_, off) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/weather-station/disable"));
+        Assert.Equal(on.GetProperty("version").GetString(), off.GetProperty("before").GetString());
+        Assert.Equal(s.Env.Config.VersionText, off.GetProperty("version").GetString());
+
+        // a change that is refused writes nothing and says no version
+        var (refused, error) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/weather-station/enable?sha256=wrong"));
+        Assert.Equal(HttpStatusCode.BadRequest, refused);
+        Assert.False(error.TryGetProperty("version", out _));
+        Assert.Equal(off.GetProperty("version").GetString(), s.Env.Config.VersionText);
+
+        // files edited by hand: the rescan switches the plugin off, which is a write, and says so
+        var (_, enabled) = await Send(s.Client, HttpMethod.Post, s.Url($"/api/plugins/weather-station/enable?sha256={sha}"));
+        File.AppendAllText(Path.Combine(s.Env.PluginsDir, "weather-station", "outdoor.js"), "\n// edited");
+        var (_, rescan) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/rescan"));
+        Assert.Equal(enabled.GetProperty("version").GetString(), rescan.GetProperty("before").GetString());
+        Assert.NotEqual(rescan.GetProperty("before").GetString(), rescan.GetProperty("version").GetString());
+        Assert.Equal("changed", Assert.Single(rescan.GetProperty("plugins").EnumerateArray()).GetProperty("status").GetString());
+
+        var (_, removed) = await Send(s.Client, HttpMethod.Delete, s.Url("/api/plugins/weather-station"));
+        Assert.Equal(rescan.GetProperty("version").GetString(), removed.GetProperty("before").GetString());
+        Assert.Equal(s.Env.Config.VersionText, removed.GetProperty("version").GetString());
+    }
+
+    [Fact]
     public async Task AFolderUploadKeepsItsRelativePaths()
     {
         await using var s = new Server();

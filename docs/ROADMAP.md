@@ -52,6 +52,11 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Plugin system:** community widgets ([#40](https://github.com/ersinkoc/phonebox/issues/40); reference
   [#46](https://github.com/ersinkoc/phonebox/pull/46)). The first stage is declarative, with no `exec` or `http`; data
   from a script the plugin ships ([#974](https://github.com/ersinkoc/phonebox/issues/974)) is judged after it ships.
+  Progress, by the pull requests in `docs/PLUGINS-DESIGN.md` section 11: 1 (the agent's store and routes) is in 0.11.2;
+  2 (Settings › Plugins and the layout editor's catalog) is in review; 3 (delivery to the phone, the panel widget and its
+  sandbox) and 4 (the author guide and an example) are next. Left from 2 for 3: a plugin's own translations in Settings
+  (section 8), the agent's layout checks using a plugin widget's own minimum size, and a way to remove a folder whose
+  name is not a plugin id without leaving Settings.
 
 - **Choosing the phone, made clearer** ([#951](https://github.com/ersinkoc/phonebox/issues/951)): device names next to
   the serials in **Phone to use** and **Ignored USB devices** (the name set on the phone, else its model), one entry
