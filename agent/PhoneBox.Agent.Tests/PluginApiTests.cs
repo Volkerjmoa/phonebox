@@ -184,6 +184,81 @@ public class PluginApiTests
     }
 
     [Fact]
+    public void TheVersionPairIsTakenUnderTheSettingsLockSoACompetingSaveIsNotPartOfIt()
+    {
+        using var env = new Env();
+        var store = env.Installed();
+        var sha = store.Entries[0].Plugin!.Hash;
+        var settings = """{"night":{"enabled":false}}""";
+
+        // alone: the pair is exactly what the plugin change did, and the second read of the version is not used
+        string before, after;
+        using (var scope = env.Config.TrackPluginVersions())
+        {
+            before = env.Config.VersionText;
+            store.SetEnabled("weather-station", true, sha);
+            var pair = scope.Versions!.Value;
+            Assert.Equal(before, pair.Before);
+            Assert.Equal(env.Config.VersionText, pair.After);
+            after = pair.After;
+        }
+        Assert.NotEqual(before, after);
+
+        // a Settings save right after the change moves the version on, and the pair still ends at the plugin change
+        using (var scope = env.Config.TrackPluginVersions())
+        {
+            store.SetEnabled("weather-station", false, null);
+            var pair = scope.Versions!.Value;
+            Assert.Equal(after, pair.Before);
+            Assert.Null(env.Config.Save(settings, null));
+            Assert.NotEqual(env.Config.VersionText, pair.After);
+            Assert.Equal(after, pair.Before);
+        }
+
+        // a change that writes nothing still records where it started and ended, the same version
+        using (var scope = env.Config.TrackPluginVersions())
+        {
+            store.SetEnabled("weather-station", false, null);
+            var pair = scope.Versions!.Value;
+            Assert.Equal(pair.Before, pair.After);
+            Assert.Equal(env.Config.VersionText, pair.After);
+        }
+
+        // a save between two updates of one plugin change (an install writes the approval, then rescans) breaks the pair
+        using (var scope = env.Config.TrackPluginVersions())
+        {
+            Assert.Null(env.Config.UpdatePlugins(a => { a["weather-station"].Enabled = true; return a; }));
+            env.Config.Save(settings.Replace("false", "true"), null);
+            Assert.Null(env.Config.UpdatePlugins(_ => null));
+            Assert.Null(scope.Versions);
+        }
+
+        // outside a scope nothing is recorded or required
+        Assert.Null(env.Config.UpdatePlugins(_ => null));
+    }
+
+    [Fact]
+    public async Task ARescanThatCannotSaveItsSwitchOffSaysSoAndStillAnswersTheList()
+    {
+        await using var s = new Server();
+        await s.Start();
+        s.Env.Installed(enable: true, store: s.Store);
+        var (_, ok) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/rescan"));
+        Assert.False(ok.GetProperty("saveFailed").GetBoolean());
+        Assert.Equal(ok.GetProperty("before").GetString(), ok.GetProperty("version").GetString()); // nothing changed
+
+        // the plugin's files change, and the settings file is one the agent cannot read now: the switch-off is not saved
+        File.AppendAllText(Path.Combine(s.Env.PluginsDir, "weather-station", "outdoor.js"), "\n// edited");
+        File.WriteAllText(s.Env.ConfigPath, "{ not json");
+        File.SetLastWriteTimeUtc(s.Env.ConfigPath, DateTime.UtcNow.AddMinutes(5));
+        var (status, body) = await Send(s.Client, HttpMethod.Post, s.Url("/api/plugins/rescan"));
+        Assert.Equal(HttpStatusCode.OK, status);
+        Assert.True(body.GetProperty("saveFailed").GetBoolean());
+        Assert.Equal("changed", Assert.Single(body.GetProperty("plugins").EnumerateArray()).GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, body.GetProperty("before").ValueKind); // no version to take: nothing was saved
+    }
+
+    [Fact]
     public async Task AFolderUploadKeepsItsRelativePaths()
     {
         await using var s = new Server();

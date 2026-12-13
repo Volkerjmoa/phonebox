@@ -3020,7 +3020,8 @@ function renderStackWidgetsOption(w, o) {
 
     if (isOpen) {
       const subW = { type: item.type, options: item.options || {} };
-      const subOptions = (d.options || []).filter((opt) => opt.key !== 'widgets');
+      // the key `widgets` is the Smart Stack's own list; a plugin card may have an option of that name, which stays editable
+      const subOptions = (d.options || []).filter((opt) => d.plugin || opt.key !== 'widgets');
       // shown only while the card can ask: it hides at once when the card gets a web address
       const attentionRows = STACK_ATTENTION_TYPES.includes(item.type) ? [
         h('label', { class: 'check' },
@@ -3892,7 +3893,9 @@ async function rescanPlugins() {
   pluginData = body;
   renderPlugins();
   refreshCatalog();
-  pluginStatusLine(t('s.plugins.rescanned'));
+  // a changed plugin is not served while its files differ from the approval, but the switch-off could not be saved
+  if (body.saveFailed) pluginStatusLine(pluginMessage('plugin.saveFailed'), true);
+  else pluginStatusLine(t('s.plugins.rescanned'));
 }
 
 // ---- install: the file goes to the agent as it is (a .zip as the body, a folder as a form with its relative paths); the
@@ -3935,7 +3938,24 @@ function pluginDialogShell(confirm, { opener, token, settled }) {
   box.setAttribute('role', 'dialog');
   box.setAttribute('aria-modal', 'true');
   box.setAttribute('aria-labelledby', 'pluginDlgTitle');
+  // aria-modal only says the page behind is out of play: keep the keyboard in the box, wrapping at both ends and pulling back
+  // focus that lands outside (the shared overlay is a plain div)
+  const focusable = () => [...box.querySelectorAll('button, input, select, textarea, a[href], [tabindex]')]
+    .filter((el) => !el.disabled && el.tabIndex >= 0 && el.getClientRects().length);
+  const trap = (e) => {
+    if (e.key !== 'Tab') return;
+    const items = focusable();
+    if (!items.length) { e.preventDefault(); $('pluginDlgTitle')?.focus(); return; }
+    const first = items[0], last = items.at(-1), at = document.activeElement;
+    if (e.shiftKey && (at === first || at === $('pluginDlgTitle') || !box.contains(at))) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && (at === last || !box.contains(at))) { e.preventDefault(); first.focus(); }
+  };
+  const pullBack = (e) => { if (!$('modal').hidden && !box.contains(e.target)) ($('pluginDlgTitle') || focusable()[0])?.focus(); };
+  document.addEventListener('keydown', trap, true);
+  document.addEventListener('focusin', pullBack);
   onModalClose = () => {
+    document.removeEventListener('keydown', trap, true);
+    document.removeEventListener('focusin', pullBack);
     confirm.remove();
     for (const a of ['role', 'aria-modal', 'aria-labelledby']) box.removeAttribute(a);
     if (token && !settled()) fetch('/api/plugins/install/' + encodeURIComponent(token), { method: 'DELETE' }).catch(() => {});
@@ -3999,7 +4019,18 @@ function pluginDialog({ mode, plugin: p, update, approved, token, id, opener }) 
     const sha = encodeURIComponent(p.sha256);
     const r = await pluginCall(mode === 'approve' ? `/api/plugins/${encodeURIComponent(id)}/approve?sha256=${sha}` : `/api/plugins/install/${encodeURIComponent(token)}?sha256=${sha}`);
     pluginBusy = false;
-    if (!r.ok) { confirm.disabled = false; pluginDialogError(r); return; }
+    if (!r.ok) {
+      pluginDialogError(r);
+      // the token is spent: the files are installed but the approval was not saved (the list shows them to review), or the
+      // review timed out. Another click on the same token could only fail, so Install goes and Cancel is what is left.
+      if (mode !== 'approve' && (r.code === 'plugin.saveFailed' || r.code === 'install.expired')) {
+        settled = true;
+        confirm.remove();
+        $('modalClose').focus();
+        loadPlugins();
+      } else confirm.disabled = false;
+      return;
+    }
     settled = true; // installed: the staged copy is gone, nothing to forget
     closeModal();
     await loadPlugins();

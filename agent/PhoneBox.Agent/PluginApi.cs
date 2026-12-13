@@ -35,17 +35,18 @@ public static class PluginApi
     }
 
     /// <summary>The settings page's list: each plugin, its status and what it reads.</summary>
-    public static IResult List(PluginStore store, ConfigStore config) => Results.Json(ListBody(store, config, null));
+    public static IResult List(PluginStore store, ConfigStore config) => Results.Json(ListBody(store, config, null, config.VersionText, false));
 
-    private static object ListBody(PluginStore store, ConfigStore config, string? before)
+    private static object ListBody(PluginStore store, ConfigStore config, string? before, string? version, bool saveFailed)
     {
         var approvals = config.Get().Plugins;
         return new
         {
             plugins = store.Entries.Select(e => Describe(store, e, approvals)),
             limits = new { maxPlugins = PluginStore.MaxPlugins, maxZipBytes = PluginPackage.MaxZipBytes },
-            version = config.VersionText,
+            version,
             before,
+            saveFailed,
         };
     }
 
@@ -191,24 +192,32 @@ public static class PluginApi
     public static IResult Remove(string id, PluginStore store, ConfigStore config) => Run(config, () => store.Remove(id));
 
     /// <summary>A rescan switches off a plugin whose files changed, which writes config.json: the answer is the list and
-    /// the versions, as for <see cref="Run"/>.</summary>
+    /// the versions, as for <see cref="Run"/>, and <c>saveFailed</c> when that switch-off could not be saved (the list is
+    /// still what was read; a changed plugin is not served meanwhile, as its files no longer match the approval).</summary>
     public static IResult Rescan(PluginStore store, ConfigStore config)
     {
-        var before = config.VersionText;
-        store.Rescan();
-        return Results.Json(ListBody(store, config, before));
+        using var scope = config.TrackPluginVersions();
+        var saved = store.Rescan();
+        var v = scope.Versions;
+        return Results.Json(ListBody(store, config, v?.Before, v?.After, !saved));
     }
 
     /// <summary>
     /// Runs a change. Every change rewrites config.json, which moves the settings version on, so the answer carries the
-    /// version before and after (as text, like the other routes: it is beyond what a JavaScript number holds exactly). The
-    /// settings page takes the new version only when the one it loaded is <c>before</c>; otherwise its next Save is
-    /// refused as usual because the settings changed elsewhere meanwhile. A refused change writes nothing.
+    /// version the change started from and the one it ended at, taken by the configuration store under its own lock (as
+    /// text, like the other routes: it is beyond what a JavaScript number holds exactly). The settings page takes the new
+    /// version only when the one it loaded is <c>before</c>; a Settings save that came in around the change is not part of
+    /// that pair, so the page's next Save is still refused as a conflict. A refused change writes nothing and says no version.
     /// </summary>
     private static IResult Run(ConfigStore config, Action action)
     {
-        var before = config.VersionText;
-        try { action(); return Results.Ok(new { ok = true, version = config.VersionText, before }); }
+        using var scope = config.TrackPluginVersions();
+        try
+        {
+            action();
+            var v = scope.Versions;
+            return Results.Ok(new { ok = true, version = v?.After, before = v?.Before });
+        }
         catch (PluginException ex) { return Problem(ex.Problem, ex.Problem.Code is "plugin.notFound" or "install.expired" ? 404 : 400); }
     }
 

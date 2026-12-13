@@ -43,7 +43,7 @@ function installFakeAgent() {
     if (agent.network) throw new TypeError('network');
     if (agent.fail && !(method === 'GET' && route === '')) { const f = agent.fail; agent.fail = null; return json({ error: f.code, detail: f.detail }, f.status || 400); }
     if (method === 'GET' && route === '') return json(list());
-    if (route === '/rescan') return json({ ...list(), before: String(agent.version) });
+    if (route === '/rescan') return json({ ...list(), before: String(agent.version), saveFailed: !!agent.rescanFails });
     if (method === 'POST' && route === '/install') {
       const body = init.body;
       agent.uploads.push({
@@ -337,6 +337,8 @@ test('Remove names how many placed widgets use the plugin and leaves them alone 
   await page.getByRole('button', { name: 'Remove Weather station' }).click();
   const dialog = page.getByRole('dialog', { name: 'Remove Weather station?' });
   await expect(dialog).toContainText('Widgets on your pages that use it: 2.');
+  await expect(dialog).toContainText('Otherwise they stay saved on your pages, but plugin widgets are not drawn on the panel yet.');
+  await expect(dialog).not.toContainText('placeholder');
   const also = dialog.getByRole('checkbox', { name: 'Also remove its widgets from my pages' });
   await expect(also).not.toBeChecked(); // off by default
   await dialog.getByRole('button', { name: 'Remove', exact: true }).click();
@@ -478,6 +480,79 @@ test('a placed plugin widget is left alone by the panel while there is no plugin
   await expect(page.locator('.w-stack .w-plugin\\:weather-station\\:outdoor')).toHaveCount(1);
   await expect(page.locator('.w-stack')).toContainText('Unknown widget: plugin:weather-station:outdoor');
   expect(errors).toEqual([]);
+});
+
+test('Tab stays inside the plugin dialog, wrapping at both ends, and focus goes back to the opener', async ({ page }) => {
+  await open(page, { plugins: [entry('off', summary())] });
+  await stage(page, summary({ id: 'other', name: 'Other' }));
+  await zip(page);
+  await expect(page.getByRole('dialog', { name: 'Install plugin' })).toBeVisible();
+  const inside = () => page.evaluate(() => !!document.activeElement?.closest('.modal-box'));
+  await expect(page.locator('#pluginDlgTitle')).toBeFocused();
+  for (let i = 0; i < 7; i++) { await page.keyboard.press('Tab'); expect(await inside()).toBe(true); }
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Shift+Tab');
+  for (let i = 0; i < 7; i++) { await page.keyboard.press('Shift+Tab'); expect(await inside()).toBe(true); }
+  // focus pushed outside (a click on the page behind lands on the overlay, a script, an assistive tool) is pulled back
+  await page.evaluate(() => document.getElementById('pluginRescan').focus());
+  expect(await inside()).toBe(true);
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#pluginZipBtn')).toBeFocused();
+  // and the trap is gone with the dialog
+  await page.focus('#pluginRescan');
+  await expect(page.locator('#pluginRescan')).toBeFocused();
+});
+
+test('after the files are installed but the approval could not be saved, Install is not offered again', async ({ page }) => {
+  await open(page);
+  await stage(page, summary());
+  await zip(page);
+  await page.evaluate(() => { window.__agent.fail = { code: 'plugin.saveFailed' }; });
+  await page.getByRole('button', { name: 'Install', exact: true }).click();
+  await expect(page.getByRole('alert')).toContainText('PhoneBox could not save the change.');
+  await expect(page.getByRole('button', { name: 'Install', exact: true })).toHaveCount(0);
+  await expect(page.locator('#modalClose')).toBeFocused();
+  const before = (await agentState(page)).calls.filter((c) => c.method === 'GET').length;
+  expect(before).toBe(1); // the list was read again (Settings opened on a Rescan, which is a POST)
+  await page.keyboard.press('Escape');
+  // the spent token is not discarded again
+  expect((await agentState(page)).calls.some((c) => c.method === 'DELETE')).toBe(false);
+});
+
+test('a rescan that cannot save its automatic switch-off says so instead of "rescanned"', async ({ page }) => {
+  await open(page, { plugins: [entry('changed', summary())] });
+  await page.evaluate(() => { window.__agent.rescanFails = true; });
+  await page.click('#pluginRescan');
+  await expect(page.locator('#pluginStatus')).toHaveText('PhoneBox could not save the change. Check that the disk has room and that no program is using the files, then try again.');
+  await expect(page.locator('#plugin-box-weather-station .pill')).toHaveText('Changed since you approved it');
+  await page.evaluate(() => { window.__agent.rescanFails = false; });
+  await page.click('#pluginRescan');
+  await expect(page.locator('#pluginStatus')).toHaveText('Plugins rescanned.');
+});
+
+test('a plugin option named widgets stays editable on a plugin card inside a Smart Stack', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => localStorage.setItem('pb-demo-config', JSON.stringify({ display: { language: 'en', theme: 'default' },
+    pages: [{ id: 'p1', title: 'One', widgets: [{ id: 's', type: 'stack', x: 0, y: 0, w: 6, h: 3, options: { widgets: [
+      { id: 'c1', type: 'plugin:weather-station:outdoor', enabled: true, options: {} },
+      { id: 'c2', type: 'clock', enabled: true, options: {} },
+    ] } }] }] })));
+  await page.goto('/settings/#pages');
+  await expect(page.locator('#palette .pal').first()).toBeVisible();
+  await page.evaluate(() => {
+    catalogRaw.widgets.push({ type: 'plugin:weather-station:outdoor', category: 'Plugins', name: 'Outdoor reading', icon: '🧩', desc: 'x', w: 3, h: 2, minW: 2, minH: 1,
+      options: [{ key: 'widgets', label: 'Sensor names', type: 'text', default: '' }, { key: 'units', label: 'Units label', type: 'text', default: 'C' }],
+      plugin: { id: 'weather-station', name: 'Weather station' } });
+    localizeCatalog();
+    selWidget = 0;
+    renderCanvas(); renderInspector();
+  });
+  await page.locator('.stack-row-name', { hasText: 'Outdoor reading' }).click();
+  await expect(page.locator('.stack-sub-config')).toContainText('Units label');
+  await expect(page.locator('.stack-sub-config')).toContainText('Sensor names');
+  // the card of a built-in type still does not offer the stack's own list
+  await page.locator('.stack-row-name', { hasText: 'Clock' }).click();
+  await expect(page.locator('.stack-sub-config')).not.toContainText('Sensor names');
 });
 
 test('every problem code the agent can send has a plain-words message, and every string exists in every language', async ({ page }) => {
