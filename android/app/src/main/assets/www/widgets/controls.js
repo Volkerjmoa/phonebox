@@ -811,7 +811,11 @@ async function startListenPlayer(key, box, keep) {
   markListening(listenPlayer, true); paintListenViews();
   listenPlayer.check = setInterval(() => {
     if (document.hidden) stopListenPlayer();
-    else if (!keep) { const r = box.getBoundingClientRect(); if (r.right <= 0 || r.left >= innerWidth) stopListenPlayer(); }
+    else if (!keep) {
+      const r = box.getBoundingClientRect();
+      const stackItem = box.closest('.stack-item');   // a stack card rotated away is hidden in place, still in bounds
+      if (r.right <= 0 || r.left >= innerWidth || (stackItem && !stackItem.classList.contains('active'))) stopListenPlayer();
+    }
   }, 250);
   try {
     // the agent listens only for a Listen widget this phone shows, named as pageId/widgetId
@@ -850,6 +854,7 @@ async function startListenPlayer(key, box, keep) {
 
 function listening(box, key, o) {
   const state = h('div', 'deck-caption', t('w.listeningOff'));
+  let allowed = false;   // the desktop permission from render(); toggle.disabled also flaps while a tap is handled
   // not awaited: the stream loop runs until stopped, and button() keeps the button disabled while its handler runs
   const toggle = button(t('w.listen'), async () => {
     if (listenPlayer.ctl) stopListenPlayer();
@@ -860,15 +865,16 @@ function listening(box, key, o) {
     toggle.textContent = t(on ? 'w.stopListening' : 'w.listen');
     toggle.setAttribute('aria-label', toggle.textContent);
     if (on) state.textContent = t('w.listeningOn');
-    else if (!toggle.disabled) state.textContent = t('w.listeningOff');
+    else if (allowed) state.textContent = t('w.listeningOff');
   };
   listenPlayer.views.add(paint);
   toggle.disabled = true;
   box.append(toggle, state);
   return {
     render(data) {
-      toggle.disabled = !data.allowListening;
-      if (!data.allowListening) state.textContent = tp('Enable listening in desktop settings');
+      allowed = !!data.allowListening;
+      toggle.disabled = !allowed;
+      if (!allowed) state.textContent = tp('Enable listening in desktop settings');
       else paint();
     },
     destroy() { listenPlayer.views.delete(paint); },

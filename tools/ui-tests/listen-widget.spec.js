@@ -31,14 +31,7 @@ test('the listen request names the widget as page/widget', async ({ page }) => {
   await expect.poll(() => page.evaluate(() => window.__listen)).toEqual(['?widget=deck%2Fears']);
 });
 
-async function showListenPages(page, deckOptions) {
-  const listenPage = (id, options = {}) => ({ id, title: id, widgets: [{ id: 'ears', type: 'pc-listen', x: 0, y: 0, w: 6, h: 4, options }] });
-  await page.goto('/panel/style.css');
-  await page.evaluate((pages) => {
-    localStorage.clear();
-    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
-      display: { idleReturnSec: 0, minDwellSec: 0, switchCountdownSec: 0 }, pages }));
-  }, [listenPage('deck', deckOptions), listenPage('music')]);
+async function stubListen(page) {
   await page.goto('/panel/');
   await page.evaluate(() => {
     window.__listen = [];
@@ -56,6 +49,17 @@ async function showListenPages(page, deckOptions) {
       return inner(input, init);
     };
   });
+}
+
+async function showListenPages(page, deckOptions) {
+  const listenPage = (id, options = {}) => ({ id, title: id, widgets: [{ id: 'ears', type: 'pc-listen', x: 0, y: 0, w: 6, h: 4, options }] });
+  await page.goto('/panel/style.css');
+  await page.evaluate((pages) => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, minDwellSec: 0, switchCountdownSec: 0 }, pages }));
+  }, [listenPage('deck', deckOptions), listenPage('music')]);
+  await stubListen(page);
   await expect(page.locator('#dots .dot')).toHaveCount(2);
 }
 
@@ -75,7 +79,11 @@ test('with Keep playing on, listening keeps playing after switching pages, shows
   await expect(page.locator('.pb-listen-sign')).toBeVisible();
   await expect(page.locator('section[data-id="music"]').getByRole('button', { name: 'Stop listening', exact: true })).toBeVisible();
 
-  await page.locator('section[data-id="music"]').getByRole('button', { name: 'Stop listening', exact: true }).click();
+  const captionOnStop = await page.evaluate(() => {
+    document.querySelector('section[data-id="music"] button').click();
+    return document.querySelector('section[data-id="music"] .deck-caption').textContent;
+  });
+  expect(captionOnStop).toBe('Listening is off');
   await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
   await expect.poll(() => page.locator('section[data-id="deck"] button').first().textContent()).toBe('Listen');
   await expect(page.locator('.pb-listen-sign')).toBeHidden();
@@ -89,6 +97,27 @@ test('by default (Keep playing off), switching pages still stops listening', asy
   await page.locator('#dots .dot').nth(1).click();
   await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
   await expect.poll(() => page.locator('section[data-id="music"] button').first().textContent()).toBe('Listen');
+  await expect(page.locator('.pb-listen-sign')).toBeHidden();
+});
+
+
+test('by default, rotating the Listen card away in a Smart Stack stops listening', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      display: { idleReturnSec: 0, minDwellSec: 0, switchCountdownSec: 0 },
+      pages: [{ id: 'deck', title: 'Deck', widgets: [{ id: 'stk', type: 'stack', x: 0, y: 0, w: 12, h: 6,
+        options: { interval: 0, widgets: [
+          { id: 'ears', type: 'pc-listen', enabled: true, options: {} },
+          { id: 'clk', type: 'clock', enabled: true, options: {} },
+        ] } }] }] }));
+  });
+  await stubListen(page);
+  await page.locator('section[data-id="deck"]').getByRole('button', { name: 'Listen', exact: true }).click();
+  await expect.poll(() => page.evaluate(() => window.__listen.length)).toBe(1);
+  await page.locator('.stack-dot').nth(1).click();
+  await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
   await expect(page.locator('.pb-listen-sign')).toBeHidden();
 });
 
