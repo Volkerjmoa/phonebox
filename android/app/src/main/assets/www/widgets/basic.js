@@ -302,14 +302,15 @@ W.media = {
       switching = false;
     };
     counter.addEventListener('click', (e) => { e.stopPropagation(); selectPlayer(1); });
-    // optional 🎧 in the volume row: the same shared Listen player as the pc-listen widget (#1661), started by
-    // this widget (the agent authorizes a media widget only with its "listen" option on) and kept across pages
-    // only with its own keepPlaying option
+    // optional 🎧 at the end of the controls row: the same shared Listen player as the pc-listen widget (#1661),
+    // started by this widget (the agent authorizes a media widget only with its "listen" option on) and kept
+    // across pages only with its own keepPlaying option. Outside .vol so a narrow card (which hides the volume
+    // row) still shows it
     let listenParts = null;
     if (o.listen === true && widgetKey) {
       listenParts = listenToggleButton(widgetKey, o, box, true);
       listenParts.toggle.classList.add('m-listen');
-      q('.vol').appendChild(listenParts.toggle);
+      q('.m-controls').appendChild(listenParts.toggle);
     }
     let swipe = null;
     top.addEventListener('pointerdown', (e) => { if (!switching) swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false }; });

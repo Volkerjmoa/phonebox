@@ -145,6 +145,24 @@ test('a media widget with Listen on carries the button and names itself to the a
   await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
 });
 
+test('a narrow media widget hides the volume row but keeps its Listen button', async ({ page }) => {
+  await page.setViewportSize({ width: 592, height: 360 });
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [],
+      pages: [{ id: 'home', title: 'Home', widgets: [
+        { id: 'clock', type: 'clock', x: 0, y: 0, w: 8, h: 4, options: {} },
+        { id: 'media', type: 'media', x: 8, y: 0, w: 4, h: 4, options: { listen: true } },
+        { id: 'cpu', type: 'stat', x: 0, y: 4, w: 6, h: 2, options: { metric: 'cpu' } },
+        { id: 'ram', type: 'stat', x: 6, y: 4, w: 6, h: 2, options: { metric: 'ram' } },
+      ] }] }));
+  });
+  await stubListen(page);
+  await expect(page.locator('.w-media .vol')).toBeHidden();
+  await expect(page.locator('.w-media .m-listen')).toBeVisible();
+});
+
 async function settings(page, os, controls) {
   await page.setViewportSize({ width: 1280, height: 860 });
   await page.goto('/panel/style.css');
