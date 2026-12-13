@@ -3494,7 +3494,7 @@ $('nAodExit').addEventListener('click', (e) => { e.stopPropagation(); setAod(fal
 document.body.classList.toggle('aod', aodOn);
 $('ovBridge').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openBridge?.(); });
 if ($('ovPhoneMedia')) $('ovPhoneMedia').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openPhoneMedia?.(); });
-$('ovGfx')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); cycleGraphics(); });
+$('ovGfx')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); const m = $('ovGfxMenu'); m.hidden = !m.hidden; renderGraphicsBtn(true); });
 $('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.connectionSettings?.(); });
 
 let dotsHoldTimer = 0, dotsHoldStart = null, heldDots = false;
@@ -4033,28 +4033,37 @@ function renderAodWeather() {
   if (l) el.replaceChildren(h('span', 'nwx-icon', emo(l.icon)), h('span', 'nwx-temp', l.temp), h('span', 'nwx-desc', l.desc));
 }
 
-const GRAPHICS_MODES = ['auto', 'hardware', 'safe'];
-/** Graphics: Automatic / Hardware / Safe, kept by the app on this phone (not in the agent's settings: it is about this phone's GPU driver). */
-function renderGraphicsBtn() {
-  const b = $('ovGfx');
-  if (!b) return;
+/**
+ * Graphics: Automatic / Hardware / Safe, kept by the app on this phone (not in the agent's settings: it is about this phone's
+ * GPU driver). The button shows the state; a tap opens the three choices, so that nobody has to pass through Hardware (which
+ * switches the self-healing off) to reach Safe.
+ */
+function renderGraphicsBtn(keepMenu = false) {
+  const b = $('ovGfx'), menu = $('ovGfxMenu');
+  if (!b || !menu) return;
   const g = PREVIEW ? null : readGraphics();
   b.hidden = !g;
+  if (!keepMenu || !g) menu.hidden = true;
   if (!g) return;
   applyGraphics(g);
   const label = g.mode === 'safe' ? t('panel.graphicsSafe') : g.mode === 'hardware' ? t('panel.graphicsHardware')
     : g.safe ? t('panel.graphicsAutoSafe') : t('panel.graphicsAuto');
   b.classList.toggle('on', g.safe === true);
   b.title = t('panel.graphicsHint');
+  b.setAttribute('aria-expanded', String(!menu.hidden));
   b.replaceChildren(icon('image', 'm'), `${t('panel.graphics')}: ${label}`);
+  menu.replaceChildren(...[['auto', 'panel.graphicsAuto'], ['hardware', 'panel.graphicsHardware'], ['safe', 'panel.graphicsSafe']].map(([mode, key]) => {
+    const c = h('button', 'ov-pc' + (g.mode === mode ? ' on' : ''), t(key));
+    c.dataset.mode = mode;
+    c.title = t('panel.graphicsHint');
+    c.addEventListener('click', (e) => { e.stopPropagation(); haptic(); chooseGraphics(mode); });
+    return c;
+  }));
 }
 
-function cycleGraphics() {
-  const g = readGraphics();
-  if (!g) return;
-  const next = GRAPHICS_MODES[(GRAPHICS_MODES.indexOf(g.mode) + 1) % GRAPHICS_MODES.length];
-  try { applyGraphics(JSON.parse(bridge.setGraphics(next) || 'null')); } catch (_) {}
-  renderGraphicsBtn();
+function chooseGraphics(mode) {
+  try { applyGraphics(JSON.parse(bridge.setGraphics(mode) || 'null')); } catch (_) {}
+  renderGraphicsBtn(true);
 }
 
 function renderAodBtn() {

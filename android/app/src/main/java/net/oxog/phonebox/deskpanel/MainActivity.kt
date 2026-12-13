@@ -1152,7 +1152,7 @@ class MainActivity : Activity(), SensorEventListener {
         // Safe graphics (SafeGraphics): the class goes on <html> as soon as it exists, before the first frame; main.js keeps it in step afterwards.
         // (an IIFE: a document-start script's own variables would be globals of the page.) The script is registered once per WebView,
         // so after a choice in the overview main.js, which reads window.Android.graphics, has the last word.
-        val safeClass = if (safeGraphics) "window.__phoneboxSafeGfx=true;(function(){" +
+        val safeClass = if (safeGraphics) "(function(){" +
             "var f=function(){var e=document.documentElement;if(e)e.classList.add('safe-gfx');return !!e;};" +
             "if(!f())new MutationObserver(function(m,o){if(f())o.disconnect();}).observe(document,{childList:true});})();" else ""
         return "if(window.top===window){window.__phoneboxKey='$bridgeKey';window.__phoneboxLanguages=$languages;$safeClass}"

@@ -41,28 +41,40 @@ async function openPanel(page, { app = { mode: 'auto', safe: false, tripped: fal
 const html = (page) => page.locator('html');
 const SAFE = /(^|\s)safe-gfx(\s|$)/;
 
-test('Graphics cycles Automatic, Hardware and Safe, tells the app, and keeps html.safe-gfx in step', async ({ page }) => {
+test('Graphics opens its three choices, and Safe is reached directly, without passing through Hardware', async ({ page }) => {
   await openPanel(page);
   const button = page.locator('#ovGfx');
+  const menu = page.locator('#ovGfxMenu');
   await expect(button).toBeVisible();
   await expect(button).toHaveText('Graphics: Automatic');
+  await expect(menu).toBeHidden();
   await expect(html(page)).not.toHaveClass(SAFE);
 
   await button.click();
+  await expect(menu).toBeVisible();
+  await expect(menu.locator('button')).toHaveText(['Automatic', 'Hardware', 'Safe']);
+  await expect(menu.locator('button.on')).toHaveText('Automatic');
+  expect(await page.evaluate(() => window.__calls)).toEqual([]); // opening the choices changes nothing
+
+  await menu.getByRole('button', { name: 'Safe' }).click();
+  await expect(button).toHaveText('Graphics: Safe');
+  await expect(button).toHaveClass(/(^|\s)on(\s|$)/);
+  await expect(menu.locator('button.on')).toHaveText('Safe');
+  await expect(html(page)).toHaveClass(SAFE);
+  expect(await page.evaluate(() => window.__calls)).toEqual(['safe']); // never 'hardware' on the way
+  await expect(menu).toBeVisible(); // a choice does not close the overview or the choices
+  await expect(page.locator('#overview')).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Hardware' }).click();
   await expect(button).toHaveText('Graphics: Hardware');
   await expect(html(page)).not.toHaveClass(SAFE);
 
-  await button.click();
-  await expect(button).toHaveText('Graphics: Safe');
-  await expect(button).toHaveClass(/(^|\s)on(\s|$)/);
-  await expect(html(page)).toHaveClass(SAFE);
-
-  await button.click();
+  await menu.getByRole('button', { name: 'Automatic' }).click();
   await expect(button).toHaveText('Graphics: Automatic');
-  await expect(html(page)).not.toHaveClass(SAFE);
+  expect(await page.evaluate(() => window.__calls)).toEqual(['safe', 'hardware', 'auto']);
 
-  expect(await page.evaluate(() => window.__calls)).toEqual(['hardware', 'safe', 'auto']);
-  await expect(page.locator('#overview')).toBeVisible(); // a choice does not close the overview
+  await button.click();
+  await expect(menu).toBeHidden();
 });
 
 test('after Automatic switched by itself the button says so, and the page starts safe', async ({ page }) => {
@@ -75,7 +87,6 @@ test('after Automatic switched by itself the button says so, and the page starts
 test('without the app, or in an app without the graphics calls, there is no Graphics button', async ({ page }) => {
   await openPanel(page, { noApp: true });
   await expect(page.locator('#ovGfx')).toBeHidden();
-  await page.close();
 });
 
 test('an app from before safe graphics has no Graphics button', async ({ page }) => {
