@@ -3845,6 +3845,36 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'ArrowLeft') window.onAndroidKey('prev');
   else if (e.key === 'o') ($('overview').hidden ? openOverview() : closeOverview());
 });
+// Mouse wheel over the panel turns one page, like the arrow keys (#966): one page per gesture, with ~300 ms of
+// quiet before the next step. Never over a widget that scrolls or uses the wheel itself (even at the end of its
+// scroll), never while editing or while an overlay (overview, a sheet, a prompt, details, an enlarged camera,
+// the night screen) is up.
+let wheelQuietUntil = 0, wheelTurned = false;
+const wheelOverScrollable = (el) => {
+  if (el.closest?.('.radio-carousel-track')) return true;   // the one widget with its own wheel handler today
+  for (let n = el; n && n !== document.body; n = n.parentElement) {
+    const cs = getComputedStyle(n);
+    if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && n.scrollHeight > n.clientHeight + 1) return true;
+    if ((cs.overflowX === 'auto' || cs.overflowX === 'scroll') && n.scrollWidth > n.clientWidth + 1) return true;
+    if (n.classList?.contains('w') || n.classList?.contains('page')) break;   // the pager itself scrolls sideways into place
+  }
+  return false;
+};
+document.addEventListener('wheel', (e) => {
+  if (e.altKey || e.ctrlKey || e.metaKey || (e.deltaY === 0 && e.deltaX === 0)) return;
+  const now = performance.now();
+  if (wheelTurned && now < wheelQuietUntil) { wheelQuietUntil = now + 300; return; }
+  wheelTurned = false;
+  wheelQuietUntil = now + 300;
+  if (e.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+  if (document.querySelector('.note-edit, .session-backdrop, .cam-big')) return;
+  if (aodOn && nightOn) return;
+  if (sheet || !$('overview').hidden || !$('approval').hidden) return;
+  if (wheelOverScrollable(e.target)) return;
+  const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  window.onAndroidKey(d > 0 ? 'next' : 'prev');
+  wheelTurned = true;
+}, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
   if (aodOn && nightOn) { aodKey(true); return; }
