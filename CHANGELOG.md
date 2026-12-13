@@ -27,6 +27,13 @@
   than the phone (no terminal, trackpad, dictation, clipboard, webhooks or pairing). The panel can be added to the
   home screen (web app manifest, Apple tags) and keeps the screen on while shown. A Web page widget on the panel's
   own address is not shown in a browser. See the [guide](docs/GUIDE.md#browser-panel-any-phone-tablet-or-computer).
+- **Windows: follow the computer lock, sleep and resume (#997)**: a new Kiosk option, **Follow the computer lock, sleep
+  and resume** (off by default), over adb on the phone chosen in **Phone to use** only. Locking Windows puts the phone to
+  sleep and unlocking wakes it and brings the panel forward; suspending sends one best-effort sleep key, and resuming
+  wakes again a phone PhoneBox put to sleep itself (after the unlock when Windows locks on resume). A PIN, pattern or
+  password lock screen is never passed, and nothing is started once Windows is ending the session (#179), so shutdown
+  stays with Power standby. With Power standby on, a locked session also makes the panel let go of its screen hold until
+  you unlock (for the phone Power standby acts on). Asked in #997 by [snipeTR](https://github.com/snipeTR).
 
 ## 0.11.1 — 2026-12-12
 
