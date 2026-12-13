@@ -52,6 +52,13 @@ class PairingClipboardTest {
     }
 
     @Test
+    fun twoLinksJoinedWithAnAmpersandAreRefused() {
+        val joined = link() + "&" + link(hosts = "10.0.0.9").substringAfter("://")
+        assertTrue(PairingClipboard.accept(joined) is PairingClipboard.Result.NotALink)
+        assertTrue(PairingClipboard.accept(link() + "&v=1&c=other") is PairingClipboard.Result.NotALink)
+    }
+
+    @Test
     fun whitespaceAroundTheLinkIsIgnored() {
         asLink("  \n" + link() + "\r\n ")
     }

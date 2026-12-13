@@ -32,7 +32,19 @@ object PairingClipboard {
         val trimmed = text.toString().trim()
         if (trimmed.isEmpty()) return Result.Empty
         if (trimmed.length > MAX_LENGTH || trimmed.any { it.isWhitespace() || it.isISOControl() }) return Result.NotALink
+        if (!isOneLink(trimmed)) return Result.NotALink
         val link = AgentLink.PairLink.parse(Uri.parse(trimmed)) ?: return Result.NotALink
         return Result.Link(link)
+    }
+
+    /**
+     * The parser ignores what it does not know and lets a later field win, so two links joined with `&` would show only
+     * the second computer. Exactly one `://` and no field name twice keeps the pasted text to the one link it looks like.
+     */
+    private fun isOneLink(text: String): Boolean {
+        if (text.indexOf("://") != text.lastIndexOf("://")) return false
+        val raw = text.substringAfter('#', text.substringAfter('?', ""))
+        val names = raw.split('&').mapNotNull { part -> part.substringBefore('=', "").takeIf { it.isNotEmpty() } }
+        return names.size == names.toSet().size
     }
 }
