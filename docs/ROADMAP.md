@@ -61,8 +61,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 - **Pairing without a camera, what is left** ([#988](https://github.com/ersinkoc/phonebox/issues/988)): "Paste a
   pairing link" is in the app's Wi-Fi screen and in SETUP.md. Still to do: say so in the panel's "PC not connected"
-  hint (a panel string in 25 languages, which now only mentions scanning), and a more visible entry than the
-  overview's Wi-Fi button. No short typed code: it can't carry the certificate fingerprint.
+  hint and in the "not paired yet" message (they only mention scanning; panel and app strings in 25 languages). No
+  short typed code: it can't carry the certificate fingerprint.
 - **Follow the computer lock: panels on the Wi-Fi port** ([#997](https://github.com/ersinkoc/phonebox/issues/997)):
   Power standby only acts on the phone chosen in **Phone to use** (USB or Wi-Fi ADB), so a panel that connects only
   over the agent's Wi-Fi port keeps its screen on while Windows is locked. Letting standby reach such a panel, with the
