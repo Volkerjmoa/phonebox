@@ -56,6 +56,9 @@ class PairingClipboardTest {
         val joined = link() + "&" + link(hosts = "10.0.0.9").substringAfter("://")
         assertTrue(PairingClipboard.accept(joined) is PairingClipboard.Result.NotALink)
         assertTrue(PairingClipboard.accept(link() + "&v=1&c=other") is PairingClipboard.Result.NotALink)
+        // a repeated field in the query of the phonebox form, with a fragment that would hide it from a naive check
+        val phonebox = "phonebox://pair?v=1&pc=Desk&fp=$fingerprint&port=8766&h=192.168.0.222&c=$code"
+        assertTrue(PairingClipboard.accept("$phonebox&c=other#x=1") is PairingClipboard.Result.NotALink)
     }
 
     @Test
