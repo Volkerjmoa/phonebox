@@ -26,14 +26,14 @@ public sealed class WindowsSessionTests : IDisposable
         public async Task<string[]> SleepAsync(IReadOnlyCollection<string>? only, CancellationToken ct)
         {
             var targets = Chosen.Where(c => only is null || only.Contains(c)).ToArray();
-            Calls.Add("sleep:" + string.Join(",", targets));
+            lock (Calls) Calls.Add("sleep:" + string.Join(",", targets));
             if (OnSleep is { } hook) await hook(only, ct);
             return targets;
         }
 
         public Task<string[]> WakeAsync(IReadOnlyCollection<string> serials, CancellationToken ct)
         {
-            Calls.Add("wake:" + string.Join(",", serials));
+            lock (Calls) Calls.Add("wake:" + string.Join(",", serials));
             if (FailWake) return Task.FromResult<string[]>([]);
             return Task.FromResult(serials.Where(s => !Absent.Contains(s)).ToArray());
         }
@@ -252,7 +252,7 @@ public sealed class WindowsSessionTests : IDisposable
         rig.Phones.FailWake = true;
         await rig.Send(SessionSignal.Unlock);
         // the four retries are over (waited for, not timed: a slow runner needs longer than four 20 ms pauses)
-        await WaitFor(() => rig.Phones.Calls.Count(c => c.StartsWith("wake")) >= 1 + Quick.Length);
+        await WaitFor(() => { lock (rig.Phones.Calls) return rig.Phones.Calls.Count(c => c.StartsWith("wake")) >= 1 + Quick.Length; });
         var tries = rig.Phones.Calls.Count(c => c.StartsWith("wake"));
         Assert.Equal(1 + Quick.Length, tries);
         await Task.Delay(200);
