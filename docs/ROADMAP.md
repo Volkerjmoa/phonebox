@@ -14,6 +14,7 @@ people who proposed or prototyped something are credited in the [changelog](../C
   track when the queue is redrawn; scroll to the playing track once the widget has layout; read only while its page is
   really shown (not on ticks for another page, nor while idle or at night); publish the song and its queue as one
   snapshot; and tie a tap to the session that drew the row, so a switch between apps can't play the wrong track.
+- **Plugins, stage 2 (Settings screen), review notes** ([#1669](https://github.com/ersinkoc/phonebox/pull/1669)): refresh the widget catalog even when the plugin inventory reload fails; a separate key namespace for folders that are not valid plugin ids; an older catalog response must not restore widgets of a plugin that was just switched off; keep pending plugin actions bound to the dialog that started them; count and remove plugin cards inside legacy Stack values too; keep the selection by identity when widgets are removed; refresh the plugin state after a partly failed removal; and check locale entries in the plugins spec before the translator's fallback applies.
 - **Plugin system, stage 1, review notes** ([#1651](https://github.com/ersinkoc/phonebox/pull/1651),
   [#1655](https://github.com/ersinkoc/phonebox/pull/1655)): design: say whether `push` callbacks get the full snapshot
   or one message at a time, and include text selections in the exfiltration warning; store: charge the expanded output,
