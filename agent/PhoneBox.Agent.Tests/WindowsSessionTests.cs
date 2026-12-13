@@ -251,10 +251,11 @@ public sealed class WindowsSessionTests : IDisposable
         await rig.Send(SessionSignal.Lock);
         rig.Phones.FailWake = true;
         await rig.Send(SessionSignal.Unlock);
-        await Task.Delay(400);                        // the four retries are over
+        // the four retries are over (waited for, not timed: a slow runner needs longer than four 20 ms pauses)
+        await WaitFor(() => rig.Phones.Calls.Count(c => c.StartsWith("wake")) >= 1 + Quick.Length);
         var tries = rig.Phones.Calls.Count(c => c.StartsWith("wake"));
         Assert.Equal(1 + Quick.Length, tries);
-        await Task.Delay(100);
+        await Task.Delay(200);
         Assert.Equal(tries, rig.Phones.Calls.Count(c => c.StartsWith("wake"))); // it gives up; the next signal starts over
         Assert.Equal(["P1"], rig.Policy.Slept);
         rig.Phones.FailWake = false;
