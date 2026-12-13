@@ -1195,6 +1195,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         var devices = DevicesOf(entries);
         if (_restarted) { _restarted = false; log.LogInformation("adb server answers again after the restart"); }
         _all = devices;
+        Names.Retain(devices); // a serial that left takes its name with it, whether or not a settings page is open
         usb?.Attached(devices); // before Retain below drops an unchosen Wireless-debugging phone's key
         _unauthorized = entries.Where(e => e.State == "unauthorized").Select(e => e.Serial).ToArray();
         await ReadHwSerialsAsync(adb, devices, ct);

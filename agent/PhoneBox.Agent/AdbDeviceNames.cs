@@ -45,14 +45,30 @@ internal sealed partial class AdbDeviceNames(Func<string, string, CancellationTo
     internal Task Idle() { lock (_gate) return _worker; }
 
     /// <summary>
-    /// Forgets the serials adb no longer lists and starts reading the ones that are due, in the background. Returns at once.
+    /// Forgets what was read for serials adb no longer lists, also those a read is still out for (a Wi-Fi address can pass to
+    /// another phone). No adb call: the connection rounds run it, whether or not a settings page is open.
     /// </summary>
-    public void Observe(string? adb, IReadOnlyCollection<string> serials)
+    public void Retain(IReadOnlyCollection<string> serials)
     {
         lock (_gate)
         {
-            foreach (var gone in _known.Keys.Where(k => !serials.Contains(k)).ToList()) _known.TryRemove(gone, out _);
-            foreach (var gone in _retry.Keys.Where(k => !serials.Contains(k)).ToList()) _retry.Remove(gone);
+            _listed = new HashSet<string>(serials, StringComparer.Ordinal);
+            foreach (var gone in _known.Keys.Where(k => !_listed.Contains(k)).ToList()) _known.TryRemove(gone, out _);
+            foreach (var gone in _retry.Keys.Where(k => !_listed.Contains(k)).ToList()) _retry.Remove(gone);
+        }
+    }
+
+    private HashSet<string> _listed = [];
+
+    /// <summary>
+    /// Forgets the serials adb no longer lists (<see cref="Retain"/>) and starts reading the ones that are due, in the
+    /// background. Returns at once.
+    /// </summary>
+    public void Observe(string? adb, IReadOnlyCollection<string> serials)
+    {
+        Retain(serials);
+        lock (_gate)
+        {
             if (adb is null || AdbReverse.SessionEnding || Due(serials).Length == 0) return;
             if (Interlocked.Exchange(ref _running, 1) == 1) return;
             _worker = Task.Run(() => Loop(adb, serials));
@@ -62,7 +78,8 @@ internal sealed partial class AdbDeviceNames(Func<string, string, CancellationTo
     private string[] Due(IReadOnlyCollection<string> serials)
     {
         var now = _clock();
-        return serials.Where(s => (!_known.TryGetValue(s, out var e) || now - e.At >= RefreshMs)
+        // only what adb still lists (Retain may have dropped some since the read began)
+        return serials.Where(s => _listed.Contains(s) && (!_known.TryGetValue(s, out var e) || now - e.At >= RefreshMs)
             && AdbReverse.HwReadDue(s, _retry, now)).ToArray();
     }
 
@@ -82,6 +99,7 @@ internal sealed partial class AdbDeviceNames(Func<string, string, CancellationTo
                     catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException) { }
                     lock (_gate)
                     {
+                        if (!_listed.Contains(serial)) continue; // unplugged while it was being read
                         if (info is { } read) { _known[serial] = new Entry(read, _clock()); _retry.Remove(serial); }
                         else AdbReverse.HwReadFailed(serial, _retry, _clock());
                     }

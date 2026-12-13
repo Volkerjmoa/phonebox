@@ -6785,7 +6785,8 @@ function renderPhoneMissing() {
   if (!box) return;
   const cur = $('serial')?.value || '';
   const { entries, remembered } = lastPhoneChoice;
-  const present = !cur || entries.some((e) => e.serials.includes(cur) || e.hw === cur)
+  // a phone not remembered is used only under the adb serial named; a remembered one is also followed by its serial number
+  const present = !cur || entries.some((e) => e.serials.includes(cur))
     || remembered.some((p) => p.hwSerial === cur && p.state === 'connected');
   const rememberedName = remembered.find((p) => p.hwSerial === cur)?.name;
   box.hidden = present;

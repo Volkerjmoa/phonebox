@@ -5,7 +5,8 @@
 - **Choosing the phone, made clearer (#951)**: **Settings › Phone connection** now names the phones. **Phone to use**
   and **Ignored USB devices** list each phone with the name set on it (Settings › About phone › Device name), else its
   model, next to its adb serial. The agent reads the name over adb in the background, once per connection and again
-  every half hour, only while the settings page is open; until it is there the list shows the serial alone. A phone
+  every half hour, only while the settings page asks (the connection rounds start no extra adb calls); until it is there
+  the list shows the serial alone. A phone
   that adb lists twice over Wi-Fi (by its address and by its mDNS name) is one entry, and ignoring it ignores both. A
   saved **Phone to use** is never rewritten by this. A warning under **Phone to use** now says so when it names a phone
   that is not connected, with what that means (no other phone is set up or updated), and the **Phones** card shows the

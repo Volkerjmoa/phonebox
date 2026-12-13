@@ -105,6 +105,13 @@ test('Phone to use warns when it names a phone that is not connected', async ({ 
   await expect(warning).toBeHidden();
 });
 
+test('a USB serial saved while the phone is attached only over Wi-Fi is missing, though its serial number is listed', async ({ page }) => {
+  // not remembered: it is used only under the exact adb serial that is saved, so the other listing does not count
+  await open(page, { info: TWICE, config: { deviceSerial: 'R58M12345' } });
+  await expect(page.locator('#serial option[value="R58M12345"]')).toHaveText('R58M12345 (not connected)');
+  await expect(page.locator('#phoneMissing')).toContainText('“Phone to use” is set to R58M12345, which is not connected');
+});
+
 test('a remembered phone chosen by its serial number is missing only while it is not connected, and is named', async ({ page }) => {
   const remembered = (state) => ({
     devices: ['DEMO0001'], deviceEntries: [{ serial: 'DEMO0001', serials: ['DEMO0001'], name: null, model: null, hw: null }],

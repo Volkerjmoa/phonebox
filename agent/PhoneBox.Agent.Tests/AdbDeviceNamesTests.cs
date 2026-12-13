@@ -163,6 +163,21 @@ public sealed class AdbDeviceNamesTests
     }
 
     [Fact]
+    public async Task RetainForgetsAGoneSerialWithoutAnySettingsPageAndNeverStoresOneThatLeftMidRead()
+    {
+        var gate = new TaskCompletionSource<string>();
+        var names = new AdbDeviceNames((_, serial, _) => serial == "A" ? gate.Task : Task.FromResult("R1\nPixel 8\nDesk\n"), () => 0);
+        names.Observe("adb", ["A", "B"]);
+        // A's read is out (reads go one after the other, so B waits behind it)
+        names.Retain(["B"]);  // the round: A was unplugged while its read was out
+        gate.SetResult("R9\nOther\nSomeone else's phone\n");
+        await names.Idle();
+        Assert.Equal(["B"], names.Snapshot().Keys);
+        names.Retain([]);
+        Assert.Empty(names.Snapshot());
+    }
+
+    [Fact]
     public async Task ADeviceThatDoesNotAnswerIsAskedAgainOnlyAfterAGrowingWait()
     {
         long now = 1_000_000;
