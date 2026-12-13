@@ -3866,7 +3866,8 @@ document.addEventListener('wheel', (e) => {
   if (wheelTurned && now < wheelQuietUntil) { wheelQuietUntil = now + 300; return; }
   wheelTurned = false;
   wheelQuietUntil = now + 300;
-  if (e.target?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]')) return;
+  const editing = (el) => el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
+  if (editing(e.target) || editing(document.activeElement)) return;   // over a field, or focused anywhere (e.g. a dictation draft)
   if (document.querySelector('.note-edit, .session-backdrop, .cam-big')) return;
   if (aodOn && nightOn) return;
   if (sheet || !$('overview').hidden || !$('approval').hidden) return;

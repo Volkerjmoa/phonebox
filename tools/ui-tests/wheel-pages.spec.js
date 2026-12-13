@@ -9,7 +9,7 @@ const pages = [
   { id: 'p3', title: 'Three', widgets: [{ id: 'n3', type: 'note', x: 0, y: 0, w: 12, h: 6, options: { text: 'Page three' } }] },
 ];
 
-async function show(page) {
+async function show(page, showPages = pages) {
   await page.goto('/panel/style.css');
   await page.evaluate((pages) => {
     localStorage.clear();
@@ -17,9 +17,9 @@ async function show(page) {
       night: { enabled: false }, rules: [], shortcuts: [], pages,
       display: { idleReturnSec: 0, minDwellSec: 0, switchCountdownSec: 0 },
     }));
-  }, pages);
+  }, showPages);
   await page.goto('/panel/');
-  await expect(page.locator('#dots .dot')).toHaveCount(3);
+  await expect(page.locator('#dots .dot')).toHaveCount(showPages.length);
   await expect(page.locator('body')).not.toHaveClass(/night/);
 }
 
@@ -54,4 +54,21 @@ test('the wheel over a scrolling widget scrolls it instead of turning the page',
   await page.mouse.move(box.x + box.width / 2, box.y + 6);
   await page.mouse.wheel(0, 120);
   await expect.poll(() => activeDot(page)).toBe(2);
+});
+
+test('the wheel does not turn the page while an editor is focused, wherever the pointer is', async ({ page }) => {
+  await show(page, [
+    { id: 'p1', title: 'One', widgets: [{ id: 'dt', type: 'dictate', x: 0, y: 0, w: 12, h: 6, options: { keys: true } }] },
+    { id: 'p2', title: 'Two', widgets: [{ id: 'n2', type: 'note', x: 0, y: 0, w: 12, h: 6, options: { text: 'Page two' } }] },
+  ]);
+  await page.locator('.dt-field').click();
+  await expect.poll(() => page.evaluate(() => document.activeElement?.classList.contains('dt-field'))).toBe(true);
+  const box = await page.locator('section[data-id="p1"]').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + 6);   // over the page edge, away from the focused field
+  await page.mouse.wheel(0, 120);
+  await page.waitForTimeout(600);
+  expect(await activeDot(page)).toBe(0);
+  await page.evaluate(() => document.activeElement.blur());
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => activeDot(page)).toBe(1);
 });
