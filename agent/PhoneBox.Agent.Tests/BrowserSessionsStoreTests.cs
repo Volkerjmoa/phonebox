@@ -197,4 +197,22 @@ public sealed class BrowserSessionsStoreTests : IDisposable
         Assert.True(failing.Revoke(id));
         Assert.Single(log.Warnings);
     }
+
+    [Fact]
+    public void ARevokeSignalsOpenStreamsSoTheRevokedOneEndsAtOnce()
+    {
+        var (id, _) = new BrowserSessions(Path.Combine(_dir, "signal.json"), new Capture()).Add("A", 1);
+        var sessions = new BrowserSessions(Path.Combine(_dir, "signal.json"), new Capture());
+        var poked = 0;
+        void On() => Interlocked.Increment(ref poked);
+        StateSignal.Changed += On;
+        try
+        {
+            var before = StateSignal.Version;
+            Assert.True(sessions.Revoke(id));
+            Assert.True(poked >= 1);
+            Assert.True(StateSignal.Version > before);
+        }
+        finally { StateSignal.Changed -= On; }
+    }
 }

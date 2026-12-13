@@ -429,13 +429,17 @@ public sealed class BrowserSessions
     /// <summary>Unpairs a browser: its cookie stops working at once, open live streams included.</summary>
     public bool Revoke(string id)
     {
+        bool removed;
         lock (_lock)
         {
-            var removed = _entries.RemoveAll(e => e.Id == id) > 0;
+            removed = _entries.RemoveAll(e => e.Id == id) > 0;
             _savedSeen.Remove(id);
             if (removed) Save();
-            return removed;
         }
+        // after the lock is released: every open stream re-checks its own access (StillAuthorized) and the revoked
+        // browser's one ends now, not at its next round; authorized and local streams are left alone
+        if (removed) StateSignal.Poke();
+        return removed;
     }
 
     /// <summary>The paired browsers for Settings: id, name, created and last seen (never the hash).</summary>
