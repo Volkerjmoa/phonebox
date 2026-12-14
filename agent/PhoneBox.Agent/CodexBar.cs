@@ -57,6 +57,20 @@ internal static class CodexBar
     /// <summary>Maps a CodexBar provider identifier to its display name.</summary>
     internal static string DisplayName(string rawId) => Names.TryGetValue(rawId, out var known) ? known : FormatName(rawId);
 
+    internal static string? FindCli()
+    {
+        if (OperatingSystem.IsWindows())
+        {
+            var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                "Programs", "CodexBar", "codexbar-cli.exe");
+            var cli = ToolProcess.Find("codexbar-cli");
+            if (cli is not null) return cli;
+            if (File.Exists(installed)) return installed;
+        }
+
+        return ToolProcess.Find("codexbar");
+    }
+
     internal const long OverviewStaleMs = 3_600_000;
 
     /// <summary>Returns the cached cost overview only while enabled and within the 1-hour freshness window.</summary>
@@ -357,7 +371,14 @@ internal static class CodexBar
     /// <summary>Formats an unknown provider identifier as a capitalized label.</summary>
     private static string FormatName(string id) => char.ToUpperInvariant(id[0]) + id[1..];
     /// <summary>Returns the object property <paramref name="key"/> or a default element.</summary>
-    private static JsonElement Prop(JsonElement e, string key) => e.ValueKind == JsonValueKind.Object && e.TryGetProperty(key, out var value) ? value : default;
+    private static JsonElement Prop(JsonElement e, string key)
+    {
+        if (e.ValueKind != JsonValueKind.Object) return default;
+        if (e.TryGetProperty(key, out var value)) return value;
+        // Win-CodexBar uses snake_case for usage windows and other metadata.
+        return key.Any(char.IsUpper) && e.TryGetProperty(JsonNamingPolicy.SnakeCaseLower.ConvertName(key), out value)
+            ? value : default;
+    }
     /// <summary>Returns a string property value when present.</summary>
     private static string? Str(JsonElement e, string key) => Prop(e, key) is var value && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
     /// <summary>Returns a finite numeric property value when present.</summary>

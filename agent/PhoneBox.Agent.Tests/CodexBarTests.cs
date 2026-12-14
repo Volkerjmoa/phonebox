@@ -5,6 +5,27 @@ using Xunit;
 public sealed class CodexBarTests
 {
     [Fact]
+    public void ParsesWindowsOpenCodeGoQuotaWindows()
+    {
+        var provider = Assert.Single(CodexBar.Parse("""
+            [{"provider":"opencodego","usage":{"login_method":"Go","updated_at":"2026-12-14T10:00:00Z",
+            "primary":{"used_percent":0,"window_minutes":300,"resets_at":"2026-12-14T15:00:00Z"},
+            "secondary":{"used_percent":20,"window_minutes":10080},"tertiary":{"used_percent":35,"window_minutes":43200}}}]
+            """));
+        Assert.Equal("opencodego", provider.Id);
+        Assert.Equal("Go", provider.Plan);
+        Assert.Null(provider.Error);
+        Assert.Collection(provider.Limits,
+            limit =>
+            {
+                Assert.Equal(0, limit.Percent);
+                Assert.Equal(DateTimeOffset.Parse("2026-12-14T15:00:00Z").ToUnixTimeMilliseconds(), limit.ResetsAt);
+            },
+            limit => Assert.Equal(20, limit.Percent),
+            limit => Assert.Equal(35, limit.Percent));
+    }
+
+    [Fact]
     public void ParsesPrimarySecondaryAndSupplementalWindowsWithoutPlanMetadata()
     {
         var p = Assert.Single(CodexBar.Parse("""
