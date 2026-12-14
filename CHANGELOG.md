@@ -22,9 +22,11 @@
 - **Lyrics: the highlighted line stays inside the list (#1650)**: a long synced lyric no longer pokes out of the widget
   as the highlight moves, in left-to-right and right-to-left languages.
 - **WorkBuddy: a quiet session shows an age (#1695)**: a session whose heartbeat stopped shows how long ago the last beat
-  was ("42 s", "3 min") instead of "stale", which read as a verdict that the chat had ended.
+  was ("42 s", "3 min") in the session's details instead of calling it "stale", which read as a verdict that the chat had
+  ended; the row's own badge is unchanged.
 - **Linux: the adb server survives an agent restart (#1676)**: the agent starts the adb server in its own systemd user
-  scope, so a restart or a self-update no longer kills the adb that scrcpy, Android Studio and others share.
+  scope, so a restart or a self-update no longer kills the adb that scrcpy, Android Studio and others share. It needs
+  `systemd-run` on the computer; without it the adb server is started as before.
 - **Agenda: text no longer overlaps at larger font sizes (#1673)**: localized all-day labels stay apart from the event
   title, and short time labels keep the titles aligned.
 - **Pages: a template, Second brain (#1672)**: Agenda and today's checklist on top, a note, unread mail and a focus
@@ -42,14 +44,20 @@
   run as administrator too for its keys to reach it; the guide says so. Translated into all 25 languages.
 - **Windows: no "adb.exe - Application Error 0xc0000142" box at shutdown (#1658)**: the agent already held adb back for a
   minute after Windows announced the end of the session, but the announcement can arrive after the adb server is gone, and
+  the agent's own fallback could then start a new server. The agent now also asks Windows whether a shutdown has begun
+  (a cancelled shutdown clears it at once), waits a second and checks again before it starts the adb server after a lost
+  connection, and every adb start the agent makes itself (the updater, Wi-Fi ADB, the phone microphone) is refused while
+  the session ends. A program you start yourself that runs adb is not covered, and a real shutdown has not been
+  confirmed on a machine that showed the box, so the issue stays open for feedback.
 - **The wallpaper and page photos on older Android System WebViews (#1689)**: on a phone whose WebView is 83 to 86 the
   wallpaper, a page's photo background and the dimming over them could shrink to nothing and show a plain page; they are
   drawn again, and so are a few other full-size layers (the Jellyfin poster, the Steam library cover, the
   note editor and the camera notice) and the small corner badges (the media switch and the Discord dots, which keep
   their mirrored place in right-to-left languages). Page-only change.
 - **The "panel did not start" box on slow phones (#1652)**: the red box no longer appears after 8 seconds while the panel
-  is still loading on a slow phone. The panel now keeps waiting while the page is still loading or hidden (up to 40
-  seconds) and reports a problem at once only when the page has finished loading and the panel still did not start.
+  is still loading on a slow phone. The panel now keeps waiting while the page is still loading (up to 40 seconds of
+  visible time; time while the page is hidden does not count) and reports a problem at once when the page has finished
+  loading and the panel still did not start, or when the 40 seconds are over.
 - **Settings: the layout editor puts the canvas first**: on **Settings › Pages** the page head is now one row (icon, name,
   **Shown**, **Home page**) with a **Page settings** button that opens the rest: move the page, **Replace with template**,
   duplicate, export, **Clear**, delete, **Back home after**, the photo background and the page appearance. The canvas starts
