@@ -134,6 +134,12 @@ internal static class WorkBuddyDb
     /// against this stamp and re-reads only when WorkBuddy actually writes. The path is part of the stamp so
     /// two homes with files of the same age and length cannot answer with each other's data (the same rule
     /// WorkBuddyNames and WorkBuddyTitles use for their own caches).
+    ///
+    /// WorkBuddy may run the store in WAL mode, where committed writes land in workbuddy.db-wal while the main
+    /// file's mtime/length barely moves. The write-ahead log is therefore part of the stamp too: when it exists
+    /// we fold its own ticks+length in, and a checkpoint that removes it also changes the stamp (wal present vs
+    /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
+    /// the WAL.
     /// </summary>
     internal static string Stamp(string? homeDir)
     {
@@ -142,7 +148,13 @@ internal static class WorkBuddyDb
         try
         {
             var info = new FileInfo(path);
-            return info.Exists ? path + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length : "-";
+            if (!info.Exists) return "-";
+            var stamp = path + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length;
+            var wal = new FileInfo(path + "-wal");
+            stamp += wal.Exists
+                ? "|wal:" + wal.LastWriteTimeUtc.Ticks + ":" + wal.Length
+                : "|wal:none";
+            return stamp;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "-"; }
     }

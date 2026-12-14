@@ -148,6 +148,29 @@ public sealed class WorkBuddyDbTests : IDisposable
     }
 
     [Fact]
+    public void StampMovesWhenWalFileChangesWithoutMainFile()
+    {
+        CreateStore(("sessions", "id TEXT"));
+        var walPath = DbPath + "-wal";
+        var beforeWal = WorkBuddyDb.Stamp(_home);
+
+        // WAL mode puts committed writes in the -wal file while the main file's mtime/length barely moves.
+        // A stamp that ignores the WAL would stay the same here and a cached reader would go stale.
+        File.WriteAllText(walPath, new string('x', 4096));
+        var withWal = WorkBuddyDb.Stamp(_home);
+        Assert.NotEqual(beforeWal, withWal);
+
+        // a growing WAL must also move the stamp (its own length changed)
+        File.WriteAllText(walPath, new string('x', 8192));
+        Assert.NotEqual(withWal, WorkBuddyDb.Stamp(_home));
+
+        // a checkpoint that removes the WAL changes the stamp back to the "no wal" form
+        File.Delete(walPath);
+        Assert.NotEqual(withWal, WorkBuddyDb.Stamp(_home));
+        Assert.Contains("wal:none", WorkBuddyDb.Stamp(_home));
+    }
+
+    [Fact]
     public void ANonDatabaseFileIsReportedCorruptNotThrown()
     {
         Directory.CreateDirectory(DbDir);
