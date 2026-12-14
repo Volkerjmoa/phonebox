@@ -397,6 +397,29 @@ W.media = {
       clearTimeout(seekTimer);
       seekTimer = setTimeout(() => endScrub(true), 350); // a run of key presses seeks once
     });
+    // optional skip buttons (#945): the bar's arrow-key steps as tap targets, clamped to the track
+    let skipBtns = [];
+    if (o.skipButtons === true) {
+      const row = h('div', 'm-skips');
+      for (const sec of [-30, -10, 10, 30]) {
+        const b = h('button', 'm-skip', `${sec > 0 ? '+' : ''}${sec}s`);
+        b.type = 'button';
+        b.setAttribute('aria-label', `${sec > 0 ? '+' : ''}${sec}s`);
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const m = current();
+          if (!canScrub(m)) return;
+          const ms = Math.min(m.durMs, Math.max(0, Math.round(nowMs(m) + sec * 1000)));
+          haptic();
+          seekMedia(ms, m);
+          if (m.phone) phoneMediaControl('seek', ms);
+          else api('/media/seek?ms=' + ms, 'POST').catch(() => {});
+        });
+        skipBtns.push(b);
+        row.append(b);
+      }
+      q('.m-progress').after(row);
+    }
     const paintVol = (v) => { vol.style.setProperty('--p', v + '%'); q('.vol-val').textContent = v; };
     let volSend = null, prevVolSend = null;
     const cancelVolumeDrag = () => {
@@ -497,6 +520,7 @@ W.media = {
         vol.disabled = (!a || a.canControl === false);
         box.classList.toggle('volume-unavailable', (!a || a.canControl === false));
         q('.mute').disabled = (!a || a.canControl === false);
+        for (const b of skipBtns) b.disabled = !canScrub(m);
         box.classList.toggle('muted-on', !!a?.muted);
         if (a) {
           if (!volDragging) { vol.value = a.volume; paintVol(a.volume); }
