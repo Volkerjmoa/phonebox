@@ -33,6 +33,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "tr": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy geçmişi",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy geçmişi kapalı. Ayarlar'dan WorkBuddy oturumlarını açın.",
+      "WorkBuddy history is not available on this computer.": "Bu bilgisayarda WorkBuddy geçmişi kullanılamıyor.",
+      "Load more": "Daha fazla yükle",
+      "No history yet": "Henüz geçmiş yok",
+      "Untitled session": "Adsız oturum",
       "All clear": "Her şey yolunda",
       "Work in progress": "Çalışma sürüyor",
       "Needs attention": "Dikkat gerektiriyor",
@@ -58,6 +64,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "de": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy-Verlauf",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-Verlauf ist aus. Aktiviere WorkBuddy-Sitzungen in den Einstellungen.",
+      "WorkBuddy history is not available on this computer.": "WorkBuddy-Verlauf ist auf diesem Computer nicht verfügbar.",
+      "Load more": "Mehr laden",
+      "No history yet": "Noch kein Verlauf",
+      "Untitled session": "Unbenannte Sitzung",
       "All clear": "Alles in Ordnung",
       "Work in progress": "Arbeit läuft",
       "Needs attention": "Aufmerksamkeit nötig",
@@ -83,6 +95,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "fr": {
     "panel": {
+      "WorkBuddy history": "Historique WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "L'historique WorkBuddy est désactivé. Activez les sessions WorkBuddy dans les paramètres.",
+      "WorkBuddy history is not available on this computer.": "L'historique WorkBuddy n'est pas disponible sur cet ordinateur.",
+      "Load more": "Charger plus",
+      "No history yet": "Aucun historique",
+      "Untitled session": "Session sans titre",
       "All clear": "Tout va bien",
       "Work in progress": "Travail en cours",
       "Needs attention": "Attention requise",
@@ -108,6 +126,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "es": {
     "panel": {
+      "WorkBuddy history": "Historial de WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "El historial de WorkBuddy está desactivado. Activa las sesiones de WorkBuddy en Ajustes.",
+      "WorkBuddy history is not available on this computer.": "El historial de WorkBuddy no está disponible en este equipo.",
+      "Load more": "Cargar más",
+      "No history yet": "Aún no hay historial",
+      "Untitled session": "Sesión sin título",
       "All clear": "Todo en orden",
       "Work in progress": "Trabajo en curso",
       "Needs attention": "Requiere atención",
@@ -133,6 +157,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "it": {
     "panel": {
+      "WorkBuddy history": "Cronologia WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "La cronologia WorkBuddy è disattivata. Attiva le sessioni WorkBuddy nelle impostazioni.",
+      "WorkBuddy history is not available on this computer.": "La cronologia WorkBuddy non è disponibile su questo computer.",
+      "Load more": "Carica altro",
+      "No history yet": "Nessuna cronologia",
+      "Untitled session": "Sessione senza titolo",
       "All clear": "Tutto a posto",
       "Work in progress": "Lavoro in corso",
       "Needs attention": "Richiede attenzione",
@@ -158,6 +188,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pt": {
     "panel": {
+      "WorkBuddy history": "Histórico do WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas definições.",
+      "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
+      "Load more": "Carregar mais",
+      "No history yet": "Ainda sem histórico",
+      "Untitled session": "Sessão sem título",
       "All clear": "Tudo em ordem",
       "Work in progress": "Trabalho em curso",
       "Needs attention": "Requer atenção",
@@ -183,6 +219,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pt-BR": {
     "panel": {
+      "WorkBuddy history": "Histórico do WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas configurações.",
+      "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
+      "Load more": "Carregar mais",
+      "No history yet": "Ainda sem histórico",
+      "Untitled session": "Sessão sem título",
       "All clear": "Tudo certo",
       "Work in progress": "Trabalho em andamento",
       "Needs attention": "Precisa de atenção",
@@ -208,6 +250,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ro": {
     "panel": {
+      "WorkBuddy history": "Istoricul WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Istoricul WorkBuddy este dezactivat. Activează sesiunile WorkBuddy în Setări.",
+      "WorkBuddy history is not available on this computer.": "Istoricul WorkBuddy nu este disponibil pe acest computer.",
+      "Load more": "Încarcă mai mult",
+      "No history yet": "Niciun istoric",
+      "Untitled session": "Sesiune fără titlu",
       "All clear": "Totul e în regulă",
       "Work in progress": "Se lucrează",
       "Needs attention": "Necesită atenție",
@@ -233,6 +281,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "nl": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy-geschiedenis",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-geschiedenis staat uit. Zet WorkBuddy-sessies aan in Instellingen.",
+      "WorkBuddy history is not available on this computer.": "WorkBuddy-geschiedenis is niet beschikbaar op deze computer.",
+      "Load more": "Meer laden",
+      "No history yet": "Nog geen geschiedenis",
+      "Untitled session": "Sessie zonder titel",
       "All clear": "Alles in orde",
       "Work in progress": "Werk loopt",
       "Needs attention": "Aandacht nodig",
@@ -258,6 +312,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "pl": {
     "panel": {
+      "WorkBuddy history": "Historia WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historia WorkBuddy jest wyłączona. Włącz sesje WorkBuddy w Ustawieniach.",
+      "WorkBuddy history is not available on this computer.": "Historia WorkBuddy nie jest dostępna na tym komputerze.",
+      "Load more": "Wczytaj więcej",
+      "No history yet": "Brak historii",
+      "Untitled session": "Sesja bez tytułu",
       "All clear": "Wszystko w porządku",
       "Work in progress": "Praca trwa",
       "Needs attention": "Wymaga uwagi",
@@ -283,6 +343,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ru": {
     "panel": {
+      "WorkBuddy history": "История WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "История WorkBuddy отключена. Включите сеансы WorkBuddy в настройках.",
+      "WorkBuddy history is not available on this computer.": "История WorkBuddy недоступна на этом компьютере.",
+      "Load more": "Загрузить ещё",
+      "No history yet": "Истории пока нет",
+      "Untitled session": "Сеанс без названия",
       "All clear": "Всё в порядке",
       "Work in progress": "Работа идёт",
       "Needs attention": "Требует внимания",
@@ -308,6 +374,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "el": {
     "panel": {
+      "WorkBuddy history": "Ιστορικό WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Το ιστορικό WorkBuddy είναι κλειστό. Ενεργοποιήστε τις συνεδρίες WorkBuddy στις Ρυθμίσεις.",
+      "WorkBuddy history is not available on this computer.": "Το ιστορικό WorkBuddy δεν είναι διαθέσιμο σε αυτόν τον υπολογιστή.",
+      "Load more": "Φόρτωση περισσότερων",
+      "No history yet": "Δεν υπάρχει ακόμη ιστορικό",
+      "Untitled session": "Συνεδρία χωρίς τίτλο",
       "All clear": "Όλα εντάξει",
       "Work in progress": "Εργασία σε εξέλιξη",
       "Needs attention": "Χρειάζεται προσοχή",
@@ -333,6 +405,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "vi": {
     "panel": {
+      "WorkBuddy history": "Lịch sử WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Lịch sử WorkBuddy đã tắt. Bật phiên WorkBuddy trong Cài đặt.",
+      "WorkBuddy history is not available on this computer.": "Lịch sử WorkBuddy không khả dụng trên máy tính này.",
+      "Load more": "Tải thêm",
+      "No history yet": "Chưa có lịch sử",
+      "Untitled session": "Phiên không có tiêu đề",
       "All clear": "Mọi thứ ổn",
       "Work in progress": "Đang làm việc",
       "Needs attention": "Cần chú ý",
@@ -358,6 +436,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "zh": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 历史",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 历史已关闭。请在设置中打开 WorkBuddy 会话。",
+      "WorkBuddy history is not available on this computer.": "此电脑上无法使用 WorkBuddy 历史。",
+      "Load more": "加载更多",
+      "No history yet": "暂无历史",
+      "Untitled session": "未命名会话",
       "All clear": "一切正常",
       "Work in progress": "正在处理",
       "Needs attention": "需要关注",
@@ -383,6 +467,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ja": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 履歴",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 履歴はオフです。設定で WorkBuddy セッションをオンにしてください。",
+      "WorkBuddy history is not available on this computer.": "このコンピューターでは WorkBuddy 履歴を利用できません。",
+      "Load more": "さらに読み込む",
+      "No history yet": "履歴はまだありません",
+      "Untitled session": "無題のセッション",
       "All clear": "すべて正常",
       "Work in progress": "作業中",
       "Needs attention": "要注意",
@@ -408,6 +498,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ko": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 기록",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 기록이 꺼져 있습니다. 설정에서 WorkBuddy 세션을 켜세요.",
+      "WorkBuddy history is not available on this computer.": "이 컴퓨터에서 WorkBuddy 기록을 사용할 수 없습니다.",
+      "Load more": "더 불러오기",
+      "No history yet": "기록이 아직 없습니다",
+      "Untitled session": "제목 없는 세션",
       "All clear": "모두 정상",
       "Work in progress": "작업 중",
       "Needs attention": "확인 필요",
@@ -433,6 +529,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "id": {
     "panel": {
+      "WorkBuddy history": "Riwayat WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Riwayat WorkBuddy nonaktif. Aktifkan sesi WorkBuddy di Pengaturan.",
+      "WorkBuddy history is not available on this computer.": "Riwayat WorkBuddy tidak tersedia di komputer ini.",
+      "Load more": "Muat lebih banyak",
+      "No history yet": "Belum ada riwayat",
+      "Untitled session": "Sesi tanpa judul",
       "All clear": "Semua beres",
       "Work in progress": "Sedang bekerja",
       "Needs attention": "Perlu perhatian",
@@ -458,6 +560,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "th": {
     "panel": {
+      "WorkBuddy history": "ประวัติ WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "ปิดประวัติ WorkBuddy แล้ว เปิดใช้งานเซสชัน WorkBuddy ในการตั้งค่า",
+      "WorkBuddy history is not available on this computer.": "ประวัติ WorkBuddy ไม่พร้อมใช้งานบนคอมพิวเตอร์นี้",
+      "Load more": "โหลดเพิ่มเติม",
+      "No history yet": "ยังไม่มีประวัติ",
+      "Untitled session": "เซสชันไม่มีชื่อ",
       "All clear": "ปกติดี",
       "Work in progress": "กำลังทำงาน",
       "Needs attention": "ต้องดูแล",
@@ -483,6 +591,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "uk": {
     "panel": {
+      "WorkBuddy history": "Історія WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Історію WorkBuddy вимкнено. Увімкніть сеанси WorkBuddy у налаштуваннях.",
+      "WorkBuddy history is not available on this computer.": "Історія WorkBuddy недоступна на цьому комп'ютері.",
+      "Load more": "Завантажити ще",
+      "No history yet": "Історії поки немає",
+      "Untitled session": "Сеанс без назви",
       "All clear": "Усе гаразд",
       "Work in progress": "Робота триває",
       "Needs attention": "Потребує уваги",
@@ -508,6 +622,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "hi": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy इतिहास",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy इतिहास बंद है। सेटिंग्स में WorkBuddy सत्र चालू करें।",
+      "WorkBuddy history is not available on this computer.": "इस कंप्यूटर पर WorkBuddy इतिहास उपलब्ध नहीं है।",
+      "Load more": "और लोड करें",
+      "No history yet": "अभी कोई इतिहास नहीं",
+      "Untitled session": "बिना शीर्षक सत्र",
       "All clear": "सब ठीक है",
       "Work in progress": "काम चल रहा है",
       "Needs attention": "ध्यान चाहिए",
@@ -533,6 +653,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "cs": {
     "panel": {
+      "WorkBuddy history": "Historie WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historie WorkBuddy je vypnutá. Zapněte relace WorkBuddy v Nastavení.",
+      "WorkBuddy history is not available on this computer.": "Historie WorkBuddy není v tomto počítači dostupná.",
+      "Load more": "Načíst další",
+      "No history yet": "Zatím žádná historie",
+      "Untitled session": "Relace bez názvu",
       "All clear": "Vše v pořádku",
       "Work in progress": "Práce běží",
       "Needs attention": "Vyžaduje pozornost",
@@ -558,6 +684,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "ar": {
     "panel": {
+      "WorkBuddy history": "سجل WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "سجل WorkBuddy متوقف. فعّل جلسات WorkBuddy في الإعدادات.",
+      "WorkBuddy history is not available on this computer.": "سجل WorkBuddy غير متاح على هذا الكمبيوتر.",
+      "Load more": "تحميل المزيد",
+      "No history yet": "لا يوجد سجل بعد",
+      "Untitled session": "جلسة بدون عنوان",
       "All clear": "كل شيء على ما يرام",
       "Work in progress": "العمل جارٍ",
       "Needs attention": "يحتاج انتباهًا",
@@ -583,6 +715,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
   },
   "zh-Hant": {
     "panel": {
+      "WorkBuddy history": "WorkBuddy 記錄",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 記錄已關閉。請在設定中開啟 WorkBuddy 工作階段。",
+      "WorkBuddy history is not available on this computer.": "此電腦上無法使用 WorkBuddy 記錄。",
+      "Load more": "載入更多",
+      "No history yet": "尚無記錄",
+      "Untitled session": "未命名工作階段",
       "All clear": "一切正常",
       "Work in progress": "正在處理",
       "Needs attention": "需要關注",
@@ -616,6 +754,12 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "خواندن یا تغییر فهرست موارد همیشه مجاز ممکن نشد"
     },
     "panel": {
+      "WorkBuddy history": "تاریخچه WorkBuddy",
+      "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "تاریخچه WorkBuddy خاموش است. جلسات WorkBuddy را در تنظیمات روشن کنید.",
+      "WorkBuddy history is not available on this computer.": "تاریخچه WorkBuddy در این رایانه در دسترس نیست.",
+      "Load more": "بارگذاری بیشتر",
+      "No history yet": "هنوز تاریخچه‌ای نیست",
+      "Untitled session": "جلسه بدون عنوان",
       "All clear": "همه‌چیز روبه‌راه",
       "Work in progress": "کار در جریان",
       "Needs attention": "نیازمند توجه",
