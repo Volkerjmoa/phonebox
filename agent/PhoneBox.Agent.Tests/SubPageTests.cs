@@ -84,6 +84,24 @@ public sealed class SubPageTests : IDisposable
     }
 
     [Fact]
+    public void APhoneWhoseOnlyOrdinaryPageIsHiddenGetsAllPages()
+    {
+        var c = Load("""
+            {"pages":[{"id":"home","title":"Home","widgets":[]},{"id":"off","title":"Off","enabled":false,"widgets":[]},
+                      {"id":"chat","title":"Chat","subPage":true,"widgets":[]}],
+             "phones":[{"id":"desk","pages":["off"]}]}
+            """);
+        Assert.Equal(["home", "off", "chat"], c.PagesFor("desk").Select(p => p.Id));
+    }
+
+    [Fact]
+    public void AnOnOffKeyWithoutACommandSwitchesBackOff()
+    {
+        var cfg = new AgentConfig { Shortcuts = [new Shortcut { Id = $"toggle-{Guid.NewGuid():N}", Label = "Chat", SubPage = "chat", Toggle = true, OffArgs = "off" }] };
+        for (var tap = 1; tap <= 3; tap++) Assert.Null(Shortcuts.Run(cfg, cfg.Shortcuts[0].Id, NullLogger.Instance));
+    }
+
+    [Fact]
     public void AKeyWithoutACommandOnlyOpensItsPage()
     {
         var folder = new Shortcut { Id = "folder", Label = "Folder", SubPage = "chat" };

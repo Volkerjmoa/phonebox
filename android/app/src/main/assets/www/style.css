@@ -191,11 +191,11 @@ body.on-sub-page:not(.pagebar-docked) #dots > :not(.sub-back) { display: none; }
 #dots.pagebar .sub-back { height: 40px; margin: 0; border-radius: 12px; }
 #dots.dots-vertical .sub-back { width: 30px; padding: 0; margin: 0 3px; justify-content: center; }
 #dots.dots-vertical .sub-back span { display: none; }
-/* room for it, on the edge where it stands */
-body:not(.pagebar-docked):not(.controls-top):not(.controls-left):not(.controls-right) .page.sub-page { padding-bottom: max(40px, var(--shift-clear-bottom, 0px)); }
-body.controls-top:not(.pagebar-docked):not(.controls-left):not(.controls-right) .page.sub-page { padding-top: max(40px, var(--shift-clear-top, 0px)); }
-body.controls-left:not(.pagebar-docked):not(.controls-top) .page.sub-page { padding-left: max(calc(env(safe-area-inset-left) + 40px), var(--shift-clear-left, 0px)); }
-body.controls-right:not(.pagebar-docked):not(.controls-top) .page.sub-page { padding-right: max(calc(env(safe-area-inset-right) + 40px), var(--shift-clear-right, 0px)); }
+/* room for it, on the edge where it stands; a page padding of your own (appearance.js) reads the same --sub-clear-* */
+body:not(.pagebar-docked):not(.controls-top):not(.controls-left):not(.controls-right) .page.sub-page { --sub-clear-bottom: 40px; padding-bottom: max(var(--sub-clear-bottom), var(--shift-clear-bottom, 0px)); }
+body.controls-top:not(.pagebar-docked):not(.controls-left):not(.controls-right) .page.sub-page { --sub-clear-top: 40px; padding-top: max(var(--sub-clear-top), var(--shift-clear-top, 0px)); }
+body.controls-left:not(.pagebar-docked):not(.controls-top) .page.sub-page { --sub-clear-left: calc(env(safe-area-inset-left) + 40px); padding-left: max(var(--sub-clear-left), var(--shift-clear-left, 0px)); }
+body.controls-right:not(.pagebar-docked):not(.controls-top) .page.sub-page { --sub-clear-right: calc(env(safe-area-inset-right) + 40px); padding-right: max(var(--sub-clear-right), var(--shift-clear-right, 0px)); }
 /* the page bar (Settings › Display › Page navigation): the same buttons with the page's icon and name */
 #dots .dot-ic, #dots .dot-nm { display: none; }
 #dots.pagebar {

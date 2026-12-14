@@ -171,3 +171,31 @@ test('the settings make a page a sub page and give it to a key', async ({ page }
   expect(saved.subPage).toBe('chat-sub');
   expect(saved.longPress).toBe(null);
 });
+
+// the widgets of a sub page leave room for Back wherever it stands
+const clearOfBack = (page) => page.evaluate(() => {
+  const b = document.querySelector('.sub-back').getBoundingClientRect();
+  return b.width > 0 && [...document.querySelectorAll('.page.sub-on .w')].every((w) => {
+    const r = w.getBoundingClientRect();
+    return r.right <= b.left || r.left >= b.right || r.bottom <= b.top || r.top >= b.bottom;
+  });
+});
+
+for (const [name, display] of Object.entries({
+  bottom: {}, 'bottom with the dots turned off': { pageBar: 'hidden' }, top: { controlsTop: true }, left: { controlsSide: 'left' }, right: { controlsSide: 'right' },
+})) test(`Back covers no widget with a page padding of 0 (${name})`, async ({ page }) => {
+  await open(page, { display: { ...display, appearance: { pagePadding: 0 } } });
+  await keyOn(page, 'chat').click();
+  await shows(page, 'Chat controls here');
+  expect(await clearOfBack(page)).toBe(true);
+});
+
+test('an open automatic page bar gives way to Back on a sub page', async ({ page }) => {
+  await open(page, { display: { pageBar: 'auto', pageBarSide: 'left' } });
+  await page.locator('#dots').dispatchEvent('pointerdown', { pointerId: 1, isPrimary: true, bubbles: true });
+  await expect(page.locator('#dots')).toHaveClass(/pb-vertical/);
+  await page.evaluate(async () => (await import('/panel/main.js')).openSubPage('chat-sub'));
+  await expect(back(page)).toBeVisible();
+  await expect(page.locator('#dots')).not.toHaveClass(/pagebar/);
+  expect(await clearOfBack(page)).toBe(true);
+});

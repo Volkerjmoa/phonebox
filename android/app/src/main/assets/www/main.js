@@ -3047,6 +3047,7 @@ export function goPage(i, instant = false) {
   [...pager.children].forEach((sec, n) => sec.classList.toggle('sub-on', n === subOpen));
   pager.scrollLeft = sub ? 0 : i * pageWidth();
   onScroll();
+  applyPageBar();
   clearTimeout(snapTimer);
   snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
 }
@@ -3581,7 +3582,7 @@ function showPageBar() {
 export function applyPageBar() {
   const mode = pageBarMode(), side = pageBarSide(), edge = controlsSide();
   const docked = mode === 'bar' && mainCount > 1;
-  const shown = docked || (mode === 'auto' && pageBarOpen);
+  const shown = docked || (mode === 'auto' && pageBarOpen && curPage < mainCount); // on a sub page only Back shows, in the dots' own place
   const key = `${mode}|${side}|${docked}|${shown}|${edge}`;
   if (key === pageBarKey) return;
   const [wasMode, wasSide, wasDocked] = pageBarKey.split('|');

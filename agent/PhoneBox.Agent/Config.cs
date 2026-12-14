@@ -190,7 +190,7 @@ public sealed class AgentConfig
         var ids = PhoneFor(deviceId)?.Pages;
         if (ids is not { Count: > 0 }) return Pages;
         var chosen = Pages.Where(p => p.SubPage == true || ids.Contains(p.Id)).ToList();
-        return chosen.Any(p => p.SubPage != true) ? chosen : Pages;
+        return chosen.Any(p => p.Enabled && p.SubPage != true) ? chosen : Pages;
     }
 
     /// <summary>The home page a device chose for itself, if that page is enabled and among the ones it shows; null
