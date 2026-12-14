@@ -580,6 +580,7 @@ body.night #navCard, body.night #navChip { display: none; }
 .vol-val { font-size: 11px; color: var(--muted); width: 22px; text-align: right; }
 /* the slider is reached through a cover that waits for a held press (#881), so a swipe across it turns the page */
 .vol-slide { position: relative; flex: 1; display: flex; align-items: center; min-width: 0; }
+.m-lyric { text-align: center; color: var(--muted); font-size: 12px; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .vol-slide .volr { pointer-events: none; }
 .vol-guard { position: absolute; left: 0; right: 0; top: -8px; bottom: -8px; touch-action: pan-x pan-y; cursor: pointer; }
 .volume-unavailable .vol-guard { pointer-events: none; }

@@ -2,6 +2,7 @@ import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, ligh
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton } from './controls.js';
+import { parseLrc, lyricAt } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every } from './helpers.js';
 
@@ -313,6 +314,36 @@ W.media = {
       listenParts.toggle.classList.add('m-listen');
       q('.m-controls').appendChild(listenParts.toggle);
     }
+    // optional synced lyric line under the title (#945 follow-up): the same agent lookup the lyrics widget
+    // uses (authorized for a media widget only with this option on), showing just the line being sung
+    const lyricEl = o.lyrics === true ? q('.m-lyric') : null;
+    let lyricTrack = '', lyricLines = [], lyricGen = 0;
+    const paintLyric = (m) => {
+      if (!lyricEl) return;
+      const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
+      const line = at >= 0 ? lyricLines[at].text : '';
+      lyricEl.hidden = !line;
+      if (line && lyricEl.textContent !== line) lyricEl.textContent = line;
+    };
+    const fetchLyrics = async (m) => {
+      const key = trackKey(m);
+      if (key === lyricTrack) return;
+      lyricTrack = key; lyricLines = [];
+      if (!key) { paintLyric(m); return; }
+      const gen = ++lyricGen;
+      try {
+        const res = await api(`/lyrics?widget=${encodeURIComponent(widgetKey)}`, 'GET', 20000);
+        if (gen !== lyricGen) return;   // the track changed meanwhile: only the newest answer counts
+        if (res?.status === 'ok' && !res.instrumental) {
+          lyricLines = parseLrc(res.synced);
+          if (!lyricLines.length && res.plain) {
+            const first = String(res.plain).split(/\r?\n/).find((l) => l.trim());
+            if (first) lyricLines = [{ ms: 0, text: first.trim() }];   // plain lyrics: one static line
+          }
+        }
+      } catch (_) { if (gen === lyricGen) lyricLines = []; }
+      paintLyric(current());
+    };
     let swipe = null;
     top.addEventListener('pointerdown', (e) => { if (!switching) swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false }; });
     top.addEventListener('pointermove', (e) => {
@@ -483,6 +514,7 @@ W.media = {
             q('.fill').style.width = (pos / m.durMs) * 100 + '%';
             q('.m-pos').textContent = fmtTime(pos);
             if (Math.floor(pos / 1000) !== ariaSec) { ariaSec = Math.floor(pos / 1000); paintAria(pos); } // once a second, not every 250 ms
+            paintLyric(m);
           } else if (m.app === 'Internet Radio') {
             const pos = mediaPosMs(m);
             q('.fill').style.width = m.playing ? '100%' : '0';
@@ -492,6 +524,7 @@ W.media = {
         }
         if (kind === 'state') stateGen++;
         if (listenParts) deckState().then((data) => listenParts.render(data)).catch(() => {});
+        if (lyricEl) { fetchLyrics(m); paintLyric(m); }
         const usePhoneAudio = !!m?.phone || source === 'phone';
         const a = usePhoneAudio ? phoneAudio() : (perApp ? (D.state?.mediaAudio || D.state?.audio) : D.state?.audio); // the row follows the song shown: the app's own volume only when opted in
         vol.disabled = (!a || a.canControl === false);
@@ -566,7 +599,7 @@ W.media = {
           else { img.classList.remove('on'); setArtColor(null); }
         }
       },
-      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); listenParts?.destroy(); },
+      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); listenParts?.destroy(); lyricGen++; },
     };
   },
 };

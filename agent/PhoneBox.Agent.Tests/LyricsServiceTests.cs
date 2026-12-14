@@ -435,6 +435,25 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public void AMediaWidgetWithItsLyricsOptionIsWanted()
+    {
+        var path = Path.Combine(_dir, "media.json");
+        File.WriteAllText(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[
+              {"id":"on","type":"media","x":0,"y":0,"w":6,"h":4,"options":{"lyrics":true}},
+              {"id":"off","type":"media","x":6,"y":0,"w":6,"h":4,"options":{"lyrics":false}},
+              {"id":"plain","type":"media","x":0,"y":4,"w":6,"h":4}]}]}
+            """);
+        using var lyrics = new LyricsService(new ConfigStore(path), NullLogger<LyricsService>.Instance,
+            new Lrclib(_ => Json("[]")));
+
+        Assert.True(lyrics.Wanted(null, "p/on"));
+        Assert.False(lyrics.Wanted(null, "p/off"));
+        Assert.False(lyrics.Wanted(null, "p/plain"));
+        Assert.False(lyrics.Wanted(null, "p/missing"));
+    }
+
+    [Fact]
     public async Task FailuresInARowKeepLrclibAloneForLongerEachTime()
     {
         long now = 0;
