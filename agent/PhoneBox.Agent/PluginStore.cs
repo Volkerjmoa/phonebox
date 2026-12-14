@@ -5,6 +5,10 @@ namespace PhoneBox.Agent;
 
 public enum PluginStatus { Invalid, NotApproved, Changed, Off, On }
 
+/// <summary>One plugin in <c>/api/config</c> for a phone: the revision to fetch and the widgets of it that phone uses.
+/// No path, author, name or approval data.</summary>
+public sealed record PluginAnnouncement(string Id, string Rev, int Api, IReadOnlyList<string> Widgets);
+
 /// <summary>One folder under <c>&lt;config dir&gt;/plugins</c>: the plugin it holds, or why it was refused.</summary>
 /// <param name="FilesHash">The hash of the files read, also when they then failed a check; null when they could not be
 /// read at all (a file held open), which is not a change.</param>
@@ -112,6 +116,11 @@ public sealed class PluginStore
             }
             _entries = entries;
             _bundles.Clear();
+            // a widget's own minimum size for the layout checks: every plugin that loads, on or off, so a layout saved
+            // while it is off is not narrower than the widget can be drawn
+            Catalog.SetPluginSizes(this, entries.Where(x => x.Plugin is not null && x.Problem is null)
+                .SelectMany(x => x.Plugin!.Manifest.Widgets.Select(w => (Type: PluginIds.WidgetType(x.Plugin.Manifest.Id, w.Id), w.MinW, w.MinH)))
+                .ToDictionary(x => x.Type, x => (x.MinW, x.MinH)));
             var error = _config.UpdatePlugins(approvals =>
             {
                 var changed = false;
@@ -356,12 +365,39 @@ public sealed class PluginStore
         var e = Find(id!);
         if (e is null || StatusOf(e, config.Plugins) != PluginStatus.On || e.Plugin!.Rev != rev) return null;
         var plugin = e.Plugin;
-        var used = config.Widgets(enabledPagesOnly: true).Any(w =>
-            PluginIds.TryParseWidgetType(w.Type, out var p, out var wid) && p == id && plugin.Manifest.Widgets.Any(x => x.Id == wid));
-        if (!used) return null;
-        // keyed by the language the bundle holds, so a plugin with English only is built once however many languages ask
-        var held = lang is not null && plugin.Strings.ContainsKey(lang) ? lang : "en";
-        return _bundles.GetOrAdd((plugin.Hash, held), key => PluginBundle.Build(plugin, key.Lang));
+        var used = UsedWidgets(config.Widgets(enabledPagesOnly: true));
+        if (!plugin.Manifest.Widgets.Any(x => used.Contains((id!, x.Id)))) return null;
+        // keyed by the strings the bundle holds, so a plugin with English only is built once however many languages ask
+        return _bundles.GetOrAdd((plugin.Hash, PluginBundle.ChainKey(plugin, lang)), _ => PluginBundle.Build(plugin, lang));
+    }
+
+    /// <summary>The (plugin id, widget id) pairs the given widgets use.</summary>
+    private static HashSet<(string Plugin, string Widget)> UsedWidgets(IEnumerable<WidgetConfig> widgets)
+    {
+        var used = new HashSet<(string, string)>();
+        foreach (var w in widgets)
+            if (PluginIds.TryParseWidgetType(w.Type, out var p, out var wid)) used.Add((p, wid));
+        return used;
+    }
+
+    /// <summary>
+    /// What <c>/api/config</c> tells a phone about plugins: only the plugins that are on, whose files still match the
+    /// approval, and that a widget on an enabled page of <em>this</em> phone uses (a Smart Stack's cards included), with
+    /// the widgets it uses. The same test as <see cref="Bundle"/>, narrowed to the phone's own pages. A plugin that is off,
+    /// changed, not approved or unused is not named at all, so the phone cannot tell it from one that is not installed.
+    /// </summary>
+    public IReadOnlyList<PluginAnnouncement> Announce(AgentConfig config, string? deviceId)
+    {
+        var used = UsedWidgets(config.PagesFor(deviceId).Where(p => p.Enabled).SelectMany(p => p.Widgets ?? []).SelectMany(w =>
+            new[] { w }.Concat(StackWidgets.Children(w).Where(c => c.Enabled).Select(c => new WidgetConfig { Type = c.Type }))));
+        var result = new List<PluginAnnouncement>();
+        foreach (var e in _entries)
+        {
+            if (e.Plugin is not { } plugin || e.Problem is not null || StatusOf(e, config.Plugins) != PluginStatus.On) continue;
+            var widgets = plugin.Manifest.Widgets.Select(w => w.Id).Where(w => used.Contains((plugin.Manifest.Id, w))).ToList();
+            if (widgets.Count > 0) result.Add(new PluginAnnouncement(plugin.Manifest.Id, plugin.Rev, plugin.Manifest.Api, widgets));
+        }
+        return result;
     }
 
     private static void WriteFiles(string root, IReadOnlyDictionary<string, byte[]> files)
