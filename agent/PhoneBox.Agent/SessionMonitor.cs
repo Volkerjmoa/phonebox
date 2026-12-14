@@ -621,6 +621,20 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var turnEnded = !recentWrite && endedAt is not null;
                 var endOk = endedAt?.Ok ?? false;
                 var status = turnEnded ? (endOk ? "completed" : "failed") : "busy";
+                string? outcome = turnEnded ? (endOk ? "completed" : "failed") : null;
+                // A transcript's terminal record ends one turn, not the chat: WorkBuddy keeps the session
+                // recorded as working/active while the user may still send another message. Its own store is
+                // the authority on whether the chat is over, so a finished turn there still reads busy —
+                // otherwise the phone shows a green "completed" row for a chat that is still running, and
+                // rings a finish chime for a conversation that never ended. Only a store that answers with
+                // an explicit in-progress state overrides the transcript; a missing/old/locked store (null)
+                // or a terminal one keeps the transcript's verdict, so this never hides a real finish.
+                if (status is "completed" or "failed"
+                    && WorkBuddyLiveStatus.Status(home, id) is "working" or "active" or "pending" or "in_progress")
+                {
+                    status = "busy";
+                    outcome = null;
+                }
                 var since = turnEnded && endedAt is { } e && e.At <= written && e.At >= now - windowMs
                     ? e.At
                     : written;
@@ -636,7 +650,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     // the age of an earlier finish instead of the age of the activity in progress.
                     // Only a finished turn takes its Since from its own end.
                     WaitingFor: null, Since: since, StartedAt: 0,
-                    Outcome: turnEnded ? (endOk ? "completed" : "failed") : null,
+                    Outcome: outcome,
                     // no pid: this reader never saw the process, and a made-up one would be checked against a
                     // stranger's process (see ProcessMonitor, which names a process by the rows' pids).
                     // The row also carries no Recent flag: the status files' flag means "the feed
