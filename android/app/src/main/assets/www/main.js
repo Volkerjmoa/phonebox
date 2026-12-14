@@ -2978,6 +2978,12 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
 
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
+let pageJumping = false;   // a fade/zoom jump (below) is running: another jump just lands instantly
+/** The configured animation for programmatic page changes: the smooth scroll stays the default (#1044). */
+const pageAnimation = () => {
+  const mode = cfg.display?.pageAnimation;
+  return mode === 'fade' || mode === 'zoom' ? mode : 'slide';
+};
 export function goPage(i, instant = false) {
   i = Math.max(0, Math.min(pages.length - 1, i));
   // only a move to another page: staying put (a resize, the current page's tile) must leave no mark behind
@@ -2985,12 +2991,33 @@ export function goPage(i, instant = false) {
   if (i !== curPage) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
   if (curPage >= 0 && i !== curPage && pagePaused) setPagePaused(false, { feedback: false, resume: false });
   if (!instant && scrollBehavior() === 'smooth') { pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
-  // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
-  pager.style.scrollSnapType = 'none';
-  pager.scrollLeft = i * pageWidth();
-  onScroll();
-  clearTimeout(snapTimer);
-  snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+  const jump = () => {
+    // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
+    pager.style.scrollSnapType = 'none';
+    pager.scrollLeft = i * pageWidth();
+    onScroll();
+    clearTimeout(snapTimer);
+    snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+  };
+  // Fade/Zoom apply to the jumps a finger did not drag (dots far away, overview, keys, rules, idle return,
+  // /api/goto): fade or scale out, land, and come back in. A swipe's own landing above keeps the slide.
+  const anim = pageAnimation();
+  if (i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function' && !pageJumping) {
+    pageJumping = true;
+    const fade = anim === 'fade';
+    const out = pager.animate(fade ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }],
+      { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    const swap = () => {
+      jump();
+      const back = pager.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 180, easing: 'ease-out' });
+      out.cancel();
+      whenDone(back, () => { pageJumping = false; });
+    };
+    whenDone(out, swap);
+    return;
+  }
+  jump();
 }
 
 export function gotoPageRef(ref) {
