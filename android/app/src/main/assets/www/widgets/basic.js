@@ -1302,6 +1302,8 @@ W.sessions = {
     let histBeforeMs = null;
     let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
     let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
+    let histPending = false; // synchronous in-flight guard: a rapid second click cannot start a parallel read
+    let histFetchSeq = 0; // only the newest in-flight fetch may clear the guard (#1693)
     let histTitlesOn = cfg.workBuddy?.shareSessionTitles === true;
     const histIds = new Set(); // dedupe by id: a row may appear both live and in history, or across overlapping pages
     const histStatus = (s) => s === 'completed' ? t('sess.completed')
@@ -1330,13 +1332,21 @@ W.sessions = {
       // Keep only the rows on append: a previous page's "more" (or a failure's "Retry") must never be carried
       // forward, so at most one action button ever sits at the end of the list. #1693
       const kids = append ? Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row')) : [];
-      for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
+      // A WorkBuddy chat still live is already drawn in the session list above; if the same id also comes back in
+      // this page it must not be drawn a second time below. Build the set fresh from the current live frame on
+      // every render and filter against it, but do NOT add these ids to histIds: once a chat leaves the live list
+      // it is history again and must be allowed back in. Only WorkBuddy rows are live candidates — match on the
+      // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
+      const liveIds = new Set((D.work?.sessions || [])
+        .filter((s) => (s.tool === 'workbuddy' || !s.tool) && String(s.id || '').startsWith('workbuddy:'))
+        .map((s) => s.id));
+      for (const r of data.items || []) if (!liveIds.has(r.id) && !histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
       // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
       // are read, so total-loaded can neither reliably show nor hide the button. #1693
       if (data.next) {
         const more = h('button', 'wb-history-more', tp('Load more'));
         more.type = 'button';
-        more.addEventListener('click', () => histFetch(true));
+        more.addEventListener('click', () => { if (!histPending) histFetch(true, more); });
         kids.push(more);
       } else if (!kids.length) {
         kids.push(h('div', 'empty', tp('No history yet')));
@@ -1357,15 +1367,33 @@ W.sessions = {
       kids.push(h('div', 'empty', tp('The computer did not answer')));
       const retry = h('button', 'wb-history-more', tp('Retry'));
       retry.type = 'button';
-      retry.addEventListener('click', () => { histLoaded = true; histFetch(append); });
+      // the click handler re-checks the guard too: dispatchEvent can fire on a disabled button, and a second
+      // click landing before this one's fetch settles must not start a parallel first-page read. #1693
+      retry.addEventListener('click', () => {
+        if (histPending) return;
+        histLoaded = true;
+        histFetch(append, retry);
+      });
       kids.push(retry);
       histBody.replaceChildren(...kids);
     };
-    const histFetch = (append) => {
+    // `btn` is the button that triggered this fetch, disabled synchronously until it settles. `force` is only
+    // for the title-switch refetch, which deliberately supersedes an older in-flight answer.
+    const histFetch = (append, btn, force) => {
+      if (histPending && !force) return;
+      const seq = ++histFetchSeq;
+      histPending = true;
+      if (btn) btn.disabled = true;
       if (!append) { histIds.clear(); histCursor = null; histBeforeMs = null; }
       const q = '?window=d7' + (append && histCursor ? '&beforeMs=' + histBeforeMs + '&beforeId=' + encodeURIComponent(histCursor.split(':')[2]) : '');
       const gen = histGen;
-      api('/work/history' + q, 'GET', 5000).then((data) => histRender(data, append, gen), () => histFail(append, gen));
+      api('/work/history' + q, 'GET', 5000).then((data) => histRender(data, append, gen), () => histFail(append, gen))
+        .finally(() => {
+          // a newer fetch (the title-switch refetch) owns the guard now; its predecessor must not free it
+          if (seq !== histFetchSeq) return;
+          histPending = false;
+          if (btn) btn.disabled = false;
+        });
     };
     histToggle.addEventListener('click', () => {
       histOpen = !histOpen;
@@ -1635,7 +1663,8 @@ W.sessions = {
           histBeforeMs = null;
           histLoaded = false;
           histBody.replaceChildren();
-          if (histOpen) { histLoaded = true; histFetch(false); }
+          // a title flip supersedes the older answer on purpose: force past the in-flight guard (#1693)
+          if (histOpen) { histLoaded = true; histFetch(false, null, true); }
         }
         histWrap.hidden = !wbOn;
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame

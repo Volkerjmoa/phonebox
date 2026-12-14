@@ -171,9 +171,9 @@ public static class WorkBuddyHistory
         if (beforeMs.HasValue)
             where += " AND (last_activity_at < $beforeMs OR (last_activity_at = $beforeMs AND id < $beforeId))";
 
-        // Never SELECT the title column when the share switch is off, even if the store has one: not reading it
-        // is the privacy promise, not just hiding it after the read.
-        var sql = $"SELECT id, status, last_activity_at{(titles && hasTitle ? ", title" : ", NULL AS title")} "
+        // never name the title column unless both the store has it and the titles switch allows it: an off
+        // switch must not read that column at all ("off means forgotten"), not merely drop it after reading.
+        var sql = $"SELECT id, status, last_activity_at{((titles && hasTitle) ? ", title" : ", NULL AS title")} "
                 + $"FROM sessions WHERE {where} "
                 + "ORDER BY last_activity_at DESC, id DESC LIMIT $page";
         var rows = new List<WorkBuddyHistoryRow>();
