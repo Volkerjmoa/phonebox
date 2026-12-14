@@ -162,12 +162,15 @@ public static class KeySender
     /// media keys and the right-hand Ctrl / Alt with E0; the arrows and the Home/End block share their codes with the
     /// keypad, so they still come from the list above. With <paramref name="scanCodes"/> the virtual key is left out and
     /// the event is flagged as a hardware scan code (the extended ones as the E0 prefix), which is what a game that reads
-    /// raw scan codes expects.
+    /// raw scan codes expects; a key with no scan code on this layout stays a virtual-key event.
     /// </summary>
     internal static WinKeyEvent MakeKeyEvent(byte vk, bool up, bool forceExtended, bool scanCodes, Func<byte, uint> scanOf)
     {
         var sc = scanOf(vk);
         if (scanCodes && vk == 0x2C) sc = 0xE037; // Print Screen: Windows maps it to the 0x54 of Alt+PrintScreen (SysRq); the key itself is E0 37
+        // a key the keyboard layout has no physical key for maps to scan code 0, which as a scan-code event is no key at all:
+        // that one stays a virtual-key event
+        if ((sc & 0xFF) == 0) scanCodes = false;
         var extended = forceExtended || Extended(vk) || (sc >> 8) is 0xE0 or 0xE1;
         var flags = (up ? KeyEventUp : 0u) | (extended ? KeyEventExtended : 0u) | (scanCodes ? KeyEventScanCode : 0u);
         return new WinKeyEvent(scanCodes ? (ushort)0 : vk, (ushort)(sc & 0xFF), flags);

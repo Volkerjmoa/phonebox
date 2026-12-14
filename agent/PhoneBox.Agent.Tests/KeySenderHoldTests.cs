@@ -101,6 +101,14 @@ public class KeySenderHoldTests
         Assert.Equal(KeySender.KeyEventScanCode | KeySender.KeyEventExtended, e.Flags);
     }
 
+    [Fact]
+    public void AKeyWithNoScanCodeOnThisLayoutStaysAVirtualKeyEvent()
+    {
+        var e = KeySender.MakeKeyEvent(0xBB, up: false, forceExtended: false, scanCodes: true, _ => 0);
+        Assert.Equal((ushort)0xBB, e.Vk);
+        Assert.Equal(0u, e.Flags & KeySender.KeyEventScanCode);
+    }
+
     private sealed class Wire
     {
         public readonly List<string> Log = [];
