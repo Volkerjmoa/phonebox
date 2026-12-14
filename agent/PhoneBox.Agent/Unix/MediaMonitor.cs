@@ -530,9 +530,10 @@ public sealed class MediaMonitor : BackgroundService
             // name the track: keying on it reset the position and dropped the artwork each time playback was toggled.
             // Chrome does the same every second or two while a video plays (Chrome 158 on macOS 27: checked), at times
             // without the artwork in that update, so the cover was dropped and its artId moved on about once a second
-            // and the phone kept reloading it. The artist and album (with the title in sourceKey) still tell apart two
-            // tracks of the same name.
-            if (bundle is "com.spotify.client" or "com.google.Chrome" && uniqueId.Length == 0)
+            // and the phone kept reloading it. Deezer (8.0.10, Electron 38, on macOS 27: checked) publishes a new one about
+            // once a second, each first without the artwork. The artist and album (with the title in sourceKey) still tell
+            // apart two tracks of the same name.
+            if (bundle is "com.spotify.client" or "com.google.Chrome" or "com.deezer.deezer-desktop" && uniqueId.Length == 0)
                 itemId = Str("Artist", "artist") + "\n" + Str("Album", "album");
             var positionKey = sourceKey + "\n" + itemId;
             var now = sampledAt ?? DateTimeOffset.UtcNow;
@@ -567,7 +568,10 @@ public sealed class MediaMonitor : BackgroundService
                     _macPositionMs = MediaTimeline.AdvancePositionMs(_macPositionMs, (now - _macPositionAt).TotalMilliseconds, true, _macLastRate, durationMs);
                 _macLastRawPositionMs = rawPosition;
             }
-            else if (publishedAt is { } at2)
+            // Spotify and Music can publish ElapsedTime 0 for the whole track with a Timestamp that is not when that 0 was
+            // true (Spotify on macOS 26: checked, a Timestamp older than the track itself), so counting from it runs ahead
+            // of the song. Their own player position is asked for instead, as when there is no Timestamp at all.
+            else if (publishedAt is { } at2 && !(rawPosition == 0 && bundle is "com.spotify.client" or "com.apple.Music"))
             {
                 _macPositionMs = MediaTimeline.AdvancePositionMs(rawPosition, (now - at2).TotalMilliseconds, playing, playbackRate, durationMs);
                 _macLastRawPositionMs = rawPosition;
@@ -583,6 +587,8 @@ public sealed class MediaMonitor : BackgroundService
                     _macAnchorPlaying = playing;
                     _macAnchorAt = now; // also after a refusal: it is not asked again every second
                     if (AppPosition(bundle) is { } fromPlayer) { _macPositionMs = fromPlayer; _macLastRawPositionMs = rawPosition; }
+                    else if (publishedAt is { } at3) // the player refused: the Timestamp is the best there is
+                        _macPositionMs = MediaTimeline.AdvancePositionMs(rawPosition, (now - at3).TotalMilliseconds, playing, playbackRate, durationMs);
                 }
             }
             _macPositionAt = now;
