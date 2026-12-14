@@ -58,7 +58,7 @@ output port. Missing integrations display their setup state. See the [setup and 
 
 ## Pages & templates
 
-Every page is a 12 × 6 grid. Start a page from one of the 33 templates (or from scratch) and change anything.
+Every page is a 12 × 6 grid. Start a page from one of the 34 templates (or from scratch) and change anything.
 
 | | |
 |---|---|
@@ -374,7 +374,8 @@ Redirect or discard the command's output if you do not want account details reco
 **Native Antigravity quotas** use a running app/hub's advertised HTTP port and CSRF token, the HTTPS port of newer IDE
 servers (2.32 picks it at start-up, so the agent tries the loopback ports that server process listens on and accepts
 its self-signed certificate only for loopback addresses), or a signed-in `agy` CLI (1.1.11 or later). The CLI fallback
-runs `agy -p /usage --output-format json`, without a model prompt, and also finds `agy` when its folder is not on
+runs `agy usage --json` (agy 1.5.22 or later) or `agy -p /usage --output-format json` (older versions), without a
+model prompt, and also finds `agy` when its folder is not on
 PATH: in `%USERPROFILE%\.gemini\bin`, where the current Windows installer and its self-update put it, in
 `%LOCALAPPDATA%\agy\bin` from older Windows installers, and in `~/.gemini/bin` on macOS and Linux. To sign in, run
 `agy` in a terminal, by its full path when its folder is not on PATH (for example `%USERPROFILE%\.gemini\bin\agy.exe`
@@ -578,7 +579,12 @@ section.
 
 - **Pages**: add pages from templates, reorder, show/hide, export and import them as files, choose how long each page
   may stay before the panel goes home; arrange widgets on a phone-sized canvas (drag to move, drag
-  the corner to resize) and set their options. The widget palette is grouped by category and searchable.
+  the corner to resize) and set their options. The widget list is grouped by category and searched by words in any
+  order ("weather forecast"; every word must match the name, description, type or category, in the panel language or in
+  English, accents ignored), with category chips and the widgets the page already has under **On this page**; the ones
+  you added last come first under **Recently used** (kept in this browser). Click a widget to add it in the first free
+  spot, or drag it onto the canvas to place it on the cell you drop it on (it moves in at an edge, shrinks toward its
+  minimum size when it has to, and is refused on a taken cell). `/` jumps to the search; the arrow keys move over the list.
   Drop a widget onto another of the same size to swap their positions.
   **Landscape** and **Upright** switch the canvas between the two ways the phone can be held. Upright, a page is
   packed automatically from its landscape layout, as the panel does it; move or resize a widget there and the page
@@ -1167,6 +1173,7 @@ To show whether a GitHub Copilot CLI session is working or waiting for you (also
 | the CPU stays above a percentage for 15 s | |
 | the CPU temperature stays at or above a limit (85 °C by default) for 15 s, read from the hardware sensors; no reading, no trigger | |
 | the phone's battery temperature is at or above a limit (40 °C by default), from the battery report the Android app sends every 30 s; a report older than 3 minutes no longer counts. The iOS app sends no battery report, so this never fires for an iOS panel | |
+| the phone's battery level is at or below a limit (20 % by default) while the phone is not charging (it ends as soon as charging starts, so to act while the phone charges use Battery care), or at or above a limit (80 % by default), charging or not: from the same battery report, so a report older than 3 minutes no longer counts and an iOS panel never triggers them | |
 | you have been away from the keyboard for N minutes | |
 | it is between two times (`22:00-07:00`) | |
 | a pushed value is on, or above / at least / below / at most / equal to a value (a webhook from Home Assistant, a doorbell…) | run a shortcut |
@@ -1180,6 +1187,12 @@ Every rule can also be limited to **some days** and **some hours**, act only whe
 **hold** for N seconds after its condition ends (it stays active, so a page or a pushed value stays too; without a hold a
 rule ends 4 s after its condition), **rest** for a while before acting again, and has a **priority** and its own
 **countdown** for page switches.
+
+**A sentence under each rule.** Under every rule, **Settings › Rules** writes in plain words what it does, from its own
+settings and in the language of the page, and keeps it up to date while you edit: *When the CPU load is 90% or higher
+for 30 s, show the notification “CPU busy”. It stays active for 20 s after the condition ends. Only on Mon, Tue.* It
+reads out groups, **not**, the wait, the hold, the days and hours, the rest time and the undo of a **while active** rule,
+and the CPU's own 15 s wait. It is only a description: nothing in it is saved or sent anywhere.
 
 **More than one condition.** **+ Condition** next to a rule's condition turns it into a group: **all of these are
 true** (and) or **any of these is true** (or). **+ Group** puts a group inside a group, up to three levels, and a rule

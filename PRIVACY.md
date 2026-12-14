@@ -106,6 +106,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Phones on USB**: for **Disconnect** in Settings › System › Phones, the agent keeps in `usb-phones.json`, next to
   `config.json` and readable only by you, each phone's adb serial with the PhoneBox device ids its app has sent over
   USB, and in `blocked-usb.json` the serials of disconnected phones until **Allow**. Neither file leaves this computer.
+- **Phone names in Settings** (Settings › Phone connection): while the settings page is open (or another program on this
+  computer asks the agent's local `/api/info`, as the installers' health check does), the agent asks each phone adb
+  lists, over adb and about once per connection and every 30 minutes, for its serial number, model and the name set on it
+  (`getprop ro.serialno`, `getprop ro.product.model` and `settings get global device_name`), to show the name beside the
+  serial and to see that two adb entries are one phone. Ignored devices are asked too. The answers stay in the agent's
+  memory for as long as adb lists the phone, are not written to disk or the log, and go only to this computer's local
+  port (never to a phone or over Wi-Fi). The Settings › Phones card shows each phone's app version, taken from the version
+  the app sends in its own requests.
 - **Game library**: the Game library widget reads Steam's own files on this computer (the installed games' manifests,
   `localconfig.vdf` for when each was last played, covers from Steam's library cache, and the game running now). On
   Windows it also reads what the Epic Games Launcher (its manifests), the EA app, GOG Galaxy, Ubisoft Connect and the
@@ -366,7 +374,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   reads the phone's clipboard only when you ask it to (Send to Mac in the text-selection menu, the Share sheet, a
   Quick Settings tile or a button on the service's notification); it never sends a clip Android marks as sensitive.
   Text that another app hands to Send to Mac (the selection menu, the Share sheet) is shown first and sent only when
-  you tap **Send to Mac**. To pick up again after a dropped connection, the phone keeps the number of the last
+  you tap **Send to Mac**. **Paste a pairing link** (in the app's Wi-Fi connection screen, for pairing without a
+  camera) reads the clipboard once, when you tap it, and only checks whether it holds a PhoneBox pairing link: any
+  other text is dropped at once, and a link is shown for your confirmation and then used only to pair, never logged
+  or stored. To pick up again after a dropped connection, the phone keeps the number of the last
   clipboard event in memory (not the text) and sends it when it reconnects. **On Android 9 and older, every app on the
   phone can read the clipboard at any time**, not only the app in front: there, text you copy on the Mac is readable
   by all apps installed on the phone. Android 10 and later let only the app in front (and the keyboard) read it.
