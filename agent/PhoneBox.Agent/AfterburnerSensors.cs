@@ -12,7 +12,7 @@ namespace PhoneBox.Agent;
 internal static class AfterburnerSensors
 {
     internal const uint Signature = 0x4D41484D;    // 'MAHM'; 0xDEAD while Afterburner shuts down
-    internal const uint MinVersion = 0x00020000;   // v2.0: the layout below
+    internal const uint SupportedMajor = 2;        // v2.x: the layout below; another major version may move the fields
     internal const int NameLength = 260;           // MAX_PATH
     internal const int DataOffset = 5 * NameLength; // after name, units, localized name, localized units and format
     internal const int MinEntrySize = DataOffset + 24; // data, min, max, flags, gpu, source id
@@ -49,7 +49,7 @@ internal static class AfterburnerSensors
     internal static (double? Temp, double? Power) Parse(ReadOnlySpan<byte> mem)
     {
         if (mem.Length < 32) return (null, null);
-        if (U32(mem, 0) != Signature || U32(mem, 4) < MinVersion) return (null, null);
+        if (U32(mem, 0) != Signature || U32(mem, 4) >> 16 != SupportedMajor) return (null, null);
         var headerSize = U32(mem, 8);
         var count = U32(mem, 12);
         var entrySize = U32(mem, 16);

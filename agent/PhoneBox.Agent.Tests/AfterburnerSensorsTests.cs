@@ -70,10 +70,18 @@ public sealed class AfterburnerSensorsTests
     [Theory]
     [InlineData(0xDEADu, 0x00020000u)]      // Afterburner is shutting down
     [InlineData(AfterburnerSensors.Signature, 0x00010000u)] // the older v1 layout
+    [InlineData(AfterburnerSensors.Signature, 0x00030000u)] // a future major version may move the fields
     public void AnUnknownOrClosingMemoryGivesNothing(uint signature, uint version)
     {
         var mem = Memory(signature, version, new Entry("CPU temperature", 55f, AfterburnerSensors.SrcCpuTemp));
         Assert.Equal(((double?)null, (double?)null), AfterburnerSensors.Parse(mem));
+    }
+
+    [Fact]
+    public void AMinorVersionOfTheSameLayoutIsRead()
+    {
+        var mem = Memory(AfterburnerSensors.Signature, 0x00020001, new Entry("CPU temperature", 55f, AfterburnerSensors.SrcCpuTemp));
+        Assert.Equal(((double?)55.0, (double?)null), AfterburnerSensors.Parse(mem));
     }
 
     [Fact]
