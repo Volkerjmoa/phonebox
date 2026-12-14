@@ -24,6 +24,17 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   once (a file held open by another program) is no longer sent, and the deletion is retried the next time that page's
   picture is requested or the settings are saved. If even a marker for it can't be written, it is still not sent for the
   rest of that run.
+- **Plugins**: a plugin you install in **Settings › Plugins** is kept in `<config dir>/plugins/<id>` on this computer, and
+  what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
+  plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
+  pages and pictures, its declared reads, its own widget texts and icon) sent only to your own phone over USB or the paired
+  Wi-Fi link, when a page of that phone uses one of its widgets. On the phone a plugin gets only the pushed values and
+  readings it lists, shown to you before you switch it on, plus its own widget options. It cannot reach the computer or other
+  widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
+  settings, and what you type into it, off your phone through side channels browsers leave open; install plugins only from
+  people you trust. A plugin that lists the playing media (app, title and artist) is marked as reading personal data when
+  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, plugins are off and their
+  widgets say so.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **Command Code account**: if you use the Command Code quota card, the agent reads the account summary the Command Code app

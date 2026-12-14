@@ -2,6 +2,19 @@
 
 ## Unreleased
 
+- **Plugins: the widget on the phone and the panel (#40)**: a plugin you switched on now shows up on the phone. The
+  agent tells each phone which plugins it may fetch (only those that are on, whose files still match what you approved and
+  that a page of that phone uses) and serves a plugin's files to the paired phone over USB or Wi-Fi, to nobody else. The
+  widget runs in a sandboxed frame inside a second frame the panel writes: no network, no storage, no popups and no way to
+  navigate, so a plugin that sets its own address (also to one that answers with nothing) is stopped before a request
+  leaves. It is given its own options, the pushed values whose keys it declared and the readings it declared, and nothing
+  else, at most once a second. When the plugin is off, removed, changed or not installed, the widget (and a Smart Stack
+  card) says so instead of "Unknown widget"; a plugin that tries to leave its frame, or after two panel hangs, stays
+  paused on that phone until its files change; and where the engine cannot hold a plugin in its frame, plugins are off on
+  that device with a reason. A plugin's own translations now show in Settings (its name, description, widget names and
+  option labels) and its layout minimum size applies. The live preview shows plugin widgets of the plugins that are on.
+  Not in this step: the app's own check for a panel that stops answering for 15 seconds, and the iOS navigation filter.
+  Translated into all 25 languages.
 - **Settings: a setup guide for a new install**: on a computer that no phone has connected to yet and whose pages are
   still the ones PhoneBox ships, **Settings › Pages** opens with a **Set up PhoneBox** card above the page tabs, in three
   steps. **Connect your phone** shows the USB state as it changes (plug in, tap Allow on the phone, install the app) or,
