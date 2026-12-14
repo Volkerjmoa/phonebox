@@ -38,20 +38,7 @@ public static class Catalog
     /// or not that plugin is installed and on: a layout keeps such a widget, and the panel shows a placeholder for it.</summary>
     public static bool IsWidget(string type) => Sizes.ContainsKey(type) || PluginIds.IsWidgetType(type);
 
-    /// <summary>The minimum sizes of installed plugins' widgets, one set per plugin store (an agent has one; tests make
-    /// many, so they do not share a table). A plugin that is not installed has none: its widget is (1, 1).</summary>
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, IReadOnlyDictionary<string, (int MinW, int MinH)>> PluginSizes = new();
-
-    public static void SetPluginSizes(object owner, IReadOnlyDictionary<string, (int MinW, int MinH)> sizes) => PluginSizes.AddOrUpdate(owner, sizes);
-
-    public static (int MinW, int MinH) MinSize(string type)
-    {
-        if (Sizes.TryGetValue(type, out var s)) return s;
-        if (PluginIds.IsWidgetType(type))
-            foreach (var (_, sizes) in PluginSizes)
-                if (sizes.TryGetValue(type, out var own)) return own;
-        return (1, 1);
-    }
+    public static (int MinW, int MinH) MinSize(string type) => Sizes.TryGetValue(type, out var s) ? s : (1, 1);
 
     public static TemplateDef? Template(string? id) => id is null ? null : Templates.FirstOrDefault(t => t.Id == id);
 

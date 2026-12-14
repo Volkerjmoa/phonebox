@@ -116,11 +116,6 @@ public sealed class PluginStore
             }
             _entries = entries;
             _bundles.Clear();
-            // a widget's own minimum size for the layout checks: every plugin that loads, on or off, so a layout saved
-            // while it is off is not narrower than the widget can be drawn
-            Catalog.SetPluginSizes(this, entries.Where(x => x.Plugin is not null && x.Problem is null)
-                .SelectMany(x => x.Plugin!.Manifest.Widgets.Select(w => (Type: PluginIds.WidgetType(x.Plugin.Manifest.Id, w.Id), w.MinW, w.MinH)))
-                .ToDictionary(x => x.Type, x => (x.MinW, x.MinH)));
             var error = _config.UpdatePlugins(approvals =>
             {
                 var changed = false;

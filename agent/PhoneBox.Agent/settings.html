@@ -4104,7 +4104,7 @@ async function refreshCatalog() {
 
 function pluginBlock(e, i) {
   const p = e.plugin;
-  const name = p ? pluginText(p.strings, 'name', p.name) : e.id;
+  const name = p ? p.name : e.id;
   const key = pluginDomKey(e, i);
   const nameId = 'plugin-label-' + key;
   const state = e.status; // on, off, notApproved, changed, invalid
@@ -4113,10 +4113,10 @@ function pluginBlock(e, i) {
     h('span', { class: 'plug-name', id: nameId }, name),
     h('span', { class: 'pill' + (state === 'on' ? ' on' : '') }, h('i'), t('s.plugins.status.' + state)),
     p ? h('span', { class: 'plug-meta' }, t('s.plugins.meta', { version: p.version, author: p.author, license: p.license })) : null)];
-  if (p?.description) kids.push(h('p', { class: 'hint', style: { margin: '6px 0 0' } }, pluginText(p.strings, 'description', p.description)));
+  if (p?.description) kids.push(h('p', { class: 'hint', style: { margin: '6px 0 0' } }, p.description));
   if (p) {
     kids.push(h('p', { class: 'plug-meta', style: { margin: '8px 0 0' } }, t('s.plugins.reads')), pluginReadsList(p.reads));
-    if (p.widgets?.length) kids.push(h('p', { class: 'plug-meta', style: { margin: '6px 0 0' } }, t('s.plugins.widgetsLine', { names: p.widgets.map((w) => pluginText(p.strings, `widgets.${w.id}.name`, w.name)).join(', ') })));
+    if (p.widgets?.length) kids.push(h('p', { class: 'plug-meta', style: { margin: '6px 0 0' } }, t('s.plugins.widgetsLine', { names: p.widgets.map((w) => w.name).join(', ') })));
   }
   if (e.problem) kids.push(h('p', { class: 'plug-problem' }, pluginMessage(e.problem.code, e.problem.detail)));
   else if (state === 'changed') kids.push(h('p', { class: 'plug-problem' }, t('s.plugins.dlg.changedSince')));
@@ -4267,8 +4267,8 @@ function pluginDialog({ mode, plugin: p, update, approved, token, id, opener }) 
     } }, t('s.plugins.copy'));
     dl.append(h('dt', {}, t('s.plugins.f.homepage')), h('dd', {}, p.homepage, copy));
   }
-  const body = [h('h3', { id: 'pluginDlgTitle', tabindex: '-1' }, t('s.plugins.dlg.' + mode)), h('p', { class: 'plug-name', style: { margin: '0' } }, pluginText(p.strings, 'name', p.name))];
-  if (p.description) body.push(h('p', { class: 'hint', style: { margin: '2px 0 0' } }, pluginText(p.strings, 'description', p.description)));
+  const body = [h('h3', { id: 'pluginDlgTitle', tabindex: '-1' }, t('s.plugins.dlg.' + mode)), h('p', { class: 'plug-name', style: { margin: '0' } }, p.name)];
+  if (p.description) body.push(h('p', { class: 'hint', style: { margin: '2px 0 0' } }, p.description));
   body.push(dl);
   const added = (push, state) => {
     if (!push.length && !state.length) return;
@@ -4346,7 +4346,7 @@ function dropPluginWidgets(id) {
 }
 function removePlugin(e, opener) {
   if (pluginBusy) return;
-  const name = e.plugin ? pluginText(e.plugin.strings, 'name', e.plugin.name) : e.id;
+  const name = e.plugin ? e.plugin.name : e.id;
   const used = countPluginWidgets(e.id);
   const alsoBox = h('input', { type: 'checkbox', id: 'pluginRemoveWidgets' });
   $('modalBody').replaceChildren(h('div', { class: 'plug-dlg' },
@@ -7342,30 +7342,6 @@ function renderLhmSetup() {
 // tc() with {name} placeholders filled in after the lookup; a declaration so code above may call it too
 function tcv(s, vars) { return Object.entries(vars).reduce((r, [k, v]) => r.split(`{${k}}`).join(String(v)), tc(s)); }
 
-// A plugin's own text (docs/PLUGINS-DESIGN.md section 8): the language of this page as the plugin ships it (exact code,
-// then its base, as pt-BR then pt), then the plugin's English, then the manifest's own English text. Always shown as text.
-function pluginText(strings, key, fallback) {
-  const lang = window.PhoneBoxI18n ? window.PhoneBoxI18n.getLang() : 'en';
-  for (const code of [lang, lang.includes('-') ? lang.slice(0, lang.indexOf('-')) : '', 'en']) {
-    const value = code && strings && strings[code] ? strings[code][key] : undefined;
-    if (typeof value === 'string' && value) return value;
-  }
-  return fallback;
-}
-function localizePluginWidget(w, strings) {
-  if (!strings) return;
-  const wid = String(w.type).split(':')[2];
-  w.plugin.name = pluginText(strings, 'name', w.plugin.name);
-  w.name = pluginText(strings, `widgets.${wid}.name`, w.name);
-  w.desc = pluginText(strings, `widgets.${wid}.desc`, w.desc);
-  for (const o of w.options || []) {
-    const at = `widgets.${wid}.options.${o.key}`;
-    if (o.label) o.label = pluginText(strings, at + '.label', o.label);
-    if (o.section) o.section = pluginText(strings, at + '.section', o.section);
-    for (const c of o.choices || []) if (c[1]) c[1] = pluginText(strings, `${at}.choices.${c[0]}`, c[1]);
-  }
-}
-
 /** The catalog ships English names, descriptions and option labels; translate a copy so every render site
  *  keeps working unchanged. The English original stays in catalogRaw for the next language switch. */
 let catalogRaw = null;
@@ -7376,9 +7352,8 @@ function localizeCatalog() {
   catalog.maxRows = catalog.maxRows || 18;
   for (const w of catalog.widgets) {
     w.category = tc(w.category);
-    // a plugin's names, descriptions and labels are its own words: a built-in widget's translation must not replace them,
-    // and its own translations (locales/<code>.json) are used instead (docs/PLUGINS-DESIGN.md section 8)
-    if (w.plugin) { localizePluginWidget(w, catalog.pluginStrings?.[w.plugin.id]); continue; }
+    // a plugin's names, descriptions and labels are its own words: a built-in widget's translation must not replace them
+    if (w.plugin) continue;
     w.name = tc(w.name);
     w.desc = tc(w.desc);
     for (const o of w.options || []) {

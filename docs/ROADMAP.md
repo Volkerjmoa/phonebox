@@ -58,13 +58,14 @@ people who proposed or prototyped something are credited in the [changelog](../C
   [#46](https://github.com/ersinkoc/phonebox/pull/46)). The first stage is declarative, with no `exec` or `http`; data
   from a script the plugin ships ([#974](https://github.com/ersinkoc/phonebox/issues/974)) is judged after it ships.
   Progress, by the pull requests in `docs/PLUGINS-DESIGN.md` section 11: 1 (the agent's store and routes) is in 0.11.2;
-  2 (Settings › Plugins and the layout editor's catalog) is in 0.11.3; 3 (delivery to the phone, the panel widget, its
-  sandbox, a plugin's own translations in Settings and its own minimum size in the layout checks) is in review; 4 (the
-  author guide and an example) is next. Left from 3: the Android app's check for a panel that does not answer
-  `evaluateJavascript` for 15 seconds (reload it, which the panel's own hang recovery already counts), the iOS
-  `WKNavigationDelegate` that cancels subframe navigations, a run of the sandbox self-test on an Android 5/6 WebView, an
-  iPhone and a phone (only Chromium was tried), and a way to remove a folder whose name is not a plugin id without
-  leaving Settings.
+  2 (Settings › Plugins and the layout editor's catalog) is in 0.11.3; 3 (delivery to the phone, the panel widget and its
+  sandbox) is in review; 4 (the author guide and an example) is next. Left from 3 (kept out to keep that pull request
+  under the size limit): a plugin's own translations in Settings (section 8: the card, the dialogs, the widget list and
+  the option editor) and the agent's layout checks using a plugin widget's own minimum size. Also left: the Android
+  app's check for a panel that does not answer `evaluateJavascript` for 15 seconds (reload it; the panel's own hang
+  recovery already counts such a reload), the iOS `WKNavigationDelegate` that cancels subframe navigations, a run of the
+  sandbox self-test on an Android 5/6 WebView, an iPhone and a phone (only Chromium was tried), and a way to remove a
+  folder whose name is not a plugin id without leaving Settings.
 
 - **Settings redesign** (analysis and plan: [SETTINGS-REDESIGN.md](SETTINGS-REDESIGN.md)): a searchable widget
   catalog, an easier layout editor and a first-run guide, without a rewrite. Next steps, in order, each its own pull

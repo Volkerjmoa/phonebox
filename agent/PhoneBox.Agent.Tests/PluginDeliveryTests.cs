@@ -244,49 +244,4 @@ public class PluginDeliveryTests
         // no label, section or condition text: those are for Settings
         Assert.DoesNotContain("Station key", options[0].GetRawText());
     }
-
-    // ------------------------------------------------------------------ the strings Settings uses
-
-    [Fact]
-    public void TheCatalogCarriesTheSettingsStringsOfPluginsThatAreOnWithoutTheFrameStrings()
-    {
-        using var env = new Env();
-        var store = env.Installed();
-        using (var off = JsonDocument.Parse(PluginCatalog.Json(store, env.Config.Get())))
-            Assert.Empty(off.RootElement.GetProperty("pluginStrings").EnumerateObject());
-        store.SetEnabled("weather-station", true, store.Entries[0].Plugin!.Hash);
-        using var on = JsonDocument.Parse(PluginCatalog.Json(store, env.Config.Get()));
-        var strings = on.RootElement.GetProperty("pluginStrings").GetProperty("weather-station");
-        Assert.Equal("Hava istasyonu", strings.GetProperty("tr").GetProperty("name").GetString());
-        Assert.False(strings.GetProperty("tr").TryGetProperty("ui.wind", out _));
-    }
-
-    // ------------------------------------------------------------------ the layout checks
-
-    [Fact]
-    public void ALayoutKeepsAPluginWidgetAtLeastAsBigAsItsOwnMinimum()
-    {
-        using var env = new Env();
-        var m = Manifest("size-check");
-        var w = m["widgets"]![0]!;
-        w["minW"] = 4; w["minH"] = 2; w["w"] = 4; w["h"] = 2;
-        var store = env.Installed(Files(m, f => { }), enable: false);
-        env.SetPages("""[{"id":"p","title":"P","widgets":[{"id":"w","type":"plugin:size-check:outdoor","x":0,"y":0,"w":1,"h":1},{"id":"c","type":"clock","x":6,"y":0,"w":1,"h":1}]}]""");
-        var widgets = env.Config.Get().Pages[0].Widgets!;
-        Assert.Equal((4, 2), (widgets[0].W, widgets[0].H));       // switched off, still known: its own minimum applies
-        Assert.Equal(Catalog.MinSize("clock"), (widgets[1].W, widgets[1].H));
-        Assert.Equal((4, 2), Catalog.MinSize("plugin:size-check:outdoor"));
-
-        // removed: the widget stays in the layout and no longer has a minimum of its own
-        store.Remove("size-check");
-        Assert.Equal((1, 1), Catalog.MinSize("plugin:size-check:outdoor"));
-        Assert.Equal("plugin:size-check:outdoor", env.Config.Get().Pages[0].Widgets![0].Type);
-    }
-
-    [Fact]
-    public void APluginThatIsNotInstalledHasNoMinimumOfItsOwn()
-    {
-        Assert.Equal((1, 1), Catalog.MinSize("plugin:never-installed:thing"));
-        Assert.Equal((1, 1), Catalog.MinSize("plugin:bad"));
-    }
 }

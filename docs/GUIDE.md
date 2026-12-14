@@ -401,8 +401,7 @@ its widget says *Plugin … is off or not installed* in place of the widget, and
 A plugin that needs a newer plugin API than the panel knows says *Update the PhoneBox app to show this widget*. A plugin whose frame tries to leave its sandbox, or
 that stops the panel from responding twice, is paused on that phone until its files change or you switch it off and on
 again. Where an engine cannot keep a plugin inside its frame (checked when the panel starts), plugins are off on that
-device and each plugin widget says so. A plugin that ships translations has its name and settings shown in your language
-in Settings. Install plugins only from people you trust: [PLUGINS-DESIGN.md](PLUGINS-DESIGN.md) says what a plugin can
+device and each plugin widget says so. Install plugins only from people you trust: [PLUGINS-DESIGN.md](PLUGINS-DESIGN.md) says what a plugin can
 and cannot do, and what it could still send off the phone.
 
 **Custom HTML** runs your own HTML, CSS and JavaScript in a sandbox. It cannot reach the panel, the agent or the

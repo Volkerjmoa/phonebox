@@ -34,7 +34,6 @@ function installFakeAgent() {
       for (const p of agent.plugins.filter((x) => x.status === 'on'))
         for (const w of p.plugin.widgets) catalog.widgets.push({ type: w.type, category: 'Plugins', name: w.name, icon: '🧩', desc: w.desc,
           w: w.w, h: w.h, minW: w.minW, minH: w.minH, options: w.options, plugin: { id: p.id, name: p.plugin.name } });
-      catalog.pluginStrings = Object.fromEntries(agent.plugins.filter((x) => x.status === 'on' && x.plugin.strings).map((x) => [x.id, x.plugin.strings]));
       return json(catalog);
     }
     if (!url.pathname.startsWith('/api/plugins')) return real(input, init);
@@ -556,59 +555,6 @@ test('a plugin option named widgets stays editable on a plugin card inside a Sma
   // the card of a built-in type still does not offer the stack's own list
   await page.locator('.stack-row-name', { hasText: 'Clock' }).click();
   await expect(page.locator('.stack-sub-config')).not.toContainText('Sensor names');
-});
-
-// a plugin's own translations (docs/PLUGINS-DESIGN.md section 8): the language of the page as the plugin ships it (exact code,
-// then base, then English), and the manifest's own English where it ships nothing
-const OWN = {
-  en: { name: 'Weather station EN', description: 'Readings (EN).', 'widgets.outdoor.name': 'Outdoor EN' },
-  tr: { name: 'Hava istasyonu', description: 'Evdeki istasyondan okumalar.', 'widgets.outdoor.name': 'Dış mekan' },
-  pt: { name: 'Estação meteorológica', 'widgets.outdoor.name': 'Exterior' },
-  'pt-BR': { name: 'Estação do tempo' },
-};
-for (const [language, name, description, widgets] of [
-  ['tr', 'Hava istasyonu', 'Evdeki istasyondan okumalar.', 'Dış mekan'],
-  ['pt-BR', 'Estação do tempo', 'Readings (EN).', 'Exterior'],   // exact code, then the base for the key it lacks, then English
-  ['pt', 'Estação meteorológica', 'Readings (EN).', 'Exterior'],
-  ['de', 'Weather station EN', 'Readings (EN).', 'Outdoor EN'],  // not shipped: the plugin's English
-]) {
-  test(`the plugin card uses the plugin's own ${language} text, falling back along the chain`, async ({ page }) => {
-    await open(page, { language, plugins: [entry('off', summary({ strings: OWN }))] });
-    const block = page.locator('#plugin-box-weather-station');
-    await expect(block.locator('.plug-name')).toHaveText(name);
-    await expect(block).toContainText(description);
-    await expect(block.locator('.plug-meta').filter({ hasText: widgets })).toHaveCount(1);
-    await expect(page.getByRole('checkbox', { name: new RegExp(name) })).toHaveCount(1);
-  });
-}
-
-test('with no translation at all the plugin card shows the manifest\'s English, and the text stays text', async ({ page }) => {
-  await open(page, { language: 'tr', plugins: [entry('off', summary({ strings: undefined, name: 'Weather <i>station</i>' }))] });
-  await expect(page.locator('#plugin-box-weather-station .plug-name')).toHaveText('Weather <i>station</i>');
-  await expect(page.locator('#plugin-box-weather-station .plug-name i')).toHaveCount(0);
-});
-
-test('the layout editor names a plugin widget, its options and its mark in the plugin\'s own words', async ({ page }) => {
-  const plugin = summary({
-    strings: { tr: { name: 'Hava istasyonu', 'widgets.outdoor.name': 'Dış mekan', 'widgets.outdoor.desc': 'Sıcaklık ve nem.',
-      'widgets.outdoor.options.units.label': 'Birimler', 'widgets.outdoor.options.units.section': 'Görünüm', 'widgets.outdoor.options.units.choices.imperial': '°F, mph' } },
-    widgets: [{ id: 'outdoor', type: 'plugin:weather-station:outdoor', name: 'Outdoor reading', desc: 'Temperature.', w: 3, h: 2, minW: 2, minH: 1,
-      options: [{ key: 'units', label: 'Units', type: 'select', default: 'metric', section: 'Look', choices: [['metric', '°C, km/h'], ['imperial', '°F, mph']] }] }],
-  });
-  await open(page, { language: 'tr', pages: [{ id: 'p1', title: 'One', widgets: [] }], plugins: [entry('on', plugin)] });
-  await page.evaluate(() => { location.hash = '#pages'; });
-  await page.evaluate(() => refreshCatalog());
-  const palette = page.locator('#palette .pal').filter({ has: page.locator('.pal-plugin') });
-  await expect(palette).toHaveCount(1);
-  await expect(palette).toContainText('Dış mekan');
-  await expect(palette).toContainText('Eklenti: Hava istasyonu');
-  await expect(palette).toContainText('Sıcaklık ve nem.');
-  await palette.click();
-  await expect(page.locator('#inspector')).toContainText('Birimler');
-  await expect(page.locator('#inspector')).toContainText('Görünüm');
-  await expect(page.locator('#inspector')).toContainText('°F, mph');
-  // the English catalog entry is not changed: another language switch starts from it
-  expect(await page.evaluate(() => catalogRaw.widgets.find((w) => w.type === 'plugin:weather-station:outdoor').name)).toBe('Outdoor reading');
 });
 
 test('the live preview is told which plugins are on, the way the agent tells a phone', async ({ page }) => {

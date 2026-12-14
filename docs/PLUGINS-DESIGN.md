@@ -462,8 +462,7 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
 - **Bundle.** It gained `reads { push, state }` (the files are what the approval's hash covers, so these are the approved
   reads), and for each widget the type, default, range and choices of its options, so the panel can check a saved value. It
   lost the settings text: only the `ui.*` strings go to the phone, along the chain exact code, base code, English (the cache is
-  keyed by what the bundle holds). The settings page gets the other strings with `/api/catalog` (`pluginStrings`, local only).
-  `GET /api/plugin` is an exact path on the phone's allow-list, with the same uniform 404 as before.
+  keyed by what the bundle holds). `GET /api/plugin` is an exact path on the phone's allow-list, with the same uniform 404 as before.
 - **Wrapper frame, as verified.** In Chromium 158 the wrapper's `frame-src 'none'` lets its own `about:srcdoc` child load and
   refuses the child's navigation to a `http:` address (answering 200 or 204), a `data:` address, a script-made meta refresh
   or a clicked link before any request leaves. A refused navigation still commits an error page in the child (a second
@@ -486,5 +485,8 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
   with a marker set is safe mode. A run counts as clean only if the frame lived a minute. The Android app's 15-second
   `evaluateJavascript` check that reloads a hung panel, and the iOS navigation delegate, are not in PR 3 (they cannot be
   tested here); the wrapper is the control on every engine meanwhile, as section 7 says.
+- **Left for a follow-up** (to keep PR 3 under the size limit): the plugin's own translations in Settings (section 8: the
+  catalog would carry the settings strings, local only, and the card, the dialogs, the widget list and the option editor
+  would use the chain) and the agent's layout checks using a plugin widget's own minimum size.
 - **Not tried:** Android 5/6 WebView, WKWebView and a phone. Only Chromium (Playwright) was run; an engine where the self-test
   fails shows the reason instead of running plugins.

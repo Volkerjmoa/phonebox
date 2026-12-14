@@ -11,11 +11,10 @@
   else, at most once a second. When the plugin is off, removed, changed or not installed, the widget (and a Smart Stack
   card) says so instead of "Unknown widget"; a plugin that tries to leave its frame, or after two panel hangs, stays
   paused on that phone until its files change; and where the engine cannot hold a plugin in its frame, plugins are off on
-  that device with a reason. A plugin's own translations now show in Settings (its name, description, widget names and
-  option labels) and its layout minimum size applies. The live preview in the layout editor draws the widget of a plugin that is on once it is saved on a page (one you
-  just placed says "Plugin not available" until you save).
-  Not in this step: the app's own check for a panel that stops answering for 15 seconds, and the iOS navigation filter.
-  Translated into all 25 languages.
+  that device with a reason. The live preview in the layout editor draws the widget of a plugin that is on once it is
+  saved on a page (one you just placed says "Plugin not available" until you save). Not in this step: a plugin's own
+  translations in Settings and its own minimum size in the layout checks, the app's check for a panel that stops
+  answering for 15 seconds, and the iOS navigation filter. Translated into all 25 languages.
 - **Settings: a setup guide for a new install**: on a computer that no phone has connected to yet and whose pages are
   still the ones PhoneBox ships, **Settings › Pages** opens with a **Set up PhoneBox** card above the page tabs, in three
   steps. **Connect your phone** shows the USB state as it changes (plug in, tap Allow on the phone, install the app) or,
