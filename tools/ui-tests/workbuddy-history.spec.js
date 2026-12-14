@@ -1,0 +1,201 @@
+const { test, expect } = require('@playwright/test');
+
+// The WorkBuddy history fold-out (#1693): expand, paginate without leaving a stray "Load more" behind, and retry
+// after a failed read. /api/work/history is not served by the web demo, so each test installs a page-side fetch
+// mock answering from a scripted list. The mock's `now` is the agent's clock set an hour behind the phone's, so a
+// row dated "5m ago" could only have been measured on the agent's clock — not on Date.now() of the phone.
+
+async function load(page) {
+  await page.goto('/panel/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [], display: { language: 'en' },
+      workBuddy: { sessions: true, showProgress: false },
+      pages: [{ id: 'one', title: 'One', widgets: [{ id: 's', type: 'sessions', x: 0, y: 0, w: 7, h: 6, options: {} }] }],
+    }));
+  });
+  await page.reload();
+}
+
+// One live WorkBuddy row makes update() run and reveals the fold's toggle (cfg.workBuddy.sessions is on).
+const setWork = (page) => page.evaluate(async () => {
+  const { D, emit, agentClock } = await import('/panel/main.js');
+  window.onAppPause(true);
+  const now = agentClock();
+  D.work = {
+    sessions: [{ id: 'workbuddy:live', tool: 'workbuddy', name: 'live', project: 'live', status: 'completed',
+      waitingFor: null, since: now - 60_000, startedAt: now - 120_000, heartbeat: now - 5_000,
+      recent: true, outcome: 'completed', pid: 100 }],
+    github: { user: null, notifications: 0, reviewRequests: [], myPrs: [], error: null },
+    workbuddy: { installed: true, approvals: false, sessions: true },
+  };
+  emit('work');
+});
+
+// Each page: { items: [{ id, status, title, agoMin }], next, status }. Requests are answered in order; the last
+// page is repeated once exhausted, so a retry after the scripted failure still gets its answer.
+async function history(page, pages) {
+  await page.evaluate((pages) => {
+    const demoFetch = window.fetch;
+    const agentNow = Date.now() - 3_600_000; // the agent's clock is an hour behind the phone's
+    window.__histUrls = [];
+    const answers = pages.map((p) => ({
+      status: p.status || 200,
+      body: {
+        enabled: true, available: true, now: agentNow, total: p.total ?? 99,
+        items: (p.items || []).map((it) => ({ id: it.id, status: it.status, title: it.title, since: agentNow - it.agoMin * 60_000 })),
+        next: p.next || null,
+      },
+    }));
+    let i = 0;
+    window.fetch = async (input, init) => {
+      const url = String(input);
+      if (!url.includes('/api/work/history')) return demoFetch(input, init);
+      window.__histUrls.push(url);
+      const r = answers[Math.min(i++, answers.length - 1)];
+      return r.status >= 400 ? new Response('', { status: r.status })
+        : new Response(JSON.stringify(r.body), { status: 200, headers: { 'content-type': 'application/json' } });
+    };
+  }, pages);
+}
+
+test('unfinished rows read as neutral and every row is dated on the agent clock', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [{ items: [
+    { id: 'h1', status: 'unfinished', title: 'Alpha', agoMin: 5 },
+    { id: 'h2', status: 'completed', title: 'Beta', agoMin: 0.1 },
+  ], next: null }]);
+  await page.locator('.wb-history-toggle').click();
+  const rows = page.locator('.wb-hist-row');
+  await expect(rows).toHaveCount(2);
+  const first = rows.nth(0).locator('.sess-meta');
+  await expect(first).toContainText('Not marked ended');
+  await expect(first).toContainText('5m ago');
+  await expect(first).not.toContainText(/working/i);
+  await expect(first).not.toContainText('1h'); // the phone's clock would have said "1h 5m ago"
+  await expect(rows.nth(1).locator('.sess-meta')).toContainText('just now');
+
+  // the body scrolls within the widget instead of pushing the live session list away
+  const scroll = await page.locator('.wb-history-body').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return { overflowY: cs.overflowY, maxHeight: cs.maxHeight };
+  });
+  expect(scroll.overflowY).toBe('auto');
+  expect(scroll.maxHeight).not.toBe('none');
+});
+
+test('Load more appends pages through the cursor and leaves at most one button, at the end', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { items: [{ id: 'a', status: 'completed', title: 'A', agoMin: 1 }, { id: 'b', status: 'failed', title: 'B', agoMin: 2 }], next: 'c:2000:b' },
+    { items: [{ id: 'c', status: 'stopped', title: 'C', agoMin: 3 }, { id: 'd', status: 'completed', title: 'D', agoMin: 4 }], next: 'c:1000:d' },
+    { items: [{ id: 'e', status: 'completed', title: 'E', agoMin: 5 }], next: null },
+  ]);
+  const toggle = page.locator('.wb-history-toggle');
+  const more = page.locator('.wb-history-more');
+  await toggle.click();
+  await expect(page.locator('.wb-hist-row')).toHaveCount(2);
+  await expect(more).toHaveCount(1);
+  await expect(more).toHaveText('Load more');
+
+  await more.click();
+  await expect(page.locator('.wb-hist-row')).toHaveCount(4);
+  await expect(more).toHaveCount(1); // no stale button left between page one and page two
+  await expect(page.locator('.wb-history-body > :last-child')).toHaveClass(/wb-history-more/);
+
+  await more.click();
+  await expect(page.locator('.wb-hist-row')).toHaveCount(5);
+  await expect(more).toHaveCount(0); // the last page drops the button entirely
+
+  const urls = await page.evaluate(() => window.__histUrls);
+  expect(urls).toHaveLength(3);
+  expect(urls[1]).toContain('beforeMs=2000');
+  expect(urls[1]).toContain('beforeId=b');
+  expect(urls[2]).toContain('beforeMs=1000');
+  expect(urls[2]).toContain('beforeId=d');
+});
+
+test('a failed first read shows an error and Retry, which loads the history', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { status: 503 }, // the first request fails
+    { items: [{ id: 'r1', status: 'completed', title: 'Recovered', agoMin: 2 }], next: null },
+  ]);
+  await page.locator('.wb-history-toggle').click();
+  await expect(page.locator('.wb-history-body .empty')).toContainText('The computer did not answer');
+  const retry = page.locator('.wb-history-more');
+  await expect(retry).toHaveText('Retry');
+  await retry.click();
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(retry).toHaveCount(0);
+});
+
+test('a failed page keeps the rows already read and retries that same page', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { items: [{ id: 'p1', status: 'completed', title: 'First', agoMin: 1 }], next: 'c:2000:p1' },
+    { status: 503 }, // page two fails
+    { items: [{ id: 'p2', status: 'completed', title: 'Second', agoMin: 2 }], next: null },
+  ]);
+  await page.locator('.wb-history-toggle').click();
+  await page.locator('.wb-history-more').click(); // Load more -> failure
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1); // page one survives the failure
+  await expect(page.locator('.wb-history-body .empty')).toContainText('The computer did not answer');
+  await expect(page.locator('.wb-history-more')).toHaveText('Retry');
+  await page.locator('.wb-history-more').click();
+  await expect(page.locator('.wb-hist-row')).toHaveCount(2);
+  await expect(page.locator('.wb-history-more')).toHaveCount(0);
+  const urls = await page.evaluate(() => window.__histUrls);
+  expect(urls[2]).toContain('beforeMs=2000'); // retry used the same cursor as page two
+  expect(urls[2]).toContain('beforeId=p1');
+});
+
+test('turning title sharing off forgets loaded rows and discards the in-flight answer', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  // Defer every history answer so we can settle the stale one after the fresh one.
+  await page.evaluate(() => {
+    const demoFetch = window.fetch;
+    window.__histDefers = [];
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (!url.includes('/api/work/history')) return demoFetch(input, init);
+      return new Promise((resolve) => window.__histDefers.push(resolve));
+    };
+  });
+  const body = (title, id) => ({ enabled: true, available: true, now: Date.now(), total: 1,
+    items: [{ id, status: 'completed', title, since: Date.now() - 60_000 }], next: null });
+  const reply = (index, title, id) => page.evaluate(({ i, b }) => {
+    window.__histDefers[i](new Response(JSON.stringify(b), { status: 200, headers: { 'content-type': 'application/json' } }));
+  }, { i: index, b: body(title, id) });
+
+  // Seed histTitlesOn = true while the fold is closed, so the flip below is a real on -> off.
+  await page.evaluate(async () => {
+    const { cfg, emit } = await import('/panel/main.js');
+    cfg.workBuddy = cfg.workBuddy || {};
+    cfg.workBuddy.shareSessionTitles = true;
+    emit('tick');
+  });
+  await page.locator('.wb-history-toggle').click(); // request #1, under "titles on"
+  await expect.poll(() => page.evaluate(() => window.__histDefers.length)).toBe(1);
+
+  // Flip the switch off: the fold forgets its rows and refetches under the new setting.
+  await page.evaluate(async () => {
+    const { cfg, emit } = await import('/panel/main.js');
+    cfg.workBuddy.shareSessionTitles = false;
+    emit('tick');
+  });
+  await expect.poll(() => page.evaluate(() => window.__histDefers.length)).toBe(2); // a fresh #2 was issued
+  await expect(page.locator('.wb-hist-row')).toHaveCount(0);
+
+  // The fresh answer (#2) settles with no title; the stale titled one (#1) settles afterwards and must be ignored.
+  await reply(1, null, 'new-row');
+  await reply(0, 'Stale title', 'old-row');
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(page.locator('.wb-hist-row .nm')).toHaveText('Untitled session');
+});
