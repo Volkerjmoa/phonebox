@@ -1,0 +1,386 @@
+// A plugin's widget on the panel (#40, docs/PLUGINS-DESIGN.md, PR 3): the panel fetches the bundle the agent announced,
+// puts the widget's document into a sandboxed frame, and hands it only the options, the pushed values and the state fields
+// the plugin declared. The agent is played by the demo (its /api/config carries the announcement the test sets) and by a route
+// for GET /api/plugin; the agent's own behaviour has its tests in PluginDeliveryTests.
+const { test, expect } = require('@playwright/test');
+
+const REV = '0123456789abcdef';
+const OPTIONS = [
+  { key: 'station', type: 'text', default: 'weather-station.garden' },
+  { key: 'units', type: 'select', default: 'metric', choices: ['metric', 'imperial'] },
+  { key: 'showWind', type: 'bool', default: true },
+  { key: 'gust', type: 'number', default: 10, min: 0, max: 100 },
+  { key: 'accent', type: 'color', default: '#2dd4bf' },
+  { key: 'tags', type: 'multi', default: ['a'], choices: ['a', 'b', 'c'] },
+];
+const DOC = `<div id="t">plugin-ready</div><script>
+window.__pushes = 0; window.__states = 0; window.__opts = null;
+phonebox.on('push', function (i) { window.__push = i; window.__pushes++; });
+phonebox.on('state', function (s) { window.__state = s; window.__states++; });
+phonebox.on('options', function (o) { window.__opts = o; });
+<\/script>`;
+const bundle = (over = {}) => ({
+  id: 'weather-station', version: '1.2.0', rev: REV, api: 1, icon: 'data:image/png;base64,AAAA',
+  reads: { push: ['weather-station.*', 'exact.key'], state: ['pc'] },
+  widgets: { outdoor: { doc: DOC, options: OPTIONS } },
+  strings: { en: { 'ui.wind': 'Wind' }, tr: { 'ui.wind': 'Rüzgar' } },
+  ...over,
+});
+const announce = (over = {}) => ({ id: 'weather-station', rev: REV, api: 1, widgets: ['outdoor'], ...over });
+const widget = (over = {}) => ({ id: 'w', type: 'plugin:weather-station:outdoor', x: 0, y: 0, w: 6, h: 5, options: {}, ...over });
+
+/** Opens the panel with this layout and plugin announcement; the bundle route answers with `bundleFor` (a function of the query). */
+async function open(page, { widgets = [widget()], plugins = [announce()], bundleFor = () => bundle(), display = {}, pages, storage = {} } = {}) {
+  const requests = [];
+  await page.route('**/api/plugin?*', async (route) => {
+    requests.push(new URL(route.request().url()).searchParams.toString());
+    const body = bundleFor(new URL(route.request().url()).searchParams);
+    if (body === 404) await route.fulfill({ status: 404, body: '' });
+    else await route.fulfill({ json: body });
+  });
+  await page.addInitScript(({ config, storage }) => {
+    // set once: a reload inside a test keeps what the test changed
+    if (window !== top) return;
+    if (sessionStorage.getItem('seeded')) return;
+    sessionStorage.setItem('seeded', '1');
+    localStorage.setItem('pb-demo-config', config);
+    for (const [k, v] of Object.entries(storage)) localStorage.setItem(k, JSON.stringify(v));
+  }, {
+    config: JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [], plugins, display,
+      pages: pages || [{ id: 'p', title: 'P', enabled: true, widgets }] }),
+    storage,
+  });
+  await page.goto('/panel/');
+  return requests;
+}
+
+/** The plugin's own document: the frame inside the wrapper frame of the n-th plugin widget, once the prelude has defined
+ *  window.phonebox. (The start-up self-test has a frame pair of its own, outside any widget: it is not this.) */
+async function pluginFrame(page, n = 0) {
+  const outer = page.locator('.w-plugin iframe.plugin-frame').nth(n);
+  await expect(outer).toBeAttached({ timeout: 15000 });
+  const wrapper = await (await outer.elementHandle()).contentFrame();
+  await expect.poll(() => wrapper.childFrames().length, { timeout: 15000 }).toBe(1);
+  const frame = wrapper.childFrames()[0];
+  await expect.poll(() => frame.evaluate(() => typeof window.phonebox).catch(() => 'gone')).toBe('object');
+  return frame;
+}
+const note = (page) => page.locator('.w-plugin .plugin-note').first();
+
+test('the plugin renders in a sandboxed frame inside a wrapper frame, and its page is its own', async ({ page }) => {
+  await open(page);
+  const frame = await pluginFrame(page);
+  await expect(frame.locator('#t')).toHaveText('plugin-ready');
+  // both frames are sandboxed with scripts only: no same-origin, no forms, no popups, no top navigation
+  const attrs = await page.evaluate(() => [...document.querySelectorAll('.w-plugin iframe.plugin-frame')].map((f) => f.getAttribute('sandbox')));
+  expect(attrs).toEqual(['allow-scripts']);
+  expect(await page.locator('.w-plugin iframe.plugin-frame').evaluate((outer) => outer.contentDocument)).toBeNull(); // opaque origin
+  expect(await frame.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]').content)).toContain("connect-src 'none'");
+  // the class has no colons in it
+  await expect(page.locator('.w.w-plugin-weather-station-outdoor')).toHaveCount(1);
+  expect(await frame.evaluate(() => [phonebox.api, typeof phonebox.on, typeof phonebox.goto, typeof phonebox.attention, typeof phonebox.t, typeof phonebox.has])).toEqual([1, 'function', 'function', 'function', 'function', 'function']);
+  // nothing else of the panel's is in the frame
+  expect(await frame.evaluate(() => Object.keys(phonebox).sort())).toEqual(['api', 'attention', 'data', 'dir', 'goto', 'has', 'lang', 'on', 'options', 'strings', 't', 'theme']);
+  expect(await frame.evaluate(() => [typeof window.Android, typeof window.api, typeof window.cfg])).toEqual(['undefined', 'undefined', 'undefined']);
+});
+
+test('the widget gets its options checked against what the plugin declared', async ({ page }) => {
+  await open(page, { widgets: [widget({ options: {
+    station: 'weather-station.attic', units: 'kelvin', showWind: 'yes', gust: 500, accent: 'javascript:alert(1)', tags: ['b', 'zzz'], evil: 'x',
+  } })] });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__opts)).not.toBeNull();
+  expect(await frame.evaluate(() => JSON.parse(JSON.stringify(window.__opts)))).toEqual({
+    station: 'weather-station.attic',   // kept: a text
+    units: 'metric',                    // not one of the choices: the default
+    showWind: true,                     // not a boolean: the default
+    gust: 100,                          // clamped to the declared range
+    accent: '#2dd4bf',                  // not a colour: the default
+    tags: ['a'],                        // not every entry a choice: the default
+  });
+});
+
+test('only the declared pushed values and state fields arrive, and a change follows within a second', async ({ page }) => {
+  await open(page);
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__states)).toBeGreaterThan(0);
+  await page.evaluate(async () => {
+    await fetch('/api/push/weather-station.garden', { method: 'POST', body: JSON.stringify({ temp: 21 }) });
+    await fetch('/api/push/weather-station.attic', { method: 'POST', body: JSON.stringify({ temp: 30 }) });
+    await fetch('/api/push/exact.key', { method: 'POST', body: '7' });
+    await fetch('/api/push/exact.key2', { method: 'POST', body: '8' });
+    await fetch('/api/push/secret.thing', { method: 'POST', body: '"x"' });
+  });
+  await expect.poll(() => frame.evaluate(() => Object.keys(window.__push || {}).sort())).toEqual(['exact.key', 'weather-station.attic', 'weather-station.garden']);
+  expect(await frame.evaluate(() => window.__push['weather-station.garden'].data)).toEqual({ temp: 21 });
+  expect(await frame.evaluate(() => Object.keys(window.__push['exact.key']).sort())).toEqual(['at', 'data']);
+  // the state: the declared field only, never the host, the events, the rules or the other readings
+  const state = await frame.evaluate(() => window.__state);
+  expect(Object.keys(state)).toEqual(['pc']);
+  expect(state.pc.cpu).toBeGreaterThan(0);
+  // an update arrives, and a key that is removed goes away
+  await page.evaluate(() => fetch('/api/push/weather-station.garden', { method: 'DELETE' }));
+  await expect.poll(() => frame.evaluate(() => Object.keys(window.__push).includes('weather-station.garden')), { timeout: 4000 }).toBe(false);
+});
+
+test('a personal field comes only when the plugin declared it', async ({ page }) => {
+  await open(page, { bundleFor: () => bundle({ reads: { push: [], state: ['media'] } }) });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__state)).toBeTruthy();
+  expect(await frame.evaluate(() => Object.keys(window.__state))).toEqual(['media']);
+  expect(await frame.evaluate(() => window.__state.media.title)).toBeTruthy();
+});
+
+test('a bundle that declares no reads gets empty data', async ({ page }) => {
+  await open(page, { bundleFor: () => bundle({ reads: { push: [], state: [] } }) });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__state)).toEqual({});
+  await page.evaluate(() => fetch('/api/push/weather-station.garden', { method: 'POST', body: '1' }));
+  await page.waitForTimeout(1500);
+  expect(await frame.evaluate(() => window.__push)).toEqual({});
+});
+
+test('data messages are at most one a second per kind, the newest', async ({ page }) => {
+  await open(page);
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__pushes)).toBeGreaterThan(0);
+  const before = await frame.evaluate(() => window.__pushes);
+  await page.evaluate(async () => { for (let i = 0; i < 12; i++) await fetch('/api/push/weather-station.garden', { method: 'POST', body: String(i) }); });
+  await page.waitForTimeout(1600);
+  expect(await frame.evaluate(() => window.__push['weather-station.garden'].data)).toBe(11);
+  expect(await frame.evaluate(() => window.__pushes) - before).toBeLessThanOrEqual(2);
+});
+
+test('the language, direction, theme and the plugin\'s own strings reach the frame', async ({ page }) => {
+  await open(page, { display: { language: 'tr', theme: 'white' } });
+  const frame = await pluginFrame(page);
+  expect(await frame.evaluate(() => [document.documentElement.lang, document.documentElement.dir, document.documentElement.dataset.theme])).toEqual(['tr', 'ltr', 'white']);
+  await expect.poll(() => frame.evaluate(() => phonebox.t('wind'))).toBe('Rüzgar');
+  expect(await frame.evaluate(() => [phonebox.t('ui.wind'), phonebox.t('missing'), phonebox.lang, phonebox.theme])).toEqual(['Rüzgar', 'missing', 'tr', 'white']);
+});
+
+test('an Arabic panel gives the frame a right-to-left direction', async ({ page }) => {
+  await open(page, { display: { language: 'ar' } });
+  const frame = await pluginFrame(page);
+  expect(await frame.evaluate(() => [document.documentElement.lang, document.documentElement.dir])).toEqual(['ar', 'rtl']);
+});
+
+test('a change of the system theme reaches the frame over its port, in the same frame', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, { display: { theme: 'system' } });
+  const frame = await pluginFrame(page);
+  expect(await frame.evaluate(() => phonebox.theme)).toBe('default');
+  await frame.evaluate(() => { window.__themes = []; phonebox.on('theme', (t) => window.__themes.push(t)); });
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => frame.evaluate(() => window.__themes)).toEqual(['default', 'white']);
+  expect(await frame.evaluate(() => document.documentElement.dataset.theme)).toBe('white');
+  expect(await page.locator('.w-plugin iframe.plugin-frame').count()).toBe(1);
+});
+
+test('the placeholder says the plugin is off or not installed, never "Unknown widget"', async ({ page }) => {
+  await open(page, { plugins: [] });
+  await expect(note(page)).toHaveText('Plugin weather-station is off or not installed');
+  await expect(page.locator('body')).not.toContainText('Unknown widget');
+  await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+});
+
+test('a plugin announced without this widget, or with another revision of its widgets, shows the same placeholder', async ({ page }) => {
+  await open(page, { plugins: [announce({ widgets: ['indoor'] })] });
+  await expect(note(page)).toHaveText('Plugin weather-station is off or not installed');
+});
+
+test('an off plugin in a Smart Stack says so on its card', async ({ page }) => {
+  await open(page, { plugins: [], widgets: [{ id: 's', type: 'stack', x: 0, y: 0, w: 6, h: 4, options: { interval: 0, widgets: [{ id: 'c', type: 'plugin:weather-station:outdoor' }, { id: 'k', type: 'clock' }] } }] });
+  await expect(page.locator('.stack-item.active .plugin-note')).toHaveText('Plugin weather-station is off or not installed');
+  await expect(page.locator('body')).not.toContainText('Unknown widget');
+});
+
+test('a card in a Smart Stack renders the plugin and can ask to be shown', async ({ page }) => {
+  await open(page, { widgets: [{ id: 's', type: 'stack', x: 0, y: 0, w: 6, h: 4, options: { interval: 0, widgets: [
+    { id: 'k', type: 'clock' }, { id: 'c', type: 'plugin:weather-station:outdoor', attentionOnly: true }] } }] });
+  await expect(page.locator('.stack-item.active .w-clock')).toHaveCount(1);
+  const frame = await pluginFrame(page);
+  await frame.evaluate(() => phonebox.attention(true));
+  await expect(page.locator('.stack-item.active .w-plugin')).toHaveCount(1);
+  await frame.evaluate(() => phonebox.attention(false));
+  await expect(page.locator('.stack-item.active .w-clock')).toHaveCount(1);
+});
+
+test('a plugin the panel does not know the API of says to update the app', async ({ page }) => {
+  const requests = await open(page, { plugins: [announce({ api: 2 })] });
+  await expect(note(page)).toHaveText('Update the PhoneBox app to show this widget');
+  expect(requests).toEqual([]);
+});
+
+test('a bundle that cannot be fetched, or is not the one announced, says "not available"', async ({ page }) => {
+  await open(page, { bundleFor: () => 404 });
+  await expect(note(page)).toHaveText('Plugin not available');
+});
+
+test('a bundle with another revision than the announced one is not mounted', async ({ page }) => {
+  await open(page, { bundleFor: () => bundle({ rev: 'ffffffffffffffff' }) });
+  await expect(note(page)).toHaveText('Plugin not available');
+  await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+});
+
+test('the bundle is asked for by id, revision and language, once for many widgets', async ({ page }) => {
+  const requests = await open(page, { display: { language: 'pt-BR' }, widgets: [widget({ id: 'a' }), widget({ id: 'b', x: 6, w: 6 })] });
+  await pluginFrame(page, 1);
+  expect(requests).toEqual([`id=weather-station&v=${REV}&lang=pt-BR`]);
+});
+
+test('a plugin that is switched off on the computer loses its frame when the settings change', async ({ page }) => {
+  await open(page);
+  await pluginFrame(page);
+  await page.evaluate(async () => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.plugins = [];
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    await (await import('/panel/main.js')).loadConfig();
+  });
+  await expect(note(page)).toHaveText('Plugin weather-station is off or not installed');
+  await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+});
+
+test('goto works from the page on screen, at most once in three seconds, and only to a page that exists', async ({ page }) => {
+  await page.clock.install();
+  await open(page, { pages: [
+    { id: 'one', title: 'One', enabled: true, widgets: [widget()] },
+    { id: 'two', title: 'Two', enabled: true, widgets: [{ id: 'k', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] },
+    { id: 'three', title: 'Three', enabled: true, widgets: [{ id: 'k2', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] }] });
+  const frame = await pluginFrame(page);
+  const current = () => page.evaluate(async () => (await import('/panel/main.js')).pages[(await import('/panel/main.js')).curPage].id);
+  expect(await current()).toBe('one');
+  await frame.evaluate(() => phonebox.goto('nope'));
+  await page.clock.runFor(200);
+  expect(await current()).toBe('one'); // no such page
+  await frame.evaluate(() => phonebox.goto('three'));
+  await expect.poll(current).toBe('three');
+  // and not twice in a row
+  await page.evaluate(async () => (await import('/panel/main.js')).gotoPageRef('one'));
+  await frame.evaluate(() => phonebox.goto('two'));
+  await page.clock.runFor(500);
+  expect(await current()).toBe('one');
+  await page.clock.runFor(3000);
+  await frame.evaluate(() => phonebox.goto(2));
+  await expect.poll(current).toBe('two');
+});
+
+test('goto from a page that is not on screen is ignored', async ({ page }) => {
+  await open(page, { pages: [
+    { id: 'one', title: 'One', enabled: true, widgets: [{ id: 'k', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] },
+    { id: 'two', title: 'Two', enabled: true, widgets: [widget()] }] });
+  const frame = await pluginFrame(page);
+  await frame.evaluate(() => phonebox.goto('one'));
+  await frame.evaluate(() => phonebox.goto(1));
+  await page.waitForTimeout(600);
+  expect(await page.evaluate(async () => (await import('/panel/main.js')).curPage)).toBe(0);
+});
+
+test('a message over 4 KB is ignored, and a frame that sends too many is not listened to for a while', async ({ page }) => {
+  await open(page, { pages: [
+    { id: 'one', title: 'One', enabled: true, widgets: [widget()] },
+    { id: 'two', title: 'Two', enabled: true, widgets: [{ id: 'k', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] }] });
+  const frame = await pluginFrame(page);
+  const current = () => page.evaluate(async () => (await import('/panel/main.js')).curPage);
+  // a goto with a page name over 64 characters, or a message over 4 KB, is not acted on
+  await frame.evaluate(() => phonebox.goto('x'.repeat(5000)));
+  await page.waitForTimeout(300);
+  expect(await current()).toBe(0);
+  // 30 messages in a burst mute the frame: the goto that follows is not heard
+  await frame.evaluate(() => { for (let i = 0; i < 30; i++) phonebox.attention(false); phonebox.goto('two'); });
+  await page.waitForTimeout(500);
+  expect(await current()).toBe(0);
+});
+
+test('a plugin suspended after two unclean ends stays off until its revision changes', async ({ page }) => {
+  // the markers of two runs that did not end cleanly (a hang reload, a crash): this start is the second
+  await open(page, { storage: { 'pb-plugin-run': { [`weather-station@${REV}`]: 1 }, 'pb-plugin-unclean': { 'weather-station': 1 } } });
+  await expect(note(page)).toHaveText('Paused after the panel stopped responding');
+  await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+  // a new revision lifts it
+  await page.evaluate(async () => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.plugins = c.plugins.map((p) => ({ ...p, rev: 'aaaaaaaaaaaaaaaa' }));
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    await (await import('/panel/main.js')).loadConfig();
+  });
+  await expect.poll(() => page.locator('.w-plugin .plugin-note').first().textContent()).not.toBe('Paused after the panel stopped responding');
+});
+
+test('one unclean end alone does not suspend a plugin, and a clean start counts nothing', async ({ page }) => {
+  await open(page, { storage: { 'pb-plugin-run': { [`weather-station@${REV}`]: 1 } } });
+  await pluginFrame(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-unclean')))).toEqual({ 'weather-station': 1 });
+  // while its frame lives the marker is set, and it is cleared when the page goes to the background
+  expect(await page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('pb-plugin-run'))))).toEqual([`weather-station@${REV}`]);
+  await page.evaluate(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); document.dispatchEvent(new Event('visibilitychange')); });
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-run')))).toEqual({});
+});
+
+test('a third start in a row with a marker set starts the panel in safe mode', async ({ page }) => {
+  const requests = await open(page, { storage: { 'pb-plugin-run': { [`other-plugin@${REV}`]: 1 }, 'pb-plugin-starts': 2 } });
+  await expect(note(page)).toHaveText('Plugins are paused for now: the panel kept stopping');
+  await page.waitForTimeout(500);
+  expect(requests).toEqual([]);
+});
+
+test('the pure helpers: options, filters and chunks', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(async () => {
+    const m = await import('/panel/widgets/plugin.js');
+    const big = 'x'.repeat(200 * 1024);
+    const chunks = m.chunked({ a: { data: big }, b: { data: big }, c: { data: 1 } }, 256 * 1024);
+    const single = m.chunked({ a: { data: 'y'.repeat(300 * 1024) }, b: 1 }, 256 * 1024);
+    const items = { 'p.a': { data: 1, at: 2, expiresAt: 9 }, 'p.b': { data: 3, at: 4 }, other: { data: 5, at: 6 } };
+    const proto = Object.defineProperty({}, '__proto__', { value: { data: 1, at: 2 }, enumerable: true });
+    return {
+      chunks: chunks.map((c) => Object.keys(c)),
+      single: single.map((c) => JSON.stringify(c).length < 1000),
+      truncated: single[0].a,
+      push: m.pluginPush(['p.*'], items),
+      exact: Object.keys(m.pluginPush(['other'], items)),
+      none: Object.keys(m.pluginPush([], items)),
+      protoOwn: Object.keys(m.pluginPush(['__proto__'], proto)),
+      protoPrototype: Object.getPrototypeOf(m.pluginPush(['__proto__'], proto)) === Object.prototype,
+      state: m.pluginState(['pc', 'media'], { pc: 1, media: 2, host: 'x', audio: 3, events: [1] }),
+      noState: m.pluginState([], { pc: 1 }),
+      options: m.pluginOptions([{ key: 'n', type: 'number', default: 1, min: 0, max: 5 }, { key: 'l', type: 'lines', default: '' }], { n: '3', l: ['a', 5], z: 1 }),
+    };
+  });
+  expect(out.chunks).toEqual([['a'], ['b', 'c']]); // 200 KB each: the second does not fit with the first
+  expect(out.truncated).toEqual({ truncated: true });
+  expect(out.push).toEqual({ 'p.a': { data: 1, at: 2 }, 'p.b': { data: 3, at: 4 } }); // nothing of the item but data and at
+  expect(out.exact).toEqual(['other']);
+  expect(out.none).toEqual([]);
+  expect(out.protoOwn).toEqual(['__proto__']);
+  expect(out.protoPrototype).toBe(true);
+  expect(out.state).toEqual({ pc: 1, media: 2 });
+  expect(out.noState).toEqual({});
+  expect(out.options).toEqual({ n: 3, l: '' });
+});
+
+test('every message a plugin widget can show exists in every language, with the same placeholders', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(() => {
+    const I18n = window.PhoneBoxI18n;
+    const keys = ['off', 'loading', 'unavailable', 'update', 'left', 'paused', 'safe', 'engine'].map((k) => 'panel.plugin.' + k);
+    const tokens = (s) => (s.match(/\{[A-Za-z]+\}/g) || []).sort().join();
+    I18n.setLang('en');
+    const english = Object.fromEntries(keys.map((k) => [k, I18n.t(k)]));
+    const problems = [];
+    for (const { code } of I18n.LANGUAGES) {
+      I18n.setLang(code);
+      for (const k of keys) {
+        const v = I18n.t(k);
+        if (v === k || !v.trim()) problems.push(`${code}: ${k} missing`);
+        else if (code !== 'en' && v === english[k]) problems.push(`${code}: ${k} not translated`);
+        else if (tokens(v) !== tokens(english[k])) problems.push(`${code}: ${k} placeholders ${tokens(v)} vs ${tokens(english[k])}`);
+      }
+    }
+    return { problems, languages: I18n.LANGUAGES.length, english };
+  });
+  expect(out.languages).toBe(25);
+  expect(out.english['panel.plugin.off']).toContain('{id}');
+  expect(out.problems).toEqual([]);
+});
