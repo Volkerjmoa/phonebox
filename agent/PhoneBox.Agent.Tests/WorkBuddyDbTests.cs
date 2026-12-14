@@ -91,6 +91,39 @@ public sealed class WorkBuddyDbTests : IDisposable
     }
 
     [Fact]
+    public void ProbeReportsLockedWhenStoreIsExclusivelyLocked()
+    {
+        CreateStore(("sessions", "id TEXT, status TEXT"));
+        // Open the reader before taking the lock: locking first would make Open() itself fail and the
+        // test would pass for the wrong reason. timeout=1 keeps the busy wait short.
+        using var con = WorkBuddyDb.Open(_home, 1, out var reason);
+        Assert.NotNull(con);
+        Assert.Equal(WorkBuddyDb.Unavailable.None, reason);
+
+        // Default journal mode (DELETE) and an EXCLUSIVE transaction: the reader is refused with
+        // SQLITE_BUSY, which TableExists used to swallow and misreport as NoSuchTable.
+        using var locker = new SqliteConnection("Data Source=" + DbPath + ";Pooling=false");
+        locker.Open();
+        using (var begin = locker.CreateCommand())
+        {
+            begin.CommandText = "BEGIN EXCLUSIVE;";
+            begin.ExecuteNonQuery();
+        }
+        try
+        {
+            var schema = WorkBuddyDb.Probe(con!, "sessions", "id");
+            Assert.False(schema.Usable);
+            Assert.Equal(WorkBuddyDb.Unavailable.Locked, schema.Reason);
+        }
+        finally
+        {
+            using var rollback = locker.CreateCommand();
+            rollback.CommandText = "ROLLBACK;";
+            rollback.ExecuteNonQuery();
+        }
+    }
+
+    [Fact]
     public void StampTracksWriteTimeAndLengthAndSeparatesHomes()
     {
         CreateStore(("sessions", "id TEXT"));

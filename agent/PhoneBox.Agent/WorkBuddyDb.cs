@@ -99,10 +99,10 @@ internal static class WorkBuddyDb
     /// </summary>
     internal static Schema Probe(SqliteConnection connection, string table, params string[] columns)
     {
-        if (!TableExists(connection, table)) return Schema.Bad(Unavailable.NoSuchTable);
         string[] found;
         try
         {
+            if (!TableExists(connection, table)) return Schema.Bad(Unavailable.NoSuchTable);
             using var cmd = connection.CreateCommand();
             cmd.CommandText = "SELECT name FROM pragma_table_info($t)";
             cmd.Parameters.AddWithValue("$t", table);
@@ -113,7 +113,7 @@ internal static class WorkBuddyDb
         }
         catch (SqliteException e)
         {
-            return Schema.Bad(e.SqliteErrorCode == 5 ? Unavailable.Locked : Unavailable.Other);
+            return Schema.Bad(e.SqliteErrorCode is 5 or 6 ? Unavailable.Locked : Unavailable.Other);
         }
         var set = new HashSet<string>(found, StringComparer.OrdinalIgnoreCase);
         foreach (var col in columns)
@@ -123,17 +123,10 @@ internal static class WorkBuddyDb
 
     private static bool TableExists(SqliteConnection connection, string table)
     {
-        try
-        {
-            using var cmd = connection.CreateCommand();
-            cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$t LIMIT 1";
-            cmd.Parameters.AddWithValue("$t", table);
-            return cmd.ExecuteScalar() is not null;
-        }
-        catch (SqliteException e)
-        {
-            return e.SqliteErrorCode != 5; // a lock is not "the table is absent"
-        }
+        using var cmd = connection.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$t LIMIT 1";
+        cmd.Parameters.AddWithValue("$t", table);
+        return cmd.ExecuteScalar() is not null;
     }
 
     /// <summary>
