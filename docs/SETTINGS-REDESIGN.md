@@ -257,8 +257,10 @@ in a card above the page tabs on **Pages**, not a modal, so the editor stays rea
    - *Wi-Fi (no cable)*: one button, **Turn on Wi-Fi pairing**. It states what it does ("switches on Wi-Fi, saves, restarts
      the agent for a moment"), sets `lan.enabled`, saves, calls the restart that **Restart to apply** calls. That
      handler starts a delayed poll and reloads the page, so a call placed after it cannot open anything. The step
-     instead writes a handoff flag (`sessionStorage['pb-guide-resume'] = 'pair'`) before the restart; when the
-     reloaded page finishes `loadInfo`, it reads and clears the flag and opens the existing `pairOverWifi` dialog (two QR codes, copy link). It names the phone-side step: install the app from the
+     instead carries a handoff that survives a reload and a port change (a new port is a new origin, so
+     `sessionStorage` would be lost): the restart target gets the fragment `#resume=pair`; when the reloaded page
+     finishes `loadInfo`, it reads the fragment, clears it with `history.replaceState` and opens the existing
+     `pairOverWifi` dialog (two QR codes, copy link). It names the phone-side step: install the app from the
      first QR, then scan the second or use **Paste a pairing link**.
 2. **Pick a look.** Show four to six "looks" built from templates that already exist, drawn with `miniMap`: for example
    *Desk* (`home`, `system`, `music`), *Work and AI* (`work`, `ai`, `devops`), *Calm* (`clock`, `calm`, `ambient`),
@@ -330,8 +332,7 @@ What can be done without a rewrite, honestly priced (my estimates, focused days)
 | Keyboard moves and resize | No (0 tab stops) | M, 1.5-2 d | Make each `.wb` a button with `tabindex` (one stop per widget, roving), `aria-label` with name and "column 3, row 2, 3 by 2"; arrows move one cell, Shift+arrows resize, Delete removes, Ctrl+D duplicates, Esc deselects. Reuse the validated path of the inspector's number fields (bounds + `overlaps` + the Upright plan) by lifting it into one `tryPlace(page, widget, rect)` function that both call, instead of a second implementation. |
 | Duplicate widget | Yes (inspector `s.js.dup`) | S | Only a shortcut (Ctrl+D) and "copy to page..." are new; the second is S, 0.5 d, skip unless asked. |
 | Snap | Yes, inherent | none | Drags move in whole cells. The real gap is P2 (drop from the catalog), done in PR 1. |
-| Undo / redo | No (Revert only) | M-L, 3-4 d | Snapshot `JSON.stringify({ pages: cfg.pages, homePage: cfg.display.homePage })` (12 KB for 33 pages here, so 50 steps is under 1 MB). Push a snapshot at **gesture ends**, not from `changed()` (190 call sites, 39 on keystrokes): drag finish, add, remove, duplicate, leave-off, clear, template, page add, delete, reorder, **import** (it replaces
-every page, so it is one undoable step); option edits coalesce by widget and 800 ms of idle. Ctrl+Z / Ctrl+Shift+Z only when focus is not in a text field. Restore through `fitPages`, clamp `selPage`, `renderPages`. |
+| Undo / redo | No (Revert only) | M-L, 3-4 d | Snapshot `JSON.stringify({ pages: cfg.pages, homePage: cfg.display.homePage })` (12 KB for 33 pages here, so 50 steps is under 1 MB). Push a snapshot at **gesture ends**, not from `changed()` (190 call sites, 39 on keystrokes): drag finish, add, remove, duplicate, leave-off, clear, template, page add, delete, reorder, **import** (it replaces every page, so it is one undoable step); option edits coalesce by widget and 800 ms of idle. Ctrl+Z / Ctrl+Shift+Z only when focus is not in a text field. Restore through `fitPages`, clamp `selPage`, `renderPages`. |
 | Multi-select | No | L, 5+ d | Not planned (section 4). |
 
 What undo cannot restore, because it is not in `cfg`: page pictures and the wallpaper and font uploads (saved by their
