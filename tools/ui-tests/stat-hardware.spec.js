@@ -35,6 +35,26 @@ test('a one-row GPU tile drops the memory line', async ({ page }) => {
   await expect(page.locator('.w-stat .t-sub2')).toBeHidden();
 });
 
+test('a GPU that reports only memory shows it once, on the tile and on the chart', async ({ page }) => {
+  await show(page, [
+    { id: 'gpu', type: 'stat', x: 0, y: 4, w: 3, h: 2, options: { metric: 'gpu' } },
+    { id: 'g', type: 'chart', x: 0, y: 0, w: 6, h: 3, options: { metrics: ['gpu'] } },
+  ]);
+  await expect(page.locator('.w-chart .chip')).toHaveCount(3);
+  // an Apple GPU: load and memory, no temperature, power, fan or clock; the ts stays ahead of the demo's states
+  await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    const gpu = { name: 'Apple M2', util: 20, vramUsed: 3, vramTotal: 16, temp: null, power: null, powerPct: null, fan: null, fanRpm: null, clock: null };
+    m.applyState({ ...m.D.state, ts: Date.now() + 8000, pc: { ...m.D.state.pc, gpu, gpus: [gpu] } });
+  });
+  const tile = page.locator('.w-stat');
+  await expect(tile.locator('.t-label')).toHaveText('GPU · Apple M2');
+  await expect(tile.locator('.t-sub').first()).toHaveText(/GB/);
+  await expect(tile.locator('.t-sub2')).not.toHaveText(/GB/);
+  await expect(page.locator('.w-chart .chip')).toHaveCount(1);
+  await expect(page.locator('.w-chart .chip')).toHaveText(/GB/);
+});
+
 test('the GPU chart shows clock, fan and memory as chips next to temperature and power', async ({ page }) => {
   await show(page, [{ id: 'g', type: 'chart', x: 0, y: 0, w: 6, h: 3, options: { metrics: ['gpu'] } }]);
   const chips = page.locator('.w-chart .chip');

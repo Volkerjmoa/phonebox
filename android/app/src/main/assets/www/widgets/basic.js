@@ -622,7 +622,8 @@ W.stat = {
           const fan = g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null;
           const sensors = [g?.temp != null ? `${Math.round(g.temp)}°C` : null, gpuPower(g), fan].filter(Boolean);
           if (g && sensors.length) line = sensors.join(' · ');
-          const mem = gpuMem(g);
+          // without any sensor the first line keeps METRICS' fallback, which already names the memory (Apple GPUs)
+          const mem = sensors.length ? gpuMem(g) : null;
           const more = [mem ? `${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null,
             g?.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
           sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
@@ -705,7 +706,8 @@ W.chart = {
           const texts = [single.sub?.(s)];
           if (keys[0] === 'gpu') {
             // the GPU chart has room for the card's other sensors next to temperature and power
-            const g = s.pc?.gpu, mem = gpuMem(g);
+            // without temperature and power the first chip is METRICS' memory fallback (Apple GPUs): no second one
+            const g = s.pc?.gpu, mem = g?.temp == null && gpuPower(g) == null ? null : gpuMem(g);
             const fan = g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null;
             texts.push([g?.clock != null ? `${Math.round(g.clock)} MHz` : null, fan].filter(Boolean).join(' · '),
               mem ? `${tp(mem.label)} ${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null);
