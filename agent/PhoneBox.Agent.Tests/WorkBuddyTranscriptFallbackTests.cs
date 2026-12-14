@@ -625,6 +625,27 @@ public sealed class WorkBuddyTranscriptFallbackTests : IDisposable
         Assert.Equal(written, row.Since);
     }
 
+    /// <summary>When the store overrides a terminal record with an in-progress status, the row's Since must
+    /// be the transcript's write, not the earlier finish. The existing working-store test sets both times
+    /// equal, so it cannot tell a read of the overridden terminal from a read of the file's own write.</summary>
+    [Fact]
+    public void AWorkingSessionInTheStoreMakesTheBusyRowUseTheTranscriptWrite()
+    {
+        var id = "ffff0000-0000-0000-0000-000000000004";
+        var endedAt = _now - 10 * 60 * 1000;
+        var written = endedAt + 60_000; // older than 90 s, so the terminal still ends the transcript
+        Write("d-work-running-later", id, written,
+            Record("message", "D:/work/running-later"),
+            $$"""{"type":"acp-terminal-state","stopReason":"end_turn","timestamp":{{endedAt}},"cwd":"D:/work/running-later"}""",
+            Record("context_usage", "D:/work/running-later")); // bookkeeping write after the finish
+        WriteStoreStatus(id, "working");
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("busy", row.Status);
+        Assert.Null(row.Outcome);
+        Assert.Equal(written, row.Since);
+    }
+
     /// <summary>Every in-progress word WorkBuddy records folds to the same "still running" answer, and the
     /// comparison is case-insensitive ("Active" appears in the wild as well as "active").</summary>
     [Theory]

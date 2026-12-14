@@ -635,7 +635,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     status = "busy";
                     outcome = null;
                 }
-                var since = turnEnded && endedAt is { } e && e.At <= written && e.At >= now - windowMs
+                // A store that overrode a terminal turn with an in-progress status made this a busy row,
+                // so its age is the transcript's write, not the terminal time that was overridden. Only a
+                // row that still stands as completed/failed takes its Since from its own end.
+                var since = status is "completed" or "failed" && endedAt is { } e && e.At <= written && e.At >= now - windowMs
                     ? e.At
                     : written;
                 session = new AgentSession(

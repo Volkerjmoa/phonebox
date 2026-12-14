@@ -11,15 +11,24 @@ namespace PhoneBox.Agent;
 /// and cached against the store's stamp (the same gate WorkBuddyHistory uses).
 ///
 /// Only id and status leave the store — no cwd, no title, no prompt, no bookkeeping time. A store that
-/// is missing, locked, old (no status column) or unreadable answers null ("no opinion"), so the caller
-/// keeps the transcript's own judgement: this only ever refines a row, never hides one.
+/// is missing, locked or unreadable answers null ("no opinion") and is retried on a bounded interval,
+/// because such a failure does not change the store's stamp. An old store with no status column also
+/// answers null, but that empty answer is reliable and stands until a write. Either way the caller keeps
+/// the transcript's own judgement: this only ever refines a row, never hides one.
 /// </summary>
 internal static class WorkBuddyLiveStatus
 {
-    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, string> Status);
+    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, string> Status, bool Reliable, long RetryAt);
 
     private static readonly object Gate = new();
     private static CacheEntry? _cache;
+
+    /// <summary>How long a failed read stays a "no opinion" before another attempt. A store that is merely
+    /// locked, or one that cannot be opened, does not change its stamp, so a failure needs its own clock:
+    /// it must not be frozen as an authoritative empty table until WorkBuddy happens to write again.
+    /// Tests replace the clock and the interval so the wait stays out of the test run.</summary>
+    internal static long RetryMs = 5000;
+    internal static Func<long> Clock = static () => Environment.TickCount64;
 
     /// <summary>
     /// The status WorkBuddy records for a session, lower-cased, or null when the store has no opinion.
@@ -30,27 +39,41 @@ internal static class WorkBuddyLiveStatus
     {
         var stamp = WorkBuddyDb.Stamp(homeDir);
         var home = homeDir ?? "";
-        CacheEntry entry;
+        Dictionary<string, string> map;
         lock (Gate)
         {
-            if (_cache is { } hit && hit.Stamp == stamp && hit.Home == home)
-                entry = hit;
+            var now = Clock();
+            // A reliable snapshot stands until WorkBuddy writes. A failed one is only a "no opinion"
+            // until RetryAt: never an authoritative empty table, and retried even when the stamp has
+            // not moved (unlocking a store writes nothing).
+            if (_cache is { } hit && hit.Stamp == stamp && hit.Home == home
+                && (hit.Reliable || now < hit.RetryAt))
+            {
+                map = hit.Status;
+            }
             else
             {
-                entry = new CacheEntry(stamp, home, Load(homeDir));
+                var (loaded, reliable) = Load(homeDir);
+                var entry = new CacheEntry(stamp, home, loaded, reliable, reliable ? 0 : now + RetryMs);
                 _cache = entry;
+                map = entry.Status;
             }
         }
-        return entry.Status.GetValueOrDefault(sessionId);
+        return map.GetValueOrDefault(sessionId);
     }
 
-    private static Dictionary<string, string> Load(string? homeDir)
+    /// <summary>The map and whether it can be trusted. An absent, locked or unreadable store, or a read
+    /// that failed part way through, is unreliable: the caller keeps its transcript's judgement and the
+    /// next call retries after the interval. An old WorkBuddy with no status column is a genuine empty
+    /// answer and stands until a write, as does a completed SELECT.</summary>
+    private static (Dictionary<string, string> Map, bool Reliable) Load(string? homeDir)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         using var con = WorkBuddyDb.Open(homeDir, 2, out _);
-        if (con is null) return map;
-        // An older WorkBuddy without these columns is a normal "no opinion", not an error.
-        if (!WorkBuddyDb.Probe(con, "sessions", "id", "status").Usable) return map;
+        if (con is null) return (map, false);
+        var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status");
+        if (!schema.Usable)
+            return (map, schema.Reason is WorkBuddyDb.Unavailable.NoSuchTable or WorkBuddyDb.Unavailable.NoSuchColumn);
         try
         {
             using var cmd = con.CreateCommand();
@@ -65,8 +88,13 @@ internal static class WorkBuddyLiveStatus
                     map[id] = status.ToLowerInvariant();
             }
         }
-        catch (SqliteException) { /* a store that moved or locked mid-read: keep the caller's judgement */ }
-        return map;
+        catch (SqliteException)
+        {
+            // A store that moved or locked mid-read: rows read so far are not a whole snapshot.
+            // Drop them so a partial answer is never cached as the truth about a session.
+            return (new Dictionary<string, string>(StringComparer.Ordinal), false);
+        }
+        return (map, true);
     }
 
     /// <summary>Drop the cached map. Tests call this so a temporary store from one fixture cannot answer
