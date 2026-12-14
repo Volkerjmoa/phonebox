@@ -2124,6 +2124,10 @@ button.tb-row { cursor: pointer; }
 .ml-err > .ml-count { color: var(--err); font-size: 11px; font-weight: 600; }
 .ml-folder { padding-inline-start: 12px; font-size: 12px; }
 .w-mail.ml-has-new .w-sub { color: var(--accent); font-weight: 600; }
+body[data-theme="white"] :is(.ml-new > .ml-count, .w-mail.ml-has-new .w-sub) { color: #0f766e; }
+@supports (color: color-mix(in srgb, red 50%, blue)) {
+  body[data-theme="white"] :is(.ml-new > .ml-count, .w-mail.ml-has-new .w-sub) { color: color-mix(in srgb, var(--accent) 55%, #000); }
+}
 @container (max-height: 90px) { .w-mail .ml-folder { display: none; } .w-mail .ml-list { gap: 2px; } }
 /* Website status: one row per site, a coloured dot, the name and the code or the response time */
 .w-websites { padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
@@ -2810,6 +2814,8 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 @media (prefers-reduced-motion: reduce) { .ly-list { scroll-behavior: auto; } }
 .ly-list::-webkit-scrollbar { display: none; }
 .w-lyrics.timed .ly-list { padding: 40cqh 0; }
+/* Leave room on the expanding side of every row so highlighting never reflows the words. */
+.w-lyrics.timed .ly-line { margin-inline-end: 4%; overflow-wrap: anywhere; }
 .ly-line { font-size: clamp(13px, 9cqh, 26px); font-weight: 700; line-height: 1.35; padding: 3px 0; color: rgba(255, 255, 255, .32); transition: color .35s, transform .35s; transform-origin: left center; }
 [dir="rtl"] .ly-line { transform-origin: right center; }
 .ly-line.past { color: rgba(255, 255, 255, .2); }

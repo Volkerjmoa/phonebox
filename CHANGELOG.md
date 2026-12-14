@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+- **Rules: a sentence under each rule, and the phone's battery level (#943)**: under every rule, **Settings › Rules**
+  now says in plain words what it does, written from the rule's own settings and kept up to date as you edit it: *When
+  the CPU load is 90% or higher for 30 s, show the notification “CPU busy”. It stays active for 20 s after the condition
+  ends. Only on Mon, Tue.* It covers all / any groups, **not**, the wait, the hold, the days and hours, the rest time,
+  the undo of a **while active** rule and the CPU's own 15 s wait, in all 25 languages. Two new conditions, from the
+  battery report the Android app already sends every 30 s (nothing new is read or sent; an iOS panel sends none, so they
+  never hold there): **the phone battery is at or below N %** (20 by default, only while the phone is not charging, as
+  for a device battery) and **the phone battery is at or above N %** (80 by default, charging or not). A report older
+  than 3 minutes no longer counts. The *a calendar event starts in N minutes* condition (#982) came in 0.10.5.
+- **Settings: a better widget list in the layout editor**: the **Add a widget** list searches by words in any order
+  (`weather forecast`, `forecast weather`): every word has to match the widget's name (in the panel language or in
+  English), description, type or category, accents ignored, and the best match comes first (an exact name, then the start
+  of a name). When no widget has all the words, the ones that match some of them are shown and the list says so. Category
+  chips with counts (and **On this page**) narrow the list, the count under them reads "12 of 163 widgets", and the last
+  eight widgets you added come first under **Recently used** (kept in this browser, not in the config). Each entry shows
+  its size and the minimum it can shrink to and, if the pages use it, on how many pages. **Drag an entry onto the canvas**
+  to place it on the cell you drop it on, by the same rules as adding it: it moves in at an edge, shrinks toward its
+  minimum size when it has to, and nothing is placed on a taken cell (the cells light up as you drag; on the automatic
+  Upright layout, which has no cells of its own, it goes where a click would put it). `/` jumps to the search and the
+  arrow keys move over the list; clicking or pressing Enter still adds the widget. Plugin widgets work the same way.
+  Page-only change; translated into all 25 languages.
+
 ## 0.11.3 — 2026-12-13
 
 - **Plugins, the Settings screen (#40)**: **Settings › General › Plugins** (System) lists the plugins installed on this
