@@ -30,6 +30,20 @@ for (const mode of ['fade', 'zoom']) {
   });
 }
 
+test('a newer jump during the fade-out wins, and relative keys count from the pending page', async ({ page }) => {
+  await show(page, 'fade');
+  // one JS task: start the jump to page 2, then ArrowRight before its 120 ms fade-out can land.
+  // Relative navigation counts from page 2 (the pending destination), so Next wraps to page 0 —
+  // and that landing must not be overwritten when the first jump's swap would have fired.
+  await page.evaluate(() => {
+    document.querySelectorAll('#dots .dot')[2].click();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+  });
+  await expect.poll(() => activeDot(page)).toBe(0);
+  await page.waitForTimeout(600);   // well past the original fade-out: no stale landing
+  expect(await activeDot(page)).toBe(0);
+});
+
 test('the default slide still lands on the jumped-to page', async ({ page }) => {
   await show(page, 'slide');
   await page.locator('#dots .dot').nth(2).click();

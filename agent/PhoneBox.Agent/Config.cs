@@ -589,6 +589,8 @@ public sealed class DisplayConfig
     public string PageBarSide { get; set; } = "bottom";
     /// <summary>How a programmatic page change (dots, overview, keys, rules, idle return) moves: "slide" (the
     /// smooth scroll), "fade" or "zoom". Finger swipes always slide; reduced motion and e-ink always slide too.</summary>
+    // a hand-edited number or object reads as "slide" instead of stopping the whole file from loading
+    [JsonConverter(typeof(LenientStringJsonConverter))]
     public string PageAnimation { get; set; } = "slide";
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
     public int IdleDimMin { get; set; }

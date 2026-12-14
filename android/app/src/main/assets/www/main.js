@@ -2967,7 +2967,7 @@ export function noteFrameTouch() { lastTouch = lastFrameTouch = Date.now(); }
 export function frameSwipe(dir) {
   if (pages.length < 2 || curPage < 0) return;
   noteFrameTouch();
-  const i = curPage + dir;
+  const i = navBase() + dir;
   if (i < 0) wrapTo(pages.length - 1, -1);
   else if (i >= pages.length) wrapTo(0, 1);
   else goPage(i);
@@ -2978,19 +2978,30 @@ const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
 
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
-let pageJumping = false;   // a fade/zoom jump (below) is running: another jump just lands instantly
+let pageJumping = false, pageJumpGen = 0, pageJumpTarget = -1, pageJumpOut = null;   // a fade/zoom jump (below) is running
+/** Where relative navigation counts from: the page a running jump is heading to, else the page showing. */
+const navBase = () => pageJumpTarget >= 0 ? pageJumpTarget : curPage;
+/** Drops a pending fade/zoom jump: its out-animation is cancelled and its landing invalidated by generation. */
+function cancelPageJump() {
+  pageJumpGen++;
+  pageJumping = false;
+  pageJumpTarget = -1;
+  const out = pageJumpOut;
+  pageJumpOut = null;
+  out?.cancel();
+}
 /** The configured animation for programmatic page changes: the smooth scroll stays the default (#1044). */
 const pageAnimation = () => {
   const mode = cfg.display?.pageAnimation;
   return mode === 'fade' || mode === 'zoom' ? mode : 'slide';
 };
-export function goPage(i, instant = false) {
+export function goPage(i, instant = false, raw = false) {
   i = Math.max(0, Math.min(pages.length - 1, i));
   // only a move to another page: staying put (a resize, the current page's tile) must leave no mark behind
   goingTo = i !== curPage ? { page: i, until: Date.now() + 1500 } : null;
   if (i !== curPage) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
   if (curPage >= 0 && i !== curPage && pagePaused) setPagePaused(false, { feedback: false, resume: false });
-  if (!instant && scrollBehavior() === 'smooth') { pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
+  if (!instant && scrollBehavior() === 'smooth') { cancelPageJump(); pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
   const jump = () => {
     // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
     pager.style.scrollSnapType = 'none';
@@ -3002,21 +3013,26 @@ export function goPage(i, instant = false) {
   // Fade/Zoom apply to the jumps a finger did not drag (dots far away, overview, keys, rules, idle return,
   // /api/goto): fade or scale out, land, and come back in. A swipe's own landing above keeps the slide.
   const anim = pageAnimation();
-  if (i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function' && !pageJumping) {
+  if (!raw && i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function' && !pageJumping) {
     pageJumping = true;
+    pageJumpTarget = i;
+    const gen = ++pageJumpGen;
     const fade = anim === 'fade';
     const out = pager.animate(fade ? [{ opacity: 1 }, { opacity: 0 }] : [{ transform: 'none', opacity: 1 }, { transform: 'scale(.96)', opacity: 0 }],
       { duration: 120, easing: 'ease-in', fill: 'forwards' });
+    pageJumpOut = out;
     const swap = () => {
+      if (gen !== pageJumpGen) return;   // a newer jump (or a swipe) already landed: this landing is stale
       jump();
       const back = pager.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }],
         { duration: 180, easing: 'ease-out' });
       out.cancel();
-      whenDone(back, () => { pageJumping = false; });
+      whenDone(back, () => { if (gen === pageJumpGen) { pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; } });
     };
     whenDone(out, swap);
     return;
   }
+  cancelPageJump();
   jump();
 }
 
@@ -3033,7 +3049,7 @@ export function gotoPageRef(ref) {
 export function stepPage(dir) {
   if (PREVIEW || pages.length < 2) return;
   lastTouch = Date.now();
-  goPage(curPage + (dir === 'prev' ? -1 : 1), true);
+  goPage(navBase() + (dir === 'prev' ? -1 : 1), true);
 }
 
 let procsSort = 'cpu';
@@ -3134,7 +3150,7 @@ function softGo(i) {
   setTimeout(() => {
     pager.classList.remove('fade');
     if (pagePaused && !pausedBefore) return; // paused during the fade: this automatic switch is dropped
-    goPage(i, true);
+    goPage(i, true, true);   // softGo's own fade is the transition here: land raw at its invisible boundary
   }, document.body.dataset.theme === 'instrument' ? 180 : 320); // the length of #pager's fade in the theme's CSS
 }
 
@@ -3766,7 +3782,7 @@ function wrapTo(i, dir) {
   const out = pager.animate([{ transform: 'none', opacity: 1 }, { transform: at(-dir), opacity: 0 }],
     { duration: 120, easing: 'ease-in', fill: 'forwards' });
   const swap = () => {
-    goPage(i, true);
+    goPage(i, true, true);   // raw: wrapTo's own out/in slide above is the transition here
     const back = pager.animate([{ transform: at(dir), opacity: 0 }, { transform: 'none', opacity: 1 }],
       { duration: 180, easing: 'ease-out' });
     out.cancel();
@@ -3852,8 +3868,9 @@ window.onAndroidKey = (k) => {
   recordInteraction();
   if (wasNight) return;
   if (!$('overview').hidden) closeOverview();
-  if (k === 'next') goPage(curPage + 1 >= pages.length ? 0 : curPage + 1, true);
-  else if (k === 'prev') goPage(curPage - 1 < 0 ? pages.length - 1 : curPage - 1, true);
+  const base = navBase();
+  if (k === 'next') goPage(base + 1 >= pages.length ? 0 : base + 1, true);
+  else if (k === 'prev') goPage(base - 1 < 0 ? pages.length - 1 : base - 1, true);
 };
 // A TV remote or keyboard has no tap in AOD (#1321): an arrow, Enter (a remote's centre button) or Space shows the way
 // out and focuses it, so a second Enter ends AOD; Escape, Backspace or Back show it too and end AOD once it is showing.
