@@ -3862,6 +3862,8 @@ const wheelOverScrollable = (el) => {
 };
 document.addEventListener('wheel', (e) => {
   if (e.altKey || e.ctrlKey || e.metaKey || (e.deltaY === 0 && e.deltaX === 0)) return;
+  const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+  if (Math.abs(d) < 4) return;   // a tiny delta (a stray notch, a diagonal brush) never turns the page
   const now = performance.now();
   if (wheelTurned && now < wheelQuietUntil) { wheelQuietUntil = now + 300; return; }
   wheelTurned = false;
@@ -3869,10 +3871,9 @@ document.addEventListener('wheel', (e) => {
   const editing = (el) => el?.closest?.('input, textarea, select, [contenteditable=""], [contenteditable="true"]');
   if (editing(e.target) || editing(document.activeElement)) return;   // over a field, or focused anywhere (e.g. a dictation draft)
   if (document.querySelector('.note-edit, .session-backdrop, .cam-big')) return;
-  if (aodOn && nightOn) return;
+  if (PREVIEW || (aodOn && nightOn)) return;
   if (sheet || !$('overview').hidden || !$('approval').hidden) return;
   if (wheelOverScrollable(e.target)) return;
-  const d = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
   window.onAndroidKey(d > 0 ? 'next' : 'prev');
   wheelTurned = true;
 }, { passive: true });

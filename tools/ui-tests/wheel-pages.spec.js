@@ -36,6 +36,17 @@ test('one wheel gesture turns one page, however many notches it sends', async ({
   expect(await activeDot(page)).toBe(1);
 });
 
+test('a tiny wheel delta does not turn the page', async ({ page }) => {
+  await show(page);
+  const [x, y] = await centerOf(page.locator('section[data-id="p1"]'));
+  await page.mouse.move(x, y);
+  await page.mouse.wheel(0, 1);
+  await page.waitForTimeout(600);
+  expect(await activeDot(page)).toBe(0);
+  await page.mouse.wheel(0, 120);
+  await expect.poll(() => activeDot(page)).toBe(1);
+});
+
 test('the wheel over a scrolling widget scrolls it instead of turning the page', async ({ page }) => {
   await show(page);
   await page.locator('#dots .dot').nth(1).click();
