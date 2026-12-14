@@ -479,4 +479,227 @@ public sealed class CodexBarTests
             try { Directory.Delete(dir, true); } catch { }
         }
     }
+
+    [Fact]
+    public void FindCliPrefersWindowsExeAndGuardsEmptyLocalAppData()
+    {
+        var localAppData = Path.Combine("users", "alice", "AppData", "Local");
+        var installed = Path.Combine(localAppData, "Programs", "CodexBar", "codexbar-cli.exe");
+        var pathCli = Path.Combine("tools", "codexbar-cli.exe");
+        var pathFallback = Path.Combine("tools", "codexbar.exe");
+
+        // Windows prefers codexbar-cli.exe on PATH over the installed path and codexbar.exe.
+        Assert.Equal(pathCli, CodexBar.FindCli(
+            isWindows: true,
+            localAppData,
+            name => name == "codexbar-cli.exe" ? pathCli : pathFallback,
+            p => p == installed));
+
+        // Extensionless codexbar-cli on PATH is rejected, falling through to the installed .exe.
+        Assert.Equal(installed, CodexBar.FindCli(
+            isWindows: true,
+            localAppData,
+            name => name == "codexbar-cli.exe" ? Path.Combine("tools", "codexbar-cli") : pathFallback,
+            p => p == installed));
+
+        // Empty or null LocalApplicationData never checks a relative installed path and falls back to codexbar.exe.
+        var existsCalls = new List<string>();
+        Assert.Equal(pathFallback, CodexBar.FindCli(
+            isWindows: true,
+            "",
+            name => name == "codexbar.exe" ? pathFallback : null,
+            p => { existsCalls.Add(p); return true; }));
+        Assert.Empty(existsCalls);
+
+        Assert.Equal(pathFallback, CodexBar.FindCli(
+            isWindows: true,
+            null,
+            name => name == "codexbar.exe" ? pathFallback : null,
+            p => { existsCalls.Add(p); return true; }));
+        Assert.Empty(existsCalls);
+
+        // Missing codexbar-cli.exe on PATH and missing installed exe falls back to codexbar.exe.
+        Assert.Equal(pathFallback, CodexBar.FindCli(
+            isWindows: true,
+            localAppData,
+            name => name == "codexbar.exe" ? pathFallback : null,
+            _ => false));
+
+        // Extensionless fallback on Windows is rejected.
+        Assert.Null(CodexBar.FindCli(
+            isWindows: true,
+            localAppData,
+            name => name == "codexbar.exe" ? Path.Combine("tools", "codexbar") : null,
+            _ => false));
+
+        // Non-Windows looks up "codexbar" directly and does not check Windows paths.
+        var queriedNames = new List<string>();
+        Assert.Equal("/usr/local/bin/codexbar", CodexBar.FindCli(
+            isWindows: false,
+            localAppData,
+            name => { queriedNames.Add(name); return "/usr/local/bin/codexbar"; },
+            p => { existsCalls.Add(p); return true; }));
+        Assert.Equal(["codexbar"], queriedNames);
+        Assert.Empty(existsCalls);
+    }
+
+    [Fact]
+    public void ToolProcessFindWithExeSuffixIgnoresExtensionlessFileOnWindows()
+    {
+        var dir1 = Path.Combine("bin1");
+        var dir2 = Path.Combine("bin2");
+        var extensionless = Path.Combine(dir1, "codexbar-cli");
+        var exe = Path.Combine(dir2, "codexbar-cli.exe");
+        var pathEnv = string.Join(Path.PathSeparator, dir1, dir2);
+
+        var checkedPaths = new List<string>();
+        var found = ToolProcess.Find(
+            "codexbar-cli.exe",
+            pathEnv,
+            isWindows: true,
+            p =>
+            {
+                checkedPaths.Add(p);
+                return p == extensionless || p == exe;
+            });
+
+        Assert.Equal(Path.GetFullPath(exe), found);
+        Assert.DoesNotContain(extensionless, checkedPaths);
+        Assert.DoesNotContain(Path.Combine(dir1, "codexbar-cli.exe.exe"), checkedPaths);
+    }
+
+    [Fact]
+    public void BuildCostArgumentsSelectsBothProvidersOnlyForWinCodexBarCli()
+    {
+        Assert.Equal(
+            ["cost", "--provider", "both", "--days", "30", "--format", "json"],
+            CodexBar.BuildCostArguments(Path.Combine("C:", "Programs", "CodexBar", "codexbar-cli.exe")));
+
+        Assert.Equal(
+            ["cost", "--days", "30", "--format", "json"],
+            CodexBar.BuildCostArguments("/usr/local/bin/codexbar"));
+
+        Assert.Equal(
+            ["cost", "--days", "30", "--format", "json"],
+            CodexBar.BuildCostArguments(Path.Combine("tools", "codexbar.exe")));
+    }
+
+    [Fact]
+    public void ParsesCostOverviewFromSnakeCaseAndWinCodexBarOutput()
+    {
+        var snakeCaseDaily = CodexBar.ParseCost("""
+            [
+              {
+                "provider": "claude",
+                "history_days": 30,
+                "currency_code": "EUR",
+                "updated_at": "2026-12-14T12:00:00Z",
+                "session_cost_usd": 1.25,
+                "session_tokens": 5000,
+                "totals": { "total_cost": 42.5, "total_tokens": 1200000 },
+                "daily": [
+                  {
+                    "date": "2026-12-14",
+                    "total_cost": 42.5,
+                    "total_tokens": 1200000,
+                    "model_breakdowns": [
+                      { "model_name": "claude-opus-4-6", "cost": 30.0, "total_tokens": 800000 },
+                      { "model_name": "claude-sonnet-4-5", "cost": 12.5, "total_tokens": 400000 }
+                    ]
+                  }
+                ]
+              }
+            ]
+            """, referenceDate: new DateOnly(2026, 12, 14));
+
+        Assert.NotNull(snakeCaseDaily);
+        Assert.Equal("EUR", snakeCaseDaily.CurrencyCode);
+        Assert.Equal(42.5, snakeCaseDaily.TotalCost, 3);
+        Assert.Equal(1_200_000, snakeCaseDaily.TotalTokens);
+        var claudeSub = Assert.Single(snakeCaseDaily.Subscriptions);
+        Assert.Equal(1.25, claudeSub.SessionCost, 3);
+        Assert.Equal(5_000, claudeSub.SessionTokens);
+        Assert.Collection(snakeCaseDaily.TopModels,
+            m =>
+            {
+                Assert.Equal("claude-opus-4-6", m.ModelName);
+                Assert.Equal(30.0, m.Cost, 3);
+                Assert.Equal(800_000, m.Tokens);
+            },
+            m =>
+            {
+                Assert.Equal("claude-sonnet-4-5", m.ModelName);
+                Assert.Equal(12.5, m.Cost, 3);
+                Assert.Equal(400_000, m.Tokens);
+            });
+
+        var byModelOnly = CodexBar.ParseCost("""
+            [
+              {
+                "provider": "codex",
+                "days_scanned": 30,
+                "cost": { "currency": "USD", "total_usd": 208.15 },
+                "totals": { "totalCost": 208.15, "totalTokens": 962286693 },
+                "by_model": {
+                  "gpt-5-codex": 150.10,
+                  "gpt-5-mini": 58.05
+                }
+              }
+            ]
+            """);
+
+        Assert.NotNull(byModelOnly);
+        Assert.Equal("USD", byModelOnly.CurrencyCode);
+        Assert.Equal(208.15, byModelOnly.TotalCost, 2);
+        Assert.Equal(962_286_693, byModelOnly.TotalTokens);
+        Assert.Collection(byModelOnly.TopModels,
+            m =>
+            {
+                Assert.Equal("gpt-5-codex", m.ModelName);
+                Assert.Equal(150.10, m.Cost, 2);
+            },
+            m =>
+            {
+                Assert.Equal("gpt-5-mini", m.ModelName);
+                Assert.Equal(58.05, m.Cost, 2);
+            });
+
+        var spendContractModels = CodexBar.ParseCost("""
+            [
+              {
+                "provider": "claude",
+                "days_scanned": 30,
+                "cost": { "currency": "USD", "total_usd": 126.92 },
+                "totals": { "totalCost": 126.92, "totalTokens": 304305594 },
+                "by_model": {
+                  "claude-opus-5-5": 119.91,
+                  "claude-sonnet-5-5": 7.01
+                },
+                "spendContract": {
+                  "models": [
+                    { "model": "claude-opus-5-5", "costUsd": 119.91, "totalTokens": 280322705 },
+                    { "model": "claude-sonnet-5-5", "costUsd": 7.01, "totalTokens": 23982889 }
+                  ]
+                }
+              }
+            ]
+            """);
+
+        Assert.NotNull(spendContractModels);
+        Assert.Equal(126.92, spendContractModels.TotalCost, 2);
+        Assert.Equal(304_305_594, spendContractModels.TotalTokens);
+        Assert.Collection(spendContractModels.TopModels,
+            m =>
+            {
+                Assert.Equal("claude-opus-5-5", m.ModelName);
+                Assert.Equal(119.91, m.Cost, 2);
+                Assert.Equal(280_322_705, m.Tokens);
+            },
+            m =>
+            {
+                Assert.Equal("claude-sonnet-5-5", m.ModelName);
+                Assert.Equal(7.01, m.Cost, 2);
+                Assert.Equal(23_982_889, m.Tokens);
+            });
+    }
 }

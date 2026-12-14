@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
@@ -57,19 +58,33 @@ internal static class CodexBar
     /// <summary>Maps a CodexBar provider identifier to its display name.</summary>
     internal static string DisplayName(string rawId) => Names.TryGetValue(rawId, out var known) ? known : FormatName(rawId);
 
-    internal static string? FindCli()
+    internal static string? FindCli() => FindCli(
+        OperatingSystem.IsWindows(),
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+        ToolProcess.Find,
+        File.Exists);
+
+    internal static string? FindCli(bool isWindows, string? localAppData, Func<string, string?> findOnPath, Func<string, bool> fileExists)
     {
-        if (OperatingSystem.IsWindows())
+        if (isWindows)
         {
-            var installed = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-                "Programs", "CodexBar", "codexbar-cli.exe");
-            var cli = ToolProcess.Find("codexbar-cli");
-            if (cli is not null) return cli;
-            if (File.Exists(installed)) return installed;
+            // Only .exe can be started directly with UseShellExecute = false on Windows; skip extensionless files.
+            var cli = findOnPath("codexbar-cli.exe");
+            if (IsWindowsExe(cli)) return cli;
+            if (!string.IsNullOrEmpty(localAppData))
+            {
+                var installed = Path.Combine(localAppData, "Programs", "CodexBar", "codexbar-cli.exe");
+                if (fileExists(installed)) return installed;
+            }
+            var fallback = findOnPath("codexbar.exe");
+            return IsWindowsExe(fallback) ? fallback : null;
         }
 
-        return ToolProcess.Find("codexbar");
+        return findOnPath("codexbar");
     }
+
+    private static bool IsWindowsExe(string? path) =>
+        path is not null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
     internal const long OverviewStaleMs = 3_600_000;
 
@@ -77,17 +92,29 @@ internal static class CodexBar
     internal static QuotaOverview? SelectOverview(QuotaOverview? overview, bool enabled, long now) =>
         enabled && overview is { UpdatedAt: var updated } && now - updated <= OverviewStaleMs ? overview : null;
 
+    internal static IReadOnlyList<string> BuildCostArguments(string path)
+    {
+        var args = new List<string> { "cost" };
+        // Win-CodexBar defaults `cost` to Claude only; request both local log providers without changing upstream `codexbar`.
+        if (string.Equals(Path.GetFileNameWithoutExtension(path), "codexbar-cli", StringComparison.OrdinalIgnoreCase))
+        {
+            args.Add("--provider");
+            args.Add("both");
+        }
+        args.Add("--days");
+        args.Add("30");
+        args.Add("--format");
+        args.Add("json");
+        return args;
+    }
+
     /// <summary>
-    /// Runs `codexbar cost --days 30 --format json` and parses the cost overview.
+    /// Runs `codexbar cost --days 30 --format json` (with `--provider both` on `codexbar-cli`) and parses the cost overview.
     /// </summary>
     public static async Task<QuotaOverview?> ReadCostAsync(string path, CancellationToken ct)
     {
         var start = new ProcessStartInfo(path);
-        start.ArgumentList.Add("cost");
-        start.ArgumentList.Add("--days");
-        start.ArgumentList.Add("30");
-        start.ArgumentList.Add("--format");
-        start.ArgumentList.Add("json");
+        foreach (var arg in BuildCostArguments(path)) start.ArgumentList.Add(arg);
         var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(25), ct);
         return ParseCost(result.Output, result.ExitCode);
     }
@@ -110,12 +137,13 @@ internal static class CodexBar
             items.Add((item, rawId, id));
 
             var totals = Prop(item, "totals");
+            var costObj = Prop(item, "cost");
             var daily = Prop(item, "daily");
-            var hasData = (Num(item, "last30DaysCostUSD") ?? Num(totals, "totalCost") ?? 0) > 0
+            var hasData = (Num(item, "last30DaysCostUSD") ?? Num(totals, "totalCost") ?? Num(costObj, "totalUsd") ?? 0) > 0
                 || (Num(item, "last30DaysTokens") ?? Num(totals, "totalTokens") ?? 0) > 0
                 || (daily.ValueKind == JsonValueKind.Array && daily.GetArrayLength() > 0);
             if (!hasData) continue;
-            var itemWin = Num(item, "historyDays") is { } hd && hd >= 1 ? Math.Min((int)hd, 30) : 30;
+            var itemWin = (Num(item, "historyDays") ?? Num(item, "daysScanned")) is { } hd && hd >= 1 ? Math.Min((int)hd, 30) : 30;
             minWindow = minWindow is { } cur ? Math.Min(cur, itemWin) : itemWin;
         }
 
@@ -126,7 +154,8 @@ internal static class CodexBar
         foreach (var (item, rawId, id) in items)
         {
             var name = DisplayName(rawId);
-            var currency = Str(item, "currencyCode")?.Trim().ToUpperInvariant();
+            var costObj = Prop(item, "cost");
+            var currency = (Str(item, "currencyCode") ?? Str(costObj, "currency"))?.Trim().ToUpperInvariant();
             if (string.IsNullOrEmpty(currency)) currency = "USD";
 
             var totals = Prop(item, "totals");
@@ -166,13 +195,15 @@ internal static class CodexBar
                 }
             }
 
-            int? histDays = Num(item, "historyDays") is { } h && h >= 1 ? (int)h : null;
+            int? histDays = (Num(item, "historyDays") ?? Num(item, "daysScanned")) is { } h && h >= 1 ? (int)h : null;
             double? rawCost;
             long? rawTok;
             if (histDays == windowDays || (histDays is null && windowDays == 30))
             {
-                rawCost = Num(item, "last30DaysCostUSD") ?? Num(totals, "totalCost") ?? (hasFilteredDaily ? dailyCost : null);
+                rawCost = Num(item, "last30DaysCostUSD") ?? Num(totals, "totalCost") ?? Num(costObj, "totalUsd") ?? (hasFilteredDaily ? dailyCost : null);
                 rawTok = (Num(item, "last30DaysTokens") ?? Num(totals, "totalTokens")) is { } t ? (long)t : (hasFilteredDaily ? dailyTokens : null);
+                if (itemModels.Count == 0)
+                    AddSummaryModels(item, itemModels);
             }
             else if (histDays > 30 && windowDays == 30)
             {
@@ -368,6 +399,44 @@ internal static class CodexBar
         return local;
     }
 
+    private static readonly ConcurrentDictionary<string, string?> SnakeCaseKeys = new(StringComparer.Ordinal);
+
+    /// <summary>Populates model cost entries from Win-CodexBar's top-level summary fields when daily breakdowns are absent.</summary>
+    private static void AddSummaryModels(JsonElement item, List<(string ModelName, double Cost, long Tokens)> target)
+    {
+        var spendModels = Prop(Prop(item, "spendContract"), "models");
+        if (spendModels.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var m in spendModels.EnumerateArray())
+            {
+                var mName = (Str(m, "model") ?? Str(m, "modelName"))?.Trim();
+                if (string.IsNullOrEmpty(mName)) continue;
+                var mCost = Math.Max(0, Num(m, "costUsd") ?? Num(m, "cost") ?? 0);
+                var mTok = Math.Max(0, (long)(Num(m, "totalTokens") ?? 0));
+                if (mCost > 0 || mTok > 0) target.Add((mName, mCost, mTok));
+            }
+            if (target.Count > 0) return;
+        }
+
+        var byModel = Prop(item, "byModel");
+        if (byModel.ValueKind != JsonValueKind.Object) return;
+        var byModelTokens = Prop(item, "byModelTokens");
+        foreach (var entry in byModel.EnumerateObject())
+        {
+            var mName = entry.Name.Trim();
+            if (string.IsNullOrEmpty(mName)) continue;
+            var mCost = entry.Value.ValueKind == JsonValueKind.Number && entry.Value.TryGetDouble(out var c) && double.IsFinite(c)
+                ? Math.Max(0, c) : 0;
+            var mTok = byModelTokens.ValueKind == JsonValueKind.Object
+                && byModelTokens.TryGetProperty(entry.Name, out var tokEl)
+                && tokEl.ValueKind == JsonValueKind.Number
+                && tokEl.TryGetDouble(out var t)
+                && double.IsFinite(t)
+                ? Math.Max(0, (long)t) : 0;
+            if (mCost > 0 || mTok > 0) target.Add((mName, mCost, mTok));
+        }
+    }
+
     /// <summary>Formats an unknown provider identifier as a capitalized label.</summary>
     private static string FormatName(string id) => char.ToUpperInvariant(id[0]) + id[1..];
     /// <summary>Returns the object property <paramref name="key"/> or a default element.</summary>
@@ -376,8 +445,9 @@ internal static class CodexBar
         if (e.ValueKind != JsonValueKind.Object) return default;
         if (e.TryGetProperty(key, out var value)) return value;
         // Win-CodexBar uses snake_case for usage windows and other metadata.
-        return key.Any(char.IsUpper) && e.TryGetProperty(JsonNamingPolicy.SnakeCaseLower.ConvertName(key), out value)
-            ? value : default;
+        var snake = SnakeCaseKeys.GetOrAdd(key, static k =>
+            k.Any(char.IsUpper) ? JsonNamingPolicy.SnakeCaseLower.ConvertName(k) : null);
+        return snake is not null && e.TryGetProperty(snake, out value) ? value : default;
     }
     /// <summary>Returns a string property value when present.</summary>
     private static string? Str(JsonElement e, string key) => Prop(e, key) is var value && value.ValueKind == JsonValueKind.String ? value.GetString() : null;
