@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, shortCpu, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton } from './controls.js';
@@ -590,6 +590,12 @@ W.stat = {
     const lbl = h('div', 't-label', tp(m.label));
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
+    // CPU and GPU tiles carry the model in the label, so the line below can hold the sensors; the GPU tile has a second
+    // line for memory and clock.
+    const cpuTile = o.metric === 'cpu', gpuTile = o.metric === 'gpu';
+    if (cpuTile || gpuTile) box.classList.add('stat-named');
+    const sub2 = gpuTile ? h('div', 't-sub t-sub2', ' ') : null;
+    if (sub2) box.append(sub2);
     if (o.metric === 'cpu') bindCpuDetails(box);
     else if (ram) bindProcessLink(box, 'mem');
     return {
@@ -602,7 +608,26 @@ W.stat = {
         val.textContent = v;
         unit.textContent = u;
         if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;
-        sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));
+        let line = m.sub?.(s);
+        if (cpuTile) {
+          const name = shortCpu(s.pc?.cpuName).replace(/\s+\d+-Core.*$/i, '');
+          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          const parts = [s.pc?.cpuTemp != null ? `${Math.round(s.pc.cpuTemp)}°C` : null,
+            s.pc?.cpuPower != null ? `${Math.round(s.pc.cpuPower)} ${tp('W')}` : null].filter(Boolean);
+          line = parts.join(' · '); // without sensors the line stays empty: the name is in the label already
+        } else if (gpuTile) {
+          const g = s.pc?.gpu;
+          const name = g?.name ? shortGpu(g.name).replace(/^GeForce\s+/i, '') : '';
+          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          const fan = g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null;
+          const sensors = [g?.temp != null ? `${Math.round(g.temp)}°C` : null, gpuPower(g), fan].filter(Boolean);
+          if (g && sensors.length) line = sensors.join(' · ');
+          const mem = gpuMem(g);
+          const more = [mem ? `${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null,
+            g?.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
+          sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
+        }
+        sub.replaceChildren(h('bdi', null, line || ' '));
         chart(canvas, [{ data: hist[m.hist || o.metric] || hist.cpu, color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
@@ -677,7 +702,15 @@ W.chart = {
         if (!s) return;
         if (single) {
           const [v, u] = metricText(single, s);
-          main.replaceChildren(h('b', null, v), h('small', null, u), h('span', 'chips', single.sub?.(s) ? h('span', 'chip', h('bdi', null, single.sub(s))) : ''));
+          const texts = [single.sub?.(s)];
+          if (keys[0] === 'gpu') {
+            // the GPU chart has room for the card's other sensors next to temperature and power
+            const g = s.pc?.gpu, mem = gpuMem(g);
+            const fan = g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null;
+            texts.push([g?.clock != null ? `${Math.round(g.clock)} MHz` : null, fan].filter(Boolean).join(' · '),
+              mem ? `${tp(mem.label)} ${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null);
+          }
+          main.replaceChildren(h('b', null, v), h('small', null, u), h('span', 'chips', ...texts.filter(Boolean).map((x) => h('span', 'chip', h('bdi', null, x)))));
           head.lastChild.textContent = single.title?.(s) || '';
         } else {
           const white = document.body.dataset.theme === 'white';
