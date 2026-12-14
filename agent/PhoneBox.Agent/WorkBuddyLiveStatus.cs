@@ -28,6 +28,11 @@ internal static class WorkBuddyLiveStatus
     /// it must not be frozen as an authoritative empty table until WorkBuddy happens to write again.
     /// Tests replace the clock and the interval so the wait stays out of the test run.</summary>
     internal static long RetryMs = 5000;
+    /// <summary>How far back a store's last_activity_at must be to override a terminal transcript verdict.
+    /// A stale "working" row (WorkBuddy closed or crashed) must not pin a session busy for hours and
+    /// suppress the finish chime. Only rows whose last_activity_at is within this window of the server
+    /// clock are eligible for the override. Tests may shorten this.</summary>
+    internal static long OverrideTtlMs = 30_000; // 30 seconds
     internal static Func<long> Clock = static () => Environment.TickCount64;
 
     /// <summary>
@@ -65,19 +70,26 @@ internal static class WorkBuddyLiveStatus
     /// <summary>The map and whether it can be trusted. An absent, locked or unreadable store, or a read
     /// that failed part way through, is unreliable: the caller keeps its transcript's judgement and the
     /// next call retries after the interval. An old WorkBuddy with no status column is a genuine empty
-    /// answer and stands until a write, as does a completed SELECT.</summary>
+    /// answer and stands until a write, as does a completed SELECT.
+    ///
+    /// Only rows whose last_activity_at is within <see cref="OverrideTtlMs"/> of the server clock are
+    /// included, so a stale "working" row from a closed or crashed WorkBuddy cannot pin a session busy.
+    /// Deleted rows (deleted_at &gt; 0) are excluded too.</summary>
     private static (Dictionary<string, string> Map, bool Reliable) Load(string? homeDir)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         using var con = WorkBuddyDb.Open(homeDir, 2, out _);
         if (con is null) return (map, false);
-        var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status");
+        var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status", "last_activity_at");
         if (!schema.Usable)
             return (map, schema.Reason is WorkBuddyDb.Unavailable.NoSuchTable or WorkBuddyDb.Unavailable.NoSuchColumn);
         try
         {
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "SELECT id, status FROM sessions";
+            cmd.CommandText = "SELECT id, status, last_activity_at FROM sessions"
+                + " WHERE COALESCE(deleted_at, 0) <= 0"
+                + " AND last_activity_at >= $activityCutoff";
+            cmd.Parameters.AddWithValue("$activityCutoff", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - OverrideTtlMs);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {

@@ -30,16 +30,17 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
     private SqliteConnection Connect(string path) =>
         new(new SqliteConnectionStringBuilder { DataSource = path, Pooling = false }.ToString());
 
-    private void WriteStoreStatus(string sessionId, string rawStatus)
+    private void WriteStoreStatus(string sessionId, string rawStatus, long? lastActivity = null)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
         using var con = Connect(DbPath);
         con.Open();
         using var cmd = con.CreateCommand();
-        cmd.CommandText = "CREATE TABLE sessions (id TEXT, status TEXT); "
-                        + "INSERT INTO sessions (id, status) VALUES ($id, $st);";
+        cmd.CommandText = "CREATE TABLE sessions (id TEXT, status TEXT, last_activity_at INTEGER, deleted_at INTEGER); "
+                        + "INSERT INTO sessions (id, status, last_activity_at, deleted_at) VALUES ($id, $st, $la, 0);";
         cmd.Parameters.AddWithValue("$id", sessionId);
         cmd.Parameters.AddWithValue("$st", rawStatus);
+        cmd.Parameters.AddWithValue("$la", lastActivity ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         cmd.ExecuteNonQuery();
     }
 
@@ -76,6 +77,37 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
         const string id = "session-locked";
         WriteStoreStatus(id, "working");
         using var locker = LockStore();
+
+        Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
+    }
+
+    /// <summary>A stale "working" row (WorkBuddy closed or crashed, last_activity_at older than the
+    /// override TTL) must not answer as busy: the caller keeps its transcript's terminal verdict and
+    /// the finish chime is not suppressed.</summary>
+    [Fact]
+    public void StaleWorkingRowIsNotAnOverride()
+    {
+        const string id = "session-stale";
+        var stale = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - WorkBuddyLiveStatus.OverrideTtlMs - 1;
+        WriteStoreStatus(id, "working", lastActivity: stale);
+
+        Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
+    }
+
+    /// <summary>A deleted row (deleted_at &gt; 0) must not answer as busy either.</summary>
+    [Fact]
+    public void DeletedRowIsNotAnOverride()
+    {
+        const string id = "session-deleted";
+        Directory.CreateDirectory(Path.GetDirectoryName(DbPath)!);
+        using var con = Connect(DbPath);
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = "CREATE TABLE sessions (id TEXT, status TEXT, last_activity_at INTEGER, deleted_at INTEGER); "
+                        + "INSERT INTO sessions (id, status, last_activity_at, deleted_at) VALUES ($id, 'working', $la, 1);";
+        cmd.Parameters.AddWithValue("$id", id);
+        cmd.Parameters.AddWithValue("$la", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.ExecuteNonQuery();
 
         Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
     }
