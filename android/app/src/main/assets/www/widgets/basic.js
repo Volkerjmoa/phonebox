@@ -409,6 +409,7 @@ W.media = {
           e.stopPropagation();
           const m = current();
           if (!canScrub(m)) return;
+          endScrub(false);   // a queued arrow-key seek must not land after this one
           const ms = Math.min(m.durMs, Math.max(0, Math.round(nowMs(m) + sec * 1000)));
           haptic();
           seekMedia(ms, m);

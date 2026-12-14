@@ -51,6 +51,18 @@ test('the four skip buttons seek relative to the current position', async ({ pag
   expect(sent[1]).toBeLessThanOrEqual(11000);
 });
 
+test('a skip cancels a pending arrow-key seek instead of stacking on it', async ({ page }) => {
+  await apply(page, track(30000));
+  await page.locator('[data-id="media-test"] .w-media .bar').focus();
+  await page.keyboard.press('ArrowRight');   // queues a seek to ~35s in 350 ms
+  await skip(page, '+30s').click();          // well inside that window
+  await page.waitForTimeout(600);
+  const sent = await seeks(page);
+  expect(sent).toHaveLength(1);              // only the skip lands
+  expect(sent[0]).toBeGreaterThanOrEqual(59000);
+  expect(sent[0]).toBeLessThanOrEqual(61000);
+});
+
 test('a skip before the start clamps to zero, and unseekable tracks disable the buttons', async ({ page }) => {
   await apply(page, track(5000));
   await skip(page, '-30s').click();
