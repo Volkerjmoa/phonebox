@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "zh-Hant": {
     "strings": {
+      "s.approvals.dshHint": "DSH 沒有鉤子檔案：請在 DSH 中安裝 phone-bridge 外掛並開啟此項。手機連線時，每個請求會在手機上等待「允許 / 拒絕」；沒有手機或無人回應時，DSH 會在自己的核准視窗中詢問。",
+      "s.approvals.dshTimeout": "手機等待幾秒後交回 DSH 自己的核准",
+      "s.approvals.dshTimeoutHint": "外掛有自己的時限（timeoutMs，預設 80 秒）：這裡設得再大，手機也不會超過它繼續等待。",
+      "s.approvals.dshSessions": "在 AI 工作階段小工具中顯示 DSH 工作階段",
+      "s.approvals.dshTitles": "在手機上顯示 DSH 工作階段標題（DSH 以你的第一個提示產生）",
+      "s.approvals.dshConversation": "在手機上顯示對話內容（工作階段日誌包含你的提示與回覆）",
+      "s.approvals.dshHome": "DSH 主資料夾（留空則用 DSH_HOME，否則 ~/.dsh）",
       "s.ap.widgetSettingsTab": "設定",
       "s.ap.widgetAppearanceTab": "外觀",
       "s.ap.useGlobalFill": "使用全域小工具填色",

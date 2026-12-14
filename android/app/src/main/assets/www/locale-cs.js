@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "cs": {
     "strings": {
+      "s.approvals.dshHint": "DSH nemá soubor háčku: nainstalujte v DSH plugin phone-bridge a zapněte tohle. S připojeným telefonem každý požadavek čeká tam na Povolit / Odmítnout; bez telefonu nebo bez odpovědi se DSH zeptá ve svém vlastním okně schválení.",
+      "s.approvals.dshTimeout": "Sekundy na odpověď, než schválení DSH převezme",
+      "s.approvals.dshTimeoutHint": "Plugin má svůj vlastní limit (timeoutMs, standardně 80 sekund): větší hodnota zde neudrží telefon schopný odpovídat déle.",
+      "s.approvals.dshSessions": "Zobrazovat relace DSH v widgetu relací AI",
+      "s.approvals.dshTitles": "Zobrazovat názvy relací DSH na telefonu (DSH je vytváří z vašeho prvního zadání)",
+      "s.approvals.dshConversation": "Zobrazovat konverzaci na telefonu (protokol relace obsahuje vaše zadání a odpovědi)",
+      "s.approvals.dshHome": "Domovská složka DSH (prázdné = DSH_HOME, jinak ~/.dsh)",
       "s.ap.widgetSettingsTab": "Nastavení",
       "s.ap.widgetAppearanceTab": "Vzhled",
       "s.ap.useGlobalFill": "Použít globální výplň widgetů",

@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "ar": {
     "strings": {
+      "s.approvals.dshHint": "لا يملك DSH ملف خطاف: ثبّت إضافة phone-bridge في DSH ثم فعّل هذا. عند اتصال هاتف، ينتظر كل طلب هناك «سماح / رفض»؛ وبدون هاتف أو بدون رد يسأل DSH في نافذة الموافقة الخاصة به.",
+      "s.approvals.dshTimeout": "ثوانٍ للرد قبل أن تتولى موافقة DSH الخاصة",
+      "s.approvals.dshTimeoutHint": "للإضافة حدها الخاص (timeoutMs، 80 ثانية افتراضيًا): قيمة أكبر هنا لا تُبقي الهاتف قادرًا على الرد بعدها.",
+      "s.approvals.dshSessions": "إظهار جلسات DSH في واجهة جلسات الذكاء الاصطناعي",
+      "s.approvals.dshTitles": "إظهار عناوين جلسات DSH على الهاتف (ينشئها DSH من طلبك الأول)",
+      "s.approvals.dshConversation": "إظهار المحادثة على الهاتف (يحتفظ سجل الجلسة بطلباتك وردودك)",
+      "s.approvals.dshHome": "مجلد DSH الرئيسي (فارغ = DSH_HOME، وإلا ~/.dsh)",
       "s.ap.widgetSettingsTab": "الإعدادات",
       "s.ap.widgetAppearanceTab": "المظهر",
       "s.ap.useGlobalFill": "استخدام تعبئة الأدوات العامة",

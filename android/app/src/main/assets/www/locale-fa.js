@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "fa": {
     "strings": {
+      "s.approvals.dshHint": "DSH فایل هوک ندارد: افزونه phone-bridge را در DSH نصب کنید و این را روشن کنید. با اتصال گوشی، هر درخواست همان‌جا منتظر «اجازه / رد» می‌ماند؛ بدون گوشی یا بدون پاسخ، DSH در پنجره تأیید خودش می‌پرسد.",
+      "s.approvals.dshTimeout": "ثانیه برای پاسخ پیش از آنکه تأیید خود DSH کار را بگیرد",
+      "s.approvals.dshTimeoutHint": "افزونه محدودیت خودش را دارد (timeoutMs، پیش‌فرض ۸۰ ثانیه): مقدار بزرگ‌تر در اینجا گوشی را بیشتر قادر به پاسخ نگه نمی‌دارد.",
+      "s.approvals.dshSessions": "نمایش نشست‌های DSH در ویجت نشست‌های هوش مصنوعی",
+      "s.approvals.dshTitles": "نمایش عنوان نشست‌های DSH روی گوشی (DSH آن‌ها را از نخستین درخواست شما می‌سازد)",
+      "s.approvals.dshConversation": "نمایش گفت‌وگو روی گوشی (گزارش نشست درخواست‌ها و پاسخ‌های شما را دارد)",
+      "s.approvals.dshHome": "پوشه خانگی DSH (خالی = DSH_HOME، وگرنه ~/.dsh)",
       "s.zcode.sessions": "نمایش نشست‌های zcode",
       "s.zcode.shareSessionTitles": "نمایش عنوان نشست‌های zcode روی گوشی (zcode برای هر نشست عنوان می‌نویسد)",
       "s.minimaxCode.sessions": "نمایش نشست‌های MiniMax Code",

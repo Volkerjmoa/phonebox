@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "uk": {
     "strings": {
+      "s.approvals.dshHint": "У DSH немає файлу хука: встановіть плагін phone-bridge у DSH і ввімкніть це. Коли телефон підключено, кожен запит чекає там «Дозволити / Відхилити»; без телефона або без відповіді DSH питає у власному вікні підтвердження.",
+      "s.approvals.dshTimeout": "Секунд на відповідь, перш ніж підтвердження DSH візьме справу на себе",
+      "s.approvals.dshTimeoutHint": "У плагіна свій ліміт (timeoutMs, типово 80 секунд): більше значення тут не дасть телефону відповідати довше.",
+      "s.approvals.dshSessions": "Показувати сеанси DSH у віджеті сеансів ШІ",
+      "s.approvals.dshTitles": "Показувати заголовки сеансів DSH на телефоні (DSH створює їх із вашого першого запиту)",
+      "s.approvals.dshConversation": "Показувати розмову на телефоні (журнал сеансу містить ваші запити й відповіді)",
+      "s.approvals.dshHome": "Основна тека DSH (порожньо = DSH_HOME, інакше ~/.dsh)",
       "s.ap.widgetSettingsTab": "Налаштування",
       "s.ap.widgetAppearanceTab": "Вигляд",
       "s.ap.useGlobalFill": "Використовувати глобальне заповнення віджетів",

@@ -233,6 +233,19 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   are kept; prompts, replies, thinking and tool arguments are never shown, stored or sent. Titles reach the phone only
   while **Show Antigravity chat titles on the phone** is also on; otherwise the widget shows the project name or
   `Antigravity`. Turning the setting off stops the scan.
+- **DSH sessions** (off by default; **Settings › General › DeepSeek Harness › Show DSH sessions**): while enabled, the
+  agent scans `session.v4.jsonl.zstd` files under `$DSH_HOME/sessions` (or `~/.dsh/sessions`; about every 30 seconds for
+  discovery) and decompresses each log in memory. Only the project folder, status, model, reasoning effort, context
+  window, token counters, last tool name and times are kept; prompts, replies, thinking and tool arguments are never shown, stored or
+  sent. A session shows as working while its turn is still open and the log was written in the last three minutes, and
+  as waiting while an approval it asked for is unanswered. The title DSH draws from your first prompt is read from the
+  log and kept in memory while the scan runs, and it reaches the phone only while **Show DSH session titles on the
+  phone** is also on; otherwise the row is the project name and four characters of the session id, and with that switch
+  off the title is not sent at all. With **Show the conversation on the phone** on too, tapping a session asks the
+  agent for its last 30 messages and steps (your prompts and DSH's replies, plus the tool calls it made), read from the
+  same log on demand and sent only to your phone: here a step carries the tool name and, where the tool call has one, a
+  file name, the program a command starts with or a web host — not the command line, not the arguments and not the tool
+  output. Turning the setting off stops the scan and forgets what was read.
 - **Pi sessions** (off by default; **Settings › General › Pi sessions**): while enabled, the agent scans recent
   `*.jsonl` files under `~/.pi/agent/sessions` (or `$PI_CODING_AGENT_DIR/sessions`; a leading `~` there is expanded as
   Pi expands it; about every 30 seconds for discovery) and follows appended records.
@@ -308,6 +321,17 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   short name. The status is the one Cline wrote, but a session whose process is gone is not shown as running. Titles are
   read only while **Show Cline session titles on the phone** is also on, and with it
   off no title is kept or sent. Turning the setting off stops the scan and forgets what was read.
+- **DSH permission prompts** (off by default; **Settings › General › AI coding agent permission prompts › DeepSeek
+  Harness › Ask on the phone**): the DSH phone-bridge plugin posts each tool call DSH asks about to the agent on
+  `127.0.0.1` by default — the tool name, the reason DSH gives for asking, DSH's own approval id and the tool call id,
+  never the tool arguments or the session's workspace. Pointing the bundle's `phoneboxUrl` at another host sends those
+  four values there instead, so leave it on loopback unless you mean it. The phone gets the tool and that reason and
+  answers Allow or Deny, which travels back to DSH's approval seam; the phone stores nothing, and the agent's log
+  records the approval id and tool name (not the reason) when a card is offered and when it is decided. The switch
+  stops the agent from offering cards, but the bundle keeps posting while it is installed and enabled — removing or
+  disabling the bundle is what stops those transfers. `notifyEnabled` is a separate switch: with it on, a
+  `phonebox_notify` tool pushes short text through the agent's `/api/notify` to your phones whatever the approval switch
+  says, so turn `notifyEnabled` off (or remove the bundle) to stop that too.
 - **Pi and Gentle Shell permission prompts** (off by default; **Settings › General › AI coding agent permission
   prompts › Pi**): *Install hook* writes a small Pi extension (`phonebox-approvals.ts`) into the extensions folder of
   each agent folder on this computer that already exists (`~/.pi/agent`, or the folder `PI_CODING_AGENT_DIR` names,

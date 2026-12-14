@@ -2,6 +2,13 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "hi": {
     "strings": {
+      "s.approvals.dshHint": "DSH में हुक फ़ाइल नहीं होती: DSH में phone-bridge प्लगइन इंस्टॉल करें और इसे चालू करें। फ़ोन जुड़ा होने पर हर अनुरोध वहाँ अनुमति दें / अस्वीकार करें की प्रतीक्षा करता है; फ़ोन न होने या उत्तर न मिलने पर DSH अपनी ही स्वीकृति विंडो में पूछता है।",
+      "s.approvals.dshTimeout": "DSH की अपनी स्वीकृति लेने से पहले उत्तर देने के सेकंड",
+      "s.approvals.dshTimeoutHint": "प्लगइन की अपनी सीमा है (timeoutMs, डिफ़ॉल्ट 80 सेकंड): यहाँ बड़ा मान फ़ोन को उससे अधिक समय तक उत्तर देने योग्य नहीं रखता।",
+      "s.approvals.dshSessions": "DSH सत्र AI सत्र विजेट में दिखाएँ",
+      "s.approvals.dshTitles": "DSH सत्र शीर्षक फ़ोन पर दिखाएँ (DSH इन्हें आपके पहले संकेत से बनाता है)",
+      "s.approvals.dshConversation": "बातचीत फ़ोन पर दिखाएँ (सत्र लॉग में आपके संकेत और उत्तर होते हैं)",
+      "s.approvals.dshHome": "DSH होम फ़ोल्डर (खाली = DSH_HOME, अन्यथा ~/.dsh)",
       "s.ap.widgetSettingsTab": "सेटिंग्स",
       "s.ap.widgetAppearanceTab": "रूप",
       "s.ap.useGlobalFill": "वैश्विक विजेट भरण का उपयोग करें",
