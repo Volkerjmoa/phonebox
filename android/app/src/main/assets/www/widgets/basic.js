@@ -1115,6 +1115,69 @@ W.sessions = {
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
     box.append(head, list);
     box.style.setProperty('--c', '#d97757');
+
+    // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
+    // and is never handed to notifyTransitions — a history row is not a live session and must not trip a
+    // toast or the status dot. The toggle is only shown while the WorkBuddy sessions switch is on: the
+    // server refuses the read while it is off, so offering the button then would only promise an error.
+    const histWrap = h('div', 'wb-history');
+    const histToggle = h('button', 'wb-history-toggle', tp('WorkBuddy history'));
+    const histBody = h('div', 'wb-history-body');
+    histBody.hidden = true;
+    histWrap.append(histToggle, histBody);
+    box.append(histWrap);
+    let histOpen = false;
+    let histLoaded = false;
+    let histCursor = null;
+    let histBeforeMs = null;
+    const histIds = new Set(); // dedupe by id: a row may appear both live and in history, or across overlapping pages
+    const histStatus = (s) => s === 'completed' ? t('sess.completed')
+      : s === 'failed' ? t('sess.failed')
+      : s === 'stopped' ? t('sess.stopped')
+      : s === 'unfinished' ? t('sess.working')
+      : tp('unknown');
+    const histRow = (r) => {
+      const row = h('div', 'sess ' + r.status + ' wb-hist-row',
+        h('span', 'st'),
+        h('span', 'tl workbuddy', '❖'),
+        h('span', 'sess-main',
+          h('span', 'nm', r.title || tp('Untitled session')),
+          h('span', 'sess-meta', histStatus(r.status) + ' · ' + ago(r.since))));
+      return row;
+    };
+    const histRender = (data, append) => {
+      if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
+      if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
+      const kids = append ? Array.from(histBody.children) : [];
+      for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
+      const loaded = histIds.size;
+      const remain = Math.max(0, (data.total || 0) - loaded);
+      // "more" uses remain = total - loaded, so it disappears on the last page even when pages overlap
+      if (remain > 0 && data.next) {
+        const more = h('button', 'wb-history-more', tp('Load more'));
+        more.addEventListener('click', () => histFetch(true));
+        kids.push(more);
+      } else if (!kids.length) {
+        kids.push(h('div', 'empty', tp('No history yet')));
+      }
+      histBody.replaceChildren(...kids);
+      // the cursor rides on the response, never built from a number the phone guesses
+      histCursor = data.next;
+      if (data.next) { const parts = data.next.split(':'); histBeforeMs = Number(parts[1]); }
+      else histBeforeMs = null;
+    };
+    const histFetch = (append) => {
+      if (!append) { histIds.clear(); histCursor = null; histBeforeMs = null; }
+      const q = '?window=d7' + (append && histCursor ? '&beforeMs=' + histBeforeMs + '&beforeId=' + encodeURIComponent(histCursor.split(':')[2]) : '');
+      api('/work/history' + q, 'GET', 5000).then((data) => histRender(data, append), () => histBody.replaceChildren(h('div', 'empty', tp('The computer did not answer'))));
+    };
+    histToggle.addEventListener('click', () => {
+      histOpen = !histOpen;
+      histBody.hidden = !histOpen;
+      histWrap.classList.toggle('open', histOpen);
+      if (histOpen && !histLoaded) { histLoaded = true; histFetch(false); }
+    });
+    histWrap.hidden = true; // revealed in update() only while WorkBuddy sessions are on
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
@@ -1352,6 +1415,12 @@ W.sessions = {
     return {
       update() {
         const sessions = D.work?.sessions;
+        // The history fold-out is offered only while the WorkBuddy sessions switch is on. Turning the switch
+        // off closes it and drops what it had read, so a later turn-on fetches fresh instead of showing a
+        // list from before the switch went off ("off means forgotten").
+        const wbOn = cfg.workBuddy?.sessions === true;
+        if (!wbOn && histLoaded) { histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); }
+        histWrap.hidden = !wbOn;
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
         if (!sessions) { if (light) light.hidden = true; return; }
