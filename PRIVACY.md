@@ -564,13 +564,15 @@ prompt details (session ID, workspace, working directory, tool, action details a
 agent. The paired phone receives the prompt and replies over USB or pinned TLS over Wi-Fi. Turn off **Ask on
 the phone** in WorkBuddy's settings section, disable the widget's approval option or remove the hook to stop it.
 
-When **Show WorkBuddy sessions** is on, the session-history and live-status readers also open WorkBuddy's own
-SQLite store at `~/.workbuddy/workbuddy.db`, together with its `workbuddy.db-wal` write-ahead log when one is
-present (committed writes may live there). The agent opens it read-only with `query_only` set — it never writes,
-migrates or checkpoints the store. Only the `sessions` table's own fields are used: status, timestamps and
-identifiers to list past sessions and tell whether a chat is still running, and the chat's title only while
-chat-title sharing is on. No prompt text or chat content is read from the database, and nothing from it is
-written to disk by PhoneBox.
+When **Show WorkBuddy sessions** is on, the session-history reader also opens WorkBuddy's own SQLite store at
+`~/.workbuddy/workbuddy.db`, together with its `workbuddy.db-wal` write-ahead log when one is present (committed
+writes may live there). The agent opens it read-only with `query_only` set — it never writes, migrates or
+checkpoints the store. From the `sessions` table the session-history reader uses status, timestamps and identifiers
+to list past sessions, and the chat's title only while chat-title sharing is on; it does not read prompt text or
+chat content from the database. The live-status reader also opens this store but reads only the `sessions` table's
+`id` and `status` fields, to tell whether a chat is still running; it does not read timestamps, titles, prompt text
+or chat content from the database. Past sessions and their titles still come from the session JSON, transcript or
+sidebar snapshot, not from this database. Nothing from the database is written to disk by PhoneBox.
 
 WorkBuddy's **Always allow** is off by default (Settings › General › WorkBuddy › *Offer Always allow on the phone for
 requests that only read files on this computer*). With it on, the card of a request that only reads files here
@@ -622,20 +624,9 @@ What each of the two folders is read for:
 
 Both are per-chat facts about your own work, so both switches start off. `~/.workbuddy/models.json` is never opened: it
 holds API keys in plain text, and no part of PhoneBox reads it — not even the model names in it. The model names the
-usage card below shows come from the usage file, not from it.
+per-task usage block below shows come from that task's own transcript, not from it.
 
-WorkBuddy usage totals are off by default too. They are turned on by Settings › General › WorkBuddy › *Show token and
-credit totals in the session details (today, this month, busiest models)*, and are read only while that switch and
-**Show WorkBuddy sessions** are both on; otherwise `~/.workbuddy/model-usage-transcripts.json` is not opened. With both
-on, the agent reads that file (one over 4 MB is skipped unread) and sends the phone, inside the WorkBuddy "work"
-frame: today's and this month's calls, tokens and credit (by the computer's local date), and the three most-called
-models, each with its name, calls, tokens and credit. Model names are sent and nothing else that names something: the
-file's per-project section, whose entries name folders on this computer, is parsed with the rest of the file but
-nothing in it is kept or sent, and a model name that looks like a local path is cut to its last part. The file holds no
-prompt or chat text. The parsed totals are kept in memory and read again only when the file's write time or size
-changes or the date turns; nothing is written to disk.
-
-The per-task usage block in a WorkBuddy chat's details panel is gated by the same two switches: until both *Show
+The per-task usage block in a WorkBuddy chat's details panel is gated by two switches: until both *Show
 token and credit totals in the session details* and **Show WorkBuddy sessions** are on, the phone's `/api/work/usage`
 request opens no transcript at all. With both on, the agent lists the transcript file names under
 `~/.workbuddy/projects/` to find its index, then opens only the one transcript named after the chat whose
@@ -644,9 +635,8 @@ details you opened — `~/.workbuddy/projects/<workspace>/<session-id>.jsonl` �
 happened, and up to six model names are kept; those numbers and names are all that leaves this computer. Prompt text,
 replies, tool output and every project path in the transcript are parsed past and never kept or sent, and a model name
 that looks like a local path is cut to its last part. Other chats' transcripts are only listed by name, never opened
-for this block. These are that one task's own totals, counted from its transcript, not a slice of the whole-home
-figures above. The parsed answer is held in memory and reused while the file's size, write time and the date stay
-unchanged; nothing is written to disk.
+for this block. These are that one task's own totals, counted only from its transcript. The parsed answer is held in
+memory and reused while the file's size, write time and the date stay unchanged; nothing is written to disk.
 
 ## Connections made by default
 

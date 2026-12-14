@@ -199,3 +199,71 @@ test('turning title sharing off forgets loaded rows and discards the in-flight a
   await expect(page.locator('.wb-hist-row')).toHaveCount(1);
   await expect(page.locator('.wb-hist-row .nm')).toHaveText('Untitled session');
 });
+
+test('a live WorkBuddy id returned in history is not drawn twice, and returns once it leaves the live list', async ({ page }) => {
+  await load(page);
+  await setWork(page); // the live session is id 'workbuddy:live', tool 'workbuddy'
+  await history(page, [{ items: [
+    { id: 'workbuddy:live', status: 'completed', title: 'Live', agoMin: 1 },
+    { id: 'workbuddy:past', status: 'failed', title: 'Past', agoMin: 2 },
+  ], next: null }]);
+  await page.locator('.wb-history-toggle').click();
+  const rows = page.locator('.wb-hist-row');
+  await expect(rows).toHaveCount(1); // only the past chat is drawn in the fold
+  await expect(rows.locator('.nm')).toHaveText('Past');
+
+  // the live id was filtered, not folded into histIds: once the chat is no longer live it may show in history
+  await page.evaluate(async () => {
+    const { D, cfg, emit } = await import('/panel/main.js');
+    D.work.sessions = [];
+    cfg.workBuddy.sessions = false; // turning the switch off clears the fold and its dedupe set
+    emit('tick');
+  });
+  await page.evaluate(async () => {
+    const { cfg, emit } = await import('/panel/main.js');
+    cfg.workBuddy.sessions = true;
+    emit('tick');
+  });
+  await page.locator('.wb-history-toggle').click(); // open again -> fresh first page
+  await expect(rows).toHaveCount(2);
+  await expect(rows.locator('.nm')).toHaveText(['Live', 'Past']);
+});
+
+test('rapid Retry clicks issue one request, disable the button, and re-enable it after settling', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  // first read fails so a Retry appears; the retry read is held open so two clicks overlap
+  await page.evaluate(() => {
+    const demoFetch = window.fetch;
+    window.__histCount = 0;
+    window.__histDefers = [];
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (!url.includes('/api/work/history')) return demoFetch(input, init);
+      const n = ++window.__histCount;
+      if (n === 1) return Promise.resolve(new Response('', { status: 503 }));
+      return new Promise((resolve) => window.__histDefers.push(resolve));
+    };
+  });
+  await page.locator('.wb-history-toggle').click();
+  const retry = page.locator('.wb-history-more');
+  await expect(retry).toHaveText('Retry');
+  await expect(retry).toBeEnabled();
+
+  // two clicks land before the retry settles. dispatchEvent reaches the handler even once the button is
+  // disabled, so the handler's own guard is exercised, not just the DOM disabled attribute.
+  await page.evaluate(() => {
+    const b = document.querySelector('.wb-history-more');
+    b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    b.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+  });
+  await expect(retry).toBeDisabled();
+  await expect.poll(() => page.evaluate(() => window.__histCount)).toBe(2); // one initial failure + one retry
+
+  // settle the retry with another failure: a fresh Retry comes back, clickable again
+  await page.evaluate(() => window.__histDefers[0](new Response('', { status: 503 })));
+  await expect(retry).toHaveText('Retry');
+  await expect(retry).toBeEnabled();
+  await retry.click();
+  await expect.poll(() => page.evaluate(() => window.__histCount)).toBe(3);
+});
