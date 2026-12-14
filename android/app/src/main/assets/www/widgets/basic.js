@@ -1300,31 +1300,42 @@ W.sessions = {
     let histLoaded = false;
     let histCursor = null;
     let histBeforeMs = null;
+    let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
+    let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
+    let histTitlesOn = cfg.workBuddy?.shareSessionTitles === true;
     const histIds = new Set(); // dedupe by id: a row may appear both live and in history, or across overlapping pages
     const histStatus = (s) => s === 'completed' ? t('sess.completed')
       : s === 'failed' ? t('sess.failed')
       : s === 'stopped' ? t('sess.stopped')
-      : s === 'unfinished' ? t('sess.working')
+      : s === 'unfinished' ? tp('Not marked ended') // a turn left open is not "working": no verdict was given
       : tp('unknown');
     const histRow = (r) => {
+      // The row's age is measured against the agent's clock from this answer's `now`, never against the phone's:
+      // a clock the user set wrong must not turn a fresh chat into "2h ago". #1693
+      const diff = Math.max(0, histNowMs - (r.since || 0));
+      const when = !r.since ? '' : diff < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(diff) });
       const row = h('div', 'sess ' + r.status + ' wb-hist-row',
         h('span', 'st'),
         h('span', 'tl workbuddy', '❖'),
         h('span', 'sess-main',
           h('span', 'nm', r.title || tp('Untitled session')),
-          h('span', 'sess-meta', histStatus(r.status) + ' · ' + ago(r.since))));
+          h('span', 'sess-meta', histStatus(r.status) + (when ? ' · ' + when : ''))));
       return row;
     };
-    const histRender = (data, append) => {
+    const histRender = (data, append, gen) => {
+      if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
+      if (Number(data.now)) histNowMs = Number(data.now); // set before the rows are built: they read it for their age
       if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
       if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
-      const kids = append ? Array.from(histBody.children) : [];
+      // Keep only the rows on append: a previous page's "more" (or a failure's "Retry") must never be carried
+      // forward, so at most one action button ever sits at the end of the list. #1693
+      const kids = append ? Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row')) : [];
       for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
-      const loaded = histIds.size;
-      const remain = Math.max(0, (data.total || 0) - loaded);
-      // "more" uses remain = total - loaded, so it disappears on the last page even when pages overlap
-      if (remain > 0 && data.next) {
+      // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
+      // are read, so total-loaded can neither reliably show nor hide the button. #1693
+      if (data.next) {
         const more = h('button', 'wb-history-more', tp('Load more'));
+        more.type = 'button';
         more.addEventListener('click', () => histFetch(true));
         kids.push(more);
       } else if (!kids.length) {
@@ -1336,10 +1347,25 @@ W.sessions = {
       if (data.next) { const parts = data.next.split(':'); histBeforeMs = Number(parts[1]); }
       else histBeforeMs = null;
     };
+    const histFail = (append, gen) => {
+      if (gen !== histGen) return; // superseded by a newer setting or request
+      // A failed page must not strand the fold in a "loaded" state with no way back. Keep rows already read,
+      // drop the stale button, and offer a Retry for the same page; clearing histLoaded also lets a close/reopen
+      // start over. #1693
+      histLoaded = false;
+      const kids = append ? Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row')) : [];
+      kids.push(h('div', 'empty', tp('The computer did not answer')));
+      const retry = h('button', 'wb-history-more', tp('Retry'));
+      retry.type = 'button';
+      retry.addEventListener('click', () => { histLoaded = true; histFetch(append); });
+      kids.push(retry);
+      histBody.replaceChildren(...kids);
+    };
     const histFetch = (append) => {
       if (!append) { histIds.clear(); histCursor = null; histBeforeMs = null; }
       const q = '?window=d7' + (append && histCursor ? '&beforeMs=' + histBeforeMs + '&beforeId=' + encodeURIComponent(histCursor.split(':')[2]) : '');
-      api('/work/history' + q, 'GET', 5000).then((data) => histRender(data, append), () => histBody.replaceChildren(h('div', 'empty', tp('The computer did not answer'))));
+      const gen = histGen;
+      api('/work/history' + q, 'GET', 5000).then((data) => histRender(data, append, gen), () => histFail(append, gen));
     };
     histToggle.addEventListener('click', () => {
       histOpen = !histOpen;
@@ -1597,6 +1623,20 @@ W.sessions = {
         // list from before the switch went off ("off means forgotten").
         const wbOn = cfg.workBuddy?.sessions === true;
         if (!wbOn && histLoaded) { histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); }
+        // Title sharing governs whether the agent sends chat titles at all. A flip invalidates everything read
+        // under the old switch: bump the generation so an in-flight answer is dropped, forget the rows (which may
+        // carry titles), and refetch if the fold is open so the next read uses the new setting. #1693
+        const titlesOn = cfg.workBuddy?.shareSessionTitles === true;
+        if (titlesOn !== histTitlesOn) {
+          histTitlesOn = titlesOn;
+          histGen++;
+          histIds.clear();
+          histCursor = null;
+          histBeforeMs = null;
+          histLoaded = false;
+          histBody.replaceChildren();
+          if (histOpen) { histLoaded = true; histFetch(false); }
+        }
         histWrap.hidden = !wbOn;
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
