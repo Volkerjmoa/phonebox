@@ -78,7 +78,6 @@ for (const [name, what] of [
   ['location.href', `location.href = '${PROBE}/hit204';`],
   ['location.replace of a data: address', `location.replace('data:text/html,<b>x</b>');`],
   ['a blob: address', `location.href = URL.createObjectURL(new Blob(['<b>x</b>'], { type: 'text/html' }));`],
-  ['about:blank', `location.href = 'about:blank';`],
 ]) {
   test(`${name} set by the plugin's first script, with no timer, is stopped and nothing arrives`, async ({ page }) => {
     const probes = await open(page, `<div id="t">x</div><script>window.__heard = 0; phonebox.on('push', function () { window.__heard++; }); ${what}<\/script>`);
@@ -88,6 +87,20 @@ for (const [name, what] of [
     await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
   });
 }
+
+// about:blank is not an address that leaves the phone. Chromium refuses it when it is set while the document is still loading (the
+// frame stays as it was, and no hello or load tells the panel) and lets it through a moment later (a second load: the plugin is
+// taken off). Either way nothing is requested, and no data reaches a document that replaced the plugin.
+test('about:blank set by the plugin\'s first script leaves nothing and the panel stays whole', async ({ page }) => {
+  const probes = await open(page, `<div id="t">x</div><script>window.__heard = 0; phonebox.on('push', function () { window.__heard++; }); location.href = 'about:blank';<\/script>`);
+  await expect(page.locator('.w-plugin')).toBeAttached();
+  await page.waitForTimeout(2500);
+  expect(probes).toEqual([]);
+  expect(await current(page)).toBe(0);
+  const text = await page.locator('.w-plugin').first().textContent();
+  expect(['', LEFT]).toContain(text);
+  if (text === '') await expect(page.locator('.w-plugin iframe.plugin-frame')).toHaveCount(1);
+});
 
 test('a navigation to an address on the probe never reaches the network even when repeated', async ({ page }) => {
   const probes = await open(page, after(`for (var i = 0; i < 20; i++) { location.href = '${PROBE}/hit204?' + i; }`));

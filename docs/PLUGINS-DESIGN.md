@@ -467,8 +467,10 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
   refuses the child's navigation to a `http:` address (answering 200 or 204), a `data:` address, a script-made meta refresh
   or a clicked link before any request leaves. A refused navigation still commits an error page in the child (a second
   `load`), and the wrapper sees a `securitypolicyviolation`. So the guard is: a second `load` of the child, a second hello,
-  or a frame-src/child-src violation after the child was running. The panel removes the frame and pauses the plugin on that
-  phone until its revision changes or it is switched off and on.
+  or a frame-src/child-src violation of a child that says hello (the two messages can reach the panel in either order). The
+  panel removes the frame and pauses the plugin on that phone until its revision changes or it is switched off and on.
+  `about:blank` is not an address that leaves the phone: set while the document is still loading, Chromium refuses it and
+  tells the panel nothing (the plugin simply stays), set later it commits (a second load) and the plugin is taken off.
 - **Self-test.** At the first plugin widget the panel builds a hidden test pair whose child sets its location to a `data:`
   address. It passes only if the child said hello first and then the wrapper reports a frame-src or child-src violation
   (stricter than "no second load": a wrapper that cannot make the child at all proves nothing), within 5 s, and once more

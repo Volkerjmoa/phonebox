@@ -187,7 +187,7 @@ function selfTestOnce(wait) {
     holder.setAttribute('aria-hidden', 'true');
     document.body.append(holder);
     const token = rand();
-    let done = false, timer = 0, sb = null, hello = false;
+    let done = false, timer = 0, sb = null, hello = false, early = false;
     const finish = (ok) => {
       if (done) return;
       done = true;
@@ -198,10 +198,11 @@ function selfTestOnce(wait) {
     };
     const body = '<script>setTimeout(function(){location.href="data:text/html,x"},0)<\/script>';
     sb = openSandbox(holder, pluginDocument(body, token, 'en', 'ltr', 'default'), token, {
-      // the violation counts only after the plugin's own frame loaded and said hello: a wrapper whose policy stops its inner
-      // frame from being made at all (it reports a violation too) proves nothing about navigation
-      ready() { hello = true; }, message() {}, moved() {},
-      violation(d) { if (hello && (d === 'frame-src' || d === 'child-src')) finish(true); },
+      // the violation counts only once the plugin's own frame has loaded and said hello (whichever of the two messages the panel
+      // sees first): a wrapper whose policy stops its inner frame from being made at all reports a violation too, and
+      // proves nothing about navigation
+      ready() { hello = true; if (early) finish(true); }, message() {}, moved() {},
+      violation(d) { if (d === 'frame-src' || d === 'child-src') { if (hello) finish(true); else early = true; } },
     });
     timer = setTimeout(() => finish(false), wait);
   });
@@ -456,20 +457,23 @@ W['plugin:*'] = {
       }
       const options = pluginOptions(bw.options, o);
       const token = rand();
+      let early = false; // a refusal the panel heard before the frame's hello: a navigation if the frame then says hello
       box.replaceChildren();
       mark(id, entry.rev);
       marked = true;
       sb = openSandbox(box, pluginDocument(bw.doc, token, lang, dir, theme), token, {
         ready() {
           clearTimeout(hello);
+          if (early) { trip(); return; }
           sb.send({ k: 'init', api: 1, lang, dir, theme, options, strings, fields: reads.state.map((f) => 'state.' + f) });
           push('state');
           push('push');
         },
         message,
         moved() { trip(); },
-        // a refused navigation of a frame that was running; a frame that could not be made at all is "not available"
-        violation(d) { if (sb?.ready && (d === 'frame-src' || d === 'child-src')) trip(); },
+        // a refused navigation of a frame that was running (or that says hello after it); a frame that could not be made at all
+        // never says hello and is "not available"
+        violation(d) { if (d === 'frame-src' || d === 'child-src') { if (sb?.ready) trip(); else early = true; } },
       });
       const hello = later(() => { if (sb && !sb.ready) { stop(); fail(); } }, HELLO_WAIT);
     }
