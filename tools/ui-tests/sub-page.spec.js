@@ -199,3 +199,14 @@ test('an open automatic page bar gives way to Back on a sub page', async ({ page
   await expect(page.locator('#dots')).not.toHaveClass(/pagebar/);
   expect(await clearOfBack(page)).toBe(true);
 });
+
+test('a rule opens the page with its id, while a page number stays a number', async ({ page }) => {
+  await open(page, { display: { touchGraceSec: 0, minDwellSec: 0, switchCountdownSec: 0 } });
+  const ask = (d) => page.evaluate(async (req) => (await import('/panel/main.js')).requestPage(req), { countdown: 0, ...d });
+  await ask({ page: '2' }); // a webhook or the Stream Deck: the second page
+  await shows(page, 'Page two');
+  await ask({ page: '2', rule: 'r1' });
+  await shows(page, 'Deeper controls');
+  await ask({ page: '1', rule: 'r2' }); // no page has this id
+  await shows(page, 'Page one');
+});

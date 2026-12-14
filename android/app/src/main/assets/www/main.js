@@ -3121,9 +3121,11 @@ const pageLabel = (i) => { const p = pages[i]; return p ? `${p.icon || ''} ${p.t
 
 export function requestPage(d) {
   if (PREVIEW) return;
-  const page = resolvePage(d.page);
-  if (page < 0) return;
   const rule = d.rule || null;
+  // a rule stores a page id, and one like "2" is not the second page; everything else may also send a page number
+  const byId = rule ? pages.findIndex((p) => p.id === d.page) : -1;
+  const page = byId >= 0 ? byId : resolvePage(d.page);
+  if (page < 0) return;
   if (rule) {
     // the rule ended and came back before its "back" ran: just stay
     const back = navQueue.find((r) => r.kind === 'back' && r.rule === rule);
