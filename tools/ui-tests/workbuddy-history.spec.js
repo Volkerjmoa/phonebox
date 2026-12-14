@@ -212,21 +212,81 @@ test('a live WorkBuddy id returned in history is not drawn twice, and returns on
   await expect(rows).toHaveCount(1); // only the past chat is drawn in the fold
   await expect(rows.locator('.nm')).toHaveText('Past');
 
-  // the live id was filtered, not folded into histIds: once the chat is no longer live it may show in history
+  // the live id was filtered, not dropped: once the chat leaves the live list — without any
+  // settings change or refetch — its kept row must reappear in the fold. #1693
   await page.evaluate(async () => {
-    const { D, cfg, emit } = await import('/panel/main.js');
-    D.work.sessions = [];
-    cfg.workBuddy.sessions = false; // turning the switch off clears the fold and its dedupe set
+    const { D, emit } = await import('/panel/main.js');
+    D.work.sessions = []; // the chat is no longer live; the fold keeps its loaded rows
     emit('tick');
   });
-  await page.evaluate(async () => {
-    const { cfg, emit } = await import('/panel/main.js');
-    cfg.workBuddy.sessions = true;
-    emit('tick');
-  });
-  await page.locator('.wb-history-toggle').click(); // open again -> fresh first page
   await expect(rows).toHaveCount(2);
   await expect(rows.locator('.nm')).toHaveText(['Live', 'Past']);
+
+  // and back live again, the row hides once more without a refetch
+  await page.evaluate(async () => {
+    const { D, emit, agentClock } = await import('/panel/main.js');
+    D.work.sessions = [{ id: 'workbuddy:live', tool: 'workbuddy', name: 'live', project: 'live', status: 'busy',
+      waitingFor: null, since: agentClock() - 60_000, startedAt: agentClock() - 120_000, heartbeat: agentClock() - 5_000,
+      recent: true, outcome: null, pid: 100 }];
+    emit('tick');
+  });
+  await expect(rows).toHaveCount(1);
+  await expect(rows.locator('.nm')).toHaveText('Past');
+});
+
+test('a request left pending by a title flip is replaced when the fold reopens', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  // Seed histTitlesOn = true while the fold is closed, so the flip below is a real on -> off.
+  await page.evaluate(async () => {
+    const { cfg, emit } = await import('/panel/main.js');
+    cfg.workBuddy = cfg.workBuddy || {};
+    cfg.workBuddy.shareSessionTitles = true;
+    emit('tick');
+  });
+  // Every history answer is deferred: the first read stays pending across the whole flip.
+  await page.evaluate(() => {
+    const demoFetch = window.fetch;
+    window.__histCount = 0;
+    window.__histDefers = [];
+    window.fetch = (input, init) => {
+      const url = String(input);
+      if (!url.includes('/api/work/history')) return demoFetch(input, init);
+      ++window.__histCount;
+      if (window.__histCount === 1) return new Promise((resolve) => window.__histDefers.push({ n: 1, resolve }));
+      return Promise.resolve(new Response(JSON.stringify({
+        enabled: true, available: true, now: Date.now() - 3_600_000, total: 1,
+        items: [{ id: 'fresh', status: 'completed', title: 'Fresh', since: Date.now() - 3_600_000 - 60_000 }],
+        next: null,
+      }), { status: 200, headers: { 'content-type': 'application/json' } }));
+    };
+  });
+
+  await page.locator('.wb-history-toggle').click(); // request #1, pending forever for now
+  await expect.poll(() => page.evaluate(() => window.__histCount)).toBe(1);
+  await page.locator('.wb-history-toggle').click(); // close the fold while #1 is still in flight
+
+  // the title flip bumps the generation and does not refetch while closed
+  await page.evaluate(async () => {
+    const { cfg, emit } = await import('/panel/main.js');
+    cfg.workBuddy.shareSessionTitles = false;
+    emit('tick');
+  });
+
+  // reopening must issue a fresh request (#2), not be blocked by the obsolete pending #1
+  await page.locator('.wb-history-toggle').click();
+  await expect.poll(() => page.evaluate(() => window.__histCount)).toBe(2);
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(page.locator('.wb-hist-row .nm')).toHaveText('Fresh');
+
+  // the stale #1 settles last and must repaint nothing
+  await page.evaluate(() => window.__histDefers[0].resolve(new Response(JSON.stringify({
+    enabled: true, available: true, now: Date.now() - 3_600_000, total: 1,
+    items: [{ id: 'stale', status: 'failed', title: 'Stale', since: Date.now() - 3_600_000 - 120_000 }],
+    next: null,
+  }), { status: 200, headers: { 'content-type': 'application/json' } })));
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(page.locator('.wb-hist-row .nm')).toHaveText('Fresh');
 });
 
 test('rapid Retry clicks issue one request, disable the button, and re-enable it after settling', async ({ page }) => {
