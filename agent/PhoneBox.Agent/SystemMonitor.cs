@@ -565,16 +565,23 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
 #pragma warning disable CS0162
         var failures = 0;
         int? previousPort = null;
+        // Without LibreHardwareMonitor, MSI Afterburner's shared memory fills in the CPU temperature and power every
+        // 2 s, while LibreHardwareMonitor is asked again only every 30 s.
+        var lhmDown = false;
+        var nextLhmTry = DateTime.MinValue;
         while (!ct.IsCancellationRequested)
         {
             var port = config?.Get().LibreHardwareMonitorPort ?? AgentConfig.DefaultLibreHardwareMonitorPort;
             if (previousPort is { } oldPort && oldPort != port)
             {
                 failures = 0;
+                lhmDown = false;
+                nextLhmTry = DateTime.MinValue;
                 ClearLhmReadings("checking");
             }
             previousPort = port;
             var delay = TimeSpan.FromSeconds(2);
+            if (DateTime.UtcNow >= nextLhmTry)
             try
             {
                 using var doc = JsonDocument.Parse(await _http.GetStringAsync(LhmDataUrl(port), ct));
@@ -589,6 +596,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
                 _cpuCoreVoltage = details.CoreVoltage;
                 _cpuCoresPower = details.CoresPower;
                 failures = 0;
+                lhmDown = false;
                 _lhmStatus = "connected";
                 try { _lhmGpus = Gpus.ParseLhm(doc.RootElement); }
                 catch (Exception ex)
@@ -601,7 +609,17 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
             catch
             {
                 (var clear, delay) = LhmFailed(ref failures);
-                if (clear) ClearLhmReadings("unavailable");
+                if (clear)
+                {
+                    ClearLhmReadings("unavailable");
+                    lhmDown = true;
+                    nextLhmTry = DateTime.UtcNow + delay;
+                }
+            }
+            if (lhmDown)
+            {
+                (_cpuTemp, _cpuPower) = AfterburnerSensors.Read();
+                delay = TimeSpan.FromSeconds(2);
             }
             await Task.Delay(delay, ct);
         }

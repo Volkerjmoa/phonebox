@@ -287,8 +287,8 @@ already off, turn *Stay awake* back on in the phone's Developer options, or run
 | | Windows | Linux | macOS |
 |---|---|---|---|
 | CPU, RAM, network, disks, ping | ✓ | ✓ | ✓ |
-| CPU temperature | LibreHardwareMonitor | ✓ (hwmon) | — |
-| CPU power | LibreHardwareMonitor | RAPL, where the agent may read it (most distributions allow only root) | — |
+| CPU temperature | LibreHardwareMonitor, or MSI Afterburner while it runs | ✓ (hwmon) | — |
+| CPU power | LibreHardwareMonitor, or MSI Afterburner while it runs | RAPL, where the agent may read it (most distributions allow only root) | — |
 | GPU load, VRAM, temperature | Any vendor (Windows GPU counters); NVIDIA adds power, fan and clocks (`nvidia-smi`), AMD / Intel add them with LibreHardwareMonitor | NVIDIA (`nvidia-smi`), AMD (`amdgpu` sysfs), Intel (`i915` / `xe`: load and clock) | Apple silicon (`ioreg`); a discrete AMD GPU or eGPU in an Intel Mac adds its memory, temperature and power |
 | Now playing + controls | ✓ (apps in Windows' media controls) | ✓ (MPRIS via `playerctl`) | System media, including browser video, with `nowplaying-cli`; Spotify and Music fallback |
 | Volume | ✓ | ✓ (`wpctl` / `pactl`) | ✓ |
@@ -317,7 +317,10 @@ Codex, and [LibreHardwareMonitor](https://github.com/LibreHardwareMonitor/LibreH
 running for CPU temperature and, on AMD and Intel graphics cards, the hot spot, memory temperature, board power in
 watts, fan speed and clocks. Without it Windows still reports any GPU's load, VRAM, temperature and power share; NVIDIA
 cards get the full set from `nvidia-smi`. A PC with two GPUs (a graphics card and the processor's integrated one) shows
-both: the card is the main GPU, the GPU details widget can show either.
+both: the card is the main GPU, the GPU details widget can show either. If you run MSI Afterburner (for example for
+RivaTuner's overlay) and not LibreHardwareMonitor, PhoneBox reads the CPU temperature and power from Afterburner's
+monitoring instead, as long as its CPU temperature and CPU power graphs are switched on (Afterburner's
+**Settings › Monitoring**).
 
 #### LibreHardwareMonitor on Windows
 
