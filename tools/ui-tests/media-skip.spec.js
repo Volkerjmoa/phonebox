@@ -52,15 +52,18 @@ test('the four skip buttons seek relative to the current position', async ({ pag
 });
 
 test('a skip cancels a pending arrow-key seek instead of stacking on it', async ({ page }) => {
-  await apply(page, track(30000));
-  await page.locator('[data-id="media-test"] .w-media .bar').focus();
-  await page.keyboard.press('ArrowRight');   // queues a seek to ~35s in 350 ms
-  await skip(page, '+30s').click();          // well inside that window
+  await apply(page, track(30000, { playing: false }));   // paused: the position cannot drift between steps
+  // ArrowRight and the skip click in one JS task: the 350 ms seek timer cannot fire between them,
+  // however long the runner pauses between Playwright commands
+  await page.evaluate(() => {
+    const root = document.querySelector('[data-id="media-test"]');
+    const bar = root.querySelector('.bar');
+    bar.focus();
+    bar.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));   // queues a seek to 35s
+    [...root.querySelectorAll('.m-skip')].find((b) => b.textContent === '+30s').click();
+  });
   await page.waitForTimeout(600);
-  const sent = await seeks(page);
-  expect(sent).toHaveLength(1);              // only the skip lands
-  expect(sent[0]).toBeGreaterThanOrEqual(59000);
-  expect(sent[0]).toBeLessThanOrEqual(61000);
+  expect(await seeks(page)).toEqual([60000]);   // only the skip lands, exactly once
 });
 
 test('a skip before the start clamps to zero, and unseekable tracks disable the buttons', async ({ page }) => {
