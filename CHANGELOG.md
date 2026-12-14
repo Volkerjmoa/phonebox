@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+- **Windows: keys from the App console reach games (#1647)**: every shortcut was sent with all its keys going down and up in
+  one batch, so each key was held for 0 ms and a game that polls the keyboard once per frame (Assetto Corsa EVO) never saw
+  it. The keys of a combo now stay down for 40 ms before they are released (the same for every shortcut the agent presses:
+  Shortcuts, Dictation, rules), and they are always released, even when sending fails midway. For games that read raw
+  scan codes and ignore ordinary key events there is a new switch, **Settings › General › App console › Game mode: send
+  hardware scan codes** (off by default; arrows, Insert/Delete, Home/End, Page Up/Down and the keypad's Enter and / carry
+  the E0 prefix). A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to
+  run as administrator too for its keys to reach it; the guide says so. Translated into all 25 languages.
+- **Windows: no "adb.exe - Application Error 0xc0000142" box at shutdown (#1658)**: the agent already held adb back for a
+  minute after Windows announced the end of the session, but the announcement can arrive after the adb server is gone, and
+  the agent then started a new server ("adb devices") that cannot initialize during shutdown. The agent now also asks
+  Windows itself whether the session is shutting down, waits a second after it loses the adb server before starting
+  another, and every adb start (the updater, Wi-Fi ADB, the phone microphone, the server restart) goes through the same
+  check, not only the main loop.
+
 - **Settings: a better widget list in the layout editor**: the **Add a widget** list searches by words in any order
   (`weather forecast`, `forecast weather`): every word has to match the widget's name (in the panel language or in
   English), description, type or category, accents ignored, and the best match comes first (an exact name, then the start
