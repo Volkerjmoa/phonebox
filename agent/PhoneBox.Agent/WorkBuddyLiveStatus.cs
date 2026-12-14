@@ -18,7 +18,7 @@ namespace PhoneBox.Agent;
 /// </summary>
 internal static class WorkBuddyLiveStatus
 {
-    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, string> Status, bool Reliable, long RetryAt);
+    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, (string Status, long Activity)> Status, bool Reliable, long RetryAt);
 
     private static readonly object Gate = new();
     private static CacheEntry? _cache;
@@ -31,9 +31,14 @@ internal static class WorkBuddyLiveStatus
     /// <summary>How far back a store's last_activity_at must be to override a terminal transcript verdict.
     /// A stale "working" row (WorkBuddy closed or crashed) must not pin a session busy for hours and
     /// suppress the finish chime. Only rows whose last_activity_at is within this window of the server
-    /// clock are eligible for the override. Tests may shorten this.</summary>
+    /// clock are eligible for the override — including rows served from the cache, since the stamp
+    /// does not move while WorkBuddy merely idles. Tests may shorten this.</summary>
     internal static long OverrideTtlMs = 30_000; // 30 seconds
     internal static Func<long> Clock = static () => Environment.TickCount64;
+    /// <summary>The wall clock the override window is measured against. Split from <see cref="Clock"/>
+    /// (which orders cache retries) so a cached row can age out without a store write, and so tests
+    /// can move real time deterministically.</summary>
+    internal static Func<long> UnixNow = static () => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     /// <summary>
     /// The status WorkBuddy records for a session, lower-cased, or null when the store has no opinion.
@@ -44,7 +49,8 @@ internal static class WorkBuddyLiveStatus
     {
         var stamp = WorkBuddyDb.Stamp(homeDir);
         var home = homeDir ?? "";
-        Dictionary<string, string> map;
+        (string? Status, long Activity) row = default;
+        var found = false;
         lock (Gate)
         {
             var now = Clock();
@@ -54,30 +60,35 @@ internal static class WorkBuddyLiveStatus
             if (_cache is { } hit && hit.Stamp == stamp && hit.Home == home
                 && (hit.Reliable || now < hit.RetryAt))
             {
-                map = hit.Status;
+                // Eligibility is per row and re-checked even on a cache hit: the stamp does
+                // not move while WorkBuddy idles, so a cached "working" row must age out on
+                // the same wall-clock window as a fresh read applies.
+                found = hit.Status.TryGetValue(sessionId, out row);
             }
             else
             {
                 var (loaded, reliable) = Load(homeDir);
                 var entry = new CacheEntry(stamp, home, loaded, reliable, reliable ? 0 : now + RetryMs);
                 _cache = entry;
-                map = entry.Status;
+                found = loaded.TryGetValue(sessionId, out row);
             }
         }
-        return map.GetValueOrDefault(sessionId);
+        return found && row.Activity >= UnixNow() - OverrideTtlMs ? row.Status : null;
     }
 
-    /// <summary>The map and whether it can be trusted. An absent, locked or unreadable store, or a read
+    /// <summary>The map (id to its status with the row's own last_activity_at) and whether it
+    /// can be trusted. An absent, locked or unreadable store, or a read
     /// that failed part way through, is unreliable: the caller keeps its transcript's judgement and the
     /// next call retries after the interval. An old WorkBuddy with no status column is a genuine empty
     /// answer and stands until a write, as does a completed SELECT.
     ///
     /// Only rows whose last_activity_at is within <see cref="OverrideTtlMs"/> of the server clock are
     /// included, so a stale "working" row from a closed or crashed WorkBuddy cannot pin a session busy.
-    /// Deleted rows (deleted_at &gt; 0) are excluded too.</summary>
-    private static (Dictionary<string, string> Map, bool Reliable) Load(string? homeDir)
+    /// Deleted rows (deleted_at &gt; 0) are excluded too. The window is re-applied per call even on
+    /// cache hits, so a row ages out without needing a store write.</summary>
+    private static (Dictionary<string, (string Status, long Activity)> Map, bool Reliable) Load(string? homeDir)
     {
-        var map = new Dictionary<string, string>(StringComparer.Ordinal);
+        var map = new Dictionary<string, (string, long)>(StringComparer.Ordinal);
         using var con = WorkBuddyDb.Open(homeDir, 2, out _);
         if (con is null) return (map, false);
         var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status", "last_activity_at");
@@ -89,22 +100,23 @@ internal static class WorkBuddyLiveStatus
             cmd.CommandText = "SELECT id, status, last_activity_at FROM sessions"
                 + " WHERE COALESCE(deleted_at, 0) <= 0"
                 + " AND last_activity_at >= $activityCutoff";
-            cmd.Parameters.AddWithValue("$activityCutoff", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - OverrideTtlMs);
+            cmd.Parameters.AddWithValue("$activityCutoff", UnixNow() - OverrideTtlMs);
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
                 if (reader.IsDBNull(0) || reader.IsDBNull(1)) continue;
                 var id = reader.GetString(0);
                 var status = reader.GetString(1);
+                var activity = reader.IsDBNull(2) ? 0L : reader.GetInt64(2);
                 if (!string.IsNullOrEmpty(id) && !string.IsNullOrEmpty(status))
-                    map[id] = status.ToLowerInvariant();
+                    map[id] = (status.ToLowerInvariant(), activity);
             }
         }
         catch (SqliteException)
         {
             // A store that moved or locked mid-read: rows read so far are not a whole snapshot.
             // Drop them so a partial answer is never cached as the truth about a session.
-            return (new Dictionary<string, string>(StringComparer.Ordinal), false);
+            return (new Dictionary<string, (string, long)>(StringComparer.Ordinal), false);
         }
         return (map, true);
     }

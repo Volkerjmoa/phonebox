@@ -9,12 +9,16 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
 {
     private readonly string _home = Directory.CreateTempSubdirectory("phonebox-live-status-").FullName;
     private readonly Func<long> _originalClock;
+    private readonly Func<long> _originalUnixNow;
     private long _now = 1_800_000_000_000;
+    private long _unixNow = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
     public WorkBuddyLiveStatusTests()
     {
         _originalClock = WorkBuddyLiveStatus.Clock;
+        _originalUnixNow = WorkBuddyLiveStatus.UnixNow;
         WorkBuddyLiveStatus.Clock = () => _now;
+        WorkBuddyLiveStatus.UnixNow = () => _unixNow;
         WorkBuddyLiveStatus.Forget();
     }
 
@@ -22,6 +26,7 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
     {
         WorkBuddyLiveStatus.Forget();
         WorkBuddyLiveStatus.Clock = _originalClock;
+        WorkBuddyLiveStatus.UnixNow = _originalUnixNow;
         try { Directory.Delete(_home, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -40,7 +45,7 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
                         + "INSERT INTO sessions (id, status, last_activity_at, deleted_at) VALUES ($id, $st, $la, 0);";
         cmd.Parameters.AddWithValue("$id", sessionId);
         cmd.Parameters.AddWithValue("$st", rawStatus);
-        cmd.Parameters.AddWithValue("$la", lastActivity ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.Parameters.AddWithValue("$la", lastActivity ?? _unixNow);
         cmd.ExecuteNonQuery();
     }
 
@@ -88,8 +93,27 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
     public void StaleWorkingRowIsNotAnOverride()
     {
         const string id = "session-stale";
-        var stale = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - WorkBuddyLiveStatus.OverrideTtlMs - 1;
+        var stale = _unixNow - WorkBuddyLiveStatus.OverrideTtlMs - 1;
         WriteStoreStatus(id, "working", lastActivity: stale);
+
+        Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
+    }
+
+    /// <summary>A cached "working" row must age out on the same wall-clock window a fresh
+    /// read applies: the stamp does not move while WorkBuddy idles, so without a per-row
+    /// re-check the cache would pin a crashed WorkBuddy busy until its next write.</summary>
+    [Fact]
+    public void AWorkingRowAgesOutOfTheOverrideWithoutAStoreWrite()
+    {
+        const string id = "session-age-out";
+        WriteStoreStatus(id, "working");
+
+        // fresh read: the row is inside the window and overrides the transcript
+        Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
+
+        // real time moves past the window while the store is never written again;
+        // the stamp is unchanged, so the cache answers — but the row is now stale
+        _unixNow += WorkBuddyLiveStatus.OverrideTtlMs + 1;
 
         Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
     }
@@ -106,7 +130,7 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
         cmd.CommandText = "CREATE TABLE sessions (id TEXT, status TEXT, last_activity_at INTEGER, deleted_at INTEGER); "
                         + "INSERT INTO sessions (id, status, last_activity_at, deleted_at) VALUES ($id, 'working', $la, 1);";
         cmd.Parameters.AddWithValue("$id", id);
-        cmd.Parameters.AddWithValue("$la", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+        cmd.Parameters.AddWithValue("$la", _unixNow);
         cmd.ExecuteNonQuery();
 
         Assert.Null(WorkBuddyLiveStatus.Status(_home, id));

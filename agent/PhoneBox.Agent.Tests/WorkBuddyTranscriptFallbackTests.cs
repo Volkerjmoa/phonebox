@@ -19,7 +19,9 @@ public sealed class WorkBuddyTranscriptFallbackTests : IDisposable
     }
 
     /// <summary>Create a minimal WorkBuddy store holding one session's raw status, at the path this
-    /// fixture's home implies — the same file WorkBuddyLiveStatus opens.</summary>
+    /// fixture's home implies — the same file WorkBuddyLiveStatus opens. The columns mirror the
+    /// real schema the live-status reader probes: without last_activity_at (and deleted_at, which
+    /// its SELECT coalesces) the reader answers "no opinion" and no override could be tested.</summary>
     private void WriteStoreStatus(string sessionId, string rawStatus)
     {
         var dir = Directory.CreateDirectory(Path.Combine(_home, ".workbuddy"));
@@ -27,10 +29,11 @@ public sealed class WorkBuddyTranscriptFallbackTests : IDisposable
         using var con = new SqliteConnection("Data Source=" + path);
         con.Open();
         using var cmd = con.CreateCommand();
-        cmd.CommandText = "CREATE TABLE IF NOT EXISTS sessions (id TEXT, status TEXT); "
-                        + "INSERT INTO sessions (id, status) VALUES ($id, $st);";
+        cmd.CommandText = "CREATE TABLE IF NOT EXISTS sessions (id TEXT, status TEXT, last_activity_at INTEGER, deleted_at INTEGER); "
+                        + "INSERT INTO sessions (id, status, last_activity_at, deleted_at) VALUES ($id, $st, $la, 0);";
         cmd.Parameters.AddWithValue("$id", sessionId);
         cmd.Parameters.AddWithValue("$st", rawStatus);
+        cmd.Parameters.AddWithValue("$la", DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         cmd.ExecuteNonQuery();
     }
 
