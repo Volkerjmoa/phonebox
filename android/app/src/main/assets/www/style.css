@@ -3161,7 +3161,9 @@ body[data-theme="white"] :is(.hm-chip.done b, .hm-column.hm-done .hm-column-name
 }
 .wb-history-toggle::after { content: ' ▾'; float: right; }
 .wb-history.open .wb-history-toggle::after { content: ' ▴'; }
-.wb-history-body { padding: 0 2px 6px; }
+/* The fold shares the widget's height with the live .s-list above it. Cap it and let it scroll so a 20-row
+   page (and its "Load more" button) stays reachable without squeezing the session list to nothing (#1693). */
+.wb-history-body { padding: 0 2px 6px; max-height: 34cqh; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 .wb-history-body[hidden] { display: none; }
 .wb-hist-row { padding: 6px 8px; margin: 3px 0; border-radius: 6px; background: var(--inset, rgba(127,127,127,.08)); }
 .wb-history-more { color: var(--accent, #d97757); text-align: center; }
