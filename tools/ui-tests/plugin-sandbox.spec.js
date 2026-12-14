@@ -71,6 +71,24 @@ for (const [name, what] of [
   });
 }
 
+// The plugin's first script navigates at once, with no timer: before the panel has had a turn after the hello. The prelude says
+// hello first, so the panel knows the frame; the refusal comes after it, and the panel takes the plugin off. Whatever the order,
+// nothing is requested and no data reaches the frame.
+for (const [name, what] of [
+  ['location.href', `location.href = '${PROBE}/hit204';`],
+  ['location.replace of a data: address', `location.replace('data:text/html,<b>x</b>');`],
+  ['a blob: address', `location.href = URL.createObjectURL(new Blob(['<b>x</b>'], { type: 'text/html' }));`],
+  ['about:blank', `location.href = 'about:blank';`],
+]) {
+  test(`${name} set by the plugin's first script, with no timer, is stopped and nothing arrives`, async ({ page }) => {
+    const probes = await open(page, `<div id="t">x</div><script>window.__heard = 0; phonebox.on('push', function () { window.__heard++; }); ${what}<\/script>`);
+    await expect(note(page)).toHaveText(LEFT, { timeout: 15000 });
+    await page.waitForTimeout(500);
+    expect(probes).toEqual([]);
+    await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+  });
+}
+
 test('a navigation to an address on the probe never reaches the network even when repeated', async ({ page }) => {
   const probes = await open(page, after(`for (var i = 0; i < 20; i++) { location.href = '${PROBE}/hit204?' + i; }`));
   await expect(note(page)).toHaveText(LEFT, { timeout: 15000 });
@@ -160,7 +178,7 @@ test('the panel never sends to the plugin window directly: a document that repla
 });
 
 test('where the wrapper does not refuse a navigation, plugins are off with a reason and nothing is fetched', async ({ page }) => {
-  test.setTimeout(60000);
+  test.setTimeout(90000);
   // an engine that does not enforce the wrapper's frame-src: the self-test sees no violation (here: the policy lets a data:
   // address through, so the test frame's navigation commits)
   const requests = [];
@@ -169,7 +187,7 @@ test('where the wrapper does not refuse a navigation, plugins are off with a rea
     const d = Object.getOwnPropertyDescriptor(HTMLIFrameElement.prototype, 'srcdoc');
     Object.defineProperty(HTMLIFrameElement.prototype, 'srcdoc', { ...d, set(v) { d.set.call(this, String(v).replace("frame-src 'none'; child-src 'none';", 'frame-src about: data:; child-src about: data:;')); } });
   }) });
-  await expect(note(page)).toHaveText('Plugins are off on this device: it cannot keep a plugin inside its frame', { timeout: 30000 });
+  await expect(note(page)).toHaveText('Plugins are off on this device: it cannot keep a plugin inside its frame', { timeout: 45000 });
   expect(requests).toEqual([]);
   await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
   await expect(page.locator('.plugin-selftest')).toHaveCount(0);

@@ -472,8 +472,8 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
   phone until its revision changes or it is switched off and on.
 - **Self-test.** At the first plugin widget the panel builds a hidden test pair whose child sets its location to a `data:`
   address. It passes only if the child said hello first and then the wrapper reports a frame-src or child-src violation
-  (stricter than "no second load": a wrapper that cannot make the child at all proves nothing), within 4 s, and once more
-  within 8 s. Otherwise plugins are off on the device for the session, nothing is fetched, and each plugin widget says so.
+  (stricter than "no second load": a wrapper that cannot make the child at all proves nothing), within 5 s, and once more
+  within 10 s. Otherwise plugins are off on the device for the session, nothing is fetched, and each plugin widget says so.
 - **Messages.** Everything goes over the child's own port, as designed. `data` carries the complete matching set each time
   (not only the changed keys), in messages of at most 256 KB with a `more` flag, at most one a second per kind, and nothing
   when it equals the last one. A state field outside `pc`, `audio`, `ping` and `media` is never passed whatever the bundle

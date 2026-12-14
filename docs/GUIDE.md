@@ -398,7 +398,7 @@ widget's own options, the pushed values whose keys it declared and the readings 
 `media`, which is marked as personal data when you install it); the rest of the panel, the settings and the other
 widgets stay out of reach. A plugin that is switched off, removed or changed since you approved it delivers nothing:
 its widget says *Plugin … is off or not installed* in place of the widget, and a Smart Stack card does the same.
-An older phone app says *Update the PhoneBox app to show this widget*. A plugin whose frame tries to leave its sandbox, or
+A plugin that needs a newer plugin API than the panel knows says *Update the PhoneBox app to show this widget*. A plugin whose frame tries to leave its sandbox, or
 that stops the panel from responding twice, is paused on that phone until its files change or you switch it off and on
 again. Where an engine cannot keep a plugin inside its frame (checked when the panel starts), plugins are off on that
 device and each plugin widget says so. A plugin that ships translations has its name and settings shown in your language

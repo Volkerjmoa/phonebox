@@ -176,7 +176,7 @@ function openSandbox(parent, innerDoc, innerToken, on) {
 // Without one, plugins are off on this device for the session. Two tries, so a slow start does not switch them off.
 let selfTestRun = null;
 export function pluginsAllowed() {
-  if (!selfTestRun) selfTestRun = (async () => (await selfTestOnce(4000)) || (await selfTestOnce(8000)))();
+  if (!selfTestRun) selfTestRun = (async () => (await selfTestOnce(5000)) || (await selfTestOnce(10000)))();
   return selfTestRun;
 }
 export function resetSelfTest() { selfTestRun = null; }
@@ -226,6 +226,9 @@ function recover() {
   const markers = Object.keys(store.get(RUN, {}) || {});
   const unclean = store.get(UNCLEAN, {}) || {};
   const held = store.get(HELD, {}) || {};
+  // consecutive: a plugin whose marker is not set at this start ended its last run cleanly (or did not run), which breaks its run
+  const marked = new Set(markers.map((key) => key.slice(0, key.lastIndexOf('@'))));
+  for (const id of Object.keys(unclean)) if (!marked.has(id)) delete unclean[id];
   for (const key of markers) {
     const at = key.lastIndexOf('@');
     const id = key.slice(0, at), rev = key.slice(at + 1);
@@ -498,6 +501,8 @@ W['plugin:*'] = {
 
     // not available now (bundle not fetched, not understood): shown, and asked for again while the widget stays
     function fail() {
+      // asked for again next time, not answered from the cache with what was not right
+      for (const k of [...bundles.keys()]) if (k.startsWith(id + '@')) bundles.delete(k);
       say('panel.plugin.unavailable');
       if (!gone) later(start, RETRY_MS);
     }

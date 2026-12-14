@@ -318,6 +318,22 @@ test('one unclean end alone does not suspend a plugin, and a clean start counts 
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-run')))).toEqual({});
 });
 
+test('two unclean ends with a clean start between them are not consecutive: the plugin is not suspended', async ({ page }) => {
+  // the first end was long ago and the start after it was clean (no marker), so its count is gone; this start is a new first
+  const requests = await open(page, { storage: { 'pb-plugin-run': {}, 'pb-plugin-unclean': { 'weather-station': 1 } } });
+  await pluginFrame(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-unclean')))).toEqual({});
+  await expect(page.locator('.w-plugin .plugin-note')).toHaveCount(0);
+  expect(requests.length).toBe(1);
+});
+
+test('only the plugins whose marker is set count: another plugin\'s clean start does not reset a plugin that hung twice running', async ({ page }) => {
+  await open(page, { storage: { 'pb-plugin-run': { [`weather-station@${REV}`]: 1, [`other-plugin@${REV}`]: 1 }, 'pb-plugin-unclean': { 'weather-station': 1, 'gone-plugin': 1 } } });
+  await expect(note(page)).toHaveText('Paused after the panel stopped responding');
+  const unclean = await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-unclean')));
+  expect(unclean).toEqual({ 'weather-station': 2, 'other-plugin': 1 }); // gone-plugin had no marker: its run was broken
+});
+
 test('a third start in a row with a marker set starts the panel in safe mode', async ({ page }) => {
   const requests = await open(page, { storage: { 'pb-plugin-run': { [`other-plugin@${REV}`]: 1 }, 'pb-plugin-starts': 2 } });
   await expect(note(page)).toHaveText('Plugins are paused for now: the panel kept stopping');

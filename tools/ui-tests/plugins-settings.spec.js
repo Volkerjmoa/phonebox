@@ -618,6 +618,24 @@ test('the live preview is told which plugins are on, the way the agent tells a p
   expect(Object.keys(sent[0]).sort()).toEqual(['api', 'id', 'rev', 'widgets']);
 });
 
+test('the live preview draws the widget of a plugin that is on, and says so for one that is off', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 860 });
+  const bundle = { id: 'weather-station', version: '1.2.0', rev: SHA.slice(0, 16), api: 1, icon: 'data:image/png;base64,AAAA', reads: { push: [], state: [] },
+    widgets: { outdoor: { doc: '<div id="t">preview-ready</div>', options: [] } }, strings: { en: {} } };
+  await page.route('**/api/plugin?*', (route) => route.fulfill({ json: bundle }));
+  const placed = { id: 'w1', type: 'plugin:weather-station:outdoor', x: 0, y: 0, w: 6, h: 4, options: {} };
+  await open(page, { pages: [{ id: 'p1', title: 'One', widgets: [placed] }], plugins: [entry('on', summary())] });
+  await page.evaluate(() => { location.hash = '#pages'; });
+  await page.locator('#stageSeg button', { hasText: 'Live preview' }).click();
+  const preview = page.frameLocator('#previewBox iframe');
+  const inner = preview.locator('.w-plugin iframe.plugin-frame').first().contentFrame().locator('iframe').contentFrame();
+  await expect(inner.locator('#t')).toHaveText('preview-ready', { timeout: 20000 });
+  // switched off here: the preview is told so and the widget says it
+  await page.evaluate(() => { window.__agent.plugins[0].status = 'off'; });
+  await page.evaluate(() => loadPlugins());
+  await expect(preview.locator('.w-plugin .plugin-note')).toHaveText('Plugin weather-station is off or not installed', { timeout: 10000 });
+});
+
 test('every problem code the agent can send has a plain-words message, and every string exists in every language', async ({ page }) => {
   // the codes are the string literals the agent passes to PluginProblem/PluginException
   const agentDir = path.join(__dirname, '..', '..', 'agent', 'PhoneBox.Agent');
