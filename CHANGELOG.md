@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **The wallpaper and page photos on older Android System WebViews (#1689)**: on a phone whose WebView is 83 to 86 the
+  wallpaper, a page's photo background and the dimming over them could shrink to nothing and show a plain page; they are
+  drawn again, and so are a few other full-size layers (the Jellyfin poster, the Steam library cover, the
+  note editor and the camera notice) and the small corner badges (the media switch and the Discord dots, which keep
+  their mirrored place in right-to-left languages). Page-only change.
+- **The "panel did not start" box on slow phones (#1652)**: the red box no longer appears after 8 seconds while the panel
+  is still loading on a slow phone. The panel now keeps waiting while the page is still loading or hidden (up to 40
+  seconds) and reports a problem at once only when the page has finished loading and the panel still did not start.
+
 - **Settings: a better widget list in the layout editor**: the **Add a widget** list searches by words in any order
   (`weather forecast`, `forecast weather`): every word has to match the widget's name (in the panel language or in
   English), description, type or category, accents ignored, and the best match comes first (an exact name, then the start
