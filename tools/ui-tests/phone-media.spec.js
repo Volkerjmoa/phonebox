@@ -695,3 +695,76 @@ test('cancelling a phone player drag restores the previous order without saving'
   expect(await orderNow()).toEqual(['com.amazon.mp3', 'com.spotify.music', 'deezer.android.app']);
   expect(await page.evaluate(() => window.__orderedPlayers)).toEqual([]);
 });
+
+test('phone side with discovered players and no active session routes controls, volume and mute to the phone only', async ({ page }) => {
+  const players = [
+    { pkg: 'com.spotify.music', name: 'Spotify', playing: false, paused: false, selected: false },
+    { pkg: 'deezer.android.app', name: 'Deezer', playing: false, paused: false, selected: false },
+  ];
+  await open(page, null, PAGES, players);
+  await page.evaluate(() => {
+    const inner = window.fetch.bind(window);
+    window.__posts = [];
+    window.fetch = (input, init = {}) => {
+      if ((init.method || 'GET').toUpperCase() === 'POST') window.__posts.push(new URL(typeof input === 'string' ? input : input.url, location.href).pathname);
+      return inner(input, init);
+    };
+  });
+  await frame(page, mac());
+  await page.locator('.m-swap').first().click(); // switch to phone side with no active phone track
+  await expect(page.locator('.m-swap').first()).toHaveClass(/phone/);
+  await expect(page.locator('.volr').first()).toHaveValue('40'); // phone's own volume, not computer's
+
+  await page.locator('[data-media="playpause"]').first().click();
+  await page.locator('[data-media="next"]').first().click();
+  await page.locator('.mute').first().click();
+  await page.locator('.volr').first().fill('65');
+  await page.clock.runFor(300);
+
+  expect(await page.evaluate(() => window.__calls)).toEqual([['playpause', 0], ['mute'], ['volume', 65]]);
+  expect(await page.evaluate(() => window.__posts.filter((p) => p.includes('/media/') || p.endsWith('/volume')))).toEqual([]);
+});
+
+test('child lostpointercapture does not cancel an armed player drag, and releasing outside before arming cancels the pending hold', async ({ page }) => {
+  const players = [
+    { pkg: 'com.amazon.mp3', name: 'Amazon Music', playing: false, paused: false, selected: false },
+    { pkg: 'com.spotify.music', name: 'Spotify', playing: true, paused: false, selected: true },
+    { pkg: 'deezer.android.app', name: 'Deezer', playing: false, paused: false, selected: false },
+  ];
+  await open(page, song({ pkg: 'com.spotify.music', app: 'Spotify' }), PAGES, players);
+  await frame(page, null);
+
+  const bar = page.locator('.m-phone-players').first();
+  const btns = bar.locator('.m-pbtn');
+  const firstBox = await btns.nth(0).boundingBox();
+  const lastBox = await btns.nth(2).boundingBox();
+
+  // Press mouse on an icon and release outside the bar before 300 ms: hold must not arm later.
+  await btns.nth(2).dispatchEvent('pointerdown', {
+    pointerId: 11, pointerType: 'mouse', isPrimary: true, button: 0,
+    clientX: lastBox.x + lastBox.width / 2, clientY: lastBox.y + lastBox.height / 2, bubbles: true,
+  });
+  await page.evaluate(() => window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 11, pointerType: 'mouse', bubbles: true })));
+  await page.clock.runFor(400);
+  await expect(bar).not.toHaveClass(/reordering/);
+
+  // Touch drag: lostpointercapture bubbling from the child button must not cancel the bar's drag.
+  await btns.nth(2).dispatchEvent('pointerdown', {
+    pointerId: 12, pointerType: 'touch', isPrimary: true, button: 0,
+    clientX: lastBox.x + lastBox.width / 2, clientY: lastBox.y + lastBox.height / 2, bubbles: true,
+  });
+  await page.clock.runFor(350);
+  await expect(bar).toHaveClass(/reordering/);
+  await btns.nth(2).dispatchEvent('lostpointercapture', { pointerId: 12, pointerType: 'touch', bubbles: true });
+  await expect(bar).toHaveClass(/reordering/);
+
+  await bar.dispatchEvent('pointermove', {
+    pointerId: 12, pointerType: 'touch', isPrimary: true,
+    clientX: firstBox.x + 2, clientY: firstBox.y + firstBox.height / 2, bubbles: true,
+  });
+  await bar.dispatchEvent('pointerup', {
+    pointerId: 12, pointerType: 'touch', isPrimary: true,
+    clientX: firstBox.x + 2, clientY: firstBox.y + firstBox.height / 2, bubbles: true,
+  });
+  expect(await page.evaluate(() => window.__orderedPlayers)).toEqual([['deezer.android.app', 'com.amazon.mp3', 'com.spotify.music']]);
+});

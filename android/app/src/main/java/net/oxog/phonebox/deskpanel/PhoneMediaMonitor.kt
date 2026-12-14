@@ -69,10 +69,13 @@ object PhoneMediaMonitor {
     private const val FALLBACK_LAUNCH_MS = 2_000L
     private const val PLAY_RETURN_WINDOW_MS = 25_000L
     private const val BROWSE_RETURN_WINDOW_MS = 180_000L
+    private val playerCacheGate = Any()
     @Volatile private var cachedPlayerPkgs: List<String> = emptyList()
     @Volatile private var playersCachedAt = 0L
+    private var playerOrderGen = 0L
     private var playSeq = 0
     private var activeBrowser: MediaBrowser? = null
+    private var pendingReturn: Runnable? = null
 
     private class ReturnWatch(
         val pkg: String,
@@ -137,7 +140,7 @@ object PhoneMediaMonitor {
         release()
         disconnectBrowser()
         playSeq++
-        returnWatch = null
+        cancelReturnWatchLocked()
         chosen = null
         queueReading = null
         val hadSong = reading.track != null
@@ -148,7 +151,13 @@ object PhoneMediaMonitor {
     }
 
     /** Clears any pending automatic return to the panel (called when the panel resumes on screen). */
-    fun clearReturnWatch() = onMain { returnWatch = null }
+    fun clearReturnWatch() = onMain { cancelReturnWatchLocked() }
+
+    private fun cancelReturnWatchLocked() {
+        returnWatch = null
+        pendingReturn?.let { main.removeCallbacks(it) }
+        pendingReturn = null
+    }
 
     private fun release() {
         for (h in held) try { h.controller.unregisterCallback(h.callback) } catch (_: Exception) {}
@@ -244,7 +253,7 @@ object PhoneMediaMonitor {
             returnWatch = null
             return
         }
-        val h = held.firstOrNull { it.controller.packageName == watch.pkg }
+        val h = preferredHeld(app, watch.pkg)
         val state = h?.state?.state ?: 0
         val playing = PhoneMediaModel.isPlaying(state)
         // If we launched the app as a play fallback and its session appeared paused/stopped, poke play once automatically.
@@ -254,8 +263,13 @@ object PhoneMediaMonitor {
         }
         val trackKey = if (h != null) trackKeyOf(watch.pkg, h.metadata) else ""
         if (PhoneMediaModel.shouldReturnToPanel(watch.mode, watch.baselineKey, playing, trackKey)) {
-            returnWatch = null
-            main.postDelayed({ bringPanelToFront(app) }, 350L)
+            cancelReturnWatchLocked()
+            val task = Runnable {
+                pendingReturn = null
+                bringPanelToFront(app)
+            }
+            pendingReturn = task
+            main.postDelayed(task, 350L)
         }
     }
 
@@ -423,6 +437,7 @@ object PhoneMediaMonitor {
         val ctx = app.applicationContext
         if (!isLaunchablePlayer(ctx, pkg)) return false
         onMain {
+            cancelReturnWatchLocked()
             BridgePrefs.setPhoneMediaPlayer(ctx, pkg)
             for (h in held) {
                 if (h.controller.packageName != pkg && PhoneMediaModel.isPlaying(h.state?.state ?: 0)) {
@@ -453,18 +468,24 @@ object PhoneMediaMonitor {
         val ctx = app.applicationContext
         val clean = pkgs.filter { PhoneAppRules.isPackageName(it) && it != ctx.packageName }.distinct()
         if (clean.isEmpty()) return false
-        BridgePrefs.setPhoneMediaPlayerOrder(ctx, clean)
-        playersCachedAt = 0L
-        cachedPlayerPkgs = emptyList()
+        synchronized(playerCacheGate) {
+            BridgePrefs.setPhoneMediaPlayerOrder(ctx, clean)
+            playerOrderGen++
+            playersCachedAt = 0L
+            cachedPlayerPkgs = emptyList()
+        }
         return true
     }
 
     /** Restores the default automatic player order (music apps alphabetically, video apps last). */
     fun resetPlayerOrder(app: Context) {
         val ctx = app.applicationContext
-        BridgePrefs.setPhoneMediaPlayerOrder(ctx, emptyList())
-        playersCachedAt = 0L
-        cachedPlayerPkgs = emptyList()
+        synchronized(playerCacheGate) {
+            BridgePrefs.setPhoneMediaPlayerOrder(ctx, emptyList())
+            playerOrderGen++
+            playersCachedAt = 0L
+            cachedPlayerPkgs = emptyList()
+        }
     }
 
     /** Opens [pkg] (or the currently selected phone player) so the user can pick a playlist, returning to PhoneBox once a new track starts playing. */
@@ -475,7 +496,8 @@ object PhoneMediaMonitor {
         onMain {
             playSeq++
             disconnectBrowser()
-            val h = held.firstOrNull { it.controller.packageName == target }
+            cancelReturnWatchLocked()
+            val h = preferredHeld(ctx, target)
             val baseline = if (h != null) trackKeyOf(target, h.metadata) else ""
             returnWatch = ReturnWatch(
                 pkg = target,
@@ -499,9 +521,12 @@ object PhoneMediaMonitor {
         val now = SystemClock.elapsedRealtime()
         val sessionPkgs = held.map { it.controller.packageName }.filter { isLaunchablePlayer(app, it) }
         val pinned = BridgePrefs.phoneMediaPlayer(app).takeIf { isLaunchablePlayer(app, it) }
-        val needsRefresh = cachedPlayerPkgs.isEmpty() || now - playersCachedAt > PLAYERS_CACHE_MS ||
-            sessionPkgs.any { it !in cachedPlayerPkgs } || (pinned != null && pinned !in cachedPlayerPkgs)
-        if (!needsRefresh) return cachedPlayerPkgs
+        val (gen, cached) = synchronized(playerCacheGate) {
+            val needsRefresh = cachedPlayerPkgs.isEmpty() || now - playersCachedAt > PLAYERS_CACHE_MS ||
+                sessionPkgs.any { it !in cachedPlayerPkgs } || (pinned != null && pinned !in cachedPlayerPkgs)
+            playerOrderGen to if (needsRefresh) null else cachedPlayerPkgs
+        }
+        if (cached != null) return cached
         val pm = app.packageManager
         val found = LinkedHashSet<String>()
         try {
@@ -518,15 +543,41 @@ object PhoneMediaMonitor {
         if (pinned != null) found.add(pinned)
         val labelMap = found.associateWith { label(app, it) }
         val sorted = PhoneMediaModel.sortPackages(found, labelMap, BridgePrefs.phoneMediaPlayerOrder(app))
-        cachedPlayerPkgs = sorted
-        playersCachedAt = now
+        synchronized(playerCacheGate) {
+            // Only publish into the cache if no order change invalidated this generation while discovering.
+            if (gen == playerOrderGen) {
+                cachedPlayerPkgs = sorted
+                playersCachedAt = now
+            }
+        }
         return sorted
     }
 
-    private fun startPlayback(app: Context, pkg: String) {
+    /** Picks the controller for [pkg] matching the displayed track first, avoiding unrelated secondary sessions of the same package. */
+    private fun preferredHeld(app: Context, pkg: String, target: MediaController? = chosen): Held? {
+        if (target != null && target.packageName == pkg) {
+            held.firstOrNull { it.controller === target }?.let { return it }
+        }
+        val facts = held.map { h ->
+            val st = h.state?.state ?: 0
+            SessionFacts(
+                h.controller.packageName,
+                PhoneMediaModel.isPlaying(st),
+                PhoneMediaModel.isPaused(st),
+                titleOf(h.metadata).isNotEmpty(),
+                PhoneMediaModel.isStopped(st),
+            )
+        }
+        val idx = PhoneMediaModel.pick(app.packageName, facts, pkg)
+        if (idx in held.indices) return held[idx]
+        return held.firstOrNull { it.controller.packageName == pkg }
+    }
+
+    private fun startPlayback(app: Context, pkg: String, preferred: MediaController? = chosen) {
         val seq = ++playSeq
         disconnectBrowser()
-        val existing = held.firstOrNull { it.controller.packageName == pkg }
+        cancelReturnWatchLocked()
+        val existing = preferredHeld(app, pkg, preferred)
         if (existing != null) {
             if (PhoneMediaModel.isPlaying(existing.state?.state ?: 0)) return
             try { existing.controller.transportControls.play() } catch (_: Exception) {}
@@ -539,7 +590,7 @@ object PhoneMediaMonitor {
         main.postDelayed({
             if (seq != playSeq) return@postDelayed
             disconnectBrowser()
-            val cur = held.firstOrNull { it.controller.packageName == pkg }
+            val cur = preferredHeld(app, pkg, preferred)
             val st = cur?.state?.state ?: 0
             if (PhoneMediaModel.isPlaying(st) || st == PhoneMediaModel.STATE_BUFFERING) return@postDelayed
             returnWatch = ReturnWatch(
@@ -620,10 +671,16 @@ object PhoneMediaMonitor {
             when (action) {
                 "playpause" -> {
                     if (PhoneMediaModel.isPlaying(c.playbackState?.state ?: 0)) {
-                        t.pause()
+                        // Cancel any pending fallback launch / return watch so pausing right after Play cannot relaunch the player.
+                        onMain {
+                            playSeq++
+                            disconnectBrowser()
+                            cancelReturnWatchLocked()
+                            try { c.transportControls.pause() } catch (_: Exception) {}
+                        }
                     } else {
                         if (BridgePrefs.phoneMediaPlayer(ctx).isEmpty()) BridgePrefs.setPhoneMediaPlayer(ctx, c.packageName)
-                        onMain { startPlayback(ctx, c.packageName) }
+                        onMain { startPlayback(ctx, c.packageName, c) }
                     }
                 }
                 "next" -> t.skipToNext()

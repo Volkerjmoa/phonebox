@@ -98,6 +98,8 @@ class BridgePlayersCard(private val activity: Activity, private val theme: Bridg
     private fun move(index: Int, delta: Int) {
         val next = index + delta
         if (index !in items.indices || next !in items.indices) return
+        // Invalidate any in-flight onResume load so a stale snapshot cannot overwrite this move.
+        ++loadSeq
         val item = items.removeAt(index)
         items.add(next, item)
         PhoneMediaMonitor.setPlayerOrder(activity, items.map { it.pkg })

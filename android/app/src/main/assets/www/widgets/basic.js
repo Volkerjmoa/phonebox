@@ -242,10 +242,11 @@ W.media = {
     // a cover that finishes loading after the media went idle (empty artKey) stays hidden, under the placeholder
     img.addEventListener('load', () => { if (!artKey) return; img.classList.add('on'); setArtColor(averageColor(img)); });
     img.addEventListener('error', () => img.classList.remove('on'));
+    const onPhoneSide = (sw = resolved(), m = sw.media) => !!m?.phone || source === 'phone' || sw.swapPhone;
     box.querySelectorAll('[data-media]').forEach((btn) => btn.addEventListener('click', async () => {
       haptic();
       const action = btn.dataset.media;
-      const m = current();
+      const sw = resolved(), m = sw.media;
       let hold = 0;
       if (action === 'playpause' && m && !m.idle) {
         // optimistic update: the player can report its old state for a moment after the toggle (Windows hears from
@@ -253,10 +254,10 @@ W.media = {
         hold = tapPlayPause(m);
         box.classList.toggle('playing', m.playing);
       }
-      if (m?.phone || source === 'phone') {
+      if (onPhoneSide(sw, m)) {
         if (m?.phone || action === 'playpause') phoneMediaControl(action);
         return;
-      } // the phone's own song: its buttons drive the phone, and it tells the panel back
+      } // the phone's own song (or phone side with standby/discovered players): never send to the computer
       try {
         const res = await api('/media/' + action, 'POST');
         if (res && typeof res === 'object' && 'media' in res) setMediaState(res.media);
@@ -357,7 +358,17 @@ W.media = {
     // Hold an icon (300 ms on touch, or hold / drag on mouse) and slide sideways to reorder the phone player bar.
     let playerDrag = null; // { id, btn, x, y, armed, origOrder, timer }
     let suppressPlayerClick = false;
+    const onWindowReleasePending = (e) => {
+      if (!playerDrag || playerDrag.armed) return;
+      if (e.type === 'blur' || e.pointerId === playerDrag.id) cancelPlayerDrag(false);
+    };
+    const detachPendingRelease = () => {
+      window.removeEventListener('pointerup', onWindowReleasePending, true);
+      window.removeEventListener('pointercancel', onWindowReleasePending, true);
+      window.removeEventListener('blur', onWindowReleasePending);
+    };
     const cancelPlayerDrag = (restore = true) => {
+      detachPendingRelease();
       if (!playerDrag) return;
       const d = playerDrag;
       playerDrag = null;
@@ -378,6 +389,7 @@ W.media = {
         cancelPlayerDrag(false);
         return;
       }
+      detachPendingRelease();
       playerDrag.armed = true;
       playersBar.classList.add('reordering');
       playerDrag.btn.classList.add('dragging');
@@ -415,6 +427,10 @@ W.media = {
       const origOrder = [...playersBar.querySelectorAll('.m-pbtn')].map((el) => el.dataset.pkg);
       if (origOrder.length < 2) return;
       playerDrag = { id: e.pointerId, btn, x: e.clientX, y: e.clientY, armed: false, origOrder, timer: 0 };
+      // Catch releases outside the bar (e.g. mouse leaving before arming) so the hold timer never arms after release.
+      window.addEventListener('pointerup', onWindowReleasePending, true);
+      window.addEventListener('pointercancel', onWindowReleasePending, true);
+      window.addEventListener('blur', onWindowReleasePending);
       playerDrag.timer = setTimeout(armPlayerDrag, HOLD_MS);
     });
     playersBar.addEventListener('pointermove', (e) => {
@@ -431,6 +447,7 @@ W.media = {
     });
     playersBar.addEventListener('pointerup', (e) => {
       if (!playerDrag || e.pointerId !== playerDrag.id) return;
+      detachPendingRelease();
       const d = playerDrag;
       playerDrag = null;
       clearTimeout(d.timer);
@@ -452,7 +469,8 @@ W.media = {
       if (playerDrag && e.pointerId === playerDrag.id) cancelPlayerDrag(true);
     });
     playersBar.addEventListener('lostpointercapture', (e) => {
-      if (playerDrag?.armed && e.pointerId === playerDrag.id) cancelPlayerDrag(true);
+      // Ignore lostpointercapture bubbling up from the child icon button when capture transfers to playersBar.
+      if (e.target === playersBar && playerDrag?.armed && e.pointerId === playerDrag.id) cancelPlayerDrag(true);
     });
     playersBar.addEventListener('touchmove', (e) => {
       if (playerDrag?.armed && e.cancelable) e.preventDefault();
@@ -579,12 +597,12 @@ W.media = {
       setVolDragging(vol, true);
       paintVol(vol.value);
       clearTimeout(volTimer);
-      const m = current();
-      const toPhone = !!m?.phone || source === 'phone', level = vol.value, player = m?.app ?? ''; // bound to what the slider showed when it moved
+      const sw = resolved(), m = sw.media;
+      const toPhone = onPhoneSide(sw, m), level = vol.value, player = m?.app ?? ''; // bound to what the slider showed when it moved
       volSend = () => {
         volSend = null;
-        const cur = current();
-        const curPhone = !!cur?.phone || source === 'phone';
+        const curSw = resolved(), cur = curSw.media;
+        const curPhone = onPhoneSide(curSw, cur);
         if (curPhone !== toPhone) return; // the source changed meanwhile: this level was not meant for the other device
         // the computer player changed meanwhile (Chrome -> Spotify): this level was meant for the one shown, not the new one
         if (perApp && !toPhone && (cur?.app ?? '') !== player) return; // only an app-volume write is tied to the player; a master write is not
@@ -624,8 +642,7 @@ W.media = {
     });
     q('.mute').addEventListener('click', async () => {
       haptic();
-      const m = current();
-      if (m?.phone || source === 'phone') { phoneMute(); setTimeout(() => emit('state'), 150); return; } // the phone's own media volume
+      if (onPhoneSide()) { phoneMute(); setTimeout(() => emit('state'), 150); return; } // the phone's own media volume
       const cur = D.state?.mediaAudio || D.state?.audio;
       if (!cur || cur.canControl === false) return;
       try {
@@ -660,7 +677,7 @@ W.media = {
         }
         if (kind === 'state') stateGen++;
         if (listenParts) deckState().then((data) => listenParts.render(data)).catch(() => {});
-        const usePhoneAudio = !!m?.phone || source === 'phone';
+        const usePhoneAudio = onPhoneSide(sw, m);
         const a = usePhoneAudio ? phoneAudio() : (perApp ? (D.state?.mediaAudio || D.state?.audio) : D.state?.audio); // the row follows the song shown: the app's own volume only when opted in
         vol.disabled = (!a || a.canControl === false);
         box.classList.toggle('volume-unavailable', (!a || a.canControl === false));
