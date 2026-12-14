@@ -454,6 +454,26 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AMediaWidgetReachesTheSearchFallback()
+    {
+        var path = Path.Combine(_dir, "media-fallback.json");
+        File.WriteAllText(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[
+              {"id":"w","type":"media","x":0,"y":0,"w":6,"h":4,"options":{"lyrics":true}}]}]}
+            """);
+        var lrclib = new Lrclib(req => req.RequestUri!.AbsolutePath == "/api/get"
+            ? Json("""{"code":404,"name":"TrackNotFound"}""", HttpStatusCode.NotFound)
+            : Json("""[{"id":1,"duration":200,"instrumental":false,"plainLyrics":"plain","syncedLyrics":"[00:01.00] found"}]"""));
+        using var lyrics = new LyricsService(new ConfigStore(path), NullLogger<LyricsService>.Instance, lrclib);
+
+        // the exact lookup missed: with only a media widget wanting lyrics, the fallback search still runs
+        var result = await Ask(lyrics, Track("Song", "Artist"));
+        Assert.Equal("ok", result.Status);
+        Assert.Equal("[00:01.00] found", result.Synced);
+        Assert.Contains(lrclib.Asked, q => q.StartsWith("/api/search?"));
+    }
+
+    [Fact]
     public async Task FailuresInARowKeepLrclibAloneForLongerEachTime()
     {
         long now = 0;

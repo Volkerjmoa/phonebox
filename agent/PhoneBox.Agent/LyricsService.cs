@@ -232,7 +232,7 @@ public sealed partial class LyricsService : IDisposable
             // a failure of another lookup may have started a back-off meanwhile: no further request during it
             if (PausedFor() is > 0 and var left) throw new LrclibPausedException(left);
             // no widget wants lyrics any more (its option was turned off while the exact lookup ran): no further request
-            if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => w.Type == "lyrics" && w.Bool("lookup") == true))
+            if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "lyrics" && w.Bool("lookup") == true) || (w.Type == "media" && w.Bool("lyrics") == true)))
                 return new LyricsResult("off");
             var search = $"/api/search?track_name={Uri.EscapeDataString(queryTitle)}"
                 + (queryArtist.Length > 0 ? $"&artist_name={Uri.EscapeDataString(queryArtist)}" : "");
