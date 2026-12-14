@@ -392,17 +392,24 @@ the account allowance. Prompt/response text and tool arguments are not included 
 
 **Plugin widgets.** A plugin is a folder or `.zip` that adds widgets to **Settings › Layout › Add a widget** under
 **Plugins**. Install one in **Settings › General › Plugins**, read what it reads, switch it on, and place its widget like
-any other; the phone then fetches the plugin's files from your computer over USB or the paired Wi-Fi link. The plugin's
-widget runs on the phone in a sandbox with no network, no storage and no way to navigate, and it is given only the
-widget's own options, the pushed values whose keys it declared and the readings it declared (`pc`, `audio`, `ping`, and
-`media`, which is marked as personal data when you install it); the rest of the panel, the settings and the other
-widgets stay out of reach. A plugin that is switched off, removed or changed since you approved it delivers nothing:
-its widget says *Plugin … is off or not installed* in place of the widget, and a Smart Stack card does the same.
-A plugin that needs a newer plugin API than the panel knows says *Update the PhoneBox app to show this widget*. A plugin whose frame tries to leave its sandbox, or
-that stops the panel from responding twice, is paused on that phone until its files change or you switch it off and on
-again. Where an engine cannot keep a plugin inside its frame (checked when the panel starts), plugins are off on that
-device and each plugin widget says so. Install plugins only from people you trust: [PLUGINS-DESIGN.md](PLUGINS-DESIGN.md) says what a plugin can
-and cannot do, and what it could still send off the phone.
+any other; the phone then fetches the plugin's files from your computer over USB or the paired Wi-Fi link (a browser you
+paired gets them too, and the Settings preview runs the plugin in the browser on the computer). The plugin's widget runs
+on the phone in a sandbox with no network, no storage and no way to navigate, and it is given only the widget's own
+options, the pushed values whose keys it declared and the readings it declared (`pc`, `audio`, `ping`, and `media`, which
+is marked as personal data when you install it). Each reading is passed whole: `media` includes the album and the length,
+and `pc` every CPU, GPU, memory, disk, network and uptime reading with the device names. The rest of the panel, the settings
+and the other widgets stay out of reach. A plugin that is switched off, removed or changed since you approved it delivers
+nothing: its widget says *Plugin … is off or not installed* in place of the widget, and a Smart Stack card does the same. A
+plugin that needs a newer plugin API than the panel knows says *Update the PhoneBox app to show this widget*.
+
+A plugin whose frame tries to leave its sandbox (a link tapped in it counts) is paused on that phone until its files change
+or you switch it off and on again, and so is one that was running when the panel had to be restarted twice in a row (a power
+cut counts too). Restarting a panel that a plugin froze is something only the app can do. The **Android app on Android 10 and
+later** does it once the system notices the freeze, which it does when you touch the screen. **Older Android and the iOS app**
+cannot, so no plugin runs there and its widget says so. A **browser panel** and the Settings preview leave it to you: reload
+the tab. Where an engine cannot keep a plugin inside its frame (checked when the panel starts), plugins are off on that device
+too. Install plugins only from people you trust: [PLUGINS-DESIGN.md](PLUGINS-DESIGN.md) says what a plugin can and cannot do,
+and what it could still send off the phone (WebRTC from a frame it adds itself, and DNS and connection hints, are not closed).
 
 **Custom HTML** runs your own HTML, CSS and JavaScript in a sandbox. It cannot reach the panel, the agent or the
 phone; it gets their data through `window.phonebox`: `phonebox.on('state' | 'push' | 'weather' | 'work' | 'quotas', fn)`

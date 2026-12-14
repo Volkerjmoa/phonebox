@@ -296,7 +296,7 @@ public sealed record LoadedPlugin(PluginManifest Manifest, string Hash, IReadOnl
 }
 
 /// <summary>Builds what the phone gets for one plugin: one JSON object with each widget's document (its CSS and JS inlined,
-/// pbasset: references turned into data: URIs from the in-memory files), the icon and the strings.</summary>
+/// pbasset: references turned into data: URIs from the in-memory files) and the strings.</summary>
 public static partial class PluginBundle
 {
     public const int MaxDocumentBytes = 512 * 1024;
@@ -405,7 +405,7 @@ public static partial class PluginBundle
     /// <summary>
     /// The bundle JSON for <paramref name="lang"/>. Only what the frame needs goes in it: the widgets' documents, the
     /// declared reads (the same as the user approved, since the files are what the approval's hash covers), each option's
-    /// type and default so the panel can check the values saved for it, the icon, and the plugin's own <c>ui.*</c> strings.
+    /// type and default so the panel can check the values saved for it, and the plugin's own <c>ui.*</c> strings.
     /// Its name, description and settings texts are for the settings page and never reach the phone.
     /// </summary>
     public static byte[] Build(LoadedPlugin p, string? lang)
@@ -419,7 +419,6 @@ public static partial class PluginBundle
             version = p.Manifest.Version,
             rev = p.Rev,
             api = p.Manifest.Api,
-            icon = IconUri(p),
             reads = new { push = p.Manifest.ReadsPush, state = p.Manifest.ReadsState },
             widgets = p.Manifest.Widgets.ToDictionary(w => w.Id, w => new { doc = p.Documents[w.Id], options = w.Options.Select(OptionSchema) }),
             strings,

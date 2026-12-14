@@ -1803,6 +1803,8 @@
     ['Late Ferry', 'Hollow Pines'], ['Copper Skies', 'Neon Harbor'], ['Small Hours', 'Low Tide Lights']].map(([title, artist], i) => ({ id: String(7001 + i), title, artist })) };
   if (!window.Android && document.currentScript.dataset.panel !== undefined)
     window.Android = { battery: () => JSON.stringify({ level: 82, plugged: true, temp: 29.5 }), transport: () => 'usb', version: () => VERSION,
+      // the app (Android 10 and later) can end a panel that a plugin froze: plugins run; a test turns it off (plugin-sandbox.spec.js)
+      pluginRecovery: () => !window.__demoNoPluginRecovery,
       is24Hour: () => !new Intl.DateTimeFormat(undefined, { hour: 'numeric' }).resolvedOptions().hour12,
       haptic() {}, buzz() {}, setBrightness() {}, setVolumeKeys() {},
       // the Apps (this device) widget: made-up apps without icons (the widget shows their first letters); opening does nothing

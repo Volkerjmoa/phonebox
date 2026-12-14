@@ -580,6 +580,8 @@ test('the live preview draws the widget of a plugin that is on, and says so for 
   await page.evaluate(() => { window.__agent.plugins[0].status = 'off'; });
   await page.evaluate(() => loadPlugins());
   await expect(preview.locator('.w-plugin .plugin-note')).toHaveText('Plugin weather-station is off or not installed', { timeout: 10000 });
+  // the preview shares this storage with the panel it frames: it keeps no hang markers or suspensions of its own
+  expect(await page.evaluate(() => ['pb-plugin-run', 'pb-plugin-unclean', 'pb-plugin-suspended', 'pb-plugin-starts'].map((k) => localStorage.getItem(k)))).toEqual([null, null, null, null]);
 });
 
 test('every problem code the agent can send has a plain-words message, and every string exists in every language', async ({ page }) => {

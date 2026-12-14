@@ -231,7 +231,8 @@ public static class PluginApi
     {
         var q = ctx.Request.Query;
         var bytes = q["id"].Count == 1 && q["v"].Count == 1 && q["lang"].Count <= 1
-            ? store.Bundle(q["id"].ToString(), q["v"].ToString(), q["lang"].Count == 1 ? q["lang"].ToString() : null, config.Get())
+            ? store.Bundle(q["id"].ToString(), q["v"].ToString(), q["lang"].Count == 1 ? q["lang"].ToString() : null, config.Get(),
+                ctx.Request.Headers["X-PhoneBox-Device"].ToString())
             : null;
         ctx.Response.Headers[HeaderNames.XContentTypeOptions] = "nosniff";
         if (bytes is null)

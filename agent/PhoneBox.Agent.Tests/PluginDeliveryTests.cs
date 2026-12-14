@@ -102,6 +102,32 @@ public class PluginDeliveryTests
     }
 
     [Fact]
+    public void ThePhoneThatDoesNotShowThePluginsPageCannotFetchItsBundleEither()
+    {
+        using var env = new Env();
+        var store = env.Installed(enable: true);
+        env.SetPages("""[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"plugin:weather-station:outdoor","x":0,"y":0,"w":3,"h":2}]},{"id":"q","title":"Q","enabled":true,"widgets":[{"id":"c","type":"clock","x":0,"y":0,"w":3,"h":2}]}]""");
+        var config = env.Config.Get();
+        config.Phones = [new PhoneConfig { Id = "phone-a", Pages = ["q"] }, new PhoneConfig { Id = "phone-b", Pages = ["p"] }];
+        var rev = store.Entries[0].Plugin!.Rev;
+        Assert.Null(store.Bundle("weather-station", rev, "en", config, "phone-a"));
+        Assert.NotNull(store.Bundle("weather-station", rev, "en", config, "phone-b"));
+        Assert.NotNull(store.Bundle("weather-station", rev, "en", config)); // the settings page's own preview names no phone: all pages
+    }
+
+    [Fact]
+    public void TheBundleHoldsNoIconAndTheTableOfBuiltBundlesIsBounded()
+    {
+        using var env = new Env();
+        var store = env.Installed(enable: true);
+        env.SetPages(Page);
+        Assert.False(Bundle(store, env).TryGetProperty("icon", out _));
+        // many languages ask: the table starts over instead of growing without a limit, and every ask is still answered
+        var rev = store.Entries[0].Plugin!.Rev;
+        foreach (var lang in PluginIds.Languages.Concat(PluginIds.Languages)) Assert.NotNull(store.Bundle("weather-station", rev, lang, env.Config.Get()));
+    }
+
+    [Fact]
     public void ThePublicConfigNamesTheApiVersionsAndOnlyTheAnnouncedFields()
     {
         using var env = new Env();

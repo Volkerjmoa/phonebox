@@ -28,13 +28,15 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
   plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
   pages and pictures, its declared reads, its own widget texts and icon) sent only to your own phone over USB or the paired
-  Wi-Fi link, when a page of that phone uses one of its widgets. On the phone a plugin gets only the pushed values and
-  readings it lists, shown to you before you switch it on, plus its own widget options. It cannot reach the computer or other
-  widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
-  settings, and what you type into it, off your phone through side channels browsers leave open; install plugins only from
+  Wi-Fi link, when a page of that phone uses one of its widgets (a browser you paired gets them too, and the Settings preview
+  runs the plugin in the browser on this computer). On the phone a plugin gets only the pushed values and readings it lists,
+  shown to you before you switch it on (each reading whole: the playing media includes the album and the length), plus its own
+  widget options. It cannot reach the computer or other widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
+  settings, and what you type into it, off your phone through side channels browsers leave open (WebRTC from a frame it adds
+  itself, and the DNS and connection hints, are not closed); install plugins only from
   people you trust. A plugin that lists the playing media (app, title and artist) is marked as reading personal data when
-  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, plugins are off and their
-  widgets say so.
+  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, or cannot restart a panel that a
+  plugin freezes (iOS, and Android before 10), plugins are off and their widgets say so.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **Command Code account**: if you use the Command Code quota card, the agent reads the account summary the Command Code app

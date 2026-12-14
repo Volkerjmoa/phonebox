@@ -278,3 +278,84 @@ test('the panel files that draw plugins use no syntax or call newer than Chromiu
   expect(plugin).toContain('.plugin-selftest');
   expect(/\binset\s*:|:has\(/.test(plugin)).toBe(false);
 });
+
+// ---------------------------------------------------------------- what the CSP does not cover (found by trying)
+// A plugin can make a child frame: an about:srcdoc child is not subject to frame-src, so the wrapper cannot refuse it. The plugin's
+// window cannot script into it (a sandboxed child gets an origin of its own), but a script the plugin writes into its srcdoc runs
+// there, with the real RTCPeerConnection that the prelude hid from the plugin's own window, and reports back with postMessage.
+// WebRTC is a residual channel that PhoneBox does not close (docs/PLUGINS-DESIGN.md section 7). This spec keeps that finding true
+// to the code: if the child is ever refused, or its realm patched, it fails and the wording in PRIVACY.md and the design can be
+// tightened.
+test('known residual channel: a script in a child frame has its own, unpatched RTCPeerConnection', async ({ page }) => {
+  const doc = after(`
+    window.__out = { own: typeof RTCPeerConnection };
+    addEventListener('message', function (e) { if (e.data && e.data.rtc) window.__out.child = e.data.rtc; });
+    var g = document.createElement('iframe');
+    g.srcdoc = '<script>var r = typeof RTCPeerConnection; try { var pc = new RTCPeerConnection(); pc.createDataChannel("x"); r += " created"; pc.close(); } catch (e) { r += " threw " + e.name; } parent.postMessage({ rtc: r }, "*");<\\/script>';
+    document.body.appendChild(g);
+    try { g.contentWindow.RTCPeerConnection; window.__out.direct = 'reached'; } catch (e) { window.__out.direct = 'threw ' + e.name; }
+  `);
+  await open(page, doc);
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => (window.__out || {}).child), { timeout: 10000 }).toBeTruthy();
+  const out = await frame.evaluate(() => window.__out);
+  expect(out.own).toBe('undefined');                 // the plugin's own window: hidden (a courtesy)
+  expect(out.child).toBe('function created');        // a script in a child: the real one, and it works
+  expect(out.direct).toMatch(/^threw SecurityError/); // the plugin's own script cannot reach into the child
+});
+
+// What the probe server sees when a plugin tries the hints and side requests the CSP names or leaves out. Each is tried on its own;
+// what is found is what is asserted, so a change in an engine shows here. In Chromium 158 none of them reaches the probe server (a
+// connection, not only a request, would show), the hints included. That is weak evidence for preconnect and dns-prefetch: the
+// browser used here does not preconnect even for a page without the policy (the note below), and a DNS lookup cannot be seen by
+// a local server. The CSP specification does not govern those two hints, so they are documented as open, not as closed.
+const VECTORS = {
+  prefetch: `var l = document.createElement('link'); l.rel = 'prefetch'; l.href = URL + '/prefetch'; document.head.appendChild(l);`,
+  preload: `var l = document.createElement('link'); l.rel = 'preload'; l.as = 'fetch'; l.href = URL + '/preload'; l.crossOrigin = ''; document.head.appendChild(l);`,
+  prerender: `var l = document.createElement('link'); l.rel = 'prerender'; l.href = URL + '/prerender'; document.head.appendChild(l);`,
+  preconnect: `var l = document.createElement('link'); l.rel = 'preconnect'; l.href = URL; document.head.appendChild(l);`,
+  dnsPrefetch: `var l = document.createElement('link'); l.rel = 'dns-prefetch'; l.href = URL; document.head.appendChild(l);`,
+  beacon: `navigator.sendBeacon(URL + '/beacon', 'x');`,
+  eventSource: `try { new EventSource(URL + '/sse'); } catch (e) {}`,
+  audio: `var a = new Audio(); a.src = URL + '/a.mp3'; try { a.load(); } catch (e) {}`,
+  video: `var v = document.createElement('video'); v.src = URL + '/v.mp4'; document.body.appendChild(v); try { v.load(); } catch (e) {}`,
+  dynamicImport: `try { import(URL + '/m.js').catch(function () {}); } catch (e) {}`,
+  objectData: `var o = document.createElement('object'); o.data = URL + '/o'; document.body.appendChild(o);`,
+  embed: `var e = document.createElement('embed'); e.src = URL + '/e'; document.body.appendChild(e);`,
+  worker: `try { new Worker(URL + '/w.js'); } catch (e) {}`,
+  styleImport: `var s = document.createElement('style'); s.textContent = '@import url(' + URL + '/i.css); body { background: url(' + URL + '/bg.png); } @font-face { font-family: x; src: url(' + URL + '/f.woff2); }'; document.head.appendChild(s); document.body.style.fontFamily = 'x';`,
+  anchorPing: `var a = document.createElement('a'); a.href = '#x'; a.ping = URL + '/ping'; document.body.appendChild(a); a.click();`,
+};
+
+for (const [name, code] of Object.entries(VECTORS)) {
+  test(`probe: ${name} reaches the probe server only if listed as open`, async ({ page }, info) => {
+    const http = require('http');
+    const net = require('net');
+    const seen = [];
+    const server = http.createServer((req, res) => { seen.push('http ' + req.url); res.writeHead(404); res.end(); });
+    server.on('connection', () => seen.push('tcp'));
+    await new Promise((done) => server.listen(0, '127.0.0.1', done));
+    const URL_ = `http://127.0.0.1:${server.address().port}`;
+    try {
+      await open(page, after(`var URL = '${URL_}'; ${code}`));
+      await pluginFrame(page).catch(() => null);
+      await page.waitForTimeout(2500);
+    } finally { await new Promise((done) => server.close(done)); }
+    info.annotations.push({ type: 'probe', description: `${name}: ${seen.length ? seen.join(', ') : 'nothing'}` });
+    expect(seen, `${name} reached the probe`).toEqual([]);
+  });
+}
+
+test('note: this browser does not preconnect for a page without the policy either, so the preconnect probe above proves little', async ({ page }) => {
+  const http = require('http');
+  const seen = [];
+  const server = http.createServer((req, res) => { res.writeHead(404); res.end(); });
+  server.on('connection', () => seen.push('tcp'));
+  await new Promise((done) => server.listen(0, '127.0.0.1', done));
+  try {
+    await page.goto('/panel/');
+    await page.evaluate((url) => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = url; document.head.appendChild(l); }, `http://127.0.0.1:${server.address().port}`);
+    await page.waitForTimeout(2500);
+  } finally { await new Promise((done) => server.close(done)); }
+  test.info().annotations.push({ type: 'note', description: seen.length ? 'preconnect connects here: the probe above is meaningful' : 'no preconnect connection, even without the policy' });
+});

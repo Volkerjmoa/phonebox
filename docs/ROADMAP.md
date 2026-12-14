@@ -61,11 +61,12 @@ people who proposed or prototyped something are credited in the [changelog](../C
   2 (Settings › Plugins and the layout editor's catalog) is in 0.11.3; 3 (delivery to the phone, the panel widget and its
   sandbox) is in review; 4 (the author guide and an example) is next. Left from 3 (kept out to keep that pull request
   under the size limit): a plugin's own translations in Settings (section 8: the card, the dialogs, the widget list and
-  the option editor) and the agent's layout checks using a plugin widget's own minimum size. Also left: the Android
-  app's check for a panel that does not answer `evaluateJavascript` for 15 seconds (reload it; the panel's own hang
-  recovery already counts such a reload), the iOS `WKNavigationDelegate` that cancels subframe navigations, a run of the
-  sandbox self-test on an Android 5/6 WebView, an iPhone and a phone (only Chromium was tried), and a way to remove a
-  folder whose name is not a plugin id without leaving Settings.
+  the option editor) and the agent's layout checks using a plugin widget's own minimum size. Also left: a
+  heartbeat in the Android app that ends a frozen panel nobody touches (the system's unresponsive callback, used now on
+  Android 10 and later, needs an input to notice), plugins on older Android and on iOS (no recovery from a freeze there, so
+  they are off), a run of the sandbox self-test and the recovery on a real phone, an Android 5/6 WebView and an iPhone (only
+  Chromium 158 was tried), closing WebRTC from a frame a plugin adds, and a way to remove a folder whose name is not a
+  plugin id without leaving Settings.
 
 - **Settings redesign** (analysis and plan: [SETTINGS-REDESIGN.md](SETTINGS-REDESIGN.md)): a searchable widget
   catalog, an easier layout editor and a first-run guide, without a rewrite. Next steps, in order, each its own pull

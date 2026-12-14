@@ -1,4 +1,4 @@
-import { D, I18n, cfg, curPage, pages, api, h, t, store, gotoPageRef, noteFrameTouch, frameSwipe } from '../main.js';
+import { D, I18n, PREVIEW, bridge, cfg, curPage, pages, api, h, t, store, gotoPageRef, resolvePage, noteFrameTouch, frameSwipe } from '../main.js';
 import { W } from '../registry.js';
 
 // ---------------------------------------------------------------- plugin widgets (#40, docs/PLUGINS-DESIGN.md 4, 5 and 7)
@@ -27,6 +27,7 @@ const MAX_IN = 4096;         // a message from the plugin over this is ignored
 const MAX_RATE = 20;         // messages a second from the plugin; more and it is not listened to for MUTE_MS
 const MUTE_MS = 5000;
 const GOTO_GAP = 3000;
+const GESTURE_GAP = 3000;    // a touch or a swipe a plugin reports counts at most this often, and only after the user touched the screen
 const HELLO_WAIT = 8000;
 const RETRY_MS = 30_000;
 const THEMES = ['default', 'amoled', 'midnight', 'warm', 'graphite', 'white', 'instrument', 'terminal', 'neumorphism', 'depth'];
@@ -35,8 +36,10 @@ const THEMES = ['default', 'amoled', 'midnight', 'warm', 'graphite', 'white', 'i
 // pushed text is never turned into code by eval. frame-ancestors does nothing in a meta CSP and is not relied on.
 export const PLUGIN_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; font-src data:; media-src data:; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; form-action 'none'; base-uri 'none'; manifest-src 'none'";
 
-// What runs in the plugin's frame before any plugin byte: it removes WebRTC (connect-src does not cover it on older
-// Chromium; best effort), defines window.phonebox, sends the port to the panel, and removes its own <script>.
+// What runs in the plugin's frame before any plugin byte: it hides WebRTC from the plugin's own window (connect-src does not
+// cover WebRTC), defines window.phonebox, sends the port to the panel, and removes its own <script>. The WebRTC step is a
+// courtesy, NOT a control: a plugin can make a child frame (about:srcdoc children are not subject to frame-src) whose window
+// has the real RTCPeerConnection. WebRTC stays a residual channel (docs/PLUGINS-DESIGN.md section 7, PRIVACY.md).
 export const PLUGIN_PRELUDE = `(function(){
 var T='__PB_TOKEN__',FEATURES=['push','state','options','theme','lang','strings','goto','attention'],ch=new MessageChannel(),port=ch.port1,subs={},data={},pend={},fields=[],asking=false;
 ['RTCPeerConnection','webkitRTCPeerConnection','mozRTCPeerConnection','RTCDataChannel','RTCSessionDescription','RTCIceCandidate'].forEach(function(n){try{Object.defineProperty(window,n,{value:undefined,configurable:false,writable:false})}catch(e){}});
@@ -58,7 +61,7 @@ else if(m.k==='data'&&(m.kind==='push'||m.kind==='state')&&m.value&&typeof m.val
 for(var k in m.value)if(Object.prototype.hasOwnProperty.call(m.value,k))Object.defineProperty(p,k,{value:m.value[k],enumerable:true,writable:true,configurable:true});
 if(m.more)return;pend[m.kind]=null;data[m.kind]=p;fire(m.kind)}};
 var touched=-1e9,touch=function(){var now=performance.now();if(now-touched<1000)return;touched=now;port.postMessage({k:'touch'})};
-addEventListener('pointerdown',touch,{capture:true,passive:true});addEventListener('touchstart',touch,{capture:true,passive:true});
+addEventListener('pointerup',touch,{capture:true,passive:true});addEventListener('touchend',touch,{capture:true,passive:true});
 var sw=null,keeps=function(n){for(;n&&n.nodeType===1;n=n.parentElement){if(n.matches('input,textarea,select,[contenteditable]'))return true;var cs=getComputedStyle(n),ta=cs.touchAction;
 if(ta!=='auto'&&ta!=='manipulation'&&!/pan-(x|left|right)/.test(ta))return true;if(/auto|scroll/.test(cs.overflowX)&&n.scrollWidth>n.clientWidth)return true}return false},
 after=function(e,f){setTimeout(function(){f(e.defaultPrevented)},0)};
@@ -221,12 +224,24 @@ const running = new Map(); // "id@rev" -> { n: frames now alive, since }
 const live = new Set();    // the instances of this session
 let safeMode = false, recovered = false;
 
+// Plugin ids are keys of these stored objects, and "constructor" is a valid id: read them as dictionaries without a
+// prototype, so no id can find something that is not its own. (The settings preview shares this storage with the panel it
+// frames and must not count its own frames as a hang, so it keeps none of this.)
+const dict = (v) => {
+  const d = Object.create(null);
+  if (v && typeof v === 'object' && !Array.isArray(v)) for (const k of Object.keys(v)) d[k] = v[k];
+  return d;
+};
+const load = (key) => dict(store.get(key, {}));
+const uncleanStarts = () => load(UNCLEAN);
+
 function recover() {
   if (recovered) return;
   recovered = true;
-  const markers = Object.keys(store.get(RUN, {}) || {});
-  const unclean = store.get(UNCLEAN, {}) || {};
-  const held = store.get(HELD, {}) || {};
+  if (PREVIEW) return;
+  const markers = Object.keys(load(RUN));
+  const unclean = uncleanStarts();
+  const held = load(HELD);
   // consecutive: a plugin whose marker is not set at this start ended its last run cleanly (or did not run), which breaks its run
   const marked = new Set(markers.map((key) => key.slice(0, key.lastIndexOf('@'))));
   for (const id of Object.keys(unclean)) if (!marked.has(id)) delete unclean[id];
@@ -247,6 +262,7 @@ function recover() {
   addEventListener('pagehide', () => store.set(RUN, {}));
 }
 function writeMarkers() {
+  if (PREVIEW) return;
   const m = {};
   for (const key of running.keys()) m[key] = running.get(key).since;
   store.set(RUN, m);
@@ -265,15 +281,16 @@ function unmark(id, rev) {
   if (--r.n <= 0) running.delete(key);
   writeMarkers();
   // a clean end of a run that lasted: the plugin's run of unclean starts is over
-  if (lived >= CLEAN_AFTER) {
-    const unclean = store.get(UNCLEAN, {}) || {};
+  if (lived >= CLEAN_AFTER && !PREVIEW) {
+    const unclean = uncleanStarts();
     if (unclean[id]) { delete unclean[id]; store.set(UNCLEAN, unclean); }
     store.set(STARTS, 0);
   }
 }
 /** Why the plugin is suspended on this phone ('hang' or 'navigated'), or '' when it is not (a new revision lifts it). */
 function suspension(id, rev) {
-  const held = store.get(HELD, {}) || {};
+  if (PREVIEW) return '';
+  const held = load(HELD);
   const s = held[id];
   if (!s) return '';
   if (s.rev === rev) return s.why;
@@ -282,14 +299,30 @@ function suspension(id, rev) {
   return '';
 }
 function suspend(id, rev, why) {
-  const held = store.get(HELD, {}) || {};
+  if (PREVIEW) return;
+  const held = load(HELD);
   held[id] = { rev, why };
   store.set(HELD, held);
 }
 function forget(id) {
-  const held = store.get(HELD, {}) || {};
-  const unclean = store.get(UNCLEAN, {}) || {};
+  if (PREVIEW) return;
+  const held = load(HELD);
+  const unclean = uncleanStarts();
   if (held[id] || unclean[id]) { delete held[id]; delete unclean[id]; store.set(HELD, held); store.set(UNCLEAN, unclean); }
+}
+
+/**
+ * Whether this client can get itself out of a plugin that freezes the page. A busy loop in a plugin freezes the panel's own
+ * code too, so the way out is the client's own. The Android app (10 and later) ends a renderer that stops answering and the
+ * panel loads again with the plugin's marker set (Bridge.pluginRecovery says so); an Android app without that, an older
+ * Android and the iOS app cannot, so no plugin runs there and nothing is fetched. A browser panel, the settings preview and
+ * the web demo have no app around them: the person at the screen closes or reloads the tab.
+ */
+export function pluginRecoveryAvailable(env = { bridge, ios: window.__phoneboxIOS === true }) {
+  if (env.bridge) {
+    try { return typeof env.bridge.pluginRecovery === 'function' && env.bridge.pluginRecovery() === true; } catch (_) { return false; }
+  }
+  return env.ios !== true;
 }
 
 // ---------------------------------------------------------------- the bundle
@@ -400,12 +433,13 @@ W['plugin:*'] = {
       say('panel.plugin.off', { id });
       return noop;
     }
+    if (!pluginRecoveryAvailable()) { say('panel.plugin.recovery'); return noop; }
     if (safeMode) { say('panel.plugin.safe'); return noop; }
     if (!PLUGIN_API.includes(entry.api)) { say('panel.plugin.update'); return noop; }
     const held = suspension(id, entry.rev);
     if (held) { say(held === 'navigated' ? 'panel.plugin.left' : 'panel.plugin.paused'); return noop; }
 
-    let sb = null, gone = false, marked = false, reads = null, timers = new Set(), lastGoto = -1e9;
+    let sb = null, gone = false, marked = false, reads = null, timers = new Set(), lastGoto = -1e9, lastGesture = -1e9;
     const sent = { state: '', push: '' }, last = { state: -1e9, push: -1e9 }, due = { state: 0, push: 0 };
     const later = (f, ms) => { const id2 = setTimeout(() => { timers.delete(id2); f(); }, ms); timers.add(id2); return id2; };
     const stop = () => {
@@ -484,22 +518,31 @@ W['plugin:*'] = {
       for (const other of [...live]) if (other.id === id) other.halt('navigated');
     }
     const onScreen = () => !gone && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    // The user's own touch, which a plugin cannot fake: the browser's user activation reaches this window (and every window
+    // above the one that was touched) only from a real tap or key, never from script, and lasts a few seconds. A page without
+    // the API counts nothing. Messages from the plugin are otherwise untrusted: it can take hold of its own port.
+    const userActive = () => navigator.userActivation?.isActive === true;
     function message(m) {
       if (gone) return;
       if (m.k === 'goto') {
-        // only from the page on screen, one every 3 seconds, only a page that exists (an id or a number)
+        // only from the page on screen, one every 3 seconds, only a page that exists (an id or a number), and only a page
+        // other than this one: going to the page already shown would restart the idle timer for nothing
         const ref = m.page;
         if (!onScreen() || performance.now() - lastGoto < GOTO_GAP) return;
         if (!((typeof ref === 'number' && Number.isInteger(ref)) || (typeof ref === 'string' && ref.length <= 64))) return;
-        // a page that does not exist is not a turn: only a page that was gone to uses the three seconds
-        if (gotoPageRef(ref) >= 0) lastGoto = performance.now();
+        const n = resolvePage(ref);
+        if (n < 0 || n === curPage) return;
+        lastGoto = performance.now();
+        gotoPageRef(ref);
       } else if (m.k === 'attention') {
         // in a Smart Stack: show this card while it asks (#1491); anywhere else the call does nothing
         attention?.(m.on === true);
-      } else if (m.k === 'touch') {
-        if (pages[curPage] === page) noteFrameTouch();
-      } else if (m.k === 'swipe') {
-        if (o.swipe === true && (m.dir === 1 || m.dir === -1) && pages[curPage] === page) frameSwipe(m.dir);
+      } else if (m.k === 'touch' || m.k === 'swipe') {
+        // a plugin that reported touches forever would hold off the idle return, the dim and the rules (and burn an OLED in):
+        // only while the user really touched the screen, from the page on screen, one every three seconds
+        if (pages[curPage] !== page || !userActive() || performance.now() - lastGesture < GESTURE_GAP) return;
+        if (m.k === 'touch') { lastGesture = performance.now(); noteFrameTouch(); }
+        else if (o.swipe === true && (m.dir === 1 || m.dir === -1)) { lastGesture = performance.now(); frameSwipe(m.dir); }
       }
     }
 

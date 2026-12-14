@@ -612,6 +612,22 @@ class MainActivity : Activity(), SensorEventListener {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             panel.setDefaultFocusHighlightEnabled(false)
         }
+        // A plugin's widget (#40) that freezes the page (a busy loop) freezes the panel's own code with it. From Android 10 the
+        // system tells the app when the renderer stops answering input: end it, and onRenderProcessGone above builds the WebView
+        // again. The panel keeps a marker per running plugin in its own storage, so the plugin that was running is counted and,
+        // the second time, paused. The system notices only while it is waiting for an answer to something (a touch, a key, a
+        // page load), so a frozen panel that nobody touches stays frozen until someone does. Older Android has no such callback:
+        // the panel then runs no plugin (Bridge.pluginRecovery).
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            panel.setWebViewRenderProcessClient(object : android.webkit.WebViewRenderProcessClient() {
+                override fun onRenderProcessUnresponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {
+                    Log.w("PhoneBox", "panel renderer unresponsive: ending it")
+                    renderer?.terminate()
+                }
+
+                override fun onRenderProcessResponsive(view: WebView, renderer: android.webkit.WebViewRenderProcess?) {}
+            })
+        }
         panel.addJavascriptInterface(Bridge(), "Android")
         // Lets you debug the panel from the computer via chrome://inspect.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
@@ -1435,6 +1451,10 @@ class MainActivity : Activity(), SensorEventListener {
                 .put("usb", usb ?: JSONObject.NULL)
                 .toString()
         }
+
+        /** Whether this app can end a panel that a plugin has frozen (Android 10 and later): the panel runs plugins only if so. */
+        @JavascriptInterface
+        fun pluginRecovery(key: String): Boolean = ok(key) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
 
         /** "usb", "wifi" or "none": how the last agent request was delivered. */
         @JavascriptInterface

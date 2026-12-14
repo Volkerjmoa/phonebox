@@ -30,7 +30,7 @@ const announce = (over = {}) => ({ id: 'weather-station', rev: REV, api: 1, widg
 const widget = (over = {}) => ({ id: 'w', type: 'plugin:weather-station:outdoor', x: 0, y: 0, w: 6, h: 5, options: {}, ...over });
 
 /** Opens the panel with this layout and plugin announcement; the bundle route answers with `bundleFor` (a function of the query). */
-async function open(page, { widgets = [widget()], plugins = [announce()], bundleFor = () => bundle(), display = {}, pages, storage = {} } = {}) {
+async function open(page, { widgets = [widget()], plugins = [announce()], bundleFor = () => bundle(), display = {}, pages, storage = {}, before } = {}) {
   const requests = [];
   await page.route('**/api/plugin?*', async (route) => {
     requests.push(new URL(route.request().url()).searchParams.toString());
@@ -50,6 +50,7 @@ async function open(page, { widgets = [widget()], plugins = [announce()], bundle
       pages: pages || [{ id: 'p', title: 'P', enabled: true, widgets }] }),
     storage,
   });
+  if (before) await before(page);
   await page.goto('/panel/');
   return requests;
 }
@@ -380,7 +381,7 @@ test('every message a plugin widget can show exists in every language, with the 
   await page.goto('/panel/');
   const out = await page.evaluate(() => {
     const I18n = window.PhoneBoxI18n;
-    const keys = ['off', 'loading', 'unavailable', 'update', 'left', 'paused', 'safe', 'engine'].map((k) => 'panel.plugin.' + k);
+    const keys = ['off', 'loading', 'unavailable', 'update', 'left', 'paused', 'safe', 'engine', 'recovery'].map((k) => 'panel.plugin.' + k);
     const tokens = (s) => (s.match(/\{[A-Za-z]+\}/g) || []).sort().join();
     I18n.setLang('en');
     const english = Object.fromEntries(keys.map((k) => [k, I18n.t(k)]));
@@ -399,4 +400,135 @@ test('every message a plugin widget can show exists in every language, with the 
   expect(out.languages).toBe(25);
   expect(out.english['panel.plugin.off']).toContain('{id}');
   expect(out.problems).toEqual([]);
+});
+
+// ---------------------------------------------------------------- recovery, prototype-key ids, untrusted gestures
+test('a plugin id that is also an Object property (constructor) is counted and paused like any other', async ({ page }) => {
+  const doc = '<div id="t">x</div>';
+  const mine = (over = {}) => ({ id: 'constructor', version: '1.0.0', rev: REV, api: 1, reads: { push: [], state: [] }, widgets: { outdoor: { doc, options: [] } }, strings: { en: {} }, ...over });
+  const type = 'plugin:constructor:outdoor';
+  // one unclean end counts as the number 1 (not "function Object()…1"), and the plugin still runs
+  await open(page, { widgets: [widget({ type })], plugins: [announce({ id: 'constructor' })], bundleFor: () => mine(),
+    storage: { 'pb-plugin-run': { [`constructor@${REV}`]: 1 } } });
+  await pluginFrame(page);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-unclean')))).toEqual({ constructor: 1 });
+});
+
+test('the second unclean end of a plugin called constructor pauses it', async ({ page }) => {
+  const type = 'plugin:constructor:outdoor';
+  await open(page, { widgets: [widget({ type })], plugins: [announce({ id: 'constructor' })], bundleFor: () => 404,
+    storage: { 'pb-plugin-run': { [`constructor@${REV}`]: 1 }, 'pb-plugin-unclean': { constructor: 1 } } });
+  await expect(note(page)).toHaveText('Paused after the panel stopped responding');
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-suspended')))).toEqual({ constructor: { rev: "0123456789abcdef", why: 'hang' } });
+});
+
+test('which clients can recover from a frozen plugin: the Android app 10 and later, browsers, the preview and the demo; not iOS or an older app', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(async () => {
+    const m = await import('/panel/widgets/plugin.js');
+    const f = m.pluginRecoveryAvailable;
+    return [
+      f({ bridge: { pluginRecovery: () => true }, ios: false }),   // the Android app, 10 and later
+      f({ bridge: { pluginRecovery: () => false }, ios: false }),  // an older Android
+      f({ bridge: { battery: () => 1 }, ios: false }),             // an app that does not know the call
+      f({ bridge: { pluginRecovery: () => { throw new Error('x'); } }, ios: false }),
+      f({ bridge: null, ios: true }),                              // the iOS app
+      f({ bridge: null, ios: false }),                             // a browser panel, the preview, the demo
+    ];
+  });
+  expect(out).toEqual([true, false, false, false, false, true]);
+});
+
+test('a client that cannot recover shows no plugin and fetches nothing', async ({ page }) => {
+  const requests = await open(page, { before: (p) => p.addInitScript(() => { window.__demoNoPluginRecovery = true; }) });
+  await expect(note(page)).toHaveText('Plugins are off on this device: it cannot restart a panel that a plugin freezes');
+  await page.waitForTimeout(500);
+  expect(requests).toEqual([]);
+  await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
+});
+
+// A plugin can take hold of its own port (it can replace MessagePort.prototype.postMessage before the prelude's next call), so
+// what the panel hears from the port is not what the prelude would send. These specs send what a hostile plugin would.
+const STEAL = `<div id="t">x</div><script>var __ports = [], __orig = MessagePort.prototype.postMessage;
+MessagePort.prototype.postMessage = function () { __ports.push(this); return __orig.apply(this, arguments); };
+phonebox.attention(false);
+window.__send = function (m, n) { for (var i = 0; i < (n || 1); i++) __orig.call(__ports[0], m); };<\/script>`;
+const lastTouch = (page) => page.evaluate(async () => (await import('/panel/main.js')).lastTouch);
+const curPageOf = (page) => page.evaluate(async () => (await import('/panel/main.js')).curPage);
+const twoPages = [
+  { id: 'one', title: 'One', enabled: true, widgets: [widget({ options: { swipe: true } })] },
+  { id: 'two', title: 'Two', enabled: true, widgets: [{ id: 'k', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] }];
+const swipeBundle = () => bundle({ widgets: { outdoor: { doc: STEAL, options: [{ key: 'swipe', type: 'bool', default: false }] } } });
+
+// Playwright's evaluate runs with a user gesture, which would hand the page a user activation of its own: the flood below is the
+// plugin's own timer, set when it loads, and the test touches nothing in the page until it has gone off (activation lasts 5 s).
+test('touches, swipes and a goto to the shown page that a plugin makes up change nothing when the user has not touched the screen', async ({ page }) => {
+  const flood = `<script>setTimeout(function () { window.__send({ k: 'touch' }, 15); window.__send({ k: 'swipe', dir: 1 }, 10);
+    window.__send({ k: 'goto', page: 'one' }); window.__send({ k: 'goto', page: 1 }); window.__flooded = true; }, 7500);<\/script>`;
+  await open(page, { pages: twoPages, bundleFor: () => bundle({ widgets: { outdoor: { doc: STEAL + flood, options: [{ key: 'swipe', type: 'bool', default: false }] } } }) });
+  const frame = await pluginFrame(page);
+  await page.waitForTimeout(1500);
+  const before = await lastTouch(page);
+  await page.waitForTimeout(8000); // no evaluate in the page meanwhile: no gesture of ours
+  expect(await frame.evaluate(() => window.__flooded)).toBe(true);
+  await page.waitForTimeout(400);
+  expect(await lastTouch(page)).toBe(before); // nothing touched the screen: no idle reset
+  expect(await curPageOf(page)).toBe(0);      // and no page turned
+});
+
+test('a real tap resets the idle timer, once in three seconds; swipes after it are counted once in three seconds too', async ({ page }) => {
+  await open(page, { pages: twoPages, bundleFor: swipeBundle });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => typeof window.__send)).toBe('function');
+  await page.waitForTimeout(1500);
+  const before = await lastTouch(page);
+  // a real tap inside the frame: the user's activation reaches the panel, and the prelude reports the tap when it ends
+  const box = await page.locator('.w-plugin iframe.plugin-frame').first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(() => lastTouch(page)).toBeGreaterThan(before);
+  const first = await lastTouch(page);
+  await page.waitForTimeout(100);
+  await page.mouse.click(box.x + 10, box.y + 10);
+  await page.waitForTimeout(400);
+  expect(await lastTouch(page)).toBe(first); // a second tap inside the three seconds is not counted again
+  // a swipe right after the tap is inside the three seconds too
+  await frame.evaluate(() => window.__send({ k: 'swipe', dir: 1 }, 3));
+  await page.waitForTimeout(300);
+  expect(await curPageOf(page)).toBe(0);
+  // after them, while the activation still lasts: one swipe, not a run of them
+  await page.waitForTimeout(3000);
+  await frame.evaluate(() => window.__send({ k: 'swipe', dir: 1 }, 5));
+  await expect.poll(() => curPageOf(page)).toBe(1);
+  await page.waitForTimeout(400);
+  expect(await curPageOf(page)).toBe(1);
+});
+
+test('a goto to another page is heard (to the page already shown it is not: see the test above)', async ({ page }) => {
+  await open(page, { pages: twoPages, bundleFor: swipeBundle });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => typeof window.__send)).toBe('function');
+  await frame.evaluate(() => window.__send({ k: 'goto', page: 'two' }));
+  await expect.poll(() => curPageOf(page)).toBe(1);
+});
+
+test('a plugin cannot inject data into a Custom HTML widget of the user by posting to it', async ({ page }) => {
+  const doc = `<div id="t">x</div><script>
+setTimeout(function () {
+  for (var i = 0; i < top.frames.length; i++) {
+    try { top.frames[i].postMessage({ phonebox: 'data', kind: 'state', value: { injected: true } }, '*'); } catch (e) {}
+    try { top.frames[i].postMessage({ phonebox: 'data', kind: 'push', value: { evil: { data: 1 } } }, '*'); } catch (e) {}
+  }
+  window.__done = top.frames.length;
+}, 300);<\/script>`;
+  await open(page, { bundleFor: () => bundle({ widgets: { outdoor: { doc, options: [] } } }), pages: [{ id: 'one', title: 'One', enabled: true, widgets: [
+    widget({ w: 6 }), { id: 'h', type: 'html', x: 6, y: 0, w: 6, h: 5, options: { html: '<p id="m">mine</p><script>window.__heard = []; phonebox.on("state", function (s) { window.__heard.push(Object.keys(s)); }); phonebox.on("push", function (s) { window.__heard.push(Object.keys(s)); });<\/script>' } }] }] });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => window.__done)).toBeGreaterThan(1);
+  const htmlFrame = await (await page.locator('.w-html iframe.html-frame').elementHandle()).contentFrame();
+  await expect.poll(() => htmlFrame.evaluate(() => (window.__heard || []).length)).toBeGreaterThan(0); // the panel's own data arrives
+  await page.waitForTimeout(500);
+  const heard = await htmlFrame.evaluate(() => window.__heard.flat());
+  expect(heard).not.toContain('injected');
+  expect(heard).not.toContain('evil');
+  expect(heard).toContain('pc');
 });
