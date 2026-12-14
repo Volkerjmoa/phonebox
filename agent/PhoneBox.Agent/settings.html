@@ -2011,7 +2011,8 @@ let guideInfo = null;          // the last /api/info answer
 let guidePhonesLoaded = false; // /api/phones was read at least once (an empty list before that says nothing)
 let guideLatched = false;      // the card is open; once open it stays until the reader closes it
 let guideWay = 'usb', guideAsk = false, guideBusy = false, guideMessage = {}, guideSavedPage = null, guideView = '';
-let guideResumePending = false; // a restart for Wi-Fi pairing was asked from the guide: open the pairing codes when the agent answers
+let guideResumePending = false; // a restart for Wi-Fi pairing was asked from the guide: open the pairing codes once the agent listens on Wi-Fi
+let guideResumeSince = 0;
 
 // ---------------------------------------------------------------- helpers
 function toast(msg, err = false) {
@@ -8769,8 +8770,12 @@ function guideAfterInfo() {
   if (!guideInfo) return;
   refreshGuide();
   if (guideResumePending) {
-    guideResumePending = false;
-    pairOverWifi();
+    // the restart poll can answer from the old agent just before it exits: wait for the agent that listens on Wi-Fi,
+    // for about 30 s (/api/lan was read just now, when this ran after loadInfo)
+    const waited = Date.now() - guideResumeSince;
+    if (lanInfo?.active) { guideResumePending = false; pairOverWifi(); }
+    else if (waited > 30000) { guideResumePending = false; guideMessage = { wifiFailed: true }; renderGuide(true); }
+    else setTimeout(loadInfo, 1500);
   }
 }
 function guideOpen() { // the index row and #guide
@@ -9215,7 +9220,7 @@ if (window.ResizeObserver && $('hdr')) new ResizeObserver(measureHeader).observe
 // route(), which would take any other fragment for a section, and answered once the agent responds (guideAfterInfo).
 if (location.hash === '#resume=pair') {
   history.replaceState(null, '', location.pathname + location.search + '#pages');
-  guideResumePending = true; guideLatched = true; guideWay = 'wifi';
+  guideResumePending = true; guideResumeSince = Date.now(); guideLatched = true; guideWay = 'wifi';
 }
 bindIndex();
 applyLanguageUi(window.PhoneBoxI18n?.getPref() || 'auto');
