@@ -491,11 +491,19 @@ What changed from sections 4 to 8 while building it, with the stricter reading c
   unresponsive; the existing `onRenderProcessGone` then rebuilds the WebView and the panel's markers count the plugin that was
   running (two in a row pause it). The system reports a hang only while it waits for an answer to something (a touch, a key,
   a page load), so a frozen panel that nobody touches stays frozen until someone does; a heartbeat from the app is not built.
-  `Bridge.pluginRecovery` tells the panel; an Android app without it, **older Android** and the **iOS app** have no such
-  recovery, so there no plugin runs and nothing is fetched ("Plugins are off on this device: it cannot restart a panel that a
+  `Bridge.pluginRecovery` tells the panel, and on Android it asks the panel's own WebView whether it has a renderer process of
+  its own (`getWebViewRenderProcess` is null where a low-memory device runs WebView in a single process, and the system then
+  reports a hang with no renderer to end). An Android app without it, an Android 10 in single-process mode, **older Android**
+  and the **iOS app** have no such recovery, so there no plugin runs and nothing is fetched ("Plugins are off on this device: it cannot restart a panel that a
   plugin freezes"). **Browser panels, the Settings preview and the web demo** run plugins and leave a freeze to the person
   at the screen (close or reload the tab; the markers then count it). Power loss and a kill in the foreground also leave a
-  marker, so two of them in a row pause a plugin; there is no heartbeat to tell them from a hang.
+  marker, so two of them in a row pause a plugin; there is no heartbeat to tell them from a hang. A pause is lifted by the
+  phone seeing the plugin missing from the announcement, so to lift it with off/on the panel must be connected: switch the
+  plugin off, wait for its off message on the phone, then on (a stale placement of a widget id the plugin lacks does not
+  lift it). The markers are shared by browser windows of one origin; a second window can count the first one's live marker as
+  a crash (not fixed: it needs a per-window heartbeat). The agent reads the plugin folders at start, on Rescan and on
+  install, switch and remove: a file edited by hand after the last of those is not noticed, and the approved copy keeps being
+  announced and served, until the next.
 - **iOS.** The navigation delegate now cancels every navigation of a subframe before it can open a link in the system browser
   (a change that also stops links tapped inside Custom HTML widgets from opening Safari there). Plugins do not run on iOS at all
   for now (no recovery from a freeze, see above); they would still be stopped by the wrapper where WKWebView honours it.

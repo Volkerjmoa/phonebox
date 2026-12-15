@@ -69,7 +69,7 @@ people who proposed or prototyped something are credited in the [changelog](../C
   heartbeat in the Android app that ends a frozen panel nobody touches (the system's unresponsive callback, used now on
   Android 10 and later, needs an input to notice), plugins on older Android and on iOS (no recovery from a freeze there, so
   they are off), a run of the sandbox self-test and the recovery on a real phone, an Android 5/6 WebView and an iPhone (only
-  Chromium 158 was tried), closing WebRTC from a frame a plugin adds, and a way to remove a folder whose name is not a
+  Chromium 158 was tried), closing WebRTC from a frame a plugin adds, a panel window that does not count another live browser window's marker as a crash (the markers are shared by windows of one origin; it needs a per-window heartbeat), and a way to remove a folder whose name is not a
   plugin id without leaving Settings.
 
 - **Settings redesign** (analysis and plan: [SETTINGS-REDESIGN.md](SETTINGS-REDESIGN.md)): a searchable widget

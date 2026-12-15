@@ -179,14 +179,19 @@ test('a second hello from the plugin (a forged port) means its document is not t
   expect(probes).toEqual([]);
 });
 
-test('the panel never sends to the plugin window directly: a document that replaced the plugin receives nothing', async ({ page }) => {
-  // the data goes over the port the prelude made; a plugin that listens for window messages hears none
-  const doc = `<div id="t">x</div><script>window.__heard = 0; addEventListener('message', function () { window.__heard++; });<\/script>`;
+test('the panel sends data over the port only: the plugin gets the update, and hears no window message', async ({ page }) => {
+  // the data goes over the port the prelude made; a plugin that listens for window messages hears none, so a document that
+  // replaced the plugin (it has no port) would receive nothing either
+  const doc = `<div id="t">x</div><script>window.__heard = 0; window.__got = null; addEventListener('message', function () { window.__heard++; });
+    phonebox.on('push', function (i) { window.__got = i; });<\/script>`;
   await open(page, doc);
   const frame = await pluginFrame(page);
   await expect.poll(() => frame.evaluate(() => typeof phonebox)).toBe('object');
   await page.evaluate(() => fetch('/api/push/weather-station.garden', { method: 'POST', body: '1' }));
-  await page.waitForTimeout(1500);
+  // the update arrived, over the port (its declared key is in what phonebox.on('push') got) ...
+  await expect.poll(() => frame.evaluate(() => Object.keys(window.__got || {}))).toContain('weather-station.garden');
+  await page.waitForTimeout(500);
+  // ... and no window message was heard
   expect(await frame.evaluate(() => window.__heard)).toBe(0);
 });
 

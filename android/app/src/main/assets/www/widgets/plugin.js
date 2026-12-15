@@ -60,7 +60,7 @@ else if(m.k==='theme'){look(m);fire('theme')}
 else if(m.k==='data'&&(m.kind==='push'||m.kind==='state')&&m.value&&typeof m.value==='object'){var p=pend[m.kind]||(pend[m.kind]={});
 for(var k in m.value)if(Object.prototype.hasOwnProperty.call(m.value,k))Object.defineProperty(p,k,{value:m.value[k],enumerable:true,writable:true,configurable:true});
 if(m.more)return;pend[m.kind]=null;data[m.kind]=p;fire(m.kind)}};
-var touched=-1e9,touch=function(){var now=performance.now();if(now-touched<1000)return;touched=now;port.postMessage({k:'touch'})};
+var touched=-1e9,tt=0,touch=function(){var now=performance.now();if(now-touched<1000)return;touched=now;clearTimeout(tt);tt=setTimeout(function(){port.postMessage({k:'touch'})},60)};
 addEventListener('pointerup',touch,{capture:true,passive:true});addEventListener('touchend',touch,{capture:true,passive:true});
 var sw=null,keeps=function(n){for(;n&&n.nodeType===1;n=n.parentElement){if(n.matches('input,textarea,select,[contenteditable]'))return true;var cs=getComputedStyle(n),ta=cs.touchAction;
 if(ta!=='auto'&&ta!=='manipulation'&&!/pan-(x|left|right)/.test(ta))return true;if(/auto|scroll/.test(cs.overflowX)&&n.scrollWidth>n.clientWidth)return true}return false},
@@ -70,7 +70,7 @@ after(e,function(no){if(no&&s)s.no=1})},{capture:true,passive:true});
 addEventListener('touchmove',function(e){var s=sw;if(e.touches.length!==1)sw=null;after(e,function(no){if(no&&s)s.no=1})},{capture:true,passive:true});
 addEventListener('touchcancel',function(){sw=null},{capture:true,passive:true});
 addEventListener('touchend',function(e){var s=sw,t=Date.now();sw=null;if(!s||e.changedTouches.length!==1)return;var dx=e.changedTouches[0].screenX-s.x,dy=e.changedTouches[0].screenY-s.y;
-after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3)port.postMessage({k:'swipe',dir:dx<0?1:-1})})},{capture:true,passive:true});
+after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3)clearTimeout(tt);port.postMessage({k:'swipe',dir:dx<0?1:-1})})},{capture:true,passive:true});
 addEventListener('pagehide',function(){if(asking){asking=false;port.postMessage({k:'attention',on:false})}});
 parent.postMessage({pbp:'hello',t:T},'*',[ch.port2]);
 var me=document.currentScript;if(me&&me.parentNode)me.parentNode.removeChild(me);
@@ -263,6 +263,8 @@ function recover() {
 }
 function writeMarkers() {
   if (PREVIEW) return;
+  // a hidden panel is not a hang: a frame that starts while it is hidden (a bundle that arrived late) leaves no marker until it is shown
+  if (document.hidden) { store.set(RUN, {}); return; }
   const m = {};
   for (const key of running.keys()) m[key] = running.get(key).since;
   store.set(RUN, m);
@@ -359,13 +361,17 @@ function fitOption(s, v) {
     case 'number': {
       const n = typeof v === 'number' ? v : typeof v === 'string' && v.trim() !== '' ? Number(v) : NaN;
       if (!Number.isFinite(n)) return s.default;
-      return Math.min(typeof s.max === 'number' ? s.max : n, Math.max(typeof s.min === 'number' ? s.min : n, n));
+      let r = n;
+      if (typeof s.min === 'number') r = Math.max(r, s.min);
+      if (typeof s.max === 'number') r = Math.min(r, s.max);
+      return r;
     }
     case 'select': return typeof v === 'string' && choices.includes(v) ? v : s.default;
     case 'multi': return Array.isArray(v) && v.every((x) => choices.includes(x)) ? [...new Set(v)] : s.default;
-    case 'color': return typeof v === 'string' && /^#[0-9a-f]{3,8}$/i.test(v) ? v : s.default;
-    case 'text': case 'textarea': return typeof v === 'string' ? v.slice(0, 8000) : s.default;
-    case 'lines': return typeof v === 'string' ? v.slice(0, 8000) : Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, 200).map((x) => x.slice(0, 1000)) : s.default;
+    case 'color': return typeof v === 'string' && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(v) ? v : s.default;
+    // as long as the manifest lets a default be: a plugin's own long text must come through whole
+    case 'text': case 'textarea': return typeof v === 'string' ? v.slice(0, 16000) : s.default;
+    case 'lines': return typeof v === 'string' ? v.slice(0, 16000) : Array.isArray(v) && v.every((x) => typeof x === 'string') ? v.slice(0, 100).map((x) => x.slice(0, 200)) : s.default;
     default: return s.default;
   }
 }
@@ -429,7 +435,8 @@ W['plugin:*'] = {
     // a plugin that is off, changed, not approved, removed, or not used by this phone's pages is not announced at all: the
     // phone cannot tell those apart, and a new switch-on starts clean
     if (!entry || typeof entry.rev !== 'string' || !Array.isArray(entry.widgets) || !entry.widgets.includes(widget)) {
-      forget(id);
+      // only the plugin's absence lifts a suspension: a stale placement of a widget id it no longer has must not
+      if (!entry) forget(id);
       say('panel.plugin.off', { id });
       return noop;
     }
@@ -449,7 +456,12 @@ W['plugin:*'] = {
       sb = null;
       if (marked) { marked = false; unmark(id, entry.rev); }
     };
-    const halt = (why) => { stop(); say(why === 'navigated' ? 'panel.plugin.left' : 'panel.plugin.paused'); };
+    const halt = (why) => {
+      gone = true; // a bundle still on its way, or a retry, must not mount a frame of a plugin that is off now
+      stop();
+      attention?.(false); // a card that asked to be shown must not keep a Smart Stack on a frame that is gone
+      say(why === 'navigated' ? 'panel.plugin.left' : 'panel.plugin.paused');
+    };
     const inst = {
       needs: ['state', 'push'],
       id, rev: entry.rev, halt,
@@ -499,7 +511,7 @@ W['plugin:*'] = {
         ready() {
           clearTimeout(hello);
           if (early) { trip(); return; }
-          sb.send({ k: 'init', api: 1, lang, dir, theme, options, strings, fields: reads.state.map((f) => 'state.' + f) });
+          sb.send({ k: 'init', api: 1, lang, dir, theme: currentTheme(), options, strings, fields: reads.state.map((f) => 'state.' + f) });
           push('state');
           push('push');
         },
@@ -541,8 +553,9 @@ W['plugin:*'] = {
         // a plugin that reported touches forever would hold off the idle return, the dim and the rules (and burn an OLED in):
         // only while the user really touched the screen, from the page on screen, one every three seconds
         if (pages[curPage] !== page || !userActive() || performance.now() - lastGesture < GESTURE_GAP) return;
+        // one report per finished gesture: a swipe is sent instead of the touch it ends with; with the page swipe off it is a touch
         if (m.k === 'touch') { lastGesture = performance.now(); noteFrameTouch(); }
-        else if (o.swipe === true && (m.dir === 1 || m.dir === -1)) { lastGesture = performance.now(); frameSwipe(m.dir); }
+        else if (m.dir === 1 || m.dir === -1) { lastGesture = performance.now(); if (o.swipe === true) frameSwipe(m.dir); else noteFrameTouch(); }
       }
     }
 

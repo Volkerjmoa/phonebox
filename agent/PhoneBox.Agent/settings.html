@@ -4098,6 +4098,7 @@ async function loadPlugins(refresh = true) {
   if (!body || !Array.isArray(body.plugins)) {
     pluginData = null;
     $('pluginList').replaceChildren(h('p', { class: 'hint' }, t('s.plugins.unavailable')));
+    queuePreview(); // the preview must not keep announcing plugins the list can no longer vouch for
     return;
   }
   pluginData = body;

@@ -1,12 +1,12 @@
 import { h, haptic, t, tp } from '../main.js';
-import { W, widgetDef, typeClass } from '../registry.js';
+import { W, widgetDef, isPluginType, typeClass } from '../registry.js';
 
 // Only a Custom HTML card with its own page code, or a plugin's card, can ask for attention: one that shows a web address
 // (the same test as widgets/pc.js) has no way to, so "only when it asks" would hide it for good. An imported page may carry
 // that mix.
 const canAsk = (type, options) => (String(type).trim() === 'html'
   && !(typeof options?.url === 'string' && /^https?:\/\/[^\s]+$/i.test(options.url.trim())))
-  || /^plugin:[a-z0-9-]+:[a-z0-9-]+$/.test(String(type).trim());
+  || isPluginType(String(type).trim());
 
 /** The cards a Smart Stack shows: its list parsed, without nested stacks or commands, and without cards turned off. */
 export function parseWidgets(raw) {

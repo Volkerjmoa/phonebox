@@ -27,9 +27,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Plugins**: a plugin you install in **Settings › Plugins** is kept in `<config dir>/plugins/<id>` on this computer, and
   what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
   plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
-  pages and pictures, its declared reads, its own widget texts and icon) sent only to your own phone over USB or the paired
-  Wi-Fi link, when a page of that phone uses one of its widgets (a browser you paired gets them too, and the Settings preview
-  runs the plugin in the browser on this computer). On the phone a plugin gets only the pushed values and readings it lists,
+  pages and pictures, its declared reads and its own widget texts) sent only to your own phone over USB or the paired Wi-Fi
+  link, and to a browser you paired for the browser panel (the same list of paths as a phone), when a page that phone or
+  browser shows uses one of its widgets: the agent announces and serves a plugin only for the pages of the device that asks.
+  The Settings preview names no device, so it sees all pages, and runs the plugin in the browser on this computer. On the phone a plugin gets only the pushed values and readings it lists,
   shown to you before you switch it on (each reading whole: the playing media includes the album and the length), plus its own
   widget options. It cannot reach the computer or other widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
   settings, and what you type into it, off your phone through side channels browsers leave open (WebRTC from a frame it adds

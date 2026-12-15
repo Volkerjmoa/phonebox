@@ -13,7 +13,7 @@
   panel restarts in a row, stays paused on that phone until its files change. Where the engine cannot hold a plugin in its
   frame, or the app cannot restart a panel that a plugin freezes, plugins are off on that device with a reason: the Android
   app (10 and later) ends a renderer the system reports as unresponsive (it notices when you touch the screen) and the panel
-  loads again; older Android and the iOS app run no plugin for now; a browser panel leaves a frozen tab to you. WebRTC from a
+  loads again; older Android, an Android 10 whose WebView runs in a single process, and the iOS app run no plugin for now; a browser panel leaves a frozen tab to you. WebRTC from a
   frame a plugin adds itself is not closed. A plugin's touch and swipe reports count only after a real touch, one in three
   seconds. The live preview in the layout editor draws the widget of a plugin that is on once it is saved on a page. Also:
   iOS no longer opens links tapped inside a framed widget in Safari (Custom HTML included), and a Custom HTML widget only

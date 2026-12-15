@@ -1452,9 +1452,22 @@ class MainActivity : Activity(), SensorEventListener {
                 .toString()
         }
 
-        /** Whether this app can end a panel that a plugin has frozen (Android 10 and later): the panel runs plugins only if so. */
+        /**
+         * Whether this app can end a panel that a plugin has frozen: the panel runs plugins only if so. Android 10 or later is
+         * not enough: on a low-memory device WebView may run in a single process, where the system reports a hung renderer with
+         * no renderer to end and nothing would recover. So this asks the panel's own WebView whether it has a renderer process
+         * of its own (getWebViewRenderProcess is null in single-process mode), on the UI thread.
+         */
         @JavascriptInterface
-        fun pluginRecovery(key: String): Boolean = ok(key) && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        fun pluginRecovery(key: String): Boolean {
+            if (!ok(key) || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return false
+            val probe = { !destroyed && runCatching { web.webViewRenderProcess != null }.getOrDefault(false) }
+            if (Looper.myLooper() == Looper.getMainLooper()) return probe()
+            val answer = java.util.concurrent.atomic.AtomicBoolean(false)
+            val done = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread { answer.set(probe()); done.countDown() }
+            return done.await(500, TimeUnit.MILLISECONDS) && answer.get()
+        }
 
         /** "usb", "wifi" or "none": how the last agent request was delivered. */
         @JavascriptInterface

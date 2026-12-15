@@ -270,10 +270,12 @@ test('goto works from the page on screen, at most once in three seconds, and onl
 test('goto from a page that is not on screen is ignored', async ({ page }) => {
   await open(page, { pages: [
     { id: 'one', title: 'One', enabled: true, widgets: [{ id: 'k', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] },
-    { id: 'two', title: 'Two', enabled: true, widgets: [widget()] }] });
+    { id: 'two', title: 'Two', enabled: true, widgets: [widget()] },
+    { id: 'three', title: 'Three', enabled: true, widgets: [{ id: 'k3', type: 'clock', x: 0, y: 0, w: 6, h: 4 }] }] });
   const frame = await pluginFrame(page);
-  await frame.evaluate(() => phonebox.goto('one'));
-  await frame.evaluate(() => phonebox.goto(1));
+  // the plugin sits on page two, the panel shows page one: a goto to page three (not the page shown, so only the off-screen rule can stop it)
+  await frame.evaluate(() => phonebox.goto('three'));
+  await frame.evaluate(() => phonebox.goto(3));
   await page.waitForTimeout(600);
   expect(await page.evaluate(async () => (await import('/panel/main.js')).curPage)).toBe(0);
 });
@@ -296,7 +298,7 @@ test('a message over 4 KB is ignored, and a frame that sends too many is not lis
 
 test('a plugin suspended after two unclean ends stays off until its revision changes', async ({ page }) => {
   // the markers of two runs that did not end cleanly (a hang reload, a crash): this start is the second
-  await open(page, { storage: { 'pb-plugin-run': { [`weather-station@${REV}`]: 1 }, 'pb-plugin-unclean': { 'weather-station': 1 } } });
+  await open(page, { bundleFor: (q) => bundle({ rev: q.get('v') }), storage: { 'pb-plugin-run': { [`weather-station@${REV}`]: 1 }, 'pb-plugin-unclean': { 'weather-station': 1 } } });
   await expect(note(page)).toHaveText('Paused after the panel stopped responding');
   await expect(page.locator('.w-plugin iframe')).toHaveCount(0);
   // a new revision lifts it
@@ -306,7 +308,40 @@ test('a plugin suspended after two unclean ends stays off until its revision cha
     localStorage.setItem('pb-demo-config', JSON.stringify(c));
     await (await import('/panel/main.js')).loadConfig();
   });
-  await expect.poll(() => page.locator('.w-plugin .plugin-note').first().textContent()).not.toBe('Paused after the panel stopped responding');
+  // and the new revision mounts and renders (the bundle answers with the revision asked for)
+  const frame = await pluginFrame(page);
+  await expect(frame.locator('#t')).toHaveText('plugin-ready');
+  await expect(page.locator('.w-plugin .plugin-note')).toHaveCount(0);
+});
+
+test('a stale placement of a widget id the plugin no longer has does not lift the plugin\'s suspension', async ({ page }) => {
+  // the plugin is held at this revision; the announcement lists only "outdoor", and a page also places "indoor"
+  await open(page, { plugins: [announce({ widgets: ['outdoor'] })], pages: [{ id: 'p', title: 'P', enabled: true, widgets: [
+    widget({ id: 'stale', type: 'plugin:weather-station:indoor', x: 6, w: 6 }), widget({ id: 'good' })] }],
+    storage: { 'pb-plugin-suspended': { 'weather-station': { rev: REV, why: 'navigated' } } } });
+  await expect(page.locator('.w-plugin .plugin-note').first()).toBeVisible();
+  const texts = await page.locator('.w-plugin .plugin-note').allTextContents();
+  expect(texts.sort()).toEqual(['Plugin weather-station is off or not installed', 'This plugin tried to leave its sandbox']);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('pb-plugin-suspended')))).toEqual({ 'weather-station': { rev: '0123456789abcdef', why: 'navigated' } });
+});
+
+test('options: a minimum without a maximum is honoured, and only three or six digit colours pass', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(async () => {
+    const m = await import('/panel/widgets/plugin.js');
+    const long = 'y'.repeat(9000);
+    return {
+      min: m.pluginOptions([{ key: 'n', type: 'number', default: 10, min: 10 }], { n: 3 }),
+      max: m.pluginOptions([{ key: 'n', type: 'number', default: 1, max: 5 }], { n: 9 }),
+      colour: ['#12345', '#1234567', '#abc', '#AABBCC', '#12'].map((c) => m.pluginOptions([{ key: 'c', type: 'color', default: '#000' }], { c }).c),
+      text: m.pluginOptions([{ key: 't', type: 'textarea', default: '' }, { key: 'l', type: 'lines', default: '' }], { t: long, l: long }),
+    };
+  });
+  expect(out.min).toEqual({ n: 10 });
+  expect(out.max).toEqual({ n: 5 });
+  expect(out.colour).toEqual(['#000', '#000', '#abc', '#AABBCC', '#000']);
+  expect(out.text.t.length).toBe(9000);
+  expect(out.text.l.length).toBe(9000);
 });
 
 test('one unclean end alone does not suspend a plugin, and a clean start counts nothing', async ({ page }) => {
