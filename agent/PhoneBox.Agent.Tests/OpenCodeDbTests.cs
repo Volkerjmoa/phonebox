@@ -27,6 +27,10 @@ public sealed class OpenCodeDbTests : IDisposable
             CREATE TABLE message (id text PRIMARY KEY, session_id text NOT NULL, time_created integer NOT NULL,
               time_updated integer NOT NULL, data text NOT NULL)
             """);
+        db.Exec("""
+            CREATE TABLE part (id text PRIMARY KEY, message_id text NOT NULL, session_id text NOT NULL,
+              time_created integer NOT NULL, time_updated integer NOT NULL, data text NOT NULL)
+            """);
         db.Exec("CREATE TABLE account (id text PRIMARY KEY, access_token text NOT NULL)");
     }
 
@@ -59,6 +63,12 @@ public sealed class OpenCodeDbTests : IDisposable
     {
         using var db = Writable();
         db.Exec($"INSERT INTO message VALUES ('{id}', '{session}', ?1, ?1, '{json}')", _now - createdAgo);
+    }
+
+    private void Part(string session, string message, string id, long updatedAgo)
+    {
+        using var db = Writable();
+        db.Exec($"INSERT INTO part VALUES ('{id}', '{message}', '{session}', ?1, ?1, '{{\"type\":\"tool\"}}')", _now - updatedAgo);
     }
 
     private AgentSession Only(bool titles = false) => Assert.Single(OpenCodeDb.Read(DbPath, titles: titles, nowMs: _now));
@@ -118,6 +128,25 @@ public sealed class OpenCodeDbTests : IDisposable
         Session("ses_e", 20 * 60_000);
         Message("ses_e", "msg_1", 20 * 60_000, """{"role":"assistant","time":{"created":1}}""");
         Assert.Equal("idle", Only().Status);
+    }
+
+    [Fact]
+    public void ALongToolRunThatStillWritesItsPartIsBusy()
+    {
+        // a tool running for twenty minutes rewrites only its part; the session and message rows stay old
+        Session("ses_f", 20 * 60_000);
+        Message("ses_f", "msg_1", 20 * 60_000, """{"role":"assistant","time":{"created":1}}""");
+        Part("ses_f", "msg_1", "prt_1", 30_000);
+        Assert.Equal("busy", Only().Status);
+    }
+
+    [Fact]
+    public void OnlyTheNewestMessageCounts()
+    {
+        Session("ses_g", 5_000);
+        Message("ses_g", "msg_1", 60_000, """{"role":"assistant","time":{"created":1}}""");
+        Message("ses_g", "msg_2", 5_000, """{"role":"assistant","time":{"created":1,"completed":2},"finish":"stop"}""");
+        Assert.Equal(("idle", "completed"), (Only().Status, Only().Outcome));
     }
 
     [Fact]

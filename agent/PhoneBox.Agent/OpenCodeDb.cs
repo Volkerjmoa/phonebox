@@ -5,11 +5,11 @@ namespace PhoneBox.Agent;
 /// <summary>
 /// OpenCode sessions straight from OpenCode's own database ($XDG_DATA_HOME/opencode/opencode.db, by default
 /// ~/.local/share/opencode/opencode.db), for the common case where OpenCode runs as a terminal app with no background
-/// service to ask (see <see cref="OpenCodeSessions"/> for that one). The database is opened read-only and only two
-/// tables are touched: the session table's metadata columns (folder, model, token counters, times; the title only
-/// while titles are shared) and, per recent session, the role / finish / error / completed fields of its newest message,
-/// picked out with json_extract so no message content is read. Accounts, credentials, prompts and replies in the same
-/// file are never selected.
+/// service to ask (see <see cref="OpenCodeSessions"/> for that one). The database is opened read-only and only this is
+/// read: the session table's metadata columns (folder, model, token counters, times; the title only while titles are
+/// shared) and, per recent session, the role / finish / error / completed fields of its newest message, picked out with
+/// json_extract so no message content is read, plus the update times of that message's parts. Accounts, credentials,
+/// prompts, replies and tool output in the same file are never selected.
 /// </summary>
 internal static class OpenCodeDb
 {
@@ -57,26 +57,31 @@ internal static class OpenCodeDb
     /// <summary>For tests: forget the last read.</summary>
     internal static void ClearCache() { lock (CacheLock) _cache = null; }
 
+    // The recent sessions are picked first (LIMIT 50), then each one's newest message is found through OpenCode's
+    // (session_id, time_created, id) index, so the cost stays per session, not per message in its history. Only that
+    // row's JSON is opened, and of its parts only the update times are read: a long tool run rewrites its part while
+    // the session and message rows stay untouched.
     private const string Sql = """
-        SELECT s.id, s.directory, CASE WHEN $titles THEN s.title END, s.model,
-               s.time_created, s.time_updated, s.time_compacting,
-               s.tokens_input, s.tokens_output, s.tokens_reasoning, s.tokens_cache_read, s.tokens_cache_write,
-               m.role, m.completed, m.finish, m.error, m.updated
-        FROM session s
-        LEFT JOIN (
-            SELECT session_id,
-                   json_extract(data, '$.role') AS role,
-                   json_extract(data, '$.time.completed') AS completed,
-                   json_extract(data, '$.finish') AS finish,
-                   json_extract(data, '$.error.name') AS error,
-                   time_updated AS updated,
-                   ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY time_created DESC, id DESC) AS n
-            FROM message
-            WHERE session_id IN (SELECT id FROM session WHERE parent_id IS NULL AND time_updated >= $since)
-        ) m ON m.session_id = s.id AND m.n = 1
-        WHERE s.parent_id IS NULL AND s.time_archived IS NULL AND s.time_updated >= $since
-        ORDER BY s.time_updated DESC
-        LIMIT 50
+        WITH recent AS (
+            SELECT id, directory, CASE WHEN $titles THEN title END AS title, model,
+                   time_created, time_updated, time_compacting,
+                   tokens_input, tokens_output, tokens_reasoning, tokens_cache_read, tokens_cache_write,
+                   (SELECT m.id FROM message m WHERE m.session_id = session.id
+                    ORDER BY m.time_created DESC, m.id DESC LIMIT 1) AS last_message
+            FROM session
+            WHERE parent_id IS NULL AND time_archived IS NULL AND time_updated >= $since
+            ORDER BY time_updated DESC
+            LIMIT 50
+        )
+        SELECT r.id, r.directory, r.title, r.model,
+               r.time_created, r.time_updated, r.time_compacting,
+               r.tokens_input, r.tokens_output, r.tokens_reasoning, r.tokens_cache_read, r.tokens_cache_write,
+               json_extract(m.data, '$.role'), json_extract(m.data, '$.time.completed'),
+               json_extract(m.data, '$.finish'), json_extract(m.data, '$.error.name'),
+               max(m.time_updated, coalesce((SELECT max(p.time_updated) FROM part p WHERE p.message_id = m.id), 0))
+        FROM recent r
+        LEFT JOIN message m ON m.id = r.last_message
+        ORDER BY r.time_updated DESC
         """;
 
     private static List<AgentSession> Query(string path, bool titles, long now)
