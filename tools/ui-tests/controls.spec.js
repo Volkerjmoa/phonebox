@@ -348,6 +348,21 @@ test('the audio devices card filters each direction by its own picked list', asy
   await expect(page.getByRole('button', { name: 'Desk microphone', exact: true })).toBeVisible();
 });
 
+test('the audio devices card at minimum height keeps horizontal buttons reachable', async ({ page }) => {
+  await show(page, 'audio-devices', { layout: 'horizontal' }, { h: 3 });
+  const chooser = page.locator('.deck-chooser-horizontal').first();
+  await expect(chooser.getByRole('button', { name: 'Headphones', exact: true })).toBeAttached();
+  const reached = await chooser.evaluate((el) => {
+    const overflowY = getComputedStyle(el).overflowY;
+    el.scrollTop = el.scrollHeight;
+    const button = el.querySelector('.deck-button');
+    const b = button?.getBoundingClientRect(), c = el.getBoundingClientRect();
+    return { overflowY, fits: !!b && b.bottom <= c.bottom + 1 };
+  });
+  expect(reached.overflowY).toBe('auto');
+  expect(reached.fits).toBe(true);
+});
+
 test('push-to-talk releases the microphone after pointer release', async ({ page }) => {
   await show(page, 'push-to-talk');
   const hold = page.getByRole('button', { name: 'Hold to talk' });
