@@ -3495,12 +3495,25 @@ function iconPicture(file) {
   if (name.endsWith('.svg')) return file.slice(0, file.size, 'image/svg+xml');
   return file;
 }
-function outputDeviceRow(check, name, value, choose) {
+
+// Rows and stack card editors are rebuilt on refresh. Keep each device's edit counter on the
+// owning widget so choosing then removing an icon still supersedes an earlier upload.
+const outputEdits = new WeakMap();
+function outputEdit(w, stack, id) {
+  const owner = stack?.parent || w;
+  if (!outputEdits.has(owner)) outputEdits.set(owner, new Map());
+  const edits = outputEdits.get(owner);
+  const key = JSON.stringify([stack?.cardId, id]);
+  if (!edits.has(key)) edits.set(key, { revision: 0 });
+  return edits.get(key);
+}
+function outputDeviceRow(check, name, value, edit, choose) {
   const title = t('s.output.icon') + ' · ' + name;
   const picker = h('div', { class: 'output-picker', hidden: true });
   const toggle = h('button', { class: 'btn sm', type: 'button', title, 'aria-label': title, 'aria-expanded': 'false',
     onclick: () => { picker.hidden = !picker.hidden; toggle.setAttribute('aria-expanded', String(!picker.hidden)); } });
   const select = (next) => {
+    edit.revision++;
     choose(next, !toggle.isConnected, value);
     if (!toggle.isConnected) return;
     value = next || undefined;
@@ -3514,17 +3527,19 @@ function outputDeviceRow(check, name, value, choose) {
     file.value = '';
     if (!picture) return;
     const draft = cfg;
+    const revision = ++edit.revision;
+    const current = () => draft === cfg && revision === edit.revision;
     toggle.disabled = true;
     picker.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
     queuePicture(async () => {
       try {
-        if (draft !== cfg) return;
+        if (!current()) return;
         const headers = cfgVersion ? { 'X-Config-Version': cfgVersion } : {};
         const res = await fetch('/api/settings/output-icon', { method: 'POST', headers, body: picture });
         const j = await res.json().catch(() => ({}));
+        if (!current()) return;
         if (!res.ok || !/^[a-f0-9]{64}$/.test(j.id)) throw new Error(j.error || t('s.k.uploadFailed'));
-        if (draft !== cfg) return;
         if (!outputPreviews.has(j.id)) outputPreviews.set(j.id, URL.createObjectURL(picture));
         select(j.id);
       } finally {
@@ -3737,7 +3752,7 @@ function optionField(w, o, onValChange, stack) {
         const live = new Set((items || []).map((item) => item.id));
         devices = items;
         const icons = outputs ? outputIconMap(w) : new Map();
-        const row = (id, text) => outputs ? outputDeviceRow(check(id, text), text, icons.get(id), (next, replaced, previous) => {
+        const row = (id, text) => outputs ? outputDeviceRow(check(id, text), text, icons.get(id), outputEdit(w, stack, id), (next, replaced, previous) => {
           if (!list.isConnected) return finishDetachedOutputUpload(page, w, stack, id, previous, next);
           const updated = outputIconMap(w);
           if (replaced && updated.get(id) !== previous) return;

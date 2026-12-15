@@ -160,8 +160,11 @@ test('refresh during an output upload updates the visible picker and keeps the f
   await probe.getByRole('button', { name: 'Refresh' }).click();
   await expect.poll(() => old.evaluate(el => el.isConnected)).toBe(false);
   await probe.getByRole('checkbox', { name: 'Headphones' }).check();
+  await probe.getByRole('button', { name: /Headphones/ }).click();
+  await probe.getByRole('button', { name: '🎧' }).click();
   await finish();
   expect(await saved(page)).toEqual(['headphones']);
+  expect(await page.evaluate(() => window.__w.options.outputIcons.headphones)).toBe('🎧');
   expect(await toggle.locator('img').count()).toBe(1);
   await toggle.click();
   await expect(probe.getByRole('button', { name: 'Remove' })).toBeEnabled();
@@ -205,3 +208,25 @@ test('completing an output upload cannot bring back a removed stack card', async
   await finish();
   expect(await page.evaluate(() => curPage().widgets[selWidget].options.widgets.map(card => card.id))).toEqual(['other']);
 });
+
+for (const stack of [false, true]) {
+  test('removing an icon overrides a pending upload after ' + (stack ? 'reopening a stack inspector' : 'refreshing devices'), async ({ page }) => {
+    if (!stack) await editor(page);
+    const scope = stack ? await stackEditor(page) : await inspect(page, { type: 'audio-outputs', options: {} });
+    const toggle = scope.getByRole('button', { name: /Desk speakers/ });
+    const finish = await holdOutputUpload(page, scope);
+    if (stack) await page.evaluate(() => renderInspector());
+    else await scope.getByRole('button', { name: 'Refresh' }).click();
+    await toggle.click();
+    await scope.getByRole('button', { name: '🔊' }).click();
+    await toggle.click();
+    await scope.locator('.output-picker').getByRole('button', { name: 'Remove' }).click();
+    await finish();
+    const icons = await page.evaluate(inStack => {
+      const widget = inStack ? curPage().widgets[selWidget].options.widgets[0] : window.__w;
+      return widget.options.outputIcons;
+    }, stack);
+    expect(icons).toBeUndefined();
+    await expect(toggle.locator('img')).toHaveCount(0);
+  });
+}
