@@ -87,7 +87,8 @@ More templates: **Clock**, **Focus** (pomodoro + note), **Calm** (breathing), **
 **Getting around.** Swipe; press the phone's **volume keys** to flip pages; tap the page dots (or long-press an empty
 spot) for an overview of all pages and jump straight to one. Webhooks and rules can switch pages too; they count down
 first (*"switching to AI in 3…"*, with Stay and Go now) and never pull a page away while you are using the panel.
-Settings › Display › Page navigation can also show a page bar with each page's name, or hide the dots. The dots and the
+Settings › Display › Page navigation can also show a page bar with each page's name, or hide the dots; **Pages in a
+ring** makes the swipe past the last page bring in the first one under your finger, like any other page turn. The dots and the
 Allow / Deny buttons can go at the top, or down the left or right side, in Settings › Display. The panel
 returns to the home page when idle (each page can stay longer, or for good), can dim to a clock at night and keeps the
 screen on (unless [power standby](#power-standby) is on).
@@ -110,7 +111,7 @@ The default **Bytes per second** shows the same rate as 22 KB/s. The minimum net
 |---|---|
 | **Time** | Clock (with status line and weather) · Analog clock (any time zone) · **Word clock** · World clocks · Calendar · **Next up** · Time progress (day / week / month / year) · Countdown · **Prayer times** (offline daily Islamic prayer times with live countdown) · Pomodoro · **Focus history** · Quick timer · Stopwatch · **Next alarm** (the phone's next alarm, the one in the status bar, with a countdown; tap to open it in the app that set it; phone app only) |
 | **Weather & sky** | Weather · Forecast (hourly / 7 days) · Sun & moon (daylight left, UV, moon phase) · **Moon** · Air quality (European AQI, PM2.5, PM10, O₃, NO₂) |
-| **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
+| **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile (**Show the model and more sensors**, off by default: a CPU or GPU tile names the model in its label and shows temperature and power below it, the GPU tile also the fan, memory and clock) · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
 | **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
 | **Personal** | **Agenda** (Google / Outlook / iCloud calendars) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
 | **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
@@ -390,6 +391,30 @@ failures retain the last measurements with an error.
 Tap an AI session to see its model, timing and token details. Token counters describe the local session rather than
 the account allowance. Prompt/response text and tool arguments are not included in this panel data.
 
+**Plugin widgets.** A plugin is a folder or `.zip` that adds widgets to **Settings › Layout › Add a widget** under
+**Plugins**. Install one in **Settings › General › Plugins**, read what it reads, switch it on, and place its widget like
+any other; the phone then fetches the plugin's files from your computer over USB or the paired Wi-Fi link (a browser you
+paired gets them too, and the Settings preview runs the plugin in the browser on the computer). The plugin's widget runs
+on the phone in a sandbox with no ordinary network access, no storage and no way to navigate, and it is given only the widget's own
+options, the pushed values whose keys it declared and the readings it declared (`pc`, `audio`, `ping`, and `media`, which
+is marked as personal data when you install it). Each reading is passed whole: `media` includes the album and the length,
+and `pc` every CPU, GPU, memory, disk, network and uptime reading with the device names. The rest of the panel, the settings
+and the other widgets stay out of reach. A plugin that is switched off, removed or changed since you approved it delivers
+nothing: its widget says *Plugin … is off or not installed* in place of the widget, and a Smart Stack card does the same. A
+plugin that needs a newer plugin API than the panel knows says *Update the PhoneBox app to show this widget*.
+
+A plugin whose frame tries to leave its sandbox (a link tapped in it counts) is paused on that phone until its files change
+or you switch it off and on again (keep the phone's panel connected, switch the plugin off, wait until its widget says it is
+off on the phone, then switch it on: the phone lifts the pause only when it sees the plugin gone), and so is one that was running when the panel had to be restarted twice in a row (a power
+cut counts too). Restarting a panel that a plugin froze is something only the app can do. The **Android app on Android 10 and
+later** does it once the system notices the freeze, which it does when you touch the screen. **Older Android and the iOS app**
+cannot, so no plugin runs there and its widget says so; the same goes for an Android 10 phone whose WebView runs in a single
+process (low memory), which the app checks. A **browser panel** and the Settings preview leave it to you: reload
+the tab. Where an engine cannot keep a plugin inside its frame (checked when the panel starts), plugins are off on that device
+too. The agent reads the plugin folders at start, on **Rescan** and when you install, switch or remove a plugin: a file you
+edit or delete by hand is noticed at the next of those, and until then the copy you approved keeps being served. Install plugins only from people you trust: [PLUGINS-DESIGN.md](PLUGINS-DESIGN.md) says what a plugin can and cannot do,
+and what it could still send off the phone (WebRTC from a frame it adds itself, and DNS and connection hints, are not closed).
+
 **Custom HTML** runs your own HTML, CSS and JavaScript in a sandbox. It cannot reach the panel, the agent or the
 phone; it gets their data through `window.phonebox`: `phonebox.on('state' | 'push' | 'weather' | 'work' | 'quotas', fn)`
 calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.goto('page')` switches the page,
@@ -594,6 +619,10 @@ section.
   spot, or drag it onto the canvas to place it on the cell you drop it on (it moves in at an edge, shrinks toward its
   minimum size when it has to, and is refused on a taken cell). `/` jumps to the search; the arrow keys move over the list.
   Drop a widget onto another of the same size to swap their positions.
+  The canvas comes first: above it a single row holds the page's icon, name, **Shown** and **Home page**, and **Page settings**
+  opens the rest (move the page, **Replace with template**, duplicate, export, **Clear**, delete, **Back home after**, the
+  photo background and the page appearance). Below the canvas the inspector and the widget list sit side by side, the list
+  staying in view next to a long inspector. The page tabs scroll in their own box when there are many.
   **Landscape** and **Upright** switch the canvas between the two ways the phone can be held. Upright, a page is
   packed automatically from its landscape layout, as the panel does it; move or resize a widget there and the page
   gets an upright layout of its own (6 × 12), which a phone or tablet held upright uses as it is. In a custom
@@ -602,7 +631,7 @@ section.
   widget on that screen. Use the list below the canvas to put it back. **Remove**
   deletes the widget from both layouts. A widget placed on both shares its options, appearance,
   and shortcut references. **Back to automatic** replaces a custom upright arrangement.
-  **Clear** and **Replace with template** apply to both layouts.
+  **Clear** and **Replace with template** (under **Page settings**) apply to both layouts.
   Leaving the last widget off the custom upright layout returns the page to automatic packing. When creating a custom layout,
   widgets that do not fit are listed below the canvas and remain available to place by hand.
   **General → Display → Orientation** controls whether the phone stays in landscape or portrait, or switches layouts as
@@ -622,6 +651,15 @@ section.
   A key that runs a program or opens an address can also **take a number** (a seek position, a volume, a page): tick
   *Takes a number from a Custom HTML page or a script* and give the lowest and highest number and the step. See
   [Numbers for a shortcut](#numbers-for-a-shortcut).
+  A key can also **open a sub page**, a page with the controls of its app: make a page, turn on **Sub page** for it under
+  **Page settings** in **Pages** and save, then pick it under *Opens sub page* on the key. A tap runs the key and opens the page; holding the
+  key only opens the page (or tick *Only when held*, so a tap just runs the key). A key with no command only opens its
+  page. The sub page opens only on the phone you tap; what the key runs can still reach other phones, like a macro with a
+  `page:` step, which switches them all. **Back** in the place of the page dots, Android's Back and the volume keys
+  return to the page you came from, and a sub page can have keys that open other sub pages. A sub page is left out of
+  swiping, the dots, the overview, page rotation and the pages chosen per phone under **Phones**; rules, webhooks, a
+  macro's `page:` step and a Page buttons widget that has it ticked can still open it. PhoneBox apps from before this
+  show a sub page as an ordinary page.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
 - **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
@@ -733,6 +771,16 @@ the selected phone.
 The phone app holds no `WAKE_LOCK` permission, so the phone relights through the agent's wake key or when USB power
 returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch it.
 
+### Direct Wi-Fi standby on Android
+
+In the phone app, open **Wi-Fi** from the page overview and enable **Let the display sleep when the Wi-Fi agent
+stops answering**. This option starts off. The app uses the agent's **Standby grace** and releases its own screen hold
+after the agent stays unreachable. Android's display timeout then turns off the screen. Turn off Android's developer
+option **Stay awake** while charging if it keeps the screen lit. An opted-in, paired dashboard can also enter standby
+when opened while the computer is already off. Before the agent supplies settings, it uses the default 30-second
+grace. If an agent restart lasts longer than the silence threshold plus the grace (about 42 seconds by default),
+the display may stay dark until you touch it.
+
 ### Follow the computer's lock, sleep and resume (Windows)
 
 **Settings › Device › Kiosk › Follow the computer lock, sleep and resume** is the Windows counterpart of the macOS lock
@@ -751,7 +799,7 @@ to use** only; with no phone chosen it does nothing.
   no key is sent then; the panel lets go of the screen when the agent stops answering.
 - With **Power standby** on, a locked session also makes the panel of that phone let go of its screen hold (after the
   standby grace) until you unlock, which needs no key event; the phone's own screen timeout then turns it off. Power
-  standby is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
+  standby for Windows lock is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
   only over the agent's Wi-Fi port is not covered.
 
 ## Wake-on-LAN
@@ -893,6 +941,55 @@ hooks and keeping a backup next to the file. Codex requires new or changed hooks
 Codex session and trust the PhoneBox hook from `/hooks` (CLI) or **Settings › Hooks** (desktop app). Requires a Codex
 release with `PermissionRequest` command hooks (tested with Codex 0.170.0; on older builds that gate hooks behind a
 feature flag, enable `codex_hooks = true` under `[features]` in `~/.codex/config.toml`).
+
+**Questions via MCP (Windows only).** This optional tool lets a local
+MCP client ask one question on the paired phone. It works independently of the Codex permission hook.
+
+1. In the same settings, turn on **Ask on the phone** and **Allow local apps to ask questions via
+   ask_on_phone**. To allow answers outside the choices, also enable typed replies. Save your settings.
+2. Click **Copy private MCP address** to create the installation key. The copied address includes the
+   key. You can use the full address in a trusted Streamable HTTP client, but it may appear in that
+   client's server list.
+
+   For Codex CLI, keep the key out of the URL and `codex mcp list` by using a
+   [bearer token](https://developers.openai.com/codex/mcp/). Add or update this entry in your user
+   `config.toml`. Use your settings port in place of `8765` if different.
+
+   ```toml
+   [mcp_servers.phonebox]
+   url = "http://127.0.0.1:8765/api/codex/mcp"
+   bearer_token_env_var = "PHONEBOX_MCP_KEY"
+   ```
+
+   In a new PowerShell window, load the key and launch Codex. If you start PhoneBox with `--config`,
+   read the key beside that config instead. Programs started from this window can inherit the key.
+
+   ```powershell
+   $env:PHONEBOX_MCP_KEY = Get-Content -Raw -LiteralPath "$env:APPDATA\PhoneBox\codex-mcp.key"
+   codex
+   ```
+
+   PhoneBox accepts either `Authorization: Bearer <key>` or the copied URL with `?key=`. Requests
+   with both are rejected. After changing the settings port, copy the address again and update the
+   client URL. For bearer authentication, keep only the part before `?key=`.
+
+3. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
+   keyboard and mouse idle for a full minute before the tool runs. Otherwise the question stays in chat.
+   Try “Use ask_on_phone to ask whether I prefer a grid or a list.” The **Local MCP** card is a
+   question only. Choose one of up to six answers or type a reply if enabled. Existing chat questions
+   stay in chat. The tool cannot grant permissions. On skip, timeout (at most 50 seconds), another
+   pending MCP question or no connected phone, the client is asked to continue in chat. For 10 seconds
+   after a skip or timeout, further MCP questions also stay in chat so the phone can stay quiet.
+
+Treat the key and the full copied address like passwords. The client gets the reply and may save or forward it.
+Never enter secrets. To stop new requests, switch off MCP questions and save. If the key leaked,
+remove `codex-mcp.key` beside your PhoneBox config while questions are off. If Windows says the file
+is in use, keep questions off and retry the deletion. Once the file is gone, turn MCP questions back
+on and **save** before clicking **Copy private MCP address**. Update the client with the new address
+or reload the environment variable and start a new Codex session.
+PhoneBox needs no restart. It checks the key again before showing the question and before returning
+the answer. If a card is already open, you can dismiss it. The old address won't receive the answer.
+Linux and macOS agents do not expose these routes.
 
 When Claude Code asks for permission (run a command, edit a file, use an MCP tool…), the phone shows the request —
 project, tool and the command or file — with **Allow** and **Deny**. Turn it on in **Settings › General › Claude Code
@@ -1283,6 +1380,10 @@ on its cable, for the battery level and charging state. Nothing is changed on th
 Only listed receivers and devices are asked. A device on a receiver is first asked which product it is, and only a
 listed one is asked for its battery. A device behind a receiver that does not answer is left alone until it has
 disconnected and come back, or the receiver has been plugged in again.
+
+AULA and AJAZZ wireless keyboards (the AULA F108 Pro, the AJAZZ AK820 MAX) can be shown there as well (a second switch
+in the same place, also off by default). Their 2.4 GHz dongle answers on a vendor HID collection: PhoneBox asks it for
+the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.
 
 ## Security & privacy
 
