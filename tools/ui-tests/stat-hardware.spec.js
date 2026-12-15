@@ -55,6 +55,12 @@ test('with the option off the tiles are the plain ones', async ({ page }) => {
   for (const [i, text] of expected.entries()) await expect(tiles.nth(i).locator('.t-sub')).toHaveText(text);
 });
 
+test('a tile without a metric is the CPU tile, with the option too', async ({ page }) => {
+  await show(page, [{ id: 'cpu', type: 'stat', x: 0, y: 4, w: 3, h: 2, options: { details: true } }]);
+  await expect(page.locator('.w-stat .t-label')).toHaveText('CPU · Ryzen 9 7950X');
+  await expect(page.locator('.w-stat .t-sub')).toHaveText(/^\d+°C · \d+ W$/);
+});
+
 test('a one-row GPU tile drops the memory line', async ({ page }) => {
   await show(page, [{ id: 'gpu', type: 'stat', x: 0, y: 0, w: 3, h: 1, options: { metric: 'gpu', details: true } }]);
   await expect(page.locator('.w-stat .t-label')).toHaveText('GPU · RTX 4080');
@@ -82,6 +88,7 @@ test('Intel processor names come down to the model', async ({ page }) => {
     'Intel(R) Pentium(R) CPU G4560 @ 3.50GHz': 'Pentium G4560',
     'AMD Ryzen 9 7950X 16-Core Processor': 'Ryzen 9 7950X',
     'AMD Ryzen 5 PRO 4650G with Radeon Graphics': 'Ryzen 5 PRO 4650G',
+    'AMD Ryzen AI 9 HX 370 w/ Radeon 890M': 'Ryzen AI 9 HX 370',
     'Apple M2 Pro': 'Apple M2 Pro',
   };
   const models = await page.evaluate(async (names) => {

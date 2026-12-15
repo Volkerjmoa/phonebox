@@ -593,8 +593,10 @@ W.stat = {
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
     // "Show the model and more sensors": a CPU or GPU tile carries the model in the label, so the line below can hold
-    // the sensors; the GPU tile has a second line for memory and clock. Off, the tile is the plain one.
-    const cpuTile = o.details === true && o.metric === 'cpu', gpuTile = o.details === true && o.metric === 'gpu';
+    // the sensors; the GPU tile has a second line for memory and clock. Off, the tile is the plain one. The metric is
+    // the one the tile shows: CPU too when none is set, as in METRICS' fallback above.
+    const shown = METRICS[o.metric] ? o.metric : 'cpu';
+    const cpuTile = o.details === true && shown === 'cpu', gpuTile = o.details === true && shown === 'gpu';
     if (cpuTile || gpuTile) box.classList.add('stat-named');
     const sub2 = gpuTile ? h('div', 't-sub t-sub2', ' ') : null;
     if (sub2) box.append(sub2);

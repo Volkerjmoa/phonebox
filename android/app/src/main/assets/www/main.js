@@ -845,14 +845,14 @@ export function ringSvg(pct, elapsed) {
 // ---------------------------------------------------------------- metrics (stat, gauge, chart widgets)
 export const shortCpu = (n) => (n || '').replace(/^(AMD|Intel\(R\))\s*/, '').split(' ').slice(0, 4).join(' ');
 /**
- * A CPU's model without the vendor, trademarks and filler: "Core i7-12700K" from "12th Gen Intel(R) Core(TM) i7-12700K",
+ * A CPU's model without the vendor, trademarks, built-in graphics and filler: "Core i7-12700K" from "12th Gen Intel(R) Core(TM) i7-12700K",
  * "Core i7-9700K" from "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz", "Ryzen 9 7950X" from "AMD Ryzen 9 7950X 16-Core Processor".
  */
 export const cpuModel = (n) => (n || '')
   .replace(/\((TM|R)\)/gi, ' ')
   .replace(/\b\d+(st|nd|rd|th) Gen\b/gi, ' ')
   .replace(/\s*@\s*[\d.]+\s*GHz/gi, ' ')
-  .replace(/\bwith Radeon\b.*$/i, ' ')
+  .replace(/\b(with|w\/)\s*Radeon\b.*$/i, ' ')
   .replace(/\b(AMD|Intel|CPU|Processor|\d+-Core)\b/gi, ' ')
   .replace(/\s+/g, ' ').trim();
 export const gpuOf = (s) => s?.pc?.gpu;
