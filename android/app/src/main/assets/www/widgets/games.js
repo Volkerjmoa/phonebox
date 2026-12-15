@@ -72,11 +72,17 @@ function drawChart(cv, hist, avg, max) {
   const ceil = [30, 60, 120, 144, 240, 360, 480, 720, 1000].find((v) => v >= top * 1.15) || Math.ceil(top * 1.2);
   const yOf = (v) => hgt - 4 - Math.min(v, ceil) / ceil * (hgt - 12);
   const accent = getComputedStyle(cv).getPropertyValue('--accent').trim() || '#60a5fa';
+  // --accent is rgb(...) on the panel: appending a hex alpha would be an invalid color and throw
+  const withAlpha = (a, hexSuffix, numAlpha) => {
+    if (/^#[0-9a-f]{6}$/i.test(a)) return a + hexSuffix;
+    const m = a.match(/(\d+)[^\d]+(\d+)[^\d]+(\d+)/);
+    return m ? `rgba(${m[1]},${m[2]},${m[3]},${numAlpha})` : a;
+  };
   const n = Math.max(2, hist.length);
   const x0 = w - Math.min(w, n * 3) + 8;   // the window is the pushed samples: a young session fills from the left edge of its own window
   const grad = g.createLinearGradient(0, 0, 0, hgt);
-  grad.addColorStop(0, accent + '55');
-  grad.addColorStop(1, accent + '08');
+  grad.addColorStop(0, withAlpha(accent, '55', 0.33));
+  grad.addColorStop(1, withAlpha(accent, '08', 0.03));
   g.beginPath();
   hist.forEach((v, i) => {
     const x = x0 + (w - x0 - 8) * (i / (n - 1));
@@ -205,6 +211,7 @@ W.games = {
       for (const [value, label] of [['week', t('w.games.week')], ['total', t('w.games.total')]]) {
         const b = h('button', 'gm-chip' + (period === value ? ' on' : ''), label);
         b.type = 'button';
+        b.dataset.fk = 'period:' + value;
         b.setAttribute('aria-pressed', String(period === value));
         b.addEventListener('click', (e) => { e.stopPropagation(); period = value; openGame = null; lastKey = ''; paint(); });
         head.append(b);
@@ -214,6 +221,7 @@ W.games = {
         const g = p.games.find((x) => x.n === openGame);
         const back = h('button', 'gm-back', '‹ ' + (g?.n || openGame));
         back.type = 'button';
+        back.dataset.fk = 'back';
         back.addEventListener('click', (e) => { e.stopPropagation(); openGame = null; lastKey = ''; paint(); });
         const list = h('div', 'gm-sessions');
         list.append(back);
@@ -237,6 +245,7 @@ W.games = {
         const sec = g.sec + (g.n === currentName && p.fromStats ? p.live : 0);
         const row = h('button', 'gm-trow');
         row.type = 'button';
+        row.dataset.fk = 'game:' + g.n;
         const thumb = h('span', 'gm-thumb', h('span', 'gm-initials', gameInitials(g.n)));
         const src = coversOn ? (g.img || g.icon || '') : (g.icon || '');
         if (src) {
@@ -270,6 +279,7 @@ W.games = {
         const g = item.g;
         const b = h('button', 'gm-game-chip' + (String(g.id) === String(displayedId) ? ' on' : ''), `${g.name} · ${Math.round(item.live.fps || 0)} fps`);
         b.type = 'button';
+        b.dataset.fk = 'chip:' + g.id;
         b.setAttribute('aria-pressed', String(String(g.id) === String(displayedId)));
         b.addEventListener('click', (e) => {
           e.stopPropagation();
@@ -287,17 +297,22 @@ W.games = {
     const paint = () => {
       const d = payload();
       const st = statsPayload();
-      const key = JSON.stringify([d, st, D.state?.pc, box.clientWidth, box.clientHeight, pinnedId, period, openGame, tab,
+      // staleness is judged before the unchanged-key return: a tick after 15 s of silence must still turn the
+      // playing display into the stopped one even though the payload itself never changed
+      if (d && d.t !== seenT) { seenT = d.t; seenAt = performance.now(); }
+      const stale = !!d?.on && performance.now() - seenAt > 15000;
+      const key = JSON.stringify([d, st, D.state?.pc, box.clientWidth, box.clientHeight, pinnedId, period, openGame, tab, stale,
         coversOn, chartOn, hardwareOn, lowsOn, totalsOn, pickerOn]);
       if (key === lastKey) return;
       lastKey = key;
+      // the agent sends a fresh pc sample about every second: keep list scroll and focus across the rebuild
+      const scrolls = [...root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys')].map((el) => [el.className, el.scrollTop]);
+      const focusKey = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset?.fk : null;
       root.replaceChildren();
       if (!d) {
         root.append(h('div', 'gm-note', t('w.games.noCollector')));
         return;
       }
-      if (d.t !== seenT) { seenT = d.t; seenAt = performance.now(); }
-      const stale = d.on === true && performance.now() - seenAt > 15000;
       const frontGame = d.on === true && !stale ? cleanGame(d.g) : null;
       const games = frontGame && frontGame.id != null
         ? [{ g: frontGame, live: cleanLive(d) }, ...(Array.isArray(d.background) ? d.background : [])
@@ -380,14 +395,19 @@ W.games = {
       for (const [value, label] of [['session', t('w.games.sessionTab')], ['totals', t('w.games.playTime')], ['pc', t('w.games.pc')]]) {
         const b = h('button', 'gm-tab' + (tab === value ? ' on' : ''));
         b.type = 'button';
+        b.dataset.fk = 'tab:' + value;
         b.textContent = label;
         b.setAttribute('aria-pressed', String(tab === value));
         b.addEventListener('click', (e) => { e.stopPropagation(); tab = value; lastKey = ''; paint(); });
         tabs.append(b);
       }
-      tabs.hidden = true;   // shown by the container query in style.css
       root.prepend(tabs);
       root.dataset.tab = tab;
+      for (const el of root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys')) {
+        const s = scrolls.find(([c]) => c === el.className);
+        if (s) el.scrollTop = s[1];
+      }
+      if (focusKey) root.querySelector(`[data-fk="${CSS.escape(focusKey)}"]`)?.focus({ preventScroll: true });
     };
 
     paint();

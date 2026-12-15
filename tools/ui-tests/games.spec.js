@@ -45,9 +45,30 @@ test('a playing game shows its name, FPS, lows and session time', async ({ page 
   await expect(w.locator('.gm-kpi-value').first()).toHaveText('120');
   await expect(w.locator('.gm-timer')).toContainText('1:35');
   await expect(w.locator('.gm-chart canvas')).toBeVisible();
+  await expect.poll(() => w.locator('.gm-canvas').evaluate((cv) => cv.width)).toBeGreaterThan(0);
+});
+
+test('a narrow widget switches sections with tabs', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [],
+      pages: [{ id: 'games-page', title: 'Games', widgets: [{ id: 'games', type: 'games', x: 0, y: 0, w: 4, h: 6, options: {} }] }],
+    }));
+  });
+  await page.goto('/panel/');
+  await push(page, 'game', playing());
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-name')).toBeVisible();
+  await w.locator('.gm-tab', { hasText: 'Play time' }).click();
+  await expect(w.locator('.gm-totals')).toBeVisible();
+  await w.locator('.gm-tab', { hasText: 'PC' }).click();
+  await expect(w.locator('.gm-sys')).toBeVisible();
 });
 
 test('the picker opens a background game, and the totals board lists sessions', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
   await show(page);
   await push(page, 'game', playing({
     background: [{

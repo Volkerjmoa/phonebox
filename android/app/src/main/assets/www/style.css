@@ -2925,7 +2925,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .gm-note { margin: auto; max-width: 340px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .gm-note code { color: var(--text); }
 @container (max-height: 150px) { .w-games .gm-chart, .w-games .gm-sys, .w-games .gm-totals { display: none; } }
-@container (max-width: 540px) {
+@container (max-width: 740px) {
   .w-games .gm-tabs { display: flex; }
   .w-games .gm-body { flex-direction: column; overflow: hidden; }
   .w-games .gm-col { width: auto; flex: none; }
