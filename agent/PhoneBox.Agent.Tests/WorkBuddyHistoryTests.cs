@@ -188,6 +188,31 @@ public sealed class WorkBuddyHistoryTests : IDisposable
     }
 
     [Fact]
+    public void FullWindowReturnsNextButExactMultipleReturnsNone()
+    {
+        CreateStore();
+        // Exactly PageSize rows: the page is full but nothing follows, so the
+        // cursor must be null — otherwise the phone follows it into an empty page.
+        const int exact = WorkBuddyHistory.PageSize;
+        for (var i = 0; i < exact; i++) Add("full-" + i.ToString("D2"), "completed", Now - 60_000 - i);
+        var r = Read();
+        Assert.True(r.Available);
+        Assert.Equal(exact, r.Items.Count);
+        Assert.Null(r.Next);
+
+        // One more row: now the page is full and something follows, so the cursor
+        // must appear and be derived from the PageSize-th row (the look-ahead row is dropped).
+        Add("overflow", "completed", Now - 60_000 - exact);
+        var withMore = Read();
+        Assert.Equal(exact, withMore.Items.Count); // the look-ahead row never leaks into the page
+        Assert.NotNull(withMore.Next);
+        Assert.DoesNotContain("workbuddy:overflow", withMore.Items.Select(x => x.Id));
+        var parts = withMore.Next!.Split(':');
+        Assert.Equal("m", parts[0]);
+        Assert.Equal("full-19", parts[2]); // the 20th row's id (newest is index 0)
+    }
+
+    [Fact]
     public void DtoCarriesNoUpdatedAtAndNoPathOrPrompt()
     {
         CreateStore();
