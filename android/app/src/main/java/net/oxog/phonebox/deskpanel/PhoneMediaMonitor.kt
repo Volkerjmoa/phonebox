@@ -38,10 +38,10 @@ object PhoneMediaMonitor {
 
     /** One active session with what Android last told us about it (from the callbacks, so it is never asked again). */
     private class Held(val controller: MediaController) {
-        var state: PlaybackState? = null
-        var metadata: MediaMetadata? = null
-        var queue: List<QueueEntry> = emptyList() // the app's play queue, turned into plain entries once per change
-        var queueTitle = ""
+        @Volatile var state: PlaybackState? = null
+        @Volatile var metadata: MediaMetadata? = null
+        @Volatile var queue: List<QueueEntry> = emptyList() // the app's play queue, turned into plain entries once per change
+        @Volatile var queueTitle = ""
         lateinit var callback: MediaController.Callback
     }
 
@@ -253,7 +253,7 @@ object PhoneMediaMonitor {
             returnWatch = null
             return
         }
-        val h = preferredHeld(app, watch.pkg)
+        val h = preferredHeld(app, watch.pkg, null)
         val state = h?.state?.state ?: 0
         val playing = PhoneMediaModel.isPlaying(state)
         // If we launched the app as a play fallback and its session appeared paused/stopped, poke play once automatically.
@@ -431,7 +431,7 @@ object PhoneMediaMonitor {
     /** Launcher icon for one discovered media player package as a PNG data URL, or "". */
     fun playerIcon(app: Context, pkg: String): String {
         val ctx = app.applicationContext
-        if (!PhoneAppRules.isPackageName(pkg) || pkg == ctx.packageName) return ""
+        if (!PhoneAppRules.isPackageName(pkg) || pkg !in discoverPackages(ctx)) return ""
         val b64 = AppIcons.base64(ctx, pkg) ?: return ""
         return "data:image/png;base64,$b64"
     }
@@ -439,12 +439,12 @@ object PhoneMediaMonitor {
     /**
      * Toggles pinning [pkg] from the player bar. Tapping an unpinned player pins it, pauses any other playing phone
      * app, and starts playback in background (launching only if needed). Tapping the already-pinned player unpins it
-     * and returns to Auto mode.
+     * and returns to Auto mode. Only players listed by the bar (or the currently pinned player, to unpin) are accepted.
      */
     fun selectPlayer(app: Context, pkg: String): Boolean {
         val ctx = app.applicationContext
         val currentPinned = BridgePrefs.phoneMediaPlayer(ctx)
-        if (pkg != currentPinned && !isLaunchablePlayer(ctx, pkg)) return false
+        if (pkg.isEmpty() || (pkg != currentPinned && pkg !in discoverPackages(ctx))) return false
         onMain {
             playSeq++
             disconnectBrowser()
@@ -470,7 +470,7 @@ object PhoneMediaMonitor {
     fun openPlayer(app: Context, pkg: String): Boolean {
         val ctx = app.applicationContext
         val target = pkg.ifEmpty { reading.track?.pkg ?: BridgePrefs.phoneMediaPlayer(ctx) }
-        if (!isLaunchablePlayer(ctx, target)) return false
+        if (target.isEmpty() || target !in discoverPackages(ctx)) return false
         onMain {
             playSeq++
             disconnectBrowser()
