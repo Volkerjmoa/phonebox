@@ -18,11 +18,20 @@ public sealed class CodexBarTests
         Assert.Collection(provider.Limits,
             limit =>
             {
+                Assert.Equal("5-hour session", limit.Label);
                 Assert.Equal(0, limit.Percent);
                 Assert.Equal(DateTimeOffset.Parse("2026-12-14T15:00:00Z").ToUnixTimeMilliseconds(), limit.ResetsAt);
             },
-            limit => Assert.Equal(20, limit.Percent),
-            limit => Assert.Equal(35, limit.Percent));
+            limit =>
+            {
+                Assert.Equal("Weekly", limit.Label);
+                Assert.Equal(20, limit.Percent);
+            },
+            limit =>
+            {
+                Assert.Equal("Monthly", limit.Label);
+                Assert.Equal(35, limit.Percent);
+            });
     }
 
     [Fact]
@@ -495,11 +504,11 @@ public sealed class CodexBarTests
             name => name == "codexbar-cli.exe" ? pathCli : trayApp,
             p => p == installed));
 
-        // Extensionless codexbar-cli on PATH is rejected, falling through to the installed .exe.
+        // Falls through to the installed .exe when PATH has no codexbar-cli.exe.
         Assert.Equal(installed, CodexBar.FindCli(
             isWindows: true,
             localAppData,
-            name => name == "codexbar-cli.exe" ? Path.Combine("tools", "codexbar-cli") : trayApp,
+            name => name == "codexbar.exe" ? trayApp : null,
             p => p == installed));
 
         // Empty or null LocalApplicationData never checks a relative installed path and returns null (never codexbar.exe).
@@ -843,5 +852,63 @@ public sealed class CodexBarTests
         var provider = Assert.Single(providers);
         Assert.Equal("cursor", provider.Id);
         Assert.Equal(25, Assert.Single(provider.Limits).Percent);
+    }
+
+    [Fact]
+    public async Task ReadAsyncWinCodexBarReturnsProviderErrorWhenJsonOmitsProvider()
+    {
+        var cli = Path.Combine("C:", "Programs", "CodexBar", "codexbar-cli.exe");
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var priorHealthy = new QuotaProvider(
+            "opencodego",
+            "OpenCode Go",
+            "Go",
+            [new QuotaLimit("5-hour session", 40, now + 3_600_000, 18_000, "normal")],
+            null,
+            now - 180_000,
+            null,
+            Source: "codexbar");
+
+        var latest = await CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            if (args is ["config", "providers", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """[{"provider":"opencodego","enabled":true}]""", ""));
+            }
+            if (args is ["usage", "-p", "opencodego", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(1, """{"error":"session expired"}""", ""));
+            }
+            throw new Xunit.Sdk.XunitException("Unexpected args");
+        }, CancellationToken.None);
+
+        var errored = Assert.Single(latest);
+        Assert.Equal("opencodego", errored.Id);
+        Assert.Empty(errored.Limits);
+        Assert.False(string.IsNullOrEmpty(errored.Error));
+
+        var merged = Assert.Single(CodexBar.Merge([priorHealthy], latest, now));
+        Assert.Null(merged.Error);
+        Assert.Equal(40, Assert.Single(merged.Limits).Percent);
+
+        var singleObject = await CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            if (args is ["config", "providers", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """[{"provider":"opencodego","enabled":true}]""", ""));
+            }
+            if (args is ["usage", "-p", "opencodego", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    {"provider":"opencodego","usage":{"primary":{"used_percent":22,"window_minutes":300}}}
+                    """, ""));
+            }
+            throw new Xunit.Sdk.XunitException("Unexpected args");
+        }, CancellationToken.None);
+
+        var parsed = Assert.Single(singleObject);
+        Assert.Equal("opencodego", parsed.Id);
+        Assert.Null(parsed.Error);
+        Assert.Equal(22, Assert.Single(parsed.Limits).Percent);
     }
 }

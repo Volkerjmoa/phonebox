@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
-using System.Text;
 using System.Text.Json;
 
 namespace PhoneBox.Agent;
@@ -69,9 +68,8 @@ internal static class CodexBar
     {
         if (isWindows)
         {
-            // Only .exe can be started directly with UseShellExecute = false on Windows; skip extensionless files.
             var cli = findOnPath("codexbar-cli.exe");
-            if (IsWindowsExe(cli)) return cli;
+            if (cli is not null) return cli;
             if (!string.IsNullOrEmpty(localAppData))
             {
                 var installed = Path.Combine(localAppData, "Programs", "CodexBar", "codexbar-cli.exe");
@@ -83,9 +81,6 @@ internal static class CodexBar
 
         return findOnPath("codexbar");
     }
-
-    private static bool IsWindowsExe(string? path) =>
-        path is not null && path.EndsWith(".exe", StringComparison.OrdinalIgnoreCase);
 
     internal const long OverviewStaleMs = 3_600_000;
 
@@ -304,7 +299,7 @@ internal static class CodexBar
         if (enabled.Count == 0) return [];
 
         using var gate = new SemaphoreSlim(3, 3);
-        var perProvider = new IReadOnlyList<string>[enabled.Count];
+        var perProvider = new IReadOnlyList<QuotaProvider>[enabled.Count];
         await Task.WhenAll(Enumerable.Range(0, enabled.Count).Select(async i =>
         {
             await gate.WaitAsync(ct);
@@ -312,8 +307,7 @@ internal static class CodexBar
             finally { gate.Release(); }
         }));
 
-        var combined = "[" + string.Join(",", perProvider.SelectMany(items => items)) + "]";
-        return Parse(combined);
+        return perProvider.SelectMany(items => items).GroupBy(p => p.Id).Select(g => g.First()).ToList();
     }
 
     internal static IReadOnlyList<string> ParseEnabledProviders(string json, int exitCode = 0)
@@ -340,7 +334,7 @@ internal static class CodexBar
         return enabled;
     }
 
-    private static async Task<IReadOnlyList<string>> ReadWinProviderAsync(
+    private static async Task<IReadOnlyList<QuotaProvider>> ReadWinProviderAsync(
         string path,
         string id,
         Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<ToolProcess.Result>> runProcess,
@@ -353,21 +347,14 @@ internal static class CodexBar
             var result = await runProcess(path, ["usage", "-p", id, "--json"], CommandTimeout, ct);
             exitCode = result.ExitCode;
             using var doc = JsonDocument.Parse(result.Output);
-            var items = new List<string>();
-            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            var parsed = doc.RootElement.ValueKind switch
             {
-                foreach (var item in doc.RootElement.EnumerateArray())
-                {
-                    if (string.Equals(Str(item, "provider")?.Trim(), "claude", StringComparison.OrdinalIgnoreCase)) continue;
-                    items.Add(item.GetRawText());
-                }
-            }
-            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
-            {
-                if (!string.Equals(Str(doc.RootElement, "provider")?.Trim(), "claude", StringComparison.OrdinalIgnoreCase))
-                    items.Add(doc.RootElement.GetRawText());
-            }
-            if (items.Count > 0) return items;
+                JsonValueKind.Array => Parse(result.Output),
+                JsonValueKind.Object => Parse("[" + result.Output + "]"),
+                _ => [],
+            };
+            var filtered = parsed.Where(p => !string.Equals(p.Id, "claude", StringComparison.OrdinalIgnoreCase)).ToList();
+            if (filtered.Count > 0) return filtered;
             errorMessage = exitCode != 0 ? $"CodexBar exited with code {exitCode}" : "CodexBar returned no measured limits";
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -379,22 +366,8 @@ internal static class CodexBar
                 : "CodexBar refresh failed";
         }
 
-        return [SerializeProviderError(id, errorMessage)];
-    }
-
-    private static string SerializeProviderError(string id, string message)
-    {
-        using var buffer = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WriteString("provider", id);
-            writer.WriteStartObject("error");
-            writer.WriteString("message", message);
-            writer.WriteEndObject();
-            writer.WriteEndObject();
-        }
-        return Encoding.UTF8.GetString(buffer.ToArray());
+        var name = DisplayName(id);
+        return [new QuotaProvider(id, name, name, [], null, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), errorMessage, Source: "codexbar")];
     }
 
     /// <summary>
@@ -423,7 +396,7 @@ internal static class CodexBar
                 if (Prop(window, "isSyntheticPlaceholder").ValueKind == JsonValueKind.True || Num(window, "usedPercent") is not { } percent) return;
                 var minutes = Num(window, "windowMinutes");
                 var title = Str(labels, label) ?? (label is "primary" or "secondary" or "tertiary"
-                    ? minutes switch { 300 => "5-hour session", 10080 => "Weekly", > 0 => string.Create(CultureInfo.InvariantCulture, $"{minutes / 60:0.#}-hour"), _ => label switch { "primary" => "Primary limit", "secondary" => "Secondary limit", _ => "Additional limit" } } : label);
+                    ? minutes switch { 300 => "5-hour session", 10080 => "Weekly", 43200 => "Monthly", > 0 => string.Create(CultureInfo.InvariantCulture, $"{minutes / 60:0.#}-hour"), _ => label switch { "primary" => "Primary limit", "secondary" => "Secondary limit", _ => "Additional limit" } } : label);
                 percent = Math.Max(0, percent);
                 var resetDesc = Str(window, "resetDescription")?.Trim();
                 if (string.IsNullOrEmpty(resetDesc)) resetDesc = null;
