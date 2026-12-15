@@ -44,6 +44,18 @@ test('a newer jump during the fade-out wins, and relative keys count from the pe
   expect(await activeDot(page)).toBe(0);
 });
 
+test('a swipe starting during the fade-out cancels the pending landing', async ({ page }) => {
+  await show(page, 'fade');
+  await page.evaluate(() => {
+    document.querySelectorAll('#dots .dot')[2].click();   // starts the jump to page 2
+    const sec = document.querySelector('section[data-id="p1"]');
+    const touch = new Touch({ identifier: 1, target: sec, clientX: 400, clientY: 100 });
+    sec.dispatchEvent(new TouchEvent('touchstart', { touches: [touch], bubbles: true, cancelable: true }));
+  });
+  await page.waitForTimeout(600);   // past the fade-out: the stale landing must not fire
+  expect(await activeDot(page)).toBe(0);
+});
+
 test('the default slide still lands on the jumped-to page', async ({ page }) => {
   await show(page, 'slide');
   await page.locator('#dots .dot').nth(2).click();

@@ -3742,6 +3742,7 @@ pager.addEventListener('touchstart', (e) => {
   swipeStartTime = Date.now();
   swipeLastX = swipeStartX; swipeLastY = swipeStartY;
   swipeTracking = true;
+  cancelPageJump();   // a finger turning the page takes over from a fade/zoom still landing
 }, { passive: true });
 
 // the last place the finger was seen, for a swipe whose end comes as a touchcancel (#651)
