@@ -1180,7 +1180,12 @@ W.sessions = {
       if (more) kids.push(more);
       else if (retry) kids.push(retry);
       else if (!kids.length) kids.push(h('div', 'empty', tp('No history yet')));
+      // A keyboard or switch user may hold the trailing control's focus. Even though the node
+      // is reused, replaceChildren's DOM removal steps reset focus, and Enter would no longer
+      // reach Load more — so give the focus back when it was there before the repaint. #1693
+      const hadFocus = more && document.activeElement === more;
       histBody.replaceChildren(...kids);
+      if (hadFocus) more.focus();
     };
     const histRender = (data, append, gen) => {
       if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
