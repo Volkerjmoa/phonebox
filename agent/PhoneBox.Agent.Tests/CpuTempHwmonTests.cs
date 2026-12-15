@@ -43,4 +43,10 @@ public sealed class CpuTempHwmonTests
         var dir = Sensor(("name", "coretemp"));
         Assert.Null(UnixSystem.ReadHwmonTemp(dir));
     }
+
+    [Fact]
+    public void AFolderThatIsGoneIsNullNotAnException()
+    {
+        Assert.Null(UnixSystem.ReadHwmonTemp(Path.Combine(Path.GetTempPath(), "pb-hwmon-missing-" + Guid.NewGuid())));
+    }
 }

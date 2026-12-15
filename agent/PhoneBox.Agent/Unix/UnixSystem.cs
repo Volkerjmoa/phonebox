@@ -196,9 +196,15 @@ public static partial class UnixSystem
 
         if (Celsius(Path.Combine(dir, "temp1_input")) is { } package) return package;
         double? hottest = null;
-        foreach (var file in Directory.EnumerateFiles(dir, "temp*_input"))
-            if (Celsius(file) is { } temp && (hottest is null || temp > hottest))
-                hottest = temp;
+        try
+        {
+            // EnumerateFiles is lazy, so the whole loop is guarded: a hwmon folder that vanishes (a module reload, a hot-unplug)
+            // must give "no reading", not end the temperature loop, which has no restart.
+            foreach (var file in Directory.EnumerateFiles(dir, "temp*_input"))
+                if (Celsius(file) is { } temp && (hottest is null || temp > hottest))
+                    hottest = temp;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { } // DirectoryNotFoundException is an IOException
         return hottest;
     }
 
