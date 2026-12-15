@@ -15,6 +15,9 @@ internal static class MacAudioProbe
     private const uint Name = 0x6c6e616d; // 'lnam'
     private const uint Volume = 0x766f6c6d; // 'volm'
     private const uint Mute = 0x6d757465; // 'mute'
+    private const uint Devices = 0x64657623; // 'dev#'
+    private const uint Streams = 0x73746d23; // 'stm#'
+    private const uint TransportType = 0x7472616e; // 'tran'
     private const uint VirtualMain = 0x766d7663; // 'vmvc': the volume System Settings and AppleScript's "output volume" show
 
     [StructLayout(LayoutKind.Sequential)]
@@ -31,6 +34,10 @@ internal static class MacAudioProbe
     private static extern int GetFloat(uint id, ref Address address, uint qualifierSize, nint qualifier, ref uint size, out float value);
     [DllImport(CoreAudio, EntryPoint = "AudioObjectGetPropertyData")]
     private static extern int GetPointer(uint id, ref Address address, uint qualifierSize, nint qualifier, ref uint size, out nint value);
+    [DllImport(CoreAudio, EntryPoint = "AudioObjectGetPropertyDataSize")]
+    private static extern int AudioObjectGetPropertyDataSize(uint id, ref Address address, uint qualifierSize, nint qualifier, out uint size);
+    [DllImport(CoreAudio, EntryPoint = "AudioObjectGetPropertyData")]
+    private static extern int GetPropertyData(uint id, ref Address address, uint qualifierSize, nint qualifier, ref uint size, [Out] uint[] data);
     [DllImport(CoreAudio, EntryPoint = "AudioObjectSetPropertyData")]
     private static extern int SetFloat(uint id, ref Address address, uint qualifierSize, nint qualifier, uint size, ref float value);
     [DllImport(CoreAudio, EntryPoint = "AudioObjectSetPropertyData")]
@@ -249,5 +256,92 @@ internal static class MacAudioProbe
         var maximum = Sh.RunWithTimeout(3000, "m1ddc", "display", display.ToString(), "max", "volume")?.Trim();
         return int.TryParse(current, out var value) && int.TryParse(maximum, out var max) && max > 0
             ? (int)Math.Round(Math.Clamp(value / (double)max, 0, 1) * 100) : null;
+    }
+
+    /// <summary>An audio output device reported by macOS Core Audio.</summary>
+    public sealed record OutputDevice(uint Id, string Name, string Transport);
+
+    internal static string TransportName(uint code) => code switch
+    {
+        0x626c746e => "builtin",     // 'bltn'
+        0x75736220 => "usb",         // 'usb '
+        0x626c7565 or 0x626c6561 => "bluetooth", // 'blue' or 'blea'
+        0x76697274 => "virtual",     // 'virt'
+        0x64707274 => "displayport", // 'dprt'
+        0x68646d69 => "hdmi",        // 'hdmi'
+        0x61676772 => "aggregate",   // 'aggr'
+        0x61697270 => "airplay",     // 'airp'
+        _ => "other",
+    };
+
+    /// <summary>Lists all macOS audio devices that have at least one output stream.</summary>
+    public static IReadOnlyList<OutputDevice> ListOutputs()
+    {
+        if (!OperatingSystem.IsMacOS()) return [];
+        try
+        {
+            var address = new Address(Devices, Global, 0);
+            if (AudioObjectGetPropertyDataSize(1, ref address, 0, 0, out var size) != 0 || size == 0)
+                return [];
+            var count = size / sizeof(uint);
+            var devices = new uint[count];
+            if (GetPropertyData(1, ref address, 0, 0, ref size, devices) != 0)
+                return [];
+
+            var list = new List<OutputDevice>();
+            foreach (var id in devices)
+            {
+                var streamAddress = new Address(Streams, Output, 0);
+                if (AudioObjectGetPropertyDataSize(id, ref streamAddress, 0, 0, out var streamSize) != 0 || streamSize == 0)
+                    continue;
+
+                var name = DeviceName(id);
+                if (string.IsNullOrWhiteSpace(name))
+                    continue;
+
+                var transportCode = UInt(id, TransportType, Global, 0);
+                var transport = TransportName(transportCode ?? 0);
+                list.Add(new(id, name, transport));
+            }
+            return list;
+        }
+        catch
+        {
+            return [];
+        }
+    }
+
+    /// <summary>Reads the Core Audio device ID of the current default output device.</summary>
+    public static uint? DefaultOutputId()
+    {
+        if (!OperatingSystem.IsMacOS()) return null;
+        try
+        {
+            var id = UInt(1, DefaultOutput, Global, 0);
+            return id is null or 0 ? null : id;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Switches the macOS default output device to the specified Core Audio device ID.</summary>
+    public static bool SetDefaultOutput(uint id)
+    {
+        if (!OperatingSystem.IsMacOS()) return false;
+        try
+        {
+            var outputs = ListOutputs();
+            if (!outputs.Any(o => o.Id == id))
+                return false;
+
+            var address = new Address(DefaultOutput, Global, 0);
+            return SetUInt(1, ref address, 0, 0, sizeof(uint), ref id) == 0;
+        }
+        catch
+        {
+            return false;
+        }
     }
 }

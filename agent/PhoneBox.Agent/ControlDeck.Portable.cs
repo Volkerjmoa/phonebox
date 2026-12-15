@@ -4,14 +4,17 @@ using System.Globalization;
 
 namespace PhoneBox.Agent;
 
-/// <summary>Existing master/media controls remain available; portable radio/sound uses installed CLI players and native-only features report unavailable explicitly.</summary>
+/// <summary>Existing master/media controls remain available; macOS outputs come from Core Audio, Linux audio/streams from pactl, portable radio/sound uses installed CLI players, and native-only features report unavailable explicitly.</summary>
 internal sealed class PortableDeckNative(
     AudioControl audio,
     MediaMonitor media,
     Func<bool, (string Kind, string Path)?>? findPlayer = null,
     PulseDeckAudio? pulse = null,
     KdeBrightness? brightness = null,
-    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null) : IDeckNative
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null,
+    Func<IReadOnlyList<MacAudioProbe.OutputDevice>>? macOutputs = null,
+    Func<uint?>? macDefaultOutput = null,
+    Func<uint, bool>? macSetDefaultOutput = null) : IDeckNative
 {
     private const long PlayerCacheTtlMs = 15_000;
     private readonly Lock _gate = new();
@@ -20,13 +23,15 @@ internal sealed class PortableDeckNative(
     private (long At, (string Kind, string Path)? Player)? _streamPlayerCache;
 
     /// <summary>
-    /// Every device and application stream on Linux (pactl); without that backend (macOS, Linux without pactl) the system
-    /// output's master volume only. Until pactl has answered once it may have no Pulse server to talk to (PipeWire without
-    /// pipewire-pulse), so the system output stays. Once it has, a failed listing is reported unavailable rather than
-    /// falling back to the system output: panic and "Mics off" must not take a list without microphones for the full one.
+    /// Every device and application stream on Linux (pactl); on macOS the Core Audio outputs with master volume on the
+    /// selected one; without either backend (or when macOS lists no outputs) the system output's master volume only.
+    /// Until pactl has answered once it may have no Pulse server to talk to (PipeWire without pipewire-pulse), so the
+    /// system output stays. Once it has, a failed listing is reported unavailable rather than falling back to the
+    /// system output: panic and "Mics off" must not take a list without microphones for the full one.
     /// </summary>
     public DeckAudio Audio() => pulse?.Read() is { } listed ? listed
         : pulse is { HasAnswered: true } ? new(false, "The sound server did not answer (pactl)", [], [])
+        : TryMacAudio() is { } mac ? mac
         : audio.Snapshot() is { } a ? new(true, null,
             [new("default", "System output", "output", true, a.Volume, a.Muted, 0, 1, a.CanControl)], [])
         : new(false, "Audio backend is unavailable", [], []);
@@ -40,12 +45,61 @@ internal sealed class PortableDeckNative(
         // itself be named "default", and once pactl has answered every id is one of its devices
         if (pulse is not null && (id != "default" || pulse.Read() is not null || pulse.HasAnswered))
             return pulse.Device(id, volume, muted, channel);
-        if (id != "default" || channel is not null || audio.Current() is not { CanControl: true } current) return false;
+        if (!IsControllableSystemOutput(id) || channel is not null || audio.Current() is not { CanControl: true } current) return false;
         if (volume is { } v && !audio.SetVolume(v)) return false;
         return muted is not { } m || m == current.Muted || audio.ToggleMute();
     }
     public bool Session(string id, int? volume, bool? muted) => pulse?.Session(id, volume, muted) ?? false;
-    public bool DefaultDevice(string id, int? role = null) => pulse?.DefaultDevice(id, role) ?? false;
+    public bool DefaultDevice(string id, int? role = null)
+    {
+        if (pulse is not null) return pulse.DefaultDevice(id, role);
+        if (macOutputs is null || macSetDefaultOutput is null || TryParseMacId(id) is not { } macId) return false;
+        try { return macOutputs().Any(o => o.Id == macId) && macSetDefaultOutput(macId); }
+        catch { return false; }
+    }
+
+    private DeckAudio? TryMacAudio()
+    {
+        if (pulse is not null || macOutputs is null) return null;
+        try
+        {
+            var outputs = macOutputs();
+            if (outputs is not { Count: > 0 }) return null;
+            var defaultId = macDefaultOutput?.Invoke();
+            var snapshot = audio.Snapshot();
+            var devices = new DeckDevice[outputs.Count];
+            for (var i = 0; i < outputs.Count; i++)
+            {
+                var o = outputs[i];
+                var isDefault = defaultId is { } def && o.Id == def;
+                devices[i] = new DeckDevice(
+                    $"mac:{o.Id.ToString(CultureInfo.InvariantCulture)}",
+                    o.Name,
+                    "output",
+                    isDefault,
+                    isDefault && snapshot is not null ? snapshot.Volume : 0,
+                    isDefault && snapshot is not null && snapshot.Muted,
+                    0,
+                    1,
+                    isDefault && snapshot is not null && snapshot.CanControl);
+            }
+            return new(true, null, devices, []);
+        }
+        catch { return null; }
+    }
+
+    private bool IsControllableSystemOutput(string id)
+    {
+        if (id == "default") return true;
+        if (pulse is not null || macOutputs is null || TryParseMacId(id) is not { } macId) return false;
+        try { return macDefaultOutput?.Invoke() == macId; }
+        catch { return false; }
+    }
+
+    private static uint? TryParseMacId(string id) =>
+        id.StartsWith("mac:", StringComparison.Ordinal)
+        && uint.TryParse(id.AsSpan(4), NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)
+            ? parsed : null;
     /// <summary>With pactl talking to a sound server; pactl without one (PipeWire without pipewire-pulse) can't route.</summary>
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
