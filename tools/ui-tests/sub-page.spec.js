@@ -173,6 +173,40 @@ test('the settings make a page a sub page and give it to a key', async ({ page }
   expect(saved.longPress).toBe(null);
 });
 
+// a key keeps a page it can open: deleting the page it alone opens is refused, and a page gone otherwise shows as missing
+async function settingsWith(page, shortcuts) {
+  await page.addInitScript((config) => { if (!localStorage.getItem('pb-demo-config')) localStorage.setItem('pb-demo-config', config); },
+    JSON.stringify({ rules: [], pages: PAGES.slice(0, 3), shortcuts, display: {} }));
+}
+
+test('a page a key with no command opens is not deleted, and a key with a command lets it go', async ({ page }) => {
+  await settingsWith(page, [key('chat', { cmd: '', subPage: 'chat-sub' }), key('held', { subPage: 'chat-sub', subPageHold: true })]);
+  page.on('dialog', (d) => d.accept());
+  await page.goto('/settings/#pages');
+  await page.locator('.ptab').nth(1).click();
+  await page.locator('#pageSettingsBtn').click();
+  await page.locator('#pageSettings .btn.danger').click();
+  await expect(page.locator('.toast')).toContainText('chat');
+  expect(await page.evaluate(() => cfg.pages.map((p) => p.id))).toEqual(['one', 'chat-sub', 'two']);
+
+  await page.evaluate(() => { cfg.shortcuts[0].cmd = 'chat.exe'; });
+  await page.locator('#pageSettings .btn.danger').click();
+  expect(await page.evaluate(() => cfg.pages.map((p) => p.id))).toEqual(['one', 'two']);
+  expect(await page.evaluate(() => cfg.shortcuts.map((s) => [s.subPage ?? null, !!s.subPageHold]))).toEqual([[null, false], [null, false]]);
+});
+
+test('a key whose page is gone shows it as missing, and None clears it', async ({ page }) => {
+  await settingsWith(page, [key('chat', { subPage: 'gone', subPageHold: true })]);
+  await page.goto('/settings/#shortcuts');
+  await page.locator('#deck .key').first().click();
+  await expect(page.locator('#keySubPage')).toHaveValue('gone');
+  await expect(page.getByText('Only when held')).toBeVisible();
+  await page.locator('#keySubPage').selectOption('');
+  expect(await page.evaluate(() => [cfg.shortcuts[0].subPage, cfg.shortcuts[0].subPageHold])).toEqual([null, false]);
+  await expect(page.getByText('Only when held')).toHaveCount(0);
+  await expect(page.locator('#keySubPage')).toHaveValue('');
+});
+
 // the widgets of a sub page leave room for Back wherever it stands
 const clearOfBack = (page) => page.evaluate(() => {
   const b = document.querySelector('.sub-back').getBoundingClientRect();

@@ -2516,7 +2516,11 @@ function renderPageEditor() {
       h('button', { class: 'btn sm', onclick: () => { p.widgets = []; dropUpright(p); selWidget = -1; renderPageEditor(); changed(); } }, t('s.js.clear')),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn sm danger', disabled: cfg.pages.length === 1 || lastMainPage(p), onclick: () => {
+        // a key that only opens this page would be left with nothing to do, which the agent refuses on save
+        const only = cfg.shortcuts.filter((s) => p.id && s.subPage === p.id && !s.cmd);
+        if (only.length) { toast(t('s.js.pageKeysOnly', { keys: only.map((s) => s.label || s.id).join(', ') }), true); return; }
         if (!confirm(t('s.js.deletePageConfirm', { title: p.title }))) return;
+        for (const s of cfg.shortcuts) if (p.id && s.subPage === p.id) { s.subPage = null; s.subPageHold = false; }
         cfg.pages.splice(selPage, 1); selWidget = -1; renderPages(); changed();
       } }, t('s.js.deletePage'))),
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
@@ -6837,7 +6841,9 @@ function actionFields(s, upd, text, cmdIn, preset) {
       changed(); renderEditor();
     } },
       h('option', { value: '' }, t('s.k.subPageNone')),
-      ...subPages.map((p) => h('option', { value: p.id, selected: p.id === s.subPage }, plain(`${p.icon || ''} ${p.title}`)))),
+      ...subPages.map((p) => h('option', { value: p.id, selected: p.id === s.subPage }, plain(`${p.icon || ''} ${p.title}`))),
+      // a page that is gone (a new layout, an import) stays shown until the key gets another page or None
+      s.subPage && !subPages.some((p) => p.id === s.subPage) ? h('option', { value: s.subPage, selected: true }, `⚠ ${s.subPage}`) : null),
     h('span', { class: 'hint' }, t('s.k.subPageHint'))));
   if (s.subPage) {
     fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
