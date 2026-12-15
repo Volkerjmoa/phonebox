@@ -533,7 +533,6 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   *Phone mic on / off / toggle* action for Audio Profiles and Shortcuts that sets `phoneMic.enabled` like the Settings
   switch (so Android's microphone indicator goes off), and plus/minus or a slider in the Listen widget that sets the
   phone's media volume, working with `display.volumeKeys` on.
-
 - **Output icons: a picture chosen during Save** ([#1622](https://github.com/ersinkoc/phonebox/issues/1622)): a
   picture picked in the moment a Save is running is dropped without a message. Either keep the picker disabled during
   Save or ask the user to pick it again.
