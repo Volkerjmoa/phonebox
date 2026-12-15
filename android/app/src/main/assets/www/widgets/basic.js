@@ -1122,6 +1122,8 @@ W.sessions = {
     // server refuses the read while it is off, so offering the button then would only promise an error.
     const histWrap = h('div', 'wb-history');
     const histToggle = h('button', 'wb-history-toggle', tp('WorkBuddy history'));
+    histToggle.type = 'button';
+    histToggle.setAttribute('aria-expanded', 'false'); // the fold starts closed; updated on every toggle and reset (#1693)
     const histBody = h('div', 'wb-history-body');
     histBody.hidden = true;
     histWrap.append(histToggle, histBody);
@@ -1131,6 +1133,7 @@ W.sessions = {
     let histCursor = null;
     let histBeforeMs = null;
     let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
+    let histNowAt = 0; // phone's Date.now() when histNowMs was set, so ages advance between frames (#1693)
     let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
     let histPending = false; // synchronous in-flight guard: a rapid second click cannot start a parallel read
     let histFetchSeq = 0; // only the newest in-flight fetch may clear the guard (#1693)
@@ -1148,8 +1151,10 @@ W.sessions = {
       : tp('unknown');
     const histRow = (r) => {
       // The row's age is measured against the agent's clock from this answer's `now`, never against the phone's:
-      // a clock the user set wrong must not turn a fresh chat into "2h ago". #1693
-      const diff = Math.max(0, histNowMs - (r.since || 0));
+      // a clock the user set wrong must not turn a fresh chat into "2h ago". Elapsed phone time is added so the
+      // age advances between frames without relying on the agent's clock being polled again. #1693
+      const elapsed = histNowAt ? Date.now() - histNowAt : 0;
+      const diff = Math.max(0, (histNowMs + elapsed) - (r.since || 0));
       const when = !r.since ? '' : diff < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(diff) });
       const row = h('div', 'sess ' + r.status + ' wb-hist-row',
         h('span', 'st'),
@@ -1189,7 +1194,7 @@ W.sessions = {
     };
     const histRender = (data, append, gen) => {
       if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
-      if (Number(data.now)) histNowMs = Number(data.now); // set before the rows are built: they read it for their age
+      if (Number(data.now)) { histNowMs = Number(data.now); histNowAt = Date.now(); } // set before the rows are built: they read it for their age
       if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
       if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
       if (!append) histRows.clear(); // a fresh first page replaces everything read before
@@ -1263,6 +1268,7 @@ W.sessions = {
       histOpen = !histOpen;
       histBody.hidden = !histOpen;
       histWrap.classList.toggle('open', histOpen);
+      histToggle.setAttribute('aria-expanded', String(histOpen)); // screen-reader users can tell whether the section is open (#1693)
       if (histOpen && !histLoaded) { histLoaded = true; histFetch(false); }
     });
     histWrap.hidden = true; // revealed in update() only while WorkBuddy sessions are on
@@ -1509,6 +1515,7 @@ W.sessions = {
         const wbOn = cfg.workBuddy?.sessions === true;
         if (!wbOn && histLoaded) {
           histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
+          histToggle.setAttribute('aria-expanded', 'false');
         }
         // Title sharing governs whether the agent sends chat titles at all. A flip invalidates everything read
         // under the old switch: bump the generation so an in-flight answer is dropped, forget the rows (which may
@@ -1525,12 +1532,13 @@ W.sessions = {
           histBody.replaceChildren();
           // a title flip supersedes the older answer on purpose: force past the in-flight guard (#1693)
           if (histOpen) { histLoaded = true; histFetch(false, null, true); }
-        } else if (histOpen && histLoaded && histRows.size) {
+        } else if (histOpen && histRows.size) {
           // A live chat's row is hidden, not dropped: when it leaves the live list its kept
           // history row must come back without a refetch. Nothing else repaints the fold on a
           // frame, so this is the one place visibility is reconciled — the rows are already
           // in the map, so the repaint only rebuilds a handful of DOM nodes and carries the
-          // trailing button over. #1693
+          // trailing button over. This runs even when histLoaded is false (e.g. after a failed
+          // append): the rows already read stay visible and their live/hidden state stays current. #1693
           histPaint(histBody.querySelector('.wb-history-more'), null);
         }
         histWrap.hidden = !wbOn;
