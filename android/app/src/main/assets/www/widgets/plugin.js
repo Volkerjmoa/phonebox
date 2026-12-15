@@ -70,7 +70,7 @@ after(e,function(no){if(no&&s)s.no=1})},{capture:true,passive:true});
 addEventListener('touchmove',function(e){var s=sw;if(e.touches.length!==1)sw=null;after(e,function(no){if(no&&s)s.no=1})},{capture:true,passive:true});
 addEventListener('touchcancel',function(){sw=null},{capture:true,passive:true});
 addEventListener('touchend',function(e){var s=sw,t=Date.now();sw=null;if(!s||e.changedTouches.length!==1)return;var dx=e.changedTouches[0].screenX-s.x,dy=e.changedTouches[0].screenY-s.y;
-after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3)clearTimeout(tt);port.postMessage({k:'swipe',dir:dx<0?1:-1})})},{capture:true,passive:true});
+after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3){clearTimeout(tt);port.postMessage({k:'swipe',dir:dx<0?1:-1})}})},{capture:true,passive:true});
 addEventListener('pagehide',function(){if(asking){asking=false;port.postMessage({k:'attention',on:false})}});
 parent.postMessage({pbp:'hello',t:T},'*',[ch.port2]);
 var me=document.currentScript;if(me&&me.parentNode)me.parentNode.removeChild(me);

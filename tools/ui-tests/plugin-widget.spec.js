@@ -538,6 +538,31 @@ test('a real tap resets the idle timer, once in three seconds; swipes after it a
   expect(await curPageOf(page)).toBe(1);
 });
 
+// The prelude reports a swipe only when the move is long, quick and mostly sideways: a tap and a vertical drag are not one.
+test.describe('touch', () => {
+test.use({ hasTouch: true });
+test('a tap and a vertical drag inside a plugin frame with the swipe option on do not turn the page', async ({ page }) => {
+  await open(page, { pages: twoPages, bundleFor: swipeBundle });
+  const frame = await pluginFrame(page);
+  await expect.poll(() => frame.evaluate(() => typeof window.__send)).toBe('function');
+  await page.waitForTimeout(1500);
+  const b = await page.locator('.w-plugin iframe.plugin-frame').first().boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const at = (x, y) => [{ x: Math.round(x), y: Math.round(y), id: 1 }];
+  const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(cx, cy) });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(400);
+  expect(await curPageOf(page)).toBe(0); // a tap
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(cx, cy - 30) });
+  for (let i = 1; i <= 6; i++) { await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(cx + 2, cy - 30 + i * 10) }); await page.waitForTimeout(16); }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await page.waitForTimeout(400);
+  expect(await curPageOf(page)).toBe(0); // a vertical drag
+  await cdp.detach();
+});
+});
+
 test('a goto to another page is heard (to the page already shown it is not: see the test above)', async ({ page }) => {
   await open(page, { pages: twoPages, bundleFor: swipeBundle });
   const frame = await pluginFrame(page);
