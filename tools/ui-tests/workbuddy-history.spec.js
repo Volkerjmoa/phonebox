@@ -327,3 +327,28 @@ test('rapid Retry clicks issue one request, disable the button, and re-enable it
   await retry.click();
   await expect.poll(() => page.evaluate(() => window.__histCount)).toBe(3);
 });
+
+test('a live-frame repaint keeps the focus on Load more', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { items: [{ id: 'f1', status: 'completed', title: 'F', agoMin: 1 }], next: 'c:2000:f1' },
+  ]);
+  await page.locator('.wb-history-toggle').click();
+  const more = page.locator('.wb-history-more');
+  await expect(more).toHaveText('Load more');
+
+  // a keyboard user holds the focus on the Load more control, then a live
+  // frame reconciles the fold: update() repaints through histPaint on every
+  // frame the fold has rows, and even a reused node loses focus through
+  // replaceChildren's DOM removal steps. #1693
+  await more.focus();
+  await expect(more).toBeFocused();
+  await page.evaluate(async () => {
+    const { D, emit } = await import('/panel/main.js');
+    D.work.sessions = []; // membership changes, so the reconciliation repaint runs
+    emit('tick');
+  });
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(more).toBeFocused(); // Enter must still reach Load more
+});
