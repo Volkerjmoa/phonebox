@@ -2927,7 +2927,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 @container (max-height: 150px) { .w-games .gm-chart, .w-games .gm-sys, .w-games .gm-totals { display: none; } }
 @container (max-width: 740px) {
   .w-games .gm-tabs { display: flex; }
-  .w-games .gm-body { flex-direction: column; overflow: hidden; }
+  .w-games .gm-body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   .w-games .gm-col { width: auto; flex: none; }
   .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys { display: none; }
   .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol { display: flex; }

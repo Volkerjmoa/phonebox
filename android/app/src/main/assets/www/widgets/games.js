@@ -391,8 +391,10 @@ W.games = {
       }
 
       // narrow containers: session / play time / pc tabs, like the add-on's portrait layout
+      if ((tab === 'totals' && !totalsOn) || (tab === 'pc' && !hardwareOn)) tab = 'session';
       const tabs = h('div', 'gm-tabs');
-      for (const [value, label] of [['session', t('w.games.sessionTab')], ['totals', t('w.games.playTime')], ['pc', t('w.games.pc')]]) {
+      const tabList = [['session', t('w.games.sessionTab')], ...(totalsOn ? [['totals', t('w.games.playTime')]] : []), ...(hardwareOn ? [['pc', t('w.games.pc')]] : [])];
+      for (const [value, label] of tabList) {
         const b = h('button', 'gm-tab' + (tab === value ? ' on' : ''));
         b.type = 'button';
         b.dataset.fk = 'tab:' + value;

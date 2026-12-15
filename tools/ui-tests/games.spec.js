@@ -45,7 +45,15 @@ test('a playing game shows its name, FPS, lows and session time', async ({ page 
   await expect(w.locator('.gm-kpi-value').first()).toHaveText('120');
   await expect(w.locator('.gm-timer')).toContainText('1:35');
   await expect(w.locator('.gm-chart canvas')).toBeVisible();
-  await expect.poll(() => w.locator('.gm-canvas').evaluate((cv) => cv.width)).toBeGreaterThan(0);
+  // painted pixels, not just a sized canvas: a throwing gradient leaves the width set and the chart blank
+  await expect.poll(() => w.locator('.gm-canvas').evaluate((cv) => {
+    const ctx = cv.getContext('2d');
+    if (!ctx || !cv.width) return 0;
+    const data = ctx.getImageData(0, 0, cv.width, cv.height).data;
+    let painted = 0;
+    for (let i = 3; i < data.length; i += 4) if (data[i] > 0) painted++;
+    return painted;
+  })).toBeGreaterThan(100);
 });
 
 test('a narrow widget switches sections with tabs', async ({ page }) => {
