@@ -92,4 +92,27 @@ public sealed class AfterburnerSensorsTests
         Assert.Equal(((double?)null, (double?)null), AfterburnerSensors.Parse(mem));
         Assert.Equal(((double?)null, (double?)null), AfterburnerSensors.Parse(mem.AsSpan(0, 16)));
     }
+
+    [Fact]
+    public void TheHeaderAloneTellsHowMuchToRead()
+    {
+        var mem = Memory(
+            new Entry("CPU temperature", 55f, AfterburnerSensors.SrcCpuTemp),
+            new Entry("CPU power", 80f, AfterburnerSensors.SrcCpuPower));
+        Assert.Equal(mem.Length, AfterburnerSensors.Length(mem.AsSpan(0, AfterburnerSensors.HeaderLength)));
+        Assert.Null(AfterburnerSensors.Length(mem.AsSpan(0, AfterburnerSensors.HeaderLength - 1)));
+    }
+
+    [Theory]
+    [InlineData(12, 1025u)]                                // more entries than any Afterburner has (1024)
+    [InlineData(16, 100u)]                                 // entries too small for the data fields
+    [InlineData(16, 1024u * 1024)]                         // or absurdly large
+    [InlineData(8, 16u)]                                   // a header smaller than v2.0's
+    public void AnImplausibleHeaderAsksForNothing(int field, uint value)
+    {
+        var mem = Memory(new Entry("CPU temperature", 55f, AfterburnerSensors.SrcCpuTemp));
+        BinaryPrimitives.WriteUInt32LittleEndian(mem.AsSpan(field), value);
+        Assert.Null(AfterburnerSensors.Length(mem));
+        Assert.Equal(((double?)null, (double?)null), AfterburnerSensors.Parse(mem));
+    }
 }
