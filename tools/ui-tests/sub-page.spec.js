@@ -154,6 +154,7 @@ test('the settings make a page a sub page and give it to a key', async ({ page }
     JSON.stringify({ rules: [], pages, shortcuts: [{ ...key('chat'), longPress: 'held' }, key('held')], display: { homePage: 'chat-sub' } }));
   await page.goto('/settings/#pages');
   await page.locator('.ptab').nth(1).click();
+  await page.locator('#pageSettingsBtn').click(); // the switch is under Page settings, which stays open from page to page
   const sub = page.getByRole('checkbox', { name: 'Sub page' });
   await sub.evaluate((el) => el.click());
   await expect(page.locator('.ptab .pt-num').nth(1)).toHaveText('↳');

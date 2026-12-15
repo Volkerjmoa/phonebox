@@ -224,6 +224,7 @@ W.media = {
     box.innerHTML = mediaHtml();
     box.classList.toggle('media-centered', o.align === 'center');
     box.classList.toggle('media-artwork-fit', o.artworkFit === 'fit');
+    box.classList.toggle('media-no-volume', o.showVolume === false); // the volume row and its mute button stay out
     const q = (s) => box.querySelector(s);
     const perApp = o.volume === true; // the app's own volume only when this widget opts in (off by default: master volume)
     const source = ['auto', 'auto-phone', 'phone', 'pc'].includes(o.source) ? o.source : 'auto';
@@ -2218,19 +2219,26 @@ W.pagebuttons = {
     if (o.title) box.append(h('div', 'w-title', o.title));
     box.append(list);
     let shown = '';
+    // Own button texts: lines of "page=title", where the page is its name, its number or its id (#1710).
+    const names = new Map();
+    for (const line of Array.isArray(o.labels) ? o.labels : []) {
+      const at = String(line).indexOf('=');
+      if (at > 0 && String(line).slice(at + 1).trim()) names.set(String(line).slice(0, at).trim().toLowerCase(), String(line).slice(at + 1).trim());
+    }
+    const nameOf = (p, i) => names.get(String(p.title || '').trim().toLowerCase()) || names.get(String(i + 1)) || names.get(String(p.id || '').toLowerCase()) || p.title || `${i + 1}`;
     const render = () => {
       const ids = Array.isArray(o.ids) ? o.ids : [];
       const all = pages.map((p, i) => ({ p, i }));
       let items = all.filter(({ p, i }) => (ids.length ? ids.includes(p.id) : i < mainCount)); // a sub page only when ticked
       if (!items.length) items = all.slice(0, mainCount); // the ticked pages are gone: show them all
-      const key = items.map(({ p, i }) => `${i}:${p.id}:${p.icon || ''}:${p.title}`).join('|');
+      const key = items.map(({ p, i }) => `${i}:${p.id}:${p.icon || ''}:${p.title}:${nameOf(p, i)}`).join('|');
       if (key !== shown) {
         shown = key;
         list.replaceChildren(...items.map(({ p, i }) => {
-          const b = h('button', 'pgb-b', p.icon ? h('span', 'pgb-i', rich(p.icon)) : null, h('span', 'pgb-t', p.title || `${i + 1}`));
+          const b = h('button', 'pgb-b', p.icon ? h('span', 'pgb-i', rich(p.icon)) : null, h('span', 'pgb-t', nameOf(p, i)));
           b.type = 'button';
           b.dataset.i = i;
-          b.setAttribute('aria-label', `${i + 1} · ${p.title || ''}`);
+          b.setAttribute('aria-label', `${i + 1} · ${nameOf(p, i)}`);
           b.onclick = (e) => { e.stopPropagation(); haptic(); gotoPageRef(i + 1); };
           return b;
         }));
