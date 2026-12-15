@@ -3018,11 +3018,11 @@ export function frameSwipe(dir) {
   noteFrameTouch();
   if (curPage >= mainCount) return; // a swipe on a sub page goes nowhere
   const base = navBase() < mainCount ? navBase() : curPage;
-  if (ringOn()) { ringCenter(); goPage((base + dir + mainCount) % mainCount); return; }
+  if (ringOn()) { ringCenter(); goPage((base + dir + mainCount) % mainCount, false, true); return; }   // raw: a swipe slides, it never fades
   const i = base + dir;
   if (i < 0) wrapTo(mainCount - 1, -1);
   else if (i >= mainCount) wrapTo(0, 1);
-  else goPage(i);
+  else goPage(i, false, true);
 }
 /** The width of one page: the pager's, which a docked side page bar makes narrower than the window. */
 const pageWidth = () => pager.clientWidth || window.innerWidth;
@@ -3115,7 +3115,8 @@ const pageAnimation = () => {
   const mode = cfg.display?.pageAnimation;
   return mode === 'fade' || mode === 'zoom' ? mode : 'slide';
 };
-export function goPage(i, instant = false, raw = false) {
+export function goPage(i, instant = false, raw = false, auto = false) {
+  const pausedAtStart = pagePaused;   // for an automatic move: a pause started during its fade drops it (softGo's guard)
   i = Math.max(0, Math.min(pages.length - 1, i));
   // a sub page lies over the ordinary pages instead of beside them, so there is nothing to slide past
   const sub = i >= mainCount;
@@ -3147,7 +3148,8 @@ export function goPage(i, instant = false, raw = false) {
   // come back in. A swipe's own landing (wrapTo, raw) keeps its slide, the smooth scroll below keeps slide's, and
   // a sub page (or the way back from one) stays the instant move main gives it: it lies over the pages, not beside them.
   const anim = pageAnimation();
-  if (!raw && !sub && curPage < mainCount && i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function' && !pageJumping) {
+  if (!raw && !sub && curPage < mainCount && i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function') {
+    cancelPageJump();   // a newer request retargets the animation instead of sliding/jumping past a running one
     pageJumping = true;
     pageJumpTarget = i;
     const gen = ++pageJumpGen;
@@ -3157,6 +3159,10 @@ export function goPage(i, instant = false, raw = false) {
     pageJumpOut = out;
     const swap = () => {
       if (gen !== pageJumpGen) return;   // a newer jump (or a swipe) already landed: this landing is stale
+      if (auto && !pausedAtStart && pagePaused) {   // paused during the fade-out: drop the automatic switch, keep the pause
+        pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; out.cancel();
+        return;
+      }
       jump();
       const back = pager.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }],
         { duration: 180, easing: 'ease-out' });
@@ -3285,7 +3291,7 @@ function idleDue() {
 function softGo(i) {
   if (i === curPage) return;
   // with Fade/Zoom selected goPage's own animation is the transition, near or far; slide keeps the paths below
-  if (scrollBehavior() === 'auto' || pageAnimation() !== 'slide' || slotGap(i, curPage) === 1) { goPage(i, slotGap(i, curPage) > 1); return; }
+  if (scrollBehavior() === 'auto' || pageAnimation() !== 'slide' || slotGap(i, curPage) === 1) { goPage(i, slotGap(i, curPage) > 1, false, true); return; }
   pager.classList.add('fade');
   const pausedBefore = pagePaused; // the Back key goes home through here while paused, and that must still work
   setTimeout(() => {

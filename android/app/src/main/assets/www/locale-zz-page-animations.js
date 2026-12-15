@@ -24,5 +24,5 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "cs": { "strings": { "s.pageSwitch.animation": "Animace změny stránky", "s.pageSwitch.animation.slide": "Posun", "s.pageSwitch.animation.fade": "Vyblednutí", "s.pageSwitch.animation.zoom": "Přiblížení" } },
   "ar": { "strings": { "s.pageSwitch.animation": "رسوم حركة تبديل الصفحة", "s.pageSwitch.animation.slide": "انزلاق", "s.pageSwitch.animation.fade": "تلاشٍ", "s.pageSwitch.animation.zoom": "تكبير" } },
   "fa": { "strings": { "s.pageSwitch.animation": "انیمیشن تغییر صفحه", "s.pageSwitch.animation.slide": "لغزش", "s.pageSwitch.animation.fade": "محو شدن", "s.pageSwitch.animation.zoom": "بزرگ‌نمایی" } },
-  "zh-Hant": { "strings": { "s.pageSwitch.animation": "頁面切換動畫", "s.pageSwitch.animation.slide": "滑動", "s.pageSwitch.animation.fade": "淡入淡出", "s.pageSwitch.animation.zoom": "縮放" } },
+  "zh-Hant": { "strings": { "s.pageSwitch.animation": "頁面切換動畫", "s.pageSwitch.animation.slide": "滑動", "s.pageSwitch.animation.fade": "淡入淡出", "s.pageSwitch.animation.zoom": "縮放" } }
 }));

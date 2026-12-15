@@ -91,6 +91,48 @@ test('fade with pages in a ring lands in the ring slot and wraps', async ({ page
   await expect.poll(async () => (await pagerStyle(page)).opacity).toBe('1');
 });
 
+test('a second dot tap during the fade-out retargets the animation', async ({ page }) => {
+  await show(page, 'fade');
+  await page.evaluate(() => {
+    const dots = document.querySelectorAll('#dots .dot');
+    dots[2].click();   // starts fading to page 3
+    dots[1].click();   // retargets to page 2 before the first fade-out lands
+  });
+  await expect.poll(() => activeDot(page)).toBe(1);
+  await page.waitForTimeout(600);
+  expect(await activeDot(page)).toBe(1);
+  await expect.poll(async () => (await pagerStyle(page)).opacity).toBe('1');
+});
+
+test('a frame swipe still slides with fade selected', async ({ page }) => {
+  await show(page, 'fade');
+  const fading = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    m.frameSwipe(1);
+    return document.getElementById('pager').getAnimations()
+      .some((a) => a.effect?.getKeyframes?.().some((k) => k.opacity === '0'));
+  });
+  expect(fading).toBe(false);
+  await expect.poll(() => activeDot(page)).toBe(1);
+});
+
+test('pausing during an automatic fade drops the switch and keeps the pause', async ({ page }) => {
+  await show(page, 'fade');
+  // one JS task: an automatic move starts, then Page pause comes on inside its fade-out window
+  await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    m.goPage(2, true, false, true);
+    m.setPagePaused(true);
+  });
+  await page.waitForTimeout(600);
+  expect(await activeDot(page)).toBe(0);
+  expect(await page.evaluate(async () => (await import('/panel/main.js')).pagePaused)).toBe(true);
+  await expect.poll(async () => (await pagerStyle(page)).opacity).toBe('1');
+  // explicit manual navigation while paused still works (and lifts the pause, as before)
+  await page.locator('#dots .dot').nth(1).click();
+  await expect.poll(() => activeDot(page)).toBe(1);
+});
+
 test('the default slide still lands on the jumped-to page', async ({ page }) => {
   await show(page, 'slide');
   await page.locator('#dots .dot').nth(2).click();
