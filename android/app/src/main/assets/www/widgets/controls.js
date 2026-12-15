@@ -1,4 +1,4 @@
-import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
@@ -305,10 +305,10 @@ function outputIcon(button, value) {
     button.replaceChildren(picture, h('span', '', button.textContent));
   };
   if (/^[a-f0-9]{64}$/.test(value)) {
-    const img = new Image();
-    img.alt = '';
-    img.onload = () => show(img);
-    img.src = API + '/shortcuts/icon?output=true&id=' + value;
+    loadPanelPicture(button, API + '/shortcuts/icon?output=true&id=' + value, img => {
+      img.alt = '';
+      show(img);
+    });
   } else {
     const name = emojiIcon(value);
     if (typeof name === 'string') show(icon(name));
