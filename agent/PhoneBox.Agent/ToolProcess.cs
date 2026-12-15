@@ -10,7 +10,18 @@ internal static class ToolProcess
         var names = OperatingSystem.IsWindows() ? new[] { tool + ".exe", tool } : [tool];
         var dirs = (Environment.GetEnvironmentVariable("PATH") ?? "").Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries)
             .Concat(OperatingSystem.IsWindows() ? [] : new[] { "/opt/homebrew/bin", "/usr/local/bin", "/usr/bin" });
-        return dirs.SelectMany(d => names.Select(n => Path.Combine(d.Trim('"', ' '), n))).FirstOrDefault(File.Exists);
+        // A file that cannot be started (no execute bit) is skipped, as when the system walks PATH, and a relative PATH entry
+        // gives an absolute path, so the result does not depend on the working directory when it is started later.
+        var found = dirs.SelectMany(d => names.Select(n => Path.Combine(d.Trim('"', ' '), n))).FirstOrDefault(CanStart);
+        return found is null ? null : Path.GetFullPath(found);
+    }
+
+    private static bool CanStart(string path)
+    {
+        if (!File.Exists(path)) return false;
+        if (OperatingSystem.IsWindows()) return true;
+        try { return (File.GetUnixFileMode(path) & (UnixFileMode.UserExecute | UnixFileMode.GroupExecute | UnixFileMode.OtherExecute)) != 0; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
     internal sealed record Result(int ExitCode, string Output, string Error);
