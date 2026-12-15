@@ -111,7 +111,8 @@ public static class WorkBuddyTaskUsage
     internal static Func<string, IEnumerable<string>> EnumerateFilesInDir { get; set; } =
         dir => Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
     internal static Func<string, IEnumerable<string>> EnumerateSubDirs { get; set; } =
-        dir => Directory.EnumerateDirectories(dir);
+        dir => Directory.EnumerateDirectories(dir)
+            .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0); // skip directory links that could cycle (#1696)
 
     /// <summary>The transcript of one session, or null when the projects tree holds no such file.
     /// The index is keyed by home so a test's temporary tree cannot answer a lookup for the real one.</summary>
@@ -210,8 +211,10 @@ public static class WorkBuddyTaskUsage
                     if (day.StartsWith(month, StringComparison.Ordinal)) monthAcc.Add(tokens, credit);
                     if (name is { Length: > 0 })
                     {
-                        var model = WorkBuddyUsage.Clip(name);
-                        if (!byModel.TryGetValue(model, out var acc)) byModel[model] = acc = new Acc();
+                        // Group by the original name first, then clip for display below,
+                        // so two different models whose paths clip to the same last segment
+                        // are not merged into one line (#1696).
+                        if (!byModel.TryGetValue(name, out var acc)) byModel[name] = acc = new Acc();
                         acc.Add(tokens, credit);
                     }
                 }
@@ -220,7 +223,7 @@ public static class WorkBuddyTaskUsage
 
         // A transcript with no billable turn is still a task we found — it answers with three
         // zero periods and no models, not "unavailable" (that word is for a file we could not read).
-        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(kv.Key, kv.Value.Calls, kv.Value.Tokens,
+        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(WorkBuddyUsage.Clip(kv.Key), kv.Value.Calls, kv.Value.Tokens,
                 double.IsFinite(kv.Value.Credit) ? kv.Value.Credit : 0d)) // like the periods: an overflowed sum is not a number to send
             .OrderByDescending(m => m.Tokens).Take(MaxModels).ToList();
         return new WorkBuddyTaskUsageResult(true, true, true,
