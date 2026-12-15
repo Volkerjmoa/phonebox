@@ -250,6 +250,31 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
     }
 
     [Fact]
+    public void AnOverflowedModelCreditIsSentAsZero()
+    {
+        // Two billable turns of the same model can each carry a credit near double's
+        // ceiling; their sum overflows to +Infinity, and a non-finite number would
+        // make the endpoint's JSON invalid. The periods already send 0 for an
+        // overflowed credit — a model line must do the same, without touching a
+        // valid total. (The model name still reaches the list: it is only the credit
+        // that has no finite value to send.)
+        const string sid = "ffff0f0f-ffff-4fff-8fff-ffffffffffff";
+        Write(sid,
+            Turn("glm", 10, 1.5e308, "2026-12-14"),
+            Turn("glm", 10, 1.5e308, "2026-12-14"));
+
+        var u = Read(sid).Usage!;
+        Assert.Equal(2, u.AllTime.Calls);
+        var model = Assert.Single(u.Models);
+        Assert.Equal("glm", model.Name);
+        Assert.Equal(20, model.Tokens);
+        Assert.Equal(0d, model.Credit);
+        Assert.Equal(0d, u.AllTime.Credit); // the periods behave the same, as before
+        // and the result still serializes: no Infinity anywhere in the JSON
+        Assert.DoesNotContain("Infinity", JsonSerializer.Serialize(u));
+    }
+
+    [Fact]
     public void ASecondsTimestampIsScaledToMilliseconds()
     {
         // Nothing in a transcript record pins the timestamp's unit. A transcript that

@@ -220,7 +220,8 @@ public static class WorkBuddyTaskUsage
 
         // A transcript with no billable turn is still a task we found — it answers with three
         // zero periods and no models, not "unavailable" (that word is for a file we could not read).
-        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(kv.Key, kv.Value.Calls, kv.Value.Tokens, kv.Value.Credit))
+        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(kv.Key, kv.Value.Calls, kv.Value.Tokens,
+                double.IsFinite(kv.Value.Credit) ? kv.Value.Credit : 0d)) // like the periods: an overflowed sum is not a number to send
             .OrderByDescending(m => m.Tokens).Take(MaxModels).ToList();
         return new WorkBuddyTaskUsageResult(true, true, true,
             new WorkBuddyTaskUsageSummary(
