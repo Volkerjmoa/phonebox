@@ -33,6 +33,10 @@ internal static class ToolProcess
     public static async Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, string? stdin)
     {
         ct.ThrowIfCancellationRequested();
+        // A Finder-launched macOS app (and a Linux user service) gets a short PATH without Homebrew's folders, so a bare tool
+        // name such as "gh" would not start although it works in a terminal (#1770). Find() also looks in the usual folders.
+        if (!OperatingSystem.IsWindows() && start.FileName.Length > 0 && !start.FileName.Contains('/') && Find(start.FileName) is { } found)
+            start.FileName = found;
         RefuseAdbWhileSessionEnds(start.FileName);
         start.UseShellExecute = false;
         start.CreateNoWindow = true;
