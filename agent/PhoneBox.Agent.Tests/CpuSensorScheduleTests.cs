@@ -25,7 +25,7 @@ public sealed class CpuSensorScheduleTests
         schedule.LhmAnswered();
         Assert.False(schedule.LhmDown);
         Assert.True(schedule.AskLhm(Start));
-        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(afterburnerRead: false));
+        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(Start, afterburnerRead: false));
     }
 
     [Fact]
@@ -34,7 +34,7 @@ public sealed class CpuSensorScheduleTests
         var schedule = new CpuSensorSchedule();
         Assert.False(schedule.LhmFailed(Start));
         Assert.False(schedule.LhmDown);
-        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(afterburnerRead: false));
+        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(Start, afterburnerRead: false));
         schedule.LhmAnswered();
         // the count starts over after an answer
         for (var i = 1; i < SystemMonitor.LhmKeepFailures; i++) Assert.False(schedule.LhmFailed(Start));
@@ -46,7 +46,7 @@ public sealed class CpuSensorScheduleTests
     {
         var schedule = Down();
         Assert.True(schedule.LhmDown);
-        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(afterburnerRead: true));
+        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(Start, afterburnerRead: true));
         Assert.False(schedule.AskLhm(Start + TimeSpan.FromSeconds(2)));
         Assert.False(schedule.AskLhm(Start + TimeSpan.FromSeconds(29)));
     }
@@ -55,8 +55,21 @@ public sealed class CpuSensorScheduleTests
     public void WithoutAfterburnerEitherTheLoopWaitsThirtySeconds()
     {
         var schedule = Down();
-        Assert.Equal(CpuSensorSchedule.Slow, schedule.Delay(afterburnerRead: false));
+        Assert.Equal(CpuSensorSchedule.Slow, schedule.Delay(Start, afterburnerRead: false));
         Assert.True(schedule.AskLhm(Start + CpuSensorSchedule.Slow));
+    }
+
+    [Fact]
+    public void AfterburnerStoppingDoesNotPutOffTheNextLibreHardwareMonitorTry()
+    {
+        var schedule = Down();
+        // Afterburner had readings until 28 s, then none: the wait ends at the 30 s try, not 30 s later
+        Assert.Equal(TimeSpan.FromSeconds(2), schedule.Delay(Start + TimeSpan.FromSeconds(28), afterburnerRead: false));
+        Assert.Equal(TimeSpan.Zero, schedule.Delay(Start + TimeSpan.FromSeconds(31), afterburnerRead: false));
+        Assert.True(schedule.AskLhm(Start + CpuSensorSchedule.Slow));
+        // that try fails too: Afterburner without readings is asked again with it, 30 s later
+        Assert.False(schedule.LhmFailed(Start + CpuSensorSchedule.Slow));
+        Assert.Equal(CpuSensorSchedule.Slow, schedule.Delay(Start + CpuSensorSchedule.Slow, afterburnerRead: false));
     }
 
     [Fact]
@@ -78,7 +91,7 @@ public sealed class CpuSensorScheduleTests
         schedule.LhmAnswered();
         Assert.False(schedule.LhmDown);
         Assert.True(schedule.AskLhm(Start + TimeSpan.FromSeconds(1)));
-        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(afterburnerRead: false));
+        Assert.Equal(CpuSensorSchedule.Fast, schedule.Delay(Start, afterburnerRead: false));
         // and goes down again only after as many failures as the first time
         for (var i = 1; i < SystemMonitor.LhmKeepFailures; i++) Assert.False(schedule.LhmFailed(Start));
         Assert.True(schedule.LhmFailed(Start));

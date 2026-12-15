@@ -622,7 +622,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
                 else (_cpuTemp, _cpuPower) = (temp, power);
                 _sensorSource = afterburnerRead ? "afterburner" : null;
             }
-            await Task.Delay(schedule.Delay(afterburnerRead), ct);
+            await Task.Delay(schedule.Delay(DateTime.UtcNow, afterburnerRead), ct);
         }
 #endif
     }

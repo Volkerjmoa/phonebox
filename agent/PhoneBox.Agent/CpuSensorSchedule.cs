@@ -42,6 +42,14 @@ internal struct CpuSensorSchedule
         return true;
     }
 
-    /// <summary>The wait before the next round, given whether Afterburner had readings in this one.</summary>
-    public readonly TimeSpan Delay(bool afterburnerRead) => !LhmDown || afterburnerRead ? Fast : Slow;
+    /// <summary>
+    /// The wait before the next round, given whether Afterburner had readings in this one. Without them it is 30 s, but
+    /// never past the next LibreHardwareMonitor try, so Afterburner stopping just before that try does not put it off.
+    /// </summary>
+    public readonly TimeSpan Delay(DateTime now, bool afterburnerRead)
+    {
+        if (!LhmDown || afterburnerRead) return Fast;
+        var untilLhm = _nextLhmTry - now;
+        return untilLhm <= TimeSpan.Zero ? TimeSpan.Zero : untilLhm < Slow ? untilLhm : Slow;
+    }
 }
