@@ -103,3 +103,29 @@ test('an output picture is previewed locally and only its id is stored', async (
   await expect(toggle.locator('img')).toHaveAttribute('src', /^blob:/);
   expect(await page.evaluate(() => window.__w.options)).toEqual({ outputIcons: { speaker: 'a'.repeat(64) } });
 });
+
+test('output uploads infer missing or generic types from supported extensions only', async ({ page }) => {
+  await editor(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.uploadTypes = [];
+    window.fetch = (url, init) => {
+      if (url !== '/api/settings/output-icon') return original(url, init);
+      window.uploadTypes.push(new Request(url, init).headers.get('Content-Type'));
+      return Promise.resolve(new Response(JSON.stringify({ id: 'a'.repeat(64) })));
+    };
+  });
+  const probe = await inspect(page, { type: 'audio-outputs', options: {} });
+  const toggle = probe.getByRole('button', { name: /Desk speakers/ });
+  for (const [name, type] of [['a.PNG', ''], ['b.webp', 'application/octet-stream'], ['c.svg', ''], ['d.png', 'text/plain'], ['e.txt', '']]) {
+    await toggle.click();
+    await probe.locator('.output-picker:not([hidden]) input[type=file]').evaluate((input, file) => {
+      const data = new DataTransfer();
+      data.items.add(new File(['sample'], file.name, { type: file.type }));
+      input.files = data.files;
+      input.dispatchEvent(new Event('change'));
+    }, { name, type });
+    await expect(toggle).toBeEnabled();
+  }
+  expect(await page.evaluate(() => window.uploadTypes)).toEqual(['image/png', 'image/webp', 'image/svg+xml', 'text/plain', null]);
+});
