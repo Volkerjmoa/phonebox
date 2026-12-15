@@ -1,4 +1,4 @@
-import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
@@ -296,6 +296,25 @@ function audioView(box, options, mode) {
   };
 }
 
+// Keep the original text-only button until a picture loads. Neither a missing file nor an unknown
+// icon should cost the user the device label or leave a broken image in the chooser.
+function outputIcon(button, value) {
+  if (typeof value !== 'string' || !value) return;
+  const show = picture => {
+    button.classList.add('deck-output-icon');
+    button.replaceChildren(picture, h('span', '', button.textContent));
+  };
+  if (/^[a-f0-9]{64}$/.test(value)) {
+    const img = new Image();
+    img.alt = '';
+    img.onload = () => show(img);
+    img.src = API + '/shortcuts/icon?output=true&id=' + value;
+  } else {
+    const name = emojiIcon(value);
+    if (typeof name === 'string') show(icon(name));
+  }
+}
+
 function chooser(box, options, which) {
   const layout = ['horizontal', 'grid', 'vertical'].includes(options.layout) ? options.layout : 'vertical';
   const list = h('div', `deck-list deck-chooser deck-chooser-${layout}`); box.append(list);
@@ -339,6 +358,7 @@ function chooser(box, options, which) {
         signature = '';
       }, item.name);
       b.title = item.name;
+      if (which === 'output') outputIcon(b, options.outputIcons?.[item.id]);
       b.classList.toggle('selected', item.id === chosen); b.setAttribute('aria-pressed', String(item.id === chosen)); return b;
     }));
   };

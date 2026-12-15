@@ -63,3 +63,43 @@ test('when the agent does not answer, the saved devices are still listed and kep
   await expect(probe.getByRole('checkbox')).toHaveCount(1);
   expect(await saved(page)).toEqual(['headphones']);
 });
+
+test('output icons can be changed and removed independently of the device filter', async ({ page }) => {
+  await editor(page);
+  const probe = await inspect(page, { type: 'audio-outputs', options: { outputIcons: { unplugged: '📺' } } });
+  const open = name => probe.getByRole('button', { name: new RegExp(name) }).click();
+  const icons = () => page.evaluate(() => window.__w.options.outputIcons);
+  await expect(probe.getByRole('checkbox', { name: 'Unavailable: unplugged' })).not.toBeChecked();
+  await open('Headphones');
+  await probe.getByRole('button', { name: '🎧' }).click();
+  expect(await icons()).toEqual({ unplugged: '📺', headphones: '🎧' });
+  expect(await saved(page)).toBeUndefined();
+  await probe.getByRole('checkbox', { name: 'Desk speakers' }).check();
+  await open('unplugged');
+  await probe.getByRole('button', { name: 'Remove' }).click();
+  expect(await icons()).toEqual({ headphones: '🎧' });
+  expect(await saved(page)).toEqual(['speaker']);
+  const inputs = await inspect(page, { type: 'audio-inputs', options: {} });
+  await expect(inputs.getByRole('checkbox')).toHaveCount(1);
+  await expect(inputs.locator('.output-device')).toHaveCount(0);
+});
+
+test('an output picture is previewed locally and only its id is stored', async ({ page }) => {
+  await editor(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (url, init) => {
+      if (url !== '/api/settings/output-icon') return original(url, init);
+      if (init.method !== 'POST' || init.body.type !== 'image/svg+xml') return Promise.reject(new Error('Unexpected upload'));
+      return Promise.resolve(new Response(JSON.stringify({ id: 'a'.repeat(64) })));
+    };
+  });
+  const probe = await inspect(page, { type: 'audio-outputs', options: {} });
+  const toggle = probe.getByRole('button', { name: /Desk speakers/ });
+  await toggle.click();
+  await probe.locator('.output-picker:not([hidden]) input[type=file]').setInputFiles({
+    name: 'speaker.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+  });
+  await expect(toggle.locator('img')).toHaveAttribute('src', /^blob:/);
+  expect(await page.evaluate(() => window.__w.options)).toEqual({ outputIcons: { speaker: 'a'.repeat(64) } });
+});
