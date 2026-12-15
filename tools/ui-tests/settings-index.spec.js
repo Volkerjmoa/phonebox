@@ -139,6 +139,34 @@ test('the device batteries row is on when any of its readers is on', async ({ pa
   await expect(page.locator('#nav a[data-slug="deviceBatteries"] .st')).toHaveText('Off');
 });
 
+test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {
+  const shortcuts = [{ id: 'usb-on', label: 'USB on' }, { id: 'usb-off', label: 'USB off' }];
+  const row = page.locator('#nav a[data-slug="battery"] .st');
+  const message = page.locator('#chargeSetup');
+  const open = async (charge, homeAssistant) => {
+    await seed(page, { ...seeded, shortcuts, homeAssistant, charge: { enabled: true, min: 50, max: 80, method: 'ha', ...charge } });
+    await page.goto('/settings/#s/device/battery');
+    await page.reload(); // the same address only changes the hash, and the page would keep the previous config
+  };
+  await open({}, { url: 'http://ha.local:8123', token: null });
+  await expect(row).toHaveText('Needs setup');
+  await expect(message).toBeVisible();
+  // naming the switch is enough, without a save or a reload
+  await page.locator('[data-bind="charge.entity"]').fill('switch.phone_charger');
+  await expect(row).toHaveText('On');
+  await expect(message).toBeHidden();
+
+  await open({ entity: 'switch.phone_charger' }, { url: null, token: null }); // a switch, but no Home Assistant to ask
+  await expect(row).toHaveText('Needs setup');
+  await open({ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'deleted' }, {}); // a shortcut that is gone
+  await expect(row).toHaveText('Needs setup');
+  await open({ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'usb-off' }, {});
+  await expect(row).toHaveText('On');
+  await open({ enabled: false }, {});
+  await expect(row).toHaveText('Off');
+  await expect(message).toBeHidden();
+});
+
 test('the index label follows an edit without a reload', async ({ page }) => {
   await seed(page, seeded);
   await page.goto('/settings/#s/device/night');
@@ -633,7 +661,7 @@ test('the index prints a value only for the paths it allows', async ({ page }) =
   const weather = rows.find((r) => r.path === 'weather.city');
   expect(weather, 'the weather card must be in the index').toBeTruthy();
   expect(weather.text, 'the path the list allows must print its value').not.toBe('');
-  for (const row of rows.filter((r) => r.text && !['On', 'Off', 'Not set'].includes(r.text))) {
+  for (const row of rows.filter((r) => r.text && !['On', 'Off', 'Not set', 'Needs setup'].includes(r.text))) {
     expect(allowed, row.slug + ' prints "' + row.text + '" and its path is not in the list').toContain(row.path);
   }
 });

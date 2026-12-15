@@ -106,7 +106,7 @@
       ],
       charge: { enabled: true, min: 50, max: 80, method: 'ha', entity: 'switch.phone_charger', onShortcut: null, offShortcut: null },
       phones: [], calendars: [],
-      homeAssistant: { url: null, token: null },
+      homeAssistant: { url: 'http://192.168.1.10:8123', token: null }, // battery care above switches its plug through it
       obs: { enabled: true, url: 'ws://127.0.0.1:4455', password: null },
       klipper: { enabled: true, printers: [{ name: 'Snapmaker U1', host: '192.168.1.50', port: 7125 }, { name: 'Voron', host: '192.168.1.51', port: 7125 }] },
       octoPrint: { enabled: true, printers: [{ name: 'Ender 3', host: '192.168.1.60', port: 80 }, { name: 'Prusa MK3S', host: '192.168.1.61', port: 80 }] },

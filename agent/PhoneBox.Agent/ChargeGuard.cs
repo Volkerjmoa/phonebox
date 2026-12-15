@@ -21,6 +21,8 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
     private string? _last;      // "on" / "off"
     private long _lastAt;
     private string? _error;
+    /// <summary>The failure the log already has. A failed switch is asked for again on every pass (30 s); the log says it once.</summary>
+    private string? _loggedFailure;
     private readonly SemaphoreSlim _switchGate = new(1, 1);
     private sealed record HaTarget(string? Entity, string? Url, string? Token);
     private HaTarget? _offHa;
@@ -148,8 +150,16 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
         if (error is null || (action == "off" && submitted)) _last = action;
         _lastAt = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         _error = error;
-        if (error is null) log.LogInformation("charge guard: power {Action} (phone at {Level}%)", action, _report?.Level);
-        else log.LogWarning("charge guard: power {Action} failed: {Error}", action, error);
+        if (error is null)
+        {
+            _loggedFailure = null;
+            log.LogInformation("charge guard: power {Action} (phone at {Level}%)", action, _report?.Level);
+        }
+        else if (_loggedFailure != $"{action}: {error}")
+        {
+            _loggedFailure = $"{action}: {error}";
+            log.LogWarning("charge guard: power {Action} failed: {Error}", action, error);
+        }
         return error;
     }
 }

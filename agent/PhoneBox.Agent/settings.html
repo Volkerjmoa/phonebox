@@ -638,6 +638,7 @@ nav a.on::before { color: var(--accent); }
 .idx-group a { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 13px; }
 .idx-group a .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .idx-group a .st { flex: none; font-size: 11px; color: var(--muted); max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idx-group a .st.warn { color: var(--warn); }
 .idx-group a[hidden], .idx-group[hidden], .idx-rest[hidden], .idx-rest a[hidden] { display: none; }
 /* focus mode hides through a class, never the hidden attribute: loadInfo() already uses that attribute per system */
 .card.solo-off { display: none; }
@@ -1450,6 +1451,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" id="chargeOn" hidden><label data-i18n="s.battery.onShortcut">Shortcut: power on</label><select id="chargeOnSel" onchange="cfg.charge.onShortcut = this.value || null; changed()"></select></div>
           <div class="field" id="chargeOff" hidden><label data-i18n="s.battery.offShortcut">Shortcut: power off</label><select id="chargeOffSel" onchange="cfg.charge.offShortcut = this.value || null; changed()"></select></div>
         </div>
+        <p id="chargeSetup" role="status" hidden style="margin:0 0 10px;font-size:13px;color:var(--warn)" data-i18n="s.battery.needsSetup">Battery care cannot work yet: nothing can switch the power. Connect Home Assistant and enter the switch entity, or choose both shortcuts.</p>
         <div class="row" style="gap:8px"><button class="btn sm" onclick="chargeTest('off')" data-i18n="s.battery.testOff">Test: power off</button><button class="btn sm" onclick="chargeTest('on')" data-i18n="s.battery.testOn">Test: power on</button>
           <span class="hint" id="chargeState"></span></div>
         <label class="check"><input type="checkbox" data-bind="charge.reminders"> <span data-i18n="s.battery.reminders">USB battery reminders</span></label>
@@ -2052,6 +2054,7 @@ codex</pre>
 <script src="../panel/locale-zz-processes-group.js"></script>
 <script src="../panel/locale-zz-bluetooth-mic.js"></script>
 <script src="../panel/locale-zz-new-year.js"></script>
+<script src="../panel/locale-zz-battery-setup.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2352,6 +2355,7 @@ function changed() {
   $('hdr').classList.toggle('is-dirty', dirty);
   $('json').value = JSON.stringify(cfg, null, 2);
   refreshIndexStatus();
+  renderChargeSetup();
   drawWallpaperCrop();
   queuePreview();
 }
@@ -7028,12 +7032,21 @@ $('rulesPauseBtn').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- battery care
+/** Battery care is on, but the settings name nothing that can switch the phone's power. */
+function chargeNeedsSetup() {
+  const c = cfg?.charge;
+  if (!c?.enabled) return false;
+  if (c.method !== 'shortcuts') return !cfg.homeAssistant?.url?.trim() || !c.entity?.trim();
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id));
+}
+function renderChargeSetup() { $('chargeSetup').hidden = !chargeNeedsSetup(); }
 function renderCharge() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   const sc = cfg.charge.method === 'shortcuts';
   $('chargeHa').hidden = sc; $('chargeOn').hidden = $('chargeOff').hidden = !sc;
   for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
     $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+  renderChargeSetup();
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)
 // a side wins over "at the top" (the panel stacks the controls down that edge), so the top switch is greyed out
@@ -7287,7 +7300,7 @@ async function pollCharge() {
     $('chargeState').replaceChildren(...(p
       ? [tcv('Phone: {n}% ', { n: p.level }), ...(p.plugged ? [icon('zap', 'm'), tc('charging')] : [tc('on battery')]), ` (${age < 90 ? tc('just now') : tcv('{n} min ago', { n: Math.round(age / 60) })})`]
       : [tc('No report from the phone yet')]),
-      s.power ? ` · power ${s.power}` : '', s.error ? ` · ${s.error}` : '');
+      s.power ? ` · power ${s.power}` : '', s.error && !chargeNeedsSetup() ? ` · ${s.error}` : ''); // the line above already says what is missing
   } catch (_) {}
 }
 setInterval(pollCharge, 5000);
@@ -10580,9 +10593,12 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 // such as mqtt.host stays quiet here however it was added: a boolean reads On or Off, and everything else needs a line
 // in this list. The test reads this list, so a new one is a deliberate change and not a row that leaked its value.
 const STATUS_VALUES = ['weather.city'];
+// a switch that is on while its card still misses what it needs: On would say it works
+function needsSetup(card) { return card?.dataset.status === 'charge.enabled' && chargeNeedsSetup(); }
 function statusText(card) {
   const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
   if (!paths.length || !cfg) return '';
+  if (needsSetup(card)) return t('s.idx.setup');
   const values = paths.map((p) => getPath(cfg, p));
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
@@ -10601,7 +10617,7 @@ function refreshIndexStatus() {
     // the same cards loadInfo hides per system keep their row out: `hidden` for two, an inline display for the third
     a.classList.toggle('idx-off', !card || card.hidden || card.style.display === 'none');
     const st = a.querySelector('.st');
-    if (st) st.textContent = statusText(card);
+    if (st) { st.textContent = statusText(card); st.classList.toggle('warn', needsSetup(card)); }
   }
   filterIndex($('idxFilter')?.value || ''); // a value that just changed can decide whether its row still matches
 }
