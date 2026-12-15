@@ -135,11 +135,42 @@ fun main() {
         standby.idle && standby.pkg == "com.spotify.music" && PhoneMediaModel.json(standby).contains("\"idle\":true") &&
             PhoneMediaModel.json(standby).contains("\"pkg\":\"com.spotify.music\""))
     val pj = PhoneMediaModel.playersJson(listOf(
-        PhonePlayer("com.spotify.music", "Spotify", true, false, true),
-        PhonePlayer("com.amazon.mp3", "Amazon Music", false, true, false),
+        PhonePlayer("com.spotify.music", "Spotify", true, false, true, pinned = true),
+        PhonePlayer("com.amazon.mp3", "Amazon Music", false, true, false, pinned = false),
     ))
-    check("players JSON serializes discovered players and selection state",
-        pj.contains("\"pkg\":\"com.spotify.music\"") && pj.contains("\"selected\":true") && pj.contains("\"name\":\"Amazon Music\""))
+    check("players JSON serializes discovered players, selection and pin state",
+        pj.contains("\"pkg\":\"com.spotify.music\"") && pj.contains("\"selected\":true") &&
+            pj.contains("\"pinned\":true") && pj.contains("\"name\":\"Amazon Music\""))
+    check("connecting state (8) counts as pending playback alongside playing and buffering",
+        PhoneMediaModel.isConnecting(8) && !PhoneMediaModel.isConnecting(2) &&
+            PhoneMediaModel.isPendingPlayback(3) && PhoneMediaModel.isPendingPlayback(6) &&
+            PhoneMediaModel.isPendingPlayback(8) && !PhoneMediaModel.isPendingPlayback(2) &&
+            !PhoneMediaModel.isPendingPlayback(1))
+    check("fallback launch runs only for missing sessions or explicit picks when not already playing/buffering/connecting",
+        !PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = true, explicitPick = false, playbackState = 2) &&
+            PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = true, explicitPick = true, playbackState = 2) &&
+            PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = false, explicitPick = false, playbackState = 0) &&
+            !PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = false, explicitPick = true, playbackState = 3) &&
+            !PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = false, explicitPick = true, playbackState = 6) &&
+            !PhoneMediaModel.shouldFallbackLaunch(hasExistingSession = false, explicitPick = true, playbackState = 8))
+    check("return watch pokes play after fallback launch only once when session is not yet playing/buffering/connecting",
+        PhoneMediaModel.shouldPokePlayAfterLaunch("on_playing", hasSession = true, playbackState = 2, alreadySent = false) &&
+            !PhoneMediaModel.shouldPokePlayAfterLaunch("on_playing", hasSession = true, playbackState = 2, alreadySent = true) &&
+            !PhoneMediaModel.shouldPokePlayAfterLaunch("on_playing", hasSession = false, playbackState = 0, alreadySent = false) &&
+            !PhoneMediaModel.shouldPokePlayAfterLaunch("on_playing", hasSession = true, playbackState = 8, alreadySent = false) &&
+            !PhoneMediaModel.shouldPokePlayAfterLaunch("on_new_track", hasSession = true, playbackState = 2, alreadySent = false))
+    val agg = PhoneMediaModel.aggregatePlayerStates(listOf(
+        "com.spotify.music" to PhoneMediaModel.STATE_PLAYING,
+        "com.spotify.music" to PhoneMediaModel.STATE_PAUSED,
+        "com.amazon.mp3" to PhoneMediaModel.STATE_STOPPED,
+        "com.amazon.mp3" to PhoneMediaModel.STATE_PAUSED,
+    ))
+    check("aggregatePlayerStates keeps PLAYING when a second session of the same package is PAUSED",
+        agg["com.spotify.music"] == (true to false) && agg["com.amazon.mp3"] == (false to true))
+    check("tapping an unpinned player pins it, and tapping the already-pinned player returns to Auto",
+        PhoneMediaModel.nextPinnedPlayer("", "com.spotify.music") == "com.spotify.music" &&
+            PhoneMediaModel.nextPinnedPlayer("com.spotify.music", "com.amazon.mp3") == "com.amazon.mp3" &&
+            PhoneMediaModel.nextPinnedPlayer("com.spotify.music", "com.spotify.music") == "")
     check("auto-return on_playing triggers as soon as playback begins",
         !PhoneMediaModel.shouldReturnToPanel("on_playing", "", false, "k1") &&
             PhoneMediaModel.shouldReturnToPanel("on_playing", "", true, "k1"))
@@ -160,18 +191,6 @@ fun main() {
             "com.amazon.mp3", "deezer.android.app", "com.spotify.music",
             "com.google.android.apps.youtube.music", "com.google.android.youtube",
         ))
-    check("preferred player order places chosen apps first while keeping the rest sorted",
-        PhoneMediaModel.sortPackages(sampleLabels.keys, sampleLabels, listOf("deezer.android.app")) == listOf(
-            "deezer.android.app", "com.amazon.mp3", "com.spotify.music",
-            "com.google.android.apps.youtube.music", "com.google.android.youtube",
-        ))
-    check("parsePlayerOrder trims, deduplicates, drops own package and invalid names",
-        PhoneMediaModel.parsePlayerOrder(" deezer.android.app , $OWN , bad pkg , com.spotify.music , deezer.android.app ", OWN) {
-            it.matches(Regex("[a-zA-Z0-9._]+")) && it.contains('.')
-        } == listOf("deezer.android.app", "com.spotify.music"))
-    check("parsePlayerOrder handles null or empty input",
-        PhoneMediaModel.parsePlayerOrder(null, OWN) { true }.isEmpty() &&
-            PhoneMediaModel.parsePlayerOrder(" , ", OWN) { true }.isEmpty())
 
     println("$passed phone media checks passed")
 }

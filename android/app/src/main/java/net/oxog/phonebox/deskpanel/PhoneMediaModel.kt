@@ -21,6 +21,7 @@ data class PhoneTrack(
 /** One media player installed on the phone that the user can pick in the Now playing widget. */
 data class PhonePlayer(
     val pkg: String, val name: String, val playing: Boolean, val paused: Boolean, val selected: Boolean,
+    val pinned: Boolean = false,
 )
 
 /** One track of the play queue a media app publishes on its session (android.media.session.MediaSession.QueueItem). */
@@ -32,6 +33,7 @@ object PhoneMediaModel {
     const val STATE_PAUSED = 2
     const val STATE_PLAYING = 3
     const val STATE_BUFFERING = 6
+    const val STATE_CONNECTING = 8
 
     /** Ids of the phone's cover pictures start here, so they never equal the ids the computer's agent hands out. */
     const val ART_ID_BASE = 1_000_000
@@ -42,6 +44,8 @@ object PhoneMediaModel {
     fun isPlaying(state: Int) = state == STATE_PLAYING
     fun isPaused(state: Int) = state == STATE_PAUSED || state == STATE_BUFFERING
     fun isStopped(state: Int) = state == STATE_STOPPED
+    fun isConnecting(state: Int) = state == STATE_CONNECTING
+    fun isPendingPlayback(state: Int) = state == STATE_PLAYING || state == STATE_BUFFERING || state == STATE_CONNECTING
 
     /**
      * The index of the session to show, or -1. When [pinnedPkg] is set (the user chose a player), only that player's
@@ -73,34 +77,58 @@ object PhoneMediaModel {
         "tv.twitch.android.app",
     )
 
-    private const val MAX_PLAYER_ORDER = 50
-
-    /** Parses and sanitizes a comma-separated list of package names saved from the panel's player bar reorder gesture. */
-    fun parsePlayerOrder(csv: String?, ownPkg: String, validPkg: (String) -> Boolean): List<String> =
-        csv.orEmpty()
-            .split(',')
-            .map { it.trim() }
-            .filter { it.isNotEmpty() && it != ownPkg && validPkg(it) }
-            .distinct()
-            .take(MAX_PLAYER_ORDER)
-
     /**
-     * Orders discovered phone media players: explicitly prioritized packages come first in their given order, followed
-     * by music/audio players alphabetically by label, with general video apps (such as YouTube) grouped after music apps.
+     * Orders discovered phone media players alphabetically by label, with general video apps (such as YouTube)
+     * grouped after dedicated music/audio players.
      */
-    fun sortPackages(packages: Collection<String>, labels: Map<String, String>, preferredOrder: List<String> = emptyList()): List<String> {
-        val rank = HashMap<String, Int>(preferredOrder.size)
-        preferredOrder.forEachIndexed { i, pkg -> if (pkg !in rank) rank[pkg] = i }
-        return packages.distinct().sortedWith { a, b ->
-            val ra = rank[a] ?: Int.MAX_VALUE
-            val rb = rank[b] ?: Int.MAX_VALUE
-            if (ra != rb) return@sortedWith ra.compareTo(rb)
+    fun sortPackages(packages: Collection<String>, labels: Map<String, String>): List<String> =
+        packages.distinct().sortedWith { a, b ->
             val va = if (a in VIDEO_LAST_PACKAGES) 1 else 0
             val vb = if (b in VIDEO_LAST_PACKAGES) 1 else 0
             if (va != vb) return@sortedWith va.compareTo(vb)
             (labels[a] ?: a).compareTo(labels[b] ?: b, ignoreCase = true)
         }
+
+    /**
+     * Aggregates playback state per package across all active sessions, so a secondary paused or stopped session
+     * from the same app never hides an actively playing session.
+     */
+    fun aggregatePlayerStates(sessions: List<Pair<String, Int>>): Map<String, Pair<Boolean, Boolean>> {
+        val playingPkgs = HashSet<String>()
+        val pausedPkgs = HashSet<String>()
+        for ((pkg, state) in sessions) {
+            if (isPlaying(state)) playingPkgs.add(pkg)
+            else if (isPaused(state)) pausedPkgs.add(pkg)
+        }
+        val allPkgs = LinkedHashSet<String>(playingPkgs.size + pausedPkgs.size)
+        allPkgs.addAll(playingPkgs)
+        allPkgs.addAll(pausedPkgs)
+        return allPkgs.associateWith { pkg ->
+            val playing = pkg in playingPkgs
+            playing to (!playing && pkg in pausedPkgs)
+        }
     }
+
+    /**
+     * Toggles the pinned phone player when an icon is tapped: tapping another player pins it; tapping the
+     * already-pinned player clears the pin and returns to Auto mode.
+     */
+    fun nextPinnedPlayer(currentPinned: String, tappedPkg: String): String =
+        if (tappedPkg.isEmpty() || currentPinned == tappedPkg) "" else tappedPkg
+
+    /**
+     * Whether the 2 s fallback app launch should run after trying to start playback in the background.
+     * Only allowed when no session existed for the player or the user explicitly picked a player from the bar,
+     * and never while playback is already playing, buffering, or connecting.
+     */
+    fun shouldFallbackLaunch(hasExistingSession: Boolean, explicitPick: Boolean, playbackState: Int): Boolean =
+        (!hasExistingSession || explicitPick) && !isPendingPlayback(playbackState)
+
+    /**
+     * Whether an active auto-return watch should send a one-shot play command after launching the player as a fallback.
+     */
+    fun shouldPokePlayAfterLaunch(mode: String, hasSession: Boolean, playbackState: Int, alreadySent: Boolean): Boolean =
+        mode == "on_playing" && hasSession && !isPendingPlayback(playbackState) && !alreadySent
 
     /**
      * Decides when an automatic return to the PhoneBox panel should trigger after launching a player:
@@ -176,6 +204,7 @@ object PhoneMediaModel {
                 .append(",\"playing\":").append(p.playing)
                 .append(",\"paused\":").append(p.paused)
                 .append(",\"selected\":").append(p.selected)
+                .append(",\"pinned\":").append(p.pinned)
                 .append('}')
         }
         return sb.append(']').toString()
