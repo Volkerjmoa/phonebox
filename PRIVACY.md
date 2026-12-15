@@ -477,12 +477,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   it as microphone use.
 - **Routing computer audio output to the phone** (Now playing *Sound out: Computer / Phone*; Linux on PipeWire): off
   until the same desktop listening switch (`controls.linuxListening`) is turned on and an enabled page contains a Now
-  playing widget, and then only while switched to **Phone** on the phone. While active, the agent creates a temporary
-  PipeWire virtual sink (`phonebox-phone-audio`) via `pw-cat`, sets it as the default output sink so playback moves from
-  the computer's speakers to the phone (e.g. a Bluetooth speaker or headphones connected to the phone), and streams raw
+  playing widget with its **Listen** option enabled, and then only while switched to **Phone** on the phone. While
+  active, the agent creates a temporary PipeWire virtual sink (`phonebox-phone-audio`) via `pw-cat`, sets it as the
+  default output sink (and moves active playback streams via `pactl` when present) so playback moves from the
+  computer's speakers to the phone (e.g. a Bluetooth speaker or headphones connected to the phone), and streams raw
   48 kHz stereo PCM over your USB or Wi-Fi connection to that phone only. Switching back to **Computer**, disconnecting,
-  or turning `controls.linuxListening` off closes the virtual sink within a second and restores the previous PipeWire
-  output sink. Nothing is recorded, logged, or sent off the local network.
+  removing the widget's Listen option, or turning `controls.linuxListening` off closes the virtual sink within a second
+  and restores the previous PipeWire output sink. Nothing is recorded, logged, or sent off the local network.
 - **This computer's screen in a Camera widget** (Windows): off until **Show this computer’s screen in Camera
   widgets** is turned on in **Settings › General › Cameras** and the screen is added there as a camera. Then, only while
   an enabled page shows a Camera widget for it, ffmpeg on this computer captures the whole desktop (gdigrab) and the
@@ -571,6 +572,15 @@ WorkBuddy phone approvals, the hook sends pending
 prompt details (session ID, workspace, working directory, tool, action details and any description) to the local
 agent. The paired phone receives the prompt and replies over USB or pinned TLS over Wi-Fi. Turn off **Ask on
 the phone** in WorkBuddy's settings section, disable the widget's approval option or remove the hook to stop it.
+
+WorkBuddy's own SQLite store at `~/.workbuddy/workbuddy.db` is not read yet. This PR adds only the read-only
+infrastructure for it: when a reader is wired up, the agent will open the store (and its `workbuddy.db-wal`
+write-ahead log, where committed writes may live) with `query_only` set — never writing, migrating or
+checkpointing it — and use only the `sessions` table's own fields: status, timestamps, identifiers, and the
+chat's title only while chat-title sharing is on. No prompt text or chat content would be read from the
+database, and nothing from it is written to disk by PhoneBox. No such reader is active in this PR: the WorkBuddy
+session-history and live-status readers still use only the session JSON and transcript JSONL described above,
+so no WorkBuddy data is read from this database yet.
 
 WorkBuddy's **Always allow** is off by default (Settings › General › WorkBuddy › *Offer Always allow on the phone for
 requests that only read files on this computer*). With it on, the card of a request that only reads files here

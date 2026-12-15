@@ -381,12 +381,14 @@ class AgentLink(private val context: Context) {
      * bridge stream's Last-Event-ID for the computer an attempt is about to reach (USB is tried first and may lead to a
      * different computer than Wi-Fi does, so one id for both could be another computer's); null sends none, as the panel's does.
      */
-    fun stream(path: String, readTimeoutMs: Int = STREAM_READ_TIMEOUT, resumeFor: (String) -> String? = { null }): Stream? {
+    fun stream(path: String, readTimeoutMs: Int = STREAM_READ_TIMEOUT,
+               onConnect: ((java.io.Closeable) -> Unit)? = null,
+               resumeFor: (String) -> String? = { null }): Stream? {
         fun resume(computer: String) = resumeFor(computer)?.let { mapOf("Last-Event-ID" to it) } ?: emptyMap()
         val wifiPc = activePc()
         var usbRefusal: Stream? = null
         UsbKey.pin(context)?.let { pin ->
-            usb("GET", path, readTimeoutMs, null, null, resume(pin), pin)?.let { reply ->
+            usb("GET", path, readTimeoutMs, null, null, resume(pin), pin, onConnect)?.let { reply ->
                 val attempt = Stream(Route.USB, reply, pin)
                 if (reply.code == 200 || path != "/api/bridge/stream" || wifiPc == null || wifiPc.id == pin) {
                     route = Route.USB
@@ -396,7 +398,7 @@ class AgentLink(private val context: Context) {
             }
         }
         if (wifiPc != null) {
-            val reply = wifi("GET", path, readTimeoutMs, null, null, target = wifiPc, headers = resume(wifiPc.id))
+            val reply = wifi("GET", path, readTimeoutMs, null, null, target = wifiPc, headers = resume(wifiPc.id), onConnect = onConnect)
             if (reply != null) {
                 usbRefusal?.reply?.body?.close()
                 route = Route.WIFI
@@ -542,12 +544,14 @@ class AgentLink(private val context: Context) {
         usb(method, pathAndQuery, readTimeout, null, null)
 
     private fun usb(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?,
-                    headers: Map<String, String> = emptyMap(), pin: String? = UsbKey.pin(context)): Reply? = try {
+                    headers: Map<String, String> = emptyMap(), pin: String? = UsbKey.pin(context),
+                    onConnect: ((java.io.Closeable) -> Unit)? = null): Reply? = try {
         if (pin == null || !usbWorthTrying(pin)) null
         else {
             val c = usbConnection(pathAndQuery, pin)
             c.connectTimeout = 400 // refused instantly when no adb reverse tunnel exists
             headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
+            onConnect?.invoke(java.io.Closeable { c.disconnect() })
             val r = send(c, method, readTimeout, body, contentType)
             // a POST cut off on the way says nothing good about the tunnel: the next request checks it again
             if (r.transportUnknown) usbHealth.unsure() else usbHealth.ok()
@@ -599,7 +603,7 @@ class AgentLink(private val context: Context) {
 
     /** Over Wi-Fi to the active computer, or to [target] when a caller must reach one particular computer. */
     private fun wifi(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?, target: Pc? = null,
-                     headers: Map<String, String> = emptyMap()): Reply? {
+                     headers: Map<String, String> = emptyMap(), onConnect: ((java.io.Closeable) -> Unit)? = null): Reply? {
         val pc = target ?: activePc() ?: return null
         val hosts = addresses(pc)
         val token = pc.token
@@ -624,6 +628,7 @@ class AgentLink(private val context: Context) {
                 c.connectTimeout = 1500
                 c.setRequestProperty("Authorization", "Bearer $token")
                 headers.forEach { (name, value) -> c.setRequestProperty(name, value) }
+                onConnect?.invoke(java.io.Closeable { c.disconnect() })
                 val r = send(c, method, readTimeout, body, contentType)
                 if (target == null) preferredHost = i
                 return r

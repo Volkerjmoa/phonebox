@@ -115,7 +115,7 @@ class MainActivity : Activity(), SensorEventListener {
             haVoiceRequests.clear()
         }
     }
-    private val pcAudioPlayer by lazy { PcAudioPlayer(link) }
+    private val pcAudioPlayer by lazy { PcAudioPlayer(applicationContext, link) }
     @Volatile private var resumed = false
     /** Safe graphics (see [SafeGraphics]): decided at the start of onCreate, changed by the owner through the bridge. */
     @Volatile private var graphicsState = SafeGraphics.State()
@@ -1278,15 +1278,17 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun phoneMediaArt(key: String, id: Int): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.art(id) else ""
 
+        private fun phoneAudioAllowed(): Boolean = phoneMediaOn() || pcAudioPlayer.active
+
         /** The phone's media volume and mute as the agent's audio state ("null" when it cannot be read). */
         @JavascriptInterface
-        fun phoneAudio(key: String): String = if (ok(key) && phoneMediaOn()) PhoneMediaMonitor.audioJson(applicationContext) else "null"
+        fun phoneAudio(key: String): String = if (ok(key) && phoneAudioAllowed()) PhoneMediaMonitor.audioJson(applicationContext) else "null"
 
         @JavascriptInterface
-        fun phoneVolume(key: String, percent: Int): Boolean = ok(key) && phoneMediaOn() && PhoneMediaMonitor.setVolume(applicationContext, percent)
+        fun phoneVolume(key: String, percent: Int): Boolean = ok(key) && phoneAudioAllowed() && PhoneMediaMonitor.setVolume(applicationContext, percent)
 
         @JavascriptInterface
-        fun phoneMute(key: String): Boolean = ok(key) && phoneMediaOn() && PhoneMediaMonitor.toggleMute(applicationContext)
+        fun phoneMute(key: String): Boolean = ok(key) && phoneAudioAllowed() && PhoneMediaMonitor.toggleMute(applicationContext)
 
         /** A button of the Now playing widget pressed while the phone's song is shown: playpause, next, prev or seek (to [ms]). */
         @JavascriptInterface

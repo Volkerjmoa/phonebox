@@ -176,17 +176,26 @@
     window.__pbFail('REJECT ' + ((r && (r.stack || r.message)) || String(r)));
   });
   // main.js sets __pbUp at the end of its boot: a panel that rendered nothing by now never got there.
-  // A slow module graph can still arrive after this fires. The flag turning true means the message is stale, so
-  // take it back instead of leaving a working panel reporting a failure for the rest of the session.
-  setTimeout(function () {
+  // A slow phone (8.7 MB of script, no code cache) can take longer than 8 s just to load and compile the module graph
+  // (#1652), and a page that is still loading, or hidden, has not failed yet: check again every 2 s, up to 40 s of
+  // visible time for a page that stays unfinished. It is reported at once when the page has finished loading and
+  // __pbUp is still false. A slow module graph can still arrive after this fires. The flag turning true means the
+  // message is stale, so take it back instead of leaving a working panel reporting a failure for the rest of the session.
+  var bootStart = Date.now(), bootLast = bootStart, bootSeen = 0;
+  function bootCheck() {
     if (window.__pbUp || window.__pbTooOld) return;
-    window.__pbFail('the panel did not finish booting in 8s\nUA: ' + navigator.userAgent);
+    var now = Date.now();
+    if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
+    bootLast = now;
+    if (document.hidden || (document.readyState !== 'complete' && bootSeen < 40000)) { setTimeout(bootCheck, 2000); return; }
+    window.__pbFail('the panel did not finish booting in ' + Math.round((now - bootStart) / 1000) + 's\nUA: ' + navigator.userAgent);
     var watch = setInterval(function () {
       if (!window.__pbUp) return;
       clearInterval(watch);
       window.__pbClear('the panel did not finish booting');
     }, 500);
-  }, 8000);
+  }
+  setTimeout(bootCheck, 8000);
 })();
 </script>
 <script src="compat.js"></script>
@@ -210,6 +219,8 @@
 <script src="locale-zz-network-scale.js"></script>
 <script src="locale-zz-pixel-shift.js"></script>
 <script src="locale-zz-artwork-fit.js"></script>
+<script src="locale-zz-media-volume.js"></script>
+<script src="locale-zz-page-button-titles.js"></script>
 <script src="locale-zz-html-swipe.js"></script>
 <script src="locale-zz-music-visualizer.js"></script>
 <script src="locale-zz-prayer.js"></script>
@@ -263,6 +274,9 @@
 <script src="locale-zz-plugins.js"></script>
 <script src="locale-zz-safe-graphics.js"></script>
 <script src="locale-zz-widget-list.js"></script>
+<script src="locale-zz-game-keys.js"></script>
+<script src="locale-zz-setup-guide.js"></script>
+<script src="locale-zz-editor-layout.js"></script>
 <script src="i18n.js"></script>
 <script src="icons.js"></script>
 <script type="module" src="main.js"></script>

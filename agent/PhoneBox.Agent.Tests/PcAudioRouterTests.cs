@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Xunit;
 
 namespace PhoneBox.Agent.Tests;
@@ -33,8 +34,24 @@ public sealed class PcAudioRouterTests
     }
 
     [Fact]
-    public void OutputRoutingRequiresListeningOptInAndEnabledMediaWidget()
+    public void ParsesPactlSinkInputIds()
     {
+        const string sample = """
+            84	57	72	PipeWire	float32le 2ch 48000Hz
+            91	57	73	PipeWire	s16le 2ch 44100Hz
+            badline	57	74
+            """;
+        Assert.Equal([84, 91], PcAudioRouter.ParsePactlSinkInputIds(sample));
+        Assert.Empty(PcAudioRouter.ParsePactlSinkInputIds(""));
+        Assert.Empty(PcAudioRouter.ParsePactlSinkInputIds(null));
+    }
+
+    [Fact]
+    public void OutputRoutingRequiresListeningOptInAndMediaWidgetListenOption()
+    {
+        static JsonElement BoolOption(bool value) => JsonDocument.Parse(value ? "true" : "false").RootElement.Clone();
+
+        var widget = new WidgetConfig { Id = "m", Type = "media", Options = new() };
         var cfg = new AgentConfig
         {
             Pages =
@@ -43,19 +60,30 @@ public sealed class PcAudioRouterTests
                 {
                     Id = "home",
                     Enabled = true,
-                    Widgets = [new WidgetConfig { Id = "m", Type = "media" }],
+                    Widgets = [widget],
                 },
             ],
         };
-        // Off by default until the user explicitly turns on desktop PC audio listening.
+
+        // Off by default until both the desktop listening opt-in and the media widget's Listen option are enabled.
         Assert.False(PcAudioRouter.IsAllowed(cfg));
 
         if (OperatingSystem.IsLinux()) cfg.Controls.LinuxListening = true;
         else if (OperatingSystem.IsWindows()) cfg.Controls.AllowListening = true;
+
+        // listen option absent -> still denied
+        Assert.False(PcAudioRouter.IsAllowed(cfg));
+
+        // listen option explicitly false -> still denied
+        widget.Options["listen"] = BoolOption(false);
+        Assert.False(PcAudioRouter.IsAllowed(cfg));
+
+        // listen option true -> allowed on supported OSes when desktop listening opt-in is on
+        widget.Options["listen"] = BoolOption(true);
         var expected = OperatingSystem.IsLinux() || OperatingSystem.IsWindows();
         Assert.Equal(expected, PcAudioRouter.IsAllowed(cfg));
 
-        // Disabling the page or removing the media widget turns routing off again.
+        // Disabling the page turns routing off again.
         cfg.Pages[0].Enabled = false;
         Assert.False(PcAudioRouter.IsAllowed(cfg));
     }

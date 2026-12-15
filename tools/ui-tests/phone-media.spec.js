@@ -545,8 +545,12 @@ test('tapping pause in an auto-phone widget keeps the phone track while the paus
   await expect(page.locator('.m-title').first()).toHaveText('Mac song');
 });
 
-test('computer sound output label toggles between Computer and Phone on the computer side and hides on the phone side', async ({ page }) => {
-  await open(page, song({ app: 'Spotify', playing: false }), PAGES);
+test('computer sound output label requires the widget Listen option, toggles between Computer and Phone, and hides on the phone side', async ({ page }) => {
+  const listenPages = [{ id: 'music', title: 'Music', icon: '', enabled: true, widgets: [
+    { id: 'm', type: 'media', x: 0, y: 0, w: 6, h: 6, options: { listen: true } },
+    { id: 'm2', type: 'media', x: 6, y: 0, w: 6, h: 6 },
+  ] }];
+  await open(page, song({ app: 'Spotify', playing: false }), listenPages);
   await page.evaluate(() => {
     const inner = window.fetch.bind(window);
     window.__outTarget = 'pc';
@@ -568,9 +572,10 @@ test('computer sound output label toggles between Computer and Phone on the comp
   });
 
   await frame(page, mac());
-  const outBtn = page.locator('.m-audio-out').first();
+  const outBtn = page.locator('.m-audio-out').nth(0);
   await expect(outBtn).toBeVisible();
   await expect(outBtn).toHaveText('Sound out: Computer');
+  await expect(page.locator('.m-audio-out').nth(1)).toBeHidden();
 
   // single tap switches PC sound output to the phone, and volume/mute now control the phone
   await outBtn.click();
@@ -590,7 +595,7 @@ test('computer sound output label toggles between Computer and Phone on the comp
   expect(await page.evaluate(() => window.__outPosts)).toEqual(['phone', 'pc']);
   expect(await page.evaluate(() => window.__pcAudioOutCalls)).toEqual([true, false]);
 
-  // switching to phone media hides the PC sound output label and shows phone player icons
+  // switching to phone media hides the PC sound output label
   await page.locator('.m-swap').first().click();
   await expect(outBtn).toBeHidden();
 });
