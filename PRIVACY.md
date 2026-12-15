@@ -24,6 +24,20 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   once (a file held open by another program) is no longer sent, and the deletion is retried the next time that page's
   picture is requested or the settings are saved. If even a marker for it can't be written, it is still not sent for the
   rest of that run.
+- **Plugins**: a plugin you install in **Settings › Plugins** is kept in `<config dir>/plugins/<id>` on this computer, and
+  what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
+  plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
+  pages and pictures, its declared reads and its own widget texts) sent only to your own phone over USB or the paired Wi-Fi
+  link, and to a browser you paired for the browser panel (the same list of paths as a phone), when a page that phone or
+  browser shows uses one of its widgets: the agent announces and serves a plugin only for the pages of the device that asks.
+  The Settings preview names no device, so it sees all pages, and runs the plugin in the browser on this computer. On the phone a plugin gets only the pushed values and readings it lists,
+  shown to you before you switch it on (each reading whole: the playing media includes the album and the length), plus its own
+  widget options. It cannot reach the computer or other widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
+  settings, and what you type into it, off your phone through side channels browsers leave open (WebRTC from a frame it adds
+  itself, and the DNS and connection hints, are not closed); install plugins only from
+  people you trust. A plugin that lists the playing media (app, title and artist) is marked as reading personal data when
+  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, or cannot restart a panel that a
+  plugin freezes (iOS, and Android before 10), plugins are off and their widgets say so.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **Command Code account**: if you use the Command Code quota card, the agent reads the account summary the Command Code app
@@ -341,7 +355,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   `~/.local/state/opencode/service.json`; that password never leaves the computer. Only session metadata is requested
   (the folder, title, model, token counters, start and update times and the outcome); prompts, replies and tool
   arguments are never fetched, and sessions older than three hours are ignored. A stopped WSL distro is never started
-  for this. Titles reach the phone only while Settings › General › "Show OpenCode session titles" is also on;
+  for this. OpenCode run in a terminal has no background service, so the agent also opens OpenCode's own database
+  (`~/.local/share/opencode/opencode.db`, or under `$XDG_DATA_HOME`) read-only, never writing or checkpointing it,
+  and reads the same metadata from its session table, plus the role, finish reason, error name and completion
+  time of each recent session's newest message, and the update times of that message's parts, to tell a working
+  session from an idle one; message text, prompts, tool output and the accounts and credentials stored in that file
+  are never selected, and the title column is read only while titles are shared. Titles reach the phone only while
+  Settings › General › "Show OpenCode session titles" is also on;
   otherwise the widget shows the project folder. The data goes only to your phone over the same local USB / paired
   Wi-Fi link as other panel data.
 - **OpenCode permission prompts and questions (off by default):** when OpenCode's background service asks for
