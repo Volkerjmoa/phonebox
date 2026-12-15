@@ -1243,6 +1243,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <select data-bind="display.pageBarSide"><option value="bottom" data-i18n="s.display.pageBarSide.bottom">Bottom</option><option value="left" data-i18n="s.display.pageBarSide.left">Left</option><option value="right" data-i18n="s.display.pageBarSide.right">Right</option></select></div>
         </div>
         <span class="hint" data-i18n="s.display.pageBarHint">The page bar shows each page's icon and name; tap one to go there. Always shown, it takes a strip of the screen and the pages get a little smaller.</span>
+        <label class="check"><input type="checkbox" data-bind="display.ringPages"> <span data-i18n="s.display.ringPages">Pages in a ring: past the last page, the first one comes in as you swipe</span></label>
       </div>
 
       <div class="card" data-status="display.pixelShift" data-area="device">
@@ -1320,10 +1321,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="charge.reminderAutoDismiss"> <span data-i18n="s.battery.reminderAutoDismiss">Dismiss reminders after three seconds</span></label>
       </div>
 
-      <div class="card" data-status="batteries.corsair" data-area="device" id="deviceBatteriesCard">
+      <div class="card" data-status="batteries.corsair,batteries.sonix" data-area="device" id="deviceBatteriesCard">
         <h3 data-i18n="s.devBatteries.title">Device batteries</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.corsairHint">Show Corsair wireless headsets, mice and keyboards on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.</p>
-        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
+        <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.sonixHint">Show AULA and AJAZZ wireless keyboards on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.</p>
+        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.sonix" aria-labelledby="sonixBatteriesLabel"><span></span></label> <span id="sonixBatteriesLabel" data-i18n="s.devBatteries.sonix">Read AULA and AJAZZ keyboard batteries</span></div>
       </div>
 
       <div class="card" data-status="cursor.sessions" data-area="ai">
@@ -1423,6 +1426,17 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="display.confirmHighRiskSecondTap"> <span data-i18n="s.approvals.confirmHighRiskSecondTap">Confirm high-risk Allow with a second tap</span></label>
         <div class="row" style="margin-bottom:8px"><b style="min-width:92px" data-i18n="s.approvals.codex">Codex</b><button class="btn" id="codexHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="codexHookState"></span></div>
         <p class="hint" id="codexHookTrust" style="display:none;margin:-2px 0 12px 100px" data-i18n-html="s.approvals.codexTrust">Required once: start a new Codex session, then trust the PhoneBox hook in <b>Settings › Hooks</b> (desktop) or <code>/hooks</code> (CLI).</p>
+        <div id="codexMcp" hidden>
+          <label class="check"><input type="checkbox" data-bind="claude.codexQuestions"> <span data-i18n="s.codex.questions">Allow local apps to ask questions via ask_on_phone. Enable phone prompts and save first.</span></label>
+          <div id="codexQuestionDetails" hidden>
+            <label class="check"><input type="checkbox" data-bind="claude.codexTypedAnswers"> <span data-i18n="s.codex.typed">Allow typed replies. The caller receives the text. Never enter passwords or codes.</span></label>
+            <div class="row" style="margin:8px 0">
+              <button type="button" class="btn" id="codexMcpCopy" data-i18n="s.codex.copy">Copy private MCP address</button>
+              <span class="hint" id="codexMcpState" role="status"></span>
+            </div>
+            <p class="hint" data-i18n="s.codex.private">The address contains a secret. Paste it only into a trusted MCP client.</p>
+          </div>
+        </div>
         <div class="row" style="margin-bottom:12px"><b style="min-width:92px" data-i18n="s.approvals.claude">Claude Code</b><button class="btn" id="claudeHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="claudeHookState"></span></div>
         <div class="hint" id="claudeHookTargets" style="margin:-6px 0 12px" hidden></div>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="claude.phoneApprovals"><span></span></label> <span data-i18n="s.claude.askOnPhone">Ask on the phone</span></div>
@@ -1771,6 +1785,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 <script src="../panel/locale-zz-game-keys.js"></script>
 <script src="../panel/locale-zz-setup-guide.js"></script>
 <script src="../panel/locale-zz-editor-layout.js"></script>
+<script src="../panel/locale-zz-sonix.js"></script>
+<script src="../panel/locale-zz-ring-pages.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2616,6 +2632,10 @@ function sendPreview() {
   config.wallpaperRev = wallpaperShown;
   // and the custom font the same way (the agent adds it for the phone)
   config.customFont = customFontShown;
+  // and the plugins the agent announces to the phone: the ones that are on, with the widgets they bring (the settings file
+  // holds the approvals instead, which never go to the panel)
+  config.plugins = previewPlugins();
+  config.pluginApi = [1];
   // and each page's own picture the same way (the agent adds pictureRev for the phone)
   const known = savedPageIds();
   for (const page of config.pages || []) {
@@ -4092,6 +4112,7 @@ async function loadPlugins(refresh = true) {
   if (!body || !Array.isArray(body.plugins)) {
     pluginData = null;
     $('pluginList').replaceChildren(h('p', { class: 'hint' }, t('s.plugins.unavailable')));
+    queuePreview(); // the preview must not keep announcing plugins the list can no longer vouch for
     return;
   }
   pluginData = body;
@@ -4113,6 +4134,13 @@ function renderPlugins() {
   if (!host || !pluginData) return;
   const list = pluginData.plugins;
   host.replaceChildren(...(list.length ? list.map(pluginBlock) : [h('p', { class: 'hint' }, t('s.plugins.none'))]));
+  queuePreview(); // the live preview announces the plugins that are on
+}
+
+// what the agent tells a phone about plugins (id, revision, API, widgets), for the live preview: the plugins that are on
+function previewPlugins() {
+  return (pluginData?.plugins || []).filter((e) => e.status === 'on' && e.plugin)
+    .map((e) => ({ id: e.id, rev: e.plugin.rev, api: e.plugin.api, widgets: (e.plugin.widgets || []).map((w) => w.id) }));
 }
 
 // the block's and its name's DOM ids: different prefixes, so no plugin id can make one equal the other; a folder whose name is
@@ -6388,8 +6416,20 @@ async function playTone(sound) {
   } catch (_) {}
 }
 function renderClaudeAnswers() {
+  $('codexQuestionDetails').hidden = !cfg.claude?.codexQuestions;
+  $('codexMcpCopy').disabled = !cfg.claude?.phoneApprovals;
+  $('codexMcpState').textContent = '';
   $('claudeTypedAnswers').hidden = !cfg.claude?.answerQuestions;
 }
+$('codexMcpCopy').onclick = async () => {
+  if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
+  const state = $('codexMcpState');
+  state.textContent = '';
+  try {
+    const r = await fetch('/api/codex/mcp/copy', { method: 'POST' });
+    state.textContent = t(r.ok ? 's.plugins.copied' : 's.plugins.copyFailed');
+  } catch (_) { state.textContent = t('s.plugins.copyFailed'); }
+};
 // the code switch and the test button only mean something while the notification switch is on
 function renderBridge() {
   const on = !!(cfg.bridge && cfg.bridge.notifications);
@@ -7504,7 +7544,7 @@ function bindForm() {
       if (p === 'lan.enabled') renderLanStatus();
       if (p === 'bridge.notifications') renderBridge();
       if (p === 'computerNotifications.enabled') renderComputerNotifications();
-      if (p === 'claude.answerQuestions') renderClaudeAnswers();
+      if (p === 'claude.answerQuestions' || p === 'claude.codexQuestions' || p === 'claude.phoneApprovals') renderClaudeAnswers();
       if (p === 'display.controlsSide') renderControlsSide();
       if (TONE_SOUNDS.some((sound) => p === `display.${sound}Sound`)) renderTones();
       if (p === 'photos.source' || p === 'photos.immichUrl' || p === 'photos.immichKey') renderPhotoSource();
@@ -7632,6 +7672,7 @@ async function loadInfo() {
     const osBefore = osName;
     osName = i.os || 'windows';
     if (osName !== osBefore && $('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
+    $('codexMcp').hidden = i.os !== 'windows';
     $('lhmHelp').hidden = osName !== 'windows';
     $('mediaArtworkCard').hidden = osName !== 'linux';
     const lhm = i.sensors?.lhm;
@@ -9052,10 +9093,15 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 // in this list. The test reads this list, so a new one is a deliberate change and not a row that leaked its value.
 const STATUS_VALUES = ['weather.city'];
 function statusText(card) {
-  const path = card?.dataset.status;
-  if (!path || !cfg) return '';
-  const value = getPath(cfg, path);
-  if (typeof value === 'boolean') return t(value ? 's.idx.on' : 's.idx.off');
+  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  if (!paths.length || !cfg) return '';
+  const values = paths.map((p) => getPath(cfg, p));
+  // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
+  // of them is on, and off when they are all off.
+  const booleans = values.filter((v) => typeof v === 'boolean');
+  if (booleans.length) return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
+  const path = paths[0];
+  const value = values[0];
   if (!STATUS_VALUES.includes(path)) return '';
   if (value == null || value === '') return t('s.idx.unset');
   if (typeof value === 'object') return '';

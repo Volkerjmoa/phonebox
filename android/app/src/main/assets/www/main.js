@@ -2,7 +2,7 @@
 // they import what they need from here, so this module must not run code that needs them while it loads
 // (the start section at the end runs after every module has loaded).
 import { designGrid, gridForViewport, hasUprightLayout, landscapePlace, placeWidget, portraitLayout, uprightPlace, UPRIGHT_COLS, UPRIGHT_ROWS, widgetsOnGrid } from './grid.js';
-import { W } from './registry.js';
+import { W, widgetDef, typeClass } from './registry.js';
 import './appearance.js';
 import { depthMotion } from './theme-depth.js';
 import { startBrowserPanel } from './browser.js';
@@ -41,6 +41,7 @@ import './widgets/pet.js';
 import './widgets/phoneapps.js';
 import './widgets/phone-queue.js';
 import './widgets/ha-voice.js';
+import './widgets/plugin.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -89,7 +90,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme'];
+  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -695,7 +696,13 @@ export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null) {
   // The same applies to everything that makes the element reachable: a toast with something to open becomes a
   // focusable button that answers Enter and Space, and a plain one gives those attributes back, because a div that
   // is focusable but does nothing is worse for a keyboard or switch user than one that is skipped.
-  const dismiss = () => { clearTimeout(toastTimer); t.className = 'toast ' + kind; toastInert(t); };
+  const dismiss = () => {
+    clearTimeout(toastTimer);
+    t.className = 'toast ' + kind;
+    toastInert(t);
+    // Keep the text through the 250 ms fade. A replacement cancels this timer below.
+    toastTimer = setTimeout(() => t.replaceChildren(), 300);
+  };
   t.onclick = onTap || (sticky ? dismiss : null);
   if (onTap || sticky) {
     t.tabIndex = 0;
@@ -2085,7 +2092,18 @@ let detailExpanded = false;
 export function renderApproval() {
   const a = approvals[0];
   const box = $('approval');
-  if (!a) { box.hidden = true; approvalShown = null; detailExpanded = false; stopAlwaysCountdown(); return; }
+  if (!a) {
+    if (approvalShown !== null) {
+      $('apDesc').textContent = $('apDetail').textContent = '';
+      $('apChoices').replaceChildren();
+      $('apCustomText').value = '';
+    }
+    box.hidden = true;
+    approvalShown = null;
+    detailExpanded = false;
+    stopAlwaysCountdown();
+    return;
+  }
   if (approvalShown !== a.id) {
     approvalShown = a.id;
     // a high-risk card opens with the full command on screen: the
@@ -2489,7 +2507,7 @@ function pageLayout(page, viewport, designed) {
     cols: designed.cols, rows: designed.rows,
     at: (w) => landscapePlace(w) && placeWidget(w, designed.cols, designed.rows),
   };
-  if (hasUprightLayout(page, (w) => !!W[w.type])) return {
+  if (hasUprightLayout(page, (w) => !!widgetDef(w.type))) return {
     cols: UPRIGHT_COLS, rows: UPRIGHT_ROWS, at: uprightPlace,
   };
   // Automatic upright uses the landscape sizes, including widgets intentionally left off landscape.
@@ -2511,7 +2529,7 @@ export function buildLayout() {
   // Home Assistant address, which the dashboard widget reads once (of the address only the URL itself: the other
   // addresses to try, looked up again on the computer every few minutes, are read on each check), and the two
   // WorkBuddy switches that decide whether the sessions widget builds its light.
-  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
+  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
   if (key === layoutKey) { repaintWidgets(theme); return; }
   layoutKey = key;
   paintedTheme = theme;
@@ -2522,6 +2540,7 @@ export function buildLayout() {
   mounted = [];
   closeSheet();
   pager.replaceChildren();
+  ringShift = 0; // the new pages start in their own order
   // the old layout's backgrounds are gone: release their pictures and stop their requests
   for (const bg of photoBg.values()) {
     for (const u of bg.urls) URL.revokeObjectURL(u);
@@ -2538,11 +2557,11 @@ export function buildLayout() {
     }
     let glass = false;
     for (const w of p.widgets) {
-      const def = W[w.type];
+      const def = widgetDef(w.type);
       if (!def) continue;
       const at = layout.at(w);
       if (!at) continue;
-      const box = h('div', `w w-${w.type}${def.bare ? ' bare' : ' card'}`);
+      const box = h('div', `w w-${typeClass(w.type)}${def.bare ? ' bare' : ' card'}`);
       const appearance = PhoneBoxAppearance.resolve(cfg.display?.appearance, p.appearance, w.appearance);
       box.style.gridArea = `${at.y + 1} / ${at.x + 1} / span ${at.h} / span ${at.w}`;
       grid.appendChild(box);
@@ -2596,7 +2615,11 @@ export function buildLayout() {
   requestAnimationFrame(() => setActive(true));
 }
 
-export function activeSet() { return new Set([curPage - 1, curPage, curPage + 1]); }
+export function activeSet() {
+  const n = pages.length;
+  // in a ring the first and last pages are neighbours too: the one that comes in under the finger is already up to date
+  return ringOn() ? new Set([(curPage + n - 1) % n, curPage, (curPage + 1) % n]) : new Set([curPage - 1, curPage, curPage + 1]);
+}
 export const pageOf = (kind) => mounted.filter((m) => m.pi === curPage && m.def.needs.includes(kind)).length > 0;
 export const anyNeeds = (kind) => mounted.some((m) => m.def.needs.includes(kind));
 
@@ -2967,6 +2990,7 @@ export function noteFrameTouch() { lastTouch = lastFrameTouch = Date.now(); }
 export function frameSwipe(dir) {
   if (pages.length < 2 || curPage < 0) return;
   noteFrameTouch();
+  if (ringOn()) { ringCenter(); goPage((navBase() + dir + pages.length) % pages.length); return; }
   const i = navBase() + dir;
   if (i < 0) wrapTo(pages.length - 1, -1);
   else if (i >= pages.length) wrapTo(0, 1);
@@ -2976,6 +3000,54 @@ export function frameSwipe(dir) {
 const pageWidth = () => pager.clientWidth || window.innerWidth;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 export const scrollBehavior = () => eInk || reducedMotion.matches ? 'auto' : 'smooth';
+
+// ---- Pages in a ring (display.ringPages, #1666): past the last page the first one comes in under the finger, as an
+// ordinary page turn, and the other way round. The pages are never copied or moved in the DOM (their widgets would run
+// twice and Custom HTML frames would reload, #651): only their CSS `order` in the pager's flex row changes, so that the
+// page on screen has a neighbour on both sides. Page i sits in slot (i - ringShift) mod n. Only goPage() and onScroll()
+// turn pages into slots and back: curPage, the dots, /api/goto, rules and the idle return keep the page's own index.
+// With reduced motion, e-ink or fewer than three pages the ring stays off and the wrap stays the jump it is.
+let ringShift = 0;
+export const ringOn = () => cfg.display?.ringPages === true && pages.length >= 3 && scrollBehavior() === 'smooth';
+export const slotOf = (i) => (ringShift ? (i - ringShift + pages.length) % pages.length : i);
+const pageAt = (slot) => (ringShift ? (slot + ringShift) % pages.length : slot);
+/** How many page turns apart two pages are on screen. */
+const slotGap = (a, b) => Math.abs(slotOf(a) - slotOf(b));
+
+/**
+ * Turns the ring so page c sits in the middle slot, when it has reached the first or last one (or turns it back when
+ * the ring is off). The scroll position moves by the same number of pages in the same frame, so nothing on screen moves.
+ */
+function ringCenter(c = curPage) {
+  const n = pages.length;
+  if (c < 0 || c >= n) return;
+  let shift = 0;
+  if (ringOn()) {
+    const slot = slotOf(c);
+    if (slot > 0 && slot < n - 1) return; // a neighbour on both sides already
+    shift = (c - Math.floor((n - 1) / 2) + n) % n;
+  }
+  if (shift === ringShift) return;
+  ringShift = shift;
+  [...pager.children].forEach((sec, i) => { sec.style.order = shift ? String(slotOf(i)) : ''; });
+  pager.style.scrollSnapType = 'none'; // as in goPage(): a snap must not animate the jump
+  pager.scrollLeft = slotOf(c) * pageWidth();
+  clearTimeout(snapTimer);
+  snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
+}
+
+// The ring turns only once the pager has settled: no finger on the screen and no scroll for a moment. Turning it under a finger
+// or during a smooth scroll would move the page being dragged or the target of the scroll.
+let ringTimer = 0, ringFingers = 0;
+export function ringSettle() {
+  clearTimeout(ringTimer);
+  if (!ringOn() && !ringShift) return;
+  ringTimer = setTimeout(() => {
+    if (ringFingers > 0 || wrapping) return;
+    const at = pager.scrollLeft / pageWidth();
+    if (Math.abs(at - Math.round(at)) < 0.02) ringCenter(pageAt(Math.round(at)));
+  }, 150);
+}
 
 let rotAt = Date.now(); // when automatic rotation last counted from (its own step or any page change)
 let pageJumping = false, pageJumpGen = 0, pageJumpTarget = -1, pageJumpOut = null;   // a fade/zoom jump (below) is running
@@ -3001,17 +3073,17 @@ export function goPage(i, instant = false, raw = false) {
   goingTo = i !== curPage ? { page: i, until: Date.now() + 1500 } : null;
   if (i !== curPage) rotAt = Date.now(); // a rule, a webhook or /api/goto: rotation counts from the start of the move
   if (curPage >= 0 && i !== curPage && pagePaused) setPagePaused(false, { feedback: false, resume: false });
-  if (!instant && scrollBehavior() === 'smooth') { cancelPageJump(); pager.scrollTo({ left: i * pageWidth(), behavior: 'smooth' }); return; }
   const jump = () => {
     // scroll-snap-stop: always would stop a programmatic jump at the next page, so snapping is paused for the jump.
     pager.style.scrollSnapType = 'none';
-    pager.scrollLeft = i * pageWidth();
-    onScroll();
+    pager.scrollLeft = slotOf(i) * pageWidth();
+    onScroll();   // turns the page, and ringSettle() inside it re-centres the ring if the page sits in an end slot
     clearTimeout(snapTimer);
     snapTimer = setTimeout(() => (pager.style.scrollSnapType = ''), 120);
   };
-  // Fade/Zoom apply to the jumps a finger did not drag (dots far away, overview, keys, rules, idle return,
-  // /api/goto): fade or scale out, land, and come back in. A swipe's own landing above keeps the slide.
+  // Fade/Zoom apply to every move a finger did not drag: a neighbouring dot tap, /api/goto, keys, rules and the
+  // idle return (softGo) all come through here, near or far. Fade or scale out, land in the page's ring slot, and
+  // come back in. A swipe's own landing (wrapTo, raw) keeps its slide, and the smooth scroll below keeps slide's.
   const anim = pageAnimation();
   if (!raw && i !== curPage && curPage >= 0 && anim !== 'slide' && scrollBehavior() === 'smooth' && typeof pager.animate === 'function' && !pageJumping) {
     pageJumping = true;
@@ -3027,11 +3099,12 @@ export function goPage(i, instant = false, raw = false) {
       const back = pager.animate(fade ? [{ opacity: 0 }, { opacity: 1 }] : [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }],
         { duration: 180, easing: 'ease-out' });
       out.cancel();
-      whenDone(back, () => { if (gen === pageJumpGen) { pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; } });
+      whenDone(back, () => { if (gen === pageJumpGen) { pageJumping = false; pageJumpTarget = -1; pageJumpOut = null; ringSettle(); } });
     };
     whenDone(out, swap);
     return;
   }
+  if (!instant && scrollBehavior() === 'smooth') { cancelPageJump(); pager.scrollTo({ left: slotOf(i) * pageWidth(), behavior: 'smooth' }); return; }
   cancelPageJump();
   jump();
 }
@@ -3040,7 +3113,7 @@ export function gotoPageRef(ref) {
   const n = resolvePage(ref);
   if (n < 0) return -1;
   lastTouch = Date.now();
-  goPage(n, Math.abs(n - curPage) > 1);
+  goPage(n, slotGap(n, curPage) > 1);
   return n;
 }
 
@@ -3144,7 +3217,8 @@ function idleDue() {
 
 function softGo(i) {
   if (i === curPage) return;
-  if (scrollBehavior() === 'auto' || Math.abs(i - curPage) === 1) { goPage(i); return; }
+  // with Fade/Zoom selected goPage's own animation is the transition, near or far; slide keeps the paths below
+  if (scrollBehavior() === 'auto' || pageAnimation() !== 'slide' || slotGap(i, curPage) === 1) { goPage(i, slotGap(i, curPage) > 1); return; }
   pager.classList.add('fade');
   const pausedBefore = pagePaused; // the Back key goes home through here while paused, and that must still work
   setTimeout(() => {
@@ -3371,7 +3445,8 @@ export function flashTitle() {
 }
 
 export function onScroll() {
-  const p = Math.round(pager.scrollLeft / pageWidth());
+  ringSettle();
+  const p = pageAt(Math.round(pager.scrollLeft / pageWidth()));
   if (p === curPage) return;
   const prev = curPage;
   curPage = p;
@@ -3692,7 +3767,7 @@ $('dots').addEventListener('click', (e) => {
   if (e.target.closest('.page-pause, .page-all')) return;
   const dot = e.target.closest('.dot');
   const i = dot ? +dot.dataset.i : -1;
-  if (i >= 0 && i !== curPage && i < pages.length) { haptic(); goPage(i, Math.abs(i - curPage) > 1); return; }
+  if (i >= 0 && i !== curPage && i < pages.length) { haptic(); goPage(i, slotGap(i, curPage) > 1); return; }
   openOverview();
 });
 
@@ -3711,7 +3786,7 @@ pager.addEventListener('pointermove', (e) => { if (pressAt && Math.hypot(e.clien
 // and swiping right on the first page wraps to the last page.
 let swipeStartX = 0;
 let swipeStartY = 0;
-let swipeStartPage = 0;
+let swipeStartSlot = 0;
 let swipeStartTime = 0;
 let swipeTracking = false;
 let swipeLastX = 0, swipeLastY = 0;
@@ -3738,7 +3813,7 @@ pager.addEventListener('touchstart', (e) => {
     || !swipeTurnsPage(e.target)) return;
   swipeStartX = e.touches[0].clientX;
   swipeStartY = e.touches[0].clientY;
-  swipeStartPage = curPage;
+  swipeStartSlot = slotOf(curPage);
   swipeStartTime = Date.now();
   swipeLastX = swipeStartX; swipeLastY = swipeStartY;
   swipeTracking = true;
@@ -3762,8 +3837,11 @@ function finishSwipe(x, y) {
   const dt = Date.now() - swipeStartTime;
 
   if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-    if (dx < 0 && swipeStartPage === pages.length - 1 && curPage === pages.length - 1) wrapTo(0, 1);
-    else if (dx > 0 && swipeStartPage === 0 && curPage === 0) wrapTo(pages.length - 1, -1);
+    // at the row's real ends: in a ring the page is never there once the pager has settled, so this is the rare
+    // swipe that came before the ring could turn
+    const n = pages.length, slot = slotOf(curPage);
+    if (dx < 0 && swipeStartSlot === n - 1 && slot === n - 1) wrapTo((curPage + 1) % n, 1);
+    else if (dx > 0 && swipeStartSlot === 0 && slot === 0) wrapTo((curPage + n - 1) % n, -1);
   }
 }
 
@@ -3787,7 +3865,7 @@ function wrapTo(i, dir) {
     const back = pager.animate([{ transform: at(dir), opacity: 0 }, { transform: 'none', opacity: 1 }],
       { duration: 180, easing: 'ease-out' });
     out.cancel();
-    whenDone(back, () => { wrapping = false; });
+    whenDone(back, () => { wrapping = false; ringSettle(); });
   };
   whenDone(out, swap);
 }
@@ -3971,6 +4049,7 @@ window.addEventListener('pointerdown', (e) => {
   onTouchBegin(e);
 }, { passive: true, capture: true });
 window.addEventListener('touchstart', (e) => {
+  ringFingers = e.touches?.length || 0; // the ring waits for every finger, on the pager or on the dots
   if (dimmed) wakeFromDim();
   const list = e.changedTouches?.length ? e.changedTouches : e.touches;
   const nav = isNavControl(e);
@@ -4023,6 +4102,8 @@ window.addEventListener('touchmove', (e) => {
   if (!nightOn) recordInteraction();
 }, { passive: true, capture: true }));
 ['touchend', 'touchcancel'].forEach((ev) => window.addEventListener(ev, (e) => {
+  ringFingers = e.touches?.length || 0;
+  ringSettle();
   const ended = e.changedTouches?.length ? e.changedTouches : null;
   let releasedNonNav = false;
   if (ended) {
@@ -4599,6 +4680,8 @@ export function applyDisplay() {
   document.body.style.setProperty('--global-tile-fill', String(Math.max(0, Math.min(100, fill)) / 100));
   document.body.classList.toggle('no-shadows', d.noShadows === true);
   if (langChanged) { buildLayout(); renderApproval(); }
+  ringSettle(); // the ring switched on or off, or reduced motion changed under it
+  setActive(); // and pages that just became (or stopped being) neighbours catch up
   renderRulesBtn();
   if (PREVIEW || !bridge) return;
   try { bridge.setLanguage?.(I18n?.getPref() || 'auto'); } catch (_) {}

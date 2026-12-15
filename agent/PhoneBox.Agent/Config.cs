@@ -212,11 +212,16 @@ public sealed class AgentConfig
     /// <param name="pagePicture">A page's own uploaded picture revision by page id (null without one), sent as text like
     /// <paramref name="wallpaperRev"/>; asked only for a page whose photo background uses its own picture.</param>
     /// <param name="customFont">The uploaded custom font's revision, whether it is a variable font and its weight axis (null without one).</param>
+    /// <param name="plugins">The plugins this phone may fetch (<see cref="PluginStore.Announce"/>): id, revision, API version and
+    /// the widgets it uses, nothing else (null announces none).</param>
     public object ToPublic(string? deviceId = null, Func<Shortcut, (long? Rev, bool Upload)>? shortcutIcon = null,
         long? wallpaperRev = null, bool standbyForPhone = false, bool? bridgeExists = null,
         Func<string, long?>? pagePicture = null, Func<string, long?>? soundRev = null,
-        FontInfo? customFont = null) => new
+        FontInfo? customFont = null, IReadOnlyList<PluginAnnouncement>? plugins = null) => new
     {
+        // the plugins (#40) this phone may fetch with GET /api/plugin, and the plugin API versions this agent speaks
+        plugins = (plugins ?? []).Select(p => new { p.Id, p.Rev, p.Api, p.Widgets }),
+        pluginApi = new[] { PluginIds.Api },
         weather = Weather,
         codexBar = CodexBar,
         night = Night,
@@ -592,6 +597,11 @@ public sealed class DisplayConfig
     // a hand-edited number or object reads as "slide" instead of stopping the whole file from loading
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string PageAnimation { get; set; } = "slide";
+    /// <summary>Pages in a ring: past the last page the first one comes in under the finger like any other page turn, and
+    /// the other way round (#1666). Off by default; with reduced motion, e-ink or fewer than three pages the ends keep
+    /// today's jump. A malformed value (null, a string) reads as off.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool RingPages { get; set; }
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
     public int IdleDimMin { get; set; }
     /// <summary>Screen pinning: Home and Recents stay on the panel.</summary>
@@ -693,6 +703,13 @@ public sealed class ClaudeConfig
     /// Claude Code acts on, like a reply (<see cref="ReplyOnStop"/>), so it stays off until you turn it on.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool TypedAnswers { get; set; }
+    /// <summary>Allow local MCP clients to ask a single question on a paired phone. Independent
+    /// of the Claude Code question switches and the Codex permission hook.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool CodexQuestions { get; set; }
+    /// <summary>Only with CodexQuestions. A typed answer is returned to the calling tool as user input.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool CodexTypedAnswers { get; set; }
     /// <summary>Show each Claude Code chat's title on the phone. The title is the name you gave the chat or the one
     /// Claude Code wrote, which it often draws from your first prompt, so it stays off until you turn it on.</summary>
     public bool ShareSessionTitles { get; set; }
@@ -747,6 +764,9 @@ public sealed class BatteriesConfig
     /// <summary>Read the batteries of Corsair devices over their USB receiver or cable (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Corsair { get; set; }
+    /// <summary>Read the batteries of AULA and AJAZZ wireless keyboards on their 2.4 GHz dongle (Windows; off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sonix { get; set; }
 }
 
 public sealed class PiConfig
