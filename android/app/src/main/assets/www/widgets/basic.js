@@ -2,7 +2,7 @@ import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, ligh
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton } from './controls.js';
-import { parseLrc, lyricAt } from './lyrics.js';
+import { lyricAt, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every } from './helpers.js';
 
@@ -317,7 +317,8 @@ W.media = {
     // optional synced lyric line under the title (#945 follow-up): the same agent lookup the lyrics widget
     // uses (authorized for a media widget only with this option on), showing just the line being sung
     const lyricEl = o.lyrics === true ? q('.m-lyric') : null;
-    let lyricTrack = '', lyricLines = [], lyricGen = 0, lyricLoading = false, lyricDone = false, lyricRetryAt = 0;
+    let lyricLines = [];
+    const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
     const paintLyric = (m) => {
       if (!lyricEl) return;
       const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
@@ -325,35 +326,11 @@ W.media = {
       lyricEl.hidden = !line;
       if (line && lyricEl.textContent !== line) lyricEl.textContent = line;
     };
-    // a fuller song identity than the seek key (app/title/artist/album/duration, computer only, like the
-    // lyrics widget's own): metadata arriving late must not keep the previous song's lines
-    const lyricKeyOf = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : '');
+    // timed lines only: a plain-lyrics first line is not "the line being sung", so it stays hidden here
     const fetchLyrics = async (m) => {
-      const key = lyricKeyOf(m);
-      if (key === lyricTrack && (lyricLoading || lyricDone || Date.now() < lyricRetryAt)) return;
-      lyricTrack = key; lyricLines = []; lyricDone = false;
-      if (!key) { paintLyric(m); return; }
-      const gen = ++lyricGen;
-      lyricLoading = true;
-      try {
-        const res = await api(`/lyrics?widget=${encodeURIComponent(widgetKey)}`, 'GET', 20000);
-        if (gen !== lyricGen) return;   // the track changed meanwhile: only the newest answer counts
-        if (res?.status === 'error') lyricRetryAt = Date.now() + 10000;   // retry this song after a pause, not never
-        else {
-          lyricDone = true;
-          if (res?.status === 'ok' && !res.instrumental) {
-            lyricLines = parseLrc(res.synced);
-            if (!lyricLines.length && res.plain) {
-              const first = String(res.plain).split(/\r?\n/).find((l) => l.trim());
-              if (first) lyricLines = [{ ms: 0, text: first.trim() }];   // plain lyrics: one static line
-            }
-          }
-        }
-      } catch (_) {
-        if (gen === lyricGen) { lyricLines = []; lyricRetryAt = Date.now() + 10000; }
-      } finally {
-        if (gen === lyricGen) lyricLoading = false;
-      }
+      if (!lyricFetcher) return;
+      const snap = await lyricFetcher.load(m);
+      lyricLines = snap.status === 'ok' && !snap.instrumental ? snap.lines : [];
       paintLyric(current());
     };
     let swipe = null;
@@ -611,7 +588,7 @@ W.media = {
           else { img.classList.remove('on'); setArtColor(null); }
         }
       },
-      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); listenParts?.destroy(); lyricGen++; },
+      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); listenParts?.destroy(); lyricFetcher?.invalidate(); },
     };
   },
 };
