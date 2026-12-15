@@ -135,6 +135,8 @@ public static class WorkBuddyHistory
         // WorkBuddy write for the full TTL; a failed read must be retried on the next request.
         // The enabled guard stops a read that was in flight when the switch flipped off from backfilling;
         // the generation check also drops it when Forget() ran any time between capture and publish.
+        // Note: query_only=1 prevents writes to the database itself, but SQLite may still maintain WAL
+        // sidecar files (workbuddy.db-wal / -shm) when another process has an open WAL transaction.
         if (enabled && result.Available)
         {
             lock (Gate)
