@@ -18,7 +18,8 @@ internal static class MediaAppName
         if (l.Contains("f0dc299d809b9700") || l is "zen" or "zen.exe" || l.EndsWith("\\zen.exe")) return "Zen";
         if (l.Contains("msedge")) return "Edge";
         if (l.Contains("zune") || l.Contains("media")) return "Media Player";
-        if (l.Contains("vlc")) return "VLC";
+        // only where a word starts: a browser's id ends in a random hash that can hold the letters ("Vivaldi.Q7K2VLCAE…")
+        if (System.Text.RegularExpressions.Regex.IsMatch(l, "(?<![a-z0-9])vlc")) return "VLC";
         // a packaged app's family name ("Claude_pzs8sxrjxfjjc"): the name without its publisher hash
         var family = System.Text.RegularExpressions.Regex.Match(id.Split('!')[0], @"\A([^\\/_]+)_[a-z0-9]{13}\z");
         if (family.Success) return family.Groups[1].Value; // keep the publisher: two apps with the same suffix stay distinct for lyric offsets
