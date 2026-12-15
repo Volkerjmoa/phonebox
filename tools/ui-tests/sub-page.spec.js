@@ -180,19 +180,19 @@ async function settingsWith(page, shortcuts) {
 }
 
 test('a page a key with no command opens is not deleted, and a key with a command lets it go', async ({ page }) => {
-  await settingsWith(page, [key('chat', { cmd: '', subPage: 'chat-sub' }), key('held', { subPage: 'chat-sub', subPageHold: true })]);
+  await settingsWith(page, [key('chat', { cmd: '', subPage: 'chat-sub' }), key('held', { subPage: 'chat-sub', subPageHold: true }), key('blank', { cmd: '  ', subPage: 'chat-sub' })]);
   page.on('dialog', (d) => d.accept());
   await page.goto('/settings/#pages');
   await page.locator('.ptab').nth(1).click();
   await page.locator('#pageSettingsBtn').click();
   await page.locator('#pageSettings .btn.danger').click();
-  await expect(page.locator('.toast')).toContainText('chat');
+  await expect(page.locator('.toast')).toContainText('chat, blank'); // only spaces is no command either, as the agent sees it
   expect(await page.evaluate(() => cfg.pages.map((p) => p.id))).toEqual(['one', 'chat-sub', 'two']);
 
-  await page.evaluate(() => { cfg.shortcuts[0].cmd = 'chat.exe'; });
+  await page.evaluate(() => { cfg.shortcuts[0].cmd = 'chat.exe'; cfg.shortcuts[2].cmd = 'blank.exe'; });
   await page.locator('#pageSettings .btn.danger').click();
   expect(await page.evaluate(() => cfg.pages.map((p) => p.id))).toEqual(['one', 'two']);
-  expect(await page.evaluate(() => cfg.shortcuts.map((s) => [s.subPage ?? null, !!s.subPageHold]))).toEqual([[null, false], [null, false]]);
+  expect(await page.evaluate(() => cfg.shortcuts.map((s) => [s.subPage ?? null, !!s.subPageHold]))).toEqual([[null, false], [null, false], [null, false]]);
 });
 
 test('a key whose page is gone shows it as missing, and None clears it', async ({ page }) => {

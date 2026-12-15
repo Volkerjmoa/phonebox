@@ -2516,8 +2516,8 @@ function renderPageEditor() {
       h('button', { class: 'btn sm', onclick: () => { p.widgets = []; dropUpright(p); selWidget = -1; renderPageEditor(); changed(); } }, t('s.js.clear')),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn sm danger', disabled: cfg.pages.length === 1 || lastMainPage(p), onclick: () => {
-        // a key that only opens this page would be left with nothing to do, which the agent refuses on save
-        const only = cfg.shortcuts.filter((s) => p.id && s.subPage === p.id && !s.cmd);
+        // a key that only opens this page (no command, or only spaces) would be left with nothing to do, which the agent refuses on save
+        const only = cfg.shortcuts.filter((s) => p.id && s.subPage === p.id && !String(s.cmd ?? '').trim());
         if (only.length) { toast(t('s.js.pageKeysOnly', { keys: only.map((s) => s.label || s.id).join(', ') }), true); return; }
         if (!confirm(t('s.js.deletePageConfirm', { title: p.title }))) return;
         for (const s of cfg.shortcuts) if (p.id && s.subPage === p.id) { s.subPage = null; s.subPageHold = false; }
