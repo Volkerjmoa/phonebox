@@ -3487,7 +3487,7 @@ const outputPreviews = new Map();
 const outputChoices = ['🔊', '🎧', '🖥', '📺', '💻', '📱', '🎮', '🎵', '📻', '🔌', '📽', '🎹'];
 // Some browsers don't know the system's file associations. Give the upload and its local preview
 // the same type. The agent still checks the contents before accepting the picture.
-function outputPicture(file) {
+function iconPicture(file) {
   if (!file || (file.type && file.type !== 'application/octet-stream')) return file;
   const name = file.name.toLowerCase();
   if (name.endsWith('.png')) return file.slice(0, file.size, 'image/png');
@@ -3510,7 +3510,7 @@ function outputDeviceRow(check, name, value, choose) {
     render(next);
   };
   const file = h('input', { type: 'file', hidden: true, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
-    const picture = outputPicture(file.files[0]);
+    const picture = iconPicture(file.files[0]);
     file.value = '';
     if (!picture) return;
     const draft = cfg;
@@ -6890,7 +6890,7 @@ function customIconField(s) {
   refresh();
   const file = h('input', { type: 'file', accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', style: { display: 'none' },
     onchange: async (e) => {
-      const f = e.target.files[0];
+      const f = iconPicture(e.target.files[0]);
       e.target.value = '';
       if (!f) return;
       try {
