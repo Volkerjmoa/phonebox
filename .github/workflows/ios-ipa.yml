@@ -1,0 +1,71 @@
+name: ios-ipa
+
+# Builds the iOS companion for a real iPhone (arm64 device slice) on a macOS runner
+# and packages it into an unsigned PhoneBox.ipa that can be sideloaded / re-signed
+# locally (AltStore, Sideloadly, TrollStore, etc.).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ipa:
+    name: Build unsigned device IPA
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Show the Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Pairing and proxy unit tests
+        run: swift test --package-path ios/PhoneBox/PhoneBoxKit
+
+      - name: Generate the Xcode project
+        working-directory: ios/PhoneBox
+        run: xcodegen generate
+
+      - name: Build the device app (unsigned)
+        working-directory: ios/PhoneBox
+        run: |
+          set -euxo pipefail
+          xcodebuild \
+            -project PhoneBox.xcodeproj \
+            -scheme PhoneBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Package the IPA
+        working-directory: ios/PhoneBox
+        run: |
+          set -euxo pipefail
+          app="build/Build/Products/Release-iphoneos/PhoneBox.app"
+          test -d "$app"
+          test -f "$app/www/index.html"
+          test -f "$app/PanelShim.js"
+          rm -rf Payload PhoneBox.ipa
+          mkdir Payload
+          cp -R "$app" Payload/
+          zip -qry PhoneBox.ipa Payload
+          ls -la PhoneBox.ipa
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' Payload/PhoneBox.app/Info.plist || true
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Payload/PhoneBox.app/Info.plist || true
+          lipo -info Payload/PhoneBox.app/PhoneBox || true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PhoneBox-ipa
+          path: ios/PhoneBox/PhoneBox.ipa
+          retention-days: 30
