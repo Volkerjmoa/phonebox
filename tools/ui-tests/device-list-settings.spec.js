@@ -129,3 +129,79 @@ test('output uploads infer missing or generic types from supported extensions on
   }
   expect(await page.evaluate(() => window.uploadTypes)).toEqual(['image/png', 'image/webp', 'image/svg+xml', 'text/plain', null]);
 });
+
+async function holdOutputUpload(page, scope) {
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = (url, init) => {
+      if (url !== '/api/settings/output-icon') return original(url, init);
+      return new Promise(resolve => {
+        window.finishUpload = () => resolve(new Response(JSON.stringify({ id: 'b'.repeat(64) })));
+      });
+    };
+  });
+  const toggle = scope.getByRole('button', { name: /Desk speakers/ });
+  await toggle.click();
+  await scope.locator('.output-picker:not([hidden]) input[type=file]').setInputFiles({
+    name: 'speaker.svg', mimeType: 'image/svg+xml', buffer: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"></svg>'),
+  });
+  await page.waitForFunction(() => typeof window.finishUpload === 'function');
+  return () => page.evaluate(() => { window.finishUpload(); return picBusy; });
+}
+
+test('refresh during an output upload updates the visible picker and keeps the filter', async ({ page }) => {
+  await editor(page);
+  const probe = await inspect(page, { type: 'audio-outputs', options: {} });
+  const toggle = probe.getByRole('button', { name: /Desk speakers/ });
+  await toggle.click();
+  await probe.getByRole('button', { name: '🔊' }).click();
+  const finish = await holdOutputUpload(page, probe);
+  const old = await toggle.elementHandle();
+  await probe.getByRole('button', { name: 'Refresh' }).click();
+  await expect.poll(() => old.evaluate(el => el.isConnected)).toBe(false);
+  await probe.getByRole('checkbox', { name: 'Headphones' }).check();
+  await finish();
+  expect(await saved(page)).toEqual(['headphones']);
+  expect(await toggle.locator('img').count()).toBe(1);
+  await toggle.click();
+  await expect(probe.getByRole('button', { name: 'Remove' })).toBeEnabled();
+});
+
+async function stackEditor(page) {
+  await editor(page);
+  await page.evaluate(() => {
+    const p = curPage();
+    p.widgets.push({ id: 'devices', type: 'stack', x: 0, y: 0, w: 6, h: 4, options: { widgets: [
+      { id: 'outputs', type: 'audio-outputs', options: {} },
+      { id: 'other', type: 'clock', options: {} },
+    ] } });
+    selWidget = p.widgets.length - 1;
+    activeStackSubIdx = 0;
+    renderInspector();
+  });
+  return page.locator('#inspector');
+}
+
+test('an output upload follows its stack card without restoring old card settings', async ({ page }) => {
+  const inspector = await stackEditor(page);
+  const finish = await holdOutputUpload(page, inspector);
+  await inspector.locator('.stack-row').first().getByTitle('Move down').click();
+  await inspector.locator('.stack-row-check').first().uncheck();
+  await finish();
+  const cards = () => page.evaluate(() => curPage().widgets[selWidget].options.widgets);
+  expect(await cards()).toMatchObject([
+    { id: 'other', enabled: false },
+    { id: 'outputs', options: { outputIcons: { speaker: 'b'.repeat(64) } } },
+  ]);
+  await expect(inspector.getByRole('button', { name: /Desk speakers/ }).locator('img')).toBeVisible();
+  await inspector.getByRole('checkbox', { name: 'Headphones' }).check();
+  expect((await cards())[1].options).toEqual({ devices: ['headphones'], outputIcons: { speaker: 'b'.repeat(64) } });
+});
+
+test('completing an output upload cannot bring back a removed stack card', async ({ page }) => {
+  const inspector = await stackEditor(page);
+  const finish = await holdOutputUpload(page, inspector);
+  await inspector.locator('.stack-btn-del').first().click();
+  await finish();
+  expect(await page.evaluate(() => curPage().widgets[selWidget].options.widgets.map(card => card.id))).toEqual(['other']);
+});
