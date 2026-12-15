@@ -486,51 +486,46 @@ public sealed class CodexBarTests
         var localAppData = Path.Combine("users", "alice", "AppData", "Local");
         var installed = Path.Combine(localAppData, "Programs", "CodexBar", "codexbar-cli.exe");
         var pathCli = Path.Combine("tools", "codexbar-cli.exe");
-        var pathFallback = Path.Combine("tools", "codexbar.exe");
+        var trayApp = Path.Combine("tools", "codexbar.exe");
 
-        // Windows prefers codexbar-cli.exe on PATH over the installed path and codexbar.exe.
+        // Windows prefers codexbar-cli.exe on PATH over the installed path and never falls back to codexbar.exe.
         Assert.Equal(pathCli, CodexBar.FindCli(
             isWindows: true,
             localAppData,
-            name => name == "codexbar-cli.exe" ? pathCli : pathFallback,
+            name => name == "codexbar-cli.exe" ? pathCli : trayApp,
             p => p == installed));
 
         // Extensionless codexbar-cli on PATH is rejected, falling through to the installed .exe.
         Assert.Equal(installed, CodexBar.FindCli(
             isWindows: true,
             localAppData,
-            name => name == "codexbar-cli.exe" ? Path.Combine("tools", "codexbar-cli") : pathFallback,
+            name => name == "codexbar-cli.exe" ? Path.Combine("tools", "codexbar-cli") : trayApp,
             p => p == installed));
 
-        // Empty or null LocalApplicationData never checks a relative installed path and falls back to codexbar.exe.
+        // Empty or null LocalApplicationData never checks a relative installed path and returns null (never codexbar.exe).
         var existsCalls = new List<string>();
-        Assert.Equal(pathFallback, CodexBar.FindCli(
+        Assert.Null(CodexBar.FindCli(
             isWindows: true,
             "",
-            name => name == "codexbar.exe" ? pathFallback : null,
+            name => name == "codexbar.exe" ? trayApp : null,
             p => { existsCalls.Add(p); return true; }));
         Assert.Empty(existsCalls);
 
-        Assert.Equal(pathFallback, CodexBar.FindCli(
+        Assert.Null(CodexBar.FindCli(
             isWindows: true,
             null,
-            name => name == "codexbar.exe" ? pathFallback : null,
+            name => name == "codexbar.exe" ? trayApp : null,
             p => { existsCalls.Add(p); return true; }));
         Assert.Empty(existsCalls);
 
-        // Missing codexbar-cli.exe on PATH and missing installed exe falls back to codexbar.exe.
-        Assert.Equal(pathFallback, CodexBar.FindCli(
-            isWindows: true,
-            localAppData,
-            name => name == "codexbar.exe" ? pathFallback : null,
-            _ => false));
-
-        // Extensionless fallback on Windows is rejected.
+        // Missing codexbar-cli.exe on PATH and missing installed exe returns null and never queries codexbar.exe.
+        var windowsQueries = new List<string>();
         Assert.Null(CodexBar.FindCli(
             isWindows: true,
             localAppData,
-            name => name == "codexbar.exe" ? Path.Combine("tools", "codexbar") : null,
+            name => { windowsQueries.Add(name); return name == "codexbar.exe" ? trayApp : null; },
             _ => false));
+        Assert.Equal(["codexbar-cli.exe"], windowsQueries);
 
         // Non-Windows looks up "codexbar" directly and does not check Windows paths.
         var queriedNames = new List<string>();

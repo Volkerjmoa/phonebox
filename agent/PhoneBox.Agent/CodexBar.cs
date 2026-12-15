@@ -77,8 +77,8 @@ internal static class CodexBar
                 var installed = Path.Combine(localAppData, "Programs", "CodexBar", "codexbar-cli.exe");
                 if (fileExists(installed)) return installed;
             }
-            var fallback = findOnPath("codexbar.exe");
-            return IsWindowsExe(fallback) ? fallback : null;
+            // Do not fall back to codexbar.exe: that is the Win-CodexBar desktop tray app, not the CLI.
+            return null;
         }
 
         return findOnPath("codexbar");
