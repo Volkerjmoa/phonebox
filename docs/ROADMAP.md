@@ -512,9 +512,10 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   and power tiles still say they need LibreHardwareMonitor. The text should name Afterburner as the other source (a new
   string in all 25 languages), and the 30-second wait before LibreHardwareMonitor is asked again in `CpuSensorSchedule`
   could be capped.
-- **Linux volume without polling, loose ends** ([#1774](https://github.com/ersinkoc/phonebox/pull/1774)): the `pactl
-  subscribe` watcher should keep Remember from overwriting a newer change, read the volume once `pactl` is subscribed so
-  no event is lost at start, and not answer 400 when mute fails after a toggle.
+- **Linux volume without polling, loose ends** ([#1774](https://github.com/ersinkoc/phonebox/pull/1774)): this applies
+  once the `pactl subscribe` watcher of that pull request is merged. It should keep Remember from overwriting a newer
+  change, read the volume once `pactl` is subscribed so no event is lost at start, and not answer 400 when mute fails
+  after a toggle.
 
 ## Waiting on someone else
 
