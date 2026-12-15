@@ -188,7 +188,7 @@ public static class WorkBuddyHistory
                 cmd.Transaction = tx;
                 cmd.CommandText = sql;
                 cmd.Parameters.AddWithValue("$cutoff", cutoff);
-                cmd.Parameters.AddWithValue("$page", PageSize);
+                cmd.Parameters.AddWithValue("$page", PageSize + 1);
                 if (beforeMs.HasValue)
                 {
                     cmd.Parameters.AddWithValue("$beforeMs", beforeMs.Value);
@@ -213,9 +213,16 @@ public static class WorkBuddyHistory
             var total = Count(con, tx, windowWhere, cutoff);
             tx.Commit();
 
-            var next = rows.Count == PageSize
-                ? "m:" + rows[^1].Since + ":" + rows[^1].Id["workbuddy:".Length..]
-                : null;
+            // Read up to PageSize + 1 rows. If we got PageSize + 1, there is at least one more page:
+            // emit a cursor from the PageSize-th row and drop the extra row from the result. A page
+            // of exactly PageSize rows with nothing after it must return Next = null, so the phone
+            // does not follow a cursor into an empty page.
+            string? next = null;
+            if (rows.Count > PageSize)
+            {
+                next = "m:" + rows[PageSize - 1].Since + ":" + rows[PageSize - 1].Id["workbuddy:".Length..];
+                rows.RemoveAt(PageSize);
+            }
             return new WorkBuddyHistoryResult(true, true, now, total, rows, next, false);
         }
         catch (SqliteException)
