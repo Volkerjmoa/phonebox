@@ -402,9 +402,10 @@ W.media = {
     if (o.skipButtons === true) {
       const row = h('div', 'm-skips');
       for (const sec of [-30, -10, 10, 30]) {
-        const b = h('button', 'm-skip', `${sec > 0 ? '+' : ''}${sec}s`);
+        const label = `${sec > 0 ? '+' : '−'}${Math.abs(sec)}s`;
+        const b = h('button', 'm-skip', label);
         b.type = 'button';
-        b.setAttribute('aria-label', `${sec > 0 ? '+' : ''}${sec}s`);
+        b.setAttribute('aria-label', label);
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           const m = current();

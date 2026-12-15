@@ -44,7 +44,7 @@ test('the four skip buttons seek relative to the current position', async ({ pag
   let sent = await seeks(page);
   expect(sent[0]).toBeGreaterThanOrEqual(39000);
   expect(sent[0]).toBeLessThanOrEqual(41000);
-  await skip(page, '-30s').click();
+  await skip(page, '−30s').click();
   await expect.poll(() => seeks(page)).toHaveLength(2);
   sent = await seeks(page);
   expect(sent[1]).toBeGreaterThanOrEqual(9000);
@@ -68,9 +68,9 @@ test('a skip cancels a pending arrow-key seek instead of stacking on it', async 
 
 test('a skip before the start clamps to zero, and unseekable tracks disable the buttons', async ({ page }) => {
   await apply(page, track(5000));
-  await skip(page, '-30s').click();
+  await skip(page, '−30s').click();
   await expect.poll(() => seeks(page)).toEqual([0]);
   await apply(page, track(5000, { canSeek: false, playing: false }));
   await expect(skip(page, '+30s')).toBeDisabled();
-  await expect(skip(page, '-10s')).toBeDisabled();
+  await expect(skip(page, '−10s')).toBeDisabled();
 });
