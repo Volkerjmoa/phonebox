@@ -1,0 +1,78 @@
+// Games widget texts: live FPS and play time pushed by the Games Tab collector (#1789 follow-up to the add-on).
+window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "en": { "strings": {
+    "w.games.title": "Games", "w.games.now": "Now", "w.games.session": "Session", "w.games.sessionTab": "Session",
+    "w.games.today": "Today", "w.games.todayL": "Today", "w.games.steam": "Total on Steam",
+    "w.games.chart": "FPS · 2 min", "w.games.low01": "0.1% low", "w.games.avg": "Avg", "w.games.max": "Max",
+    "w.games.background": "in background", "w.games.bgOpen": "A game is drawing in the background — tap it above to watch it.",
+    "w.games.lastSession": "Last session", "w.games.open": "Open a game and it shows up here.",
+    "w.games.wait": "Waiting for the computer…",
+    "w.games.noCollector": "No game data yet. Start the PhoneBox Games Tab collector on the computer (see the Guide).",
+    "w.games.noFps": "FPS unavailable: ", "w.games.stale": "The collector stopped answering.",
+    "w.games.playTime": "Play time", "w.games.week": "7 days", "w.games.total": "Total",
+    "w.games.others": "{count} more games · {time} in all", "w.games.since": "Since {date}",
+    "w.games.moreSessions": "+ {n} earlier sessions", "w.games.noSessions": "No sessions recorded yet.",
+    "w.games.avgFps": "Average FPS", "w.games.load": "Load", "w.games.temp": "Temp", "w.games.game": "Game",
+    "w.games.power": "Power", "w.games.cpuMem": "CPU and memory", "w.games.pc": "PC"
+  } },
+  "pt-BR": { "strings": {
+    "w.games.title": "Jogos", "w.games.now": "Agora", "w.games.session": "Sessão", "w.games.sessionTab": "Sessão",
+    "w.games.today": "Hoje", "w.games.todayL": "Hoje", "w.games.steam": "Total no Steam",
+    "w.games.chart": "FPS · 2 min", "w.games.low01": "Mín. 0,1%", "w.games.avg": "Méd.", "w.games.max": "Máx.",
+    "w.games.background": "em segundo plano", "w.games.bgOpen": "Um jogo está rodando em segundo plano — toque nele acima para assistir.",
+    "w.games.lastSession": "Última sessão", "w.games.open": "Abra um jogo e ele aparece aqui.",
+    "w.games.wait": "Aguardando o computador…",
+    "w.games.noCollector": "Nenhum dado de jogo ainda. Inicie o coletor PhoneBox Games Tab no computador (veja o Guia).",
+    "w.games.noFps": "FPS indisponível: ", "w.games.stale": "O coletor parou de responder.",
+    "w.games.playTime": "Tempo de jogo", "w.games.week": "7 dias", "w.games.total": "Total",
+    "w.games.others": "{count} jogos a mais · {time} no total", "w.games.since": "Desde {date}",
+    "w.games.moreSessions": "+ {n} sessões anteriores", "w.games.noSessions": "Nenhuma sessão registrada ainda.",
+    "w.games.avgFps": "FPS médio", "w.games.load": "Uso", "w.games.temp": "Temp.", "w.games.game": "Jogo",
+    "w.games.power": "Consumo", "w.games.cpuMem": "CPU e memória", "w.games.pc": "PC"
+  } },
+  "es": { "strings": {
+    "w.games.title": "Juegos", "w.games.now": "Ahora", "w.games.session": "Sesión", "w.games.sessionTab": "Sesión",
+    "w.games.today": "Hoy", "w.games.todayL": "Hoy", "w.games.steam": "Total en Steam",
+    "w.games.chart": "FPS · 2 min", "w.games.low01": "Mín. 0,1 %", "w.games.avg": "Med.", "w.games.max": "Máx.",
+    "w.games.background": "en segundo plano", "w.games.bgOpen": "Un juego se está ejecutando en segundo plano — tócalo arriba para verlo.",
+    "w.games.lastSession": "Última sesión", "w.games.open": "Abre un juego y aparecerá aquí.",
+    "w.games.wait": "Esperando a la computadora…",
+    "w.games.noCollector": "Aún no hay datos de juego. Inicia el colector PhoneBox Games Tab en la computadora (consulta la guía).",
+    "w.games.noFps": "FPS no disponible: ", "w.games.stale": "El colector dejó de responder.",
+    "w.games.playTime": "Tiempo de juego", "w.games.week": "7 días", "w.games.total": "Total",
+    "w.games.others": "{count} juegos más · {time} en total", "w.games.since": "Desde {date}",
+    "w.games.moreSessions": "+ {n} sesiones anteriores", "w.games.noSessions": "Aún no hay sesiones registradas.",
+    "w.games.avgFps": "FPS medio", "w.games.load": "Uso", "w.games.temp": "Temp.", "w.games.game": "Juego",
+    "w.games.power": "Consumo", "w.games.cpuMem": "CPU y memoria", "w.games.pc": "PC"
+  } },
+  "de": { "strings": {
+    "w.games.title": "Spiele", "w.games.now": "Jetzt", "w.games.session": "Sitzung", "w.games.sessionTab": "Sitzung",
+    "w.games.today": "Heute", "w.games.todayL": "Heute", "w.games.steam": "Gesamt auf Steam",
+    "w.games.chart": "FPS · 2 Min.", "w.games.low01": "0,1-%-Tief", "w.games.avg": "Ø", "w.games.max": "Max.",
+    "w.games.background": "im Hintergrund", "w.games.bgOpen": "Ein Spiel läuft im Hintergrund — tippe oben darauf, um es anzusehen.",
+    "w.games.lastSession": "Letzte Sitzung", "w.games.open": "Öffne ein Spiel, und es erscheint hier.",
+    "w.games.wait": "Warte auf den Computer…",
+    "w.games.noCollector": "Noch keine Spieldaten. Starte den PhoneBox Games Tab Collector auf dem Computer (siehe Anleitung).",
+    "w.games.noFps": "FPS nicht verfügbar: ", "w.games.stale": "Der Collector antwortet nicht mehr.",
+    "w.games.playTime": "Spielzeit", "w.games.week": "7 Tage", "w.games.total": "Gesamt",
+    "w.games.others": "{count} weitere Spiele · {time} gesamt", "w.games.since": "Seit {date}",
+    "w.games.moreSessions": "+ {n} frühere Sitzungen", "w.games.noSessions": "Noch keine Sitzungen aufgezeichnet.",
+    "w.games.avgFps": "Ø FPS", "w.games.load": "Last", "w.games.temp": "Temp.", "w.games.game": "Spiel",
+    "w.games.power": "Leistung", "w.games.cpuMem": "CPU und Speicher", "w.games.pc": "PC"
+  } },
+  "fr": { "strings": {
+    "w.games.title": "Jeux", "w.games.now": "Maintenant", "w.games.session": "Session", "w.games.sessionTab": "Session",
+    "w.games.today": "Aujourd'hui", "w.games.todayL": "Aujourd'hui", "w.games.steam": "Total sur Steam",
+    "w.games.chart": "FPS · 2 min", "w.games.low01": "Min. 0,1 %", "w.games.avg": "Moy.", "w.games.max": "Max",
+    "w.games.background": "en arrière-plan", "w.games.bgOpen": "Un jeu tourne en arrière-plan — touchez-le ci-dessus pour le suivre.",
+    "w.games.lastSession": "Dernière session", "w.games.open": "Ouvrez un jeu et il apparaîtra ici.",
+    "w.games.wait": "En attente de l'ordinateur…",
+    "w.games.noCollector": "Pas encore de données de jeu. Lancez le collecteur PhoneBox Games Tab sur l'ordinateur (voir le guide).",
+    "w.games.noFps": "FPS indisponible : ", "w.games.stale": "Le collecteur ne répond plus.",
+    "w.games.playTime": "Temps de jeu", "w.games.week": "7 jours", "w.games.total": "Total",
+    "w.games.others": "{count} jeux de plus · {time} au total", "w.games.since": "Depuis {date}",
+    "w.games.moreSessions": "+ {n} sessions précédentes", "w.games.noSessions": "Aucune session enregistrée pour l'instant.",
+    "w.games.avgFps": "FPS moyen", "w.games.load": "Charge", "w.games.temp": "Temp.", "w.games.game": "Jeu",
+    "w.games.power": "Consommation", "w.games.cpuMem": "CPU et mémoire", "w.games.pc": "PC"
+  } }
+}));
