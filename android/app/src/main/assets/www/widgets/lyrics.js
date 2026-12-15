@@ -53,35 +53,43 @@ export function lyricKeyOf(m) {
  * invalidate()) supersedes it, the snapshot is whatever the fetcher holds then and `attempted` is false.
  */
 export function createLyricFetcher(wq, lookupOn) {
-  let track = '', gen = 0, loading = false, done = false, retryAt = 0;
+  let track = '', gen = 0, loading = false, done = false, retryAt = 0, inflight = null;
   let status = 'idle', lines = [], plain = '', instrumental = false;
   const snapshot = (attempted) => ({ status, lines, plain, instrumental, attempted });
   const load = async (m) => {
     const key = lyricKeyOf(m);
-    if (key === track && (loading || done || Date.now() < retryAt)) return snapshot(false);
+    // the same song already being asked: await that one answer instead of returning the loading snapshot
+    if (key && key === track && loading && inflight) return inflight;
+    if (key === track && (done || Date.now() < retryAt)) return snapshot(false);
     track = key; lines = []; plain = ''; instrumental = false; done = false;
-    if (!key) { status = 'idle'; return snapshot(false); }
+    if (!key) {   // no (computer) track any more: supersede a pending answer, it must not paint on the next track
+      gen++; loading = false; inflight = null; status = 'idle';
+      return snapshot(false);
+    }
     if (!lookupOn) { status = 'off'; done = true; return snapshot(false); }
     const g = ++gen;
     loading = true; status = 'loading';
-    let res = null;
-    try { res = await api(`/lyrics?${wq}`, 'GET', 20_000); } catch (_) { res = null; }
-    if (g !== gen) return snapshot(false);   // a newer load (or invalidate) superseded this one
-    loading = false;
-    if (!res || typeof res !== 'object' || res.status === 'error') {
-      status = 'error'; retryAt = Date.now() + 30_000;
+    inflight = (async () => {
+      let res = null;
+      try { res = await api(`/lyrics?${wq}`, 'GET', 20_000); } catch (_) { res = null; }
+      if (g !== gen) return snapshot(false);   // a newer load (or invalidate) superseded this one
+      loading = false; inflight = null;
+      if (!res || typeof res !== 'object' || res.status === 'error') {
+        status = 'error'; retryAt = Date.now() + 30_000;
+        return snapshot(true);
+      }
+      status = res.status;
+      instrumental = !!res.instrumental;
+      plain = res.plain || '';
+      lines = res.synced ? parseLrc(res.synced) : [];
+      done = true;
       return snapshot(true);
-    }
-    status = res.status;
-    instrumental = !!res.instrumental;
-    plain = res.plain || '';
-    lines = res.synced ? parseLrc(res.synced) : [];
-    done = true;
-    return snapshot(true);
+    })();
+    return inflight;
   };
   return {
     load,
-    invalidate: () => { gen++; loading = false; },
+    invalidate: () => { gen++; loading = false; inflight = null; },
   };
 }
 

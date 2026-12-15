@@ -43,3 +43,21 @@ test('the media widget shows the sung line and follows the position', async ({ p
   await apply(page, track(25000));
   await expect(lyric).toHaveText('second line');
 });
+
+test('a pending computer answer does not paint on a phone track', async ({ page }) => {
+  await page.evaluate(() => {
+    const inner = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).includes('/lyrics?')) return new Promise((resolve) => { window.__resolveLyrics = resolve; });
+      return inner(input, init);
+    };
+  });
+  await apply(page, track(15000));   // starts a lyric request that stays pending
+  await expect.poll(() => page.evaluate(() => typeof window.__resolveLyrics === 'function')).toBe(true);
+  await apply(page, { phone: true, app: 'Phone', title: 'Phone song', artist: 'Someone', album: '', playing: true, posMs: 15000, durMs: 200000, canSeek: true, ageMs: 0 });
+  await page.evaluate(() => window.__resolveLyrics(new Response(JSON.stringify({
+    status: 'ok', synced: '[00:10.00] first line\n[00:20.00] second line',
+  }), { headers: { 'Content-Type': 'application/json' } })));
+  await page.waitForTimeout(600);
+  await expect(page.locator('[data-id="media-test"] .m-lyric')).toBeHidden();
+});
