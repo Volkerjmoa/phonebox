@@ -37,18 +37,14 @@ const seeks = (page) => page.evaluate(() => window.__seeks.map((u) => Number(new
 const skip = (page, label) => page.locator('[data-id="media-test"] .m-skip', { hasText: label });
 
 test('the four skip buttons seek relative to the current position', async ({ page }) => {
-  await apply(page, track(30000));
+  await apply(page, track(30000, { playing: false }));   // paused: the position cannot drift between steps
   await expect(skip(page, '+10s')).toBeVisible();
   await skip(page, '+10s').click();
   await expect.poll(() => seeks(page)).toHaveLength(1);
-  let sent = await seeks(page);
-  expect(sent[0]).toBeGreaterThanOrEqual(39000);
-  expect(sent[0]).toBeLessThanOrEqual(41000);
+  expect((await seeks(page))[0]).toBe(40000);
   await skip(page, '−30s').click();
   await expect.poll(() => seeks(page)).toHaveLength(2);
-  sent = await seeks(page);
-  expect(sent[1]).toBeGreaterThanOrEqual(9000);
-  expect(sent[1]).toBeLessThanOrEqual(11000);
+  expect((await seeks(page))[1]).toBe(10000);
 });
 
 test('a skip cancels a pending arrow-key seek instead of stacking on it', async ({ page }) => {
