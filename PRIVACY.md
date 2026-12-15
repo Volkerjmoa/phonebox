@@ -148,7 +148,7 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   the computer numbers the agent already sends to every panel. The collector itself is not part of PhoneBox: it
   sends a Steam game's app id to Steam's store and a Microsoft Store app's package name (with the Windows display
   language and region) to the Microsoft Store catalog to learn whether it is a game and to get its name and art, as
-  its own README describes; nothing else leaves this computer. With **Cover art** on (the default), the phone loads
+  its own README describes; nothing else leaves this computer. With **Cover art** turned on, the phone loads
   the covers from Steam's and Microsoft's image servers; a Steam cover's address contains its app id, so Steam's
   server can tell which game it is (a Microsoft cover's address carries no Steam id); turn the option off to keep
   only the icons the collector pushes.

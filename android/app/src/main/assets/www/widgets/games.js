@@ -41,9 +41,25 @@ const cleanSession = (s) => (s && typeof s === 'object' ? {
   icon: typeof s.icon === 'string' ? s.icon : '',
 } : null);
 
+/** A pushed image may be loaded only when it is local (collector icon) or an HTTPS cover from Steam/Microsoft:
+ *  a pushed URL from anywhere else would make the phone fetch an undisclosed third party. */
+const imgOk = (src) => {
+  if (typeof src !== 'string' || !src) return false;
+  if (src.startsWith('data:image/')) return true;
+  try {
+    const u = new URL(src);
+    return u.protocol === 'https:' && (/(^|\.)steamstatic\.com$/.test(u.hostname) || /(^|\.)s-microsoft\.com$/.test(u.hostname) || /(^|\.)microsoft\.com$/.test(u.hostname));
+  } catch (_) { return false; }
+};
+/** The one image to load for a game: an approved cover when covers are on, else the pushed local icon only. */
+const pickImg = (game, coversOn) => {
+  const icon = imgOk(game.icon) && (coversOn || game.icon.startsWith('data:image/')) ? game.icon : '';
+  return coversOn && imgOk(game.img) ? game.img : icon;
+};
+
 function coverEl(game, coversOn) {
   const wrap = h('div', 'gm-cover', h('span', 'gm-initials', gameInitials(game.name)));
-  const src = coversOn ? (game.img || game.icon || '') : (game.icon || '');
+  const src = pickImg(game, coversOn);
   if (src) {
     const img = h('img', 'gm-art');
     img.alt = '';
@@ -118,7 +134,7 @@ export const gamesWidgetForTest = { cleanGame, cleanLive, cleanSession, fpsClass
 W.games = {
   needs: ['push', 'state', 'tick'],
   create(box, { o }) {
-    const coversOn = o.covers !== false;
+    const coversOn = o.covers === true;   // opt-in: a cover address carries the Steam app id (PRIVACY.md)
     const chartOn = o.chart !== false;
     const hardwareOn = o.hardware !== false;
     const lowsOn = o.lows !== false;
@@ -163,7 +179,7 @@ W.games = {
       gcol.append(meter(t('w.games.load'), gpu?.util, 100, gpu?.util != null ? `${Math.round(gpu.util)}%` : null));
       gcol.append(meter(t('w.games.temp'), gpu?.temp, gpu?.tempMax || 95, gpu?.temp != null ? `${Math.round(gpu.temp)} °C` : null,
         gpu?.temp >= 85 ? '#f87171' : gpu?.temp >= 75 ? '#fbbf24' : '#4ade80'));
-      gcol.append(meter('VRAM', gpu?.vramUsed, gpu?.vramTotal || 1, gpu ? `${nf1.format(gpu.vramUsed)}/${gpu.vramTotal ? Math.round(gpu.vramTotal) : '?'} GB` : null));
+      gcol.append(meter('VRAM', gpu?.vramUsed, gpu?.vramTotal || 1, gpu?.vramUsed != null ? `${nf1.format(gpu.vramUsed)}/${gpu.vramTotal ? Math.round(gpu.vramTotal) : '?'} GB` : null));
       if (live?.gpu != null) gcol.append(meter(t('w.games.game'), live.gpu, 100, `${Math.round(live.gpu)}%`));
       if (gpu?.power != null) gcol.append(meter(t('w.games.power'), gpu.power, gpu.powerLimit || 130, `${Math.round(gpu.power)} W`));
       col.append(gcol);
@@ -247,7 +263,7 @@ W.games = {
         row.type = 'button';
         row.dataset.fk = 'game:' + g.n;
         const thumb = h('span', 'gm-thumb', h('span', 'gm-initials', gameInitials(g.n)));
-        const src = coversOn ? (g.img || g.icon || '') : (g.icon || '');
+        const src = pickImg(g, coversOn);
         if (src) {
           const img = h('img', 'gm-art');
           img.alt = '';
@@ -306,7 +322,7 @@ W.games = {
       if (key === lastKey) return;
       lastKey = key;
       // the agent sends a fresh pc sample about every second: keep list scroll and focus across the rebuild
-      const scrolls = [...root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys')].map((el) => [el.className, el.scrollTop]);
+      const scrolls = [...root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys,.gm-body')].map((el) => [el.className, el.scrollTop]);
       const focusKey = document.activeElement && root.contains(document.activeElement) ? document.activeElement.dataset?.fk : null;
       root.replaceChildren();
       if (!d) {
@@ -405,7 +421,7 @@ W.games = {
       }
       root.prepend(tabs);
       root.dataset.tab = tab;
-      for (const el of root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys')) {
+      for (const el of root.querySelectorAll('.gm-trows,.gm-sessions,.gm-sys,.gm-body')) {
         const s = scrolls.find(([c]) => c === el.className);
         if (s) el.scrollTop = s[1];
       }

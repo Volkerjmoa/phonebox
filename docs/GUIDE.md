@@ -229,8 +229,10 @@ is in front — Steam (name, cover and total hours from Steam), Xbox/Game Pass (
 Microsoft Store catalog), Epic, GOG and plain programs — and keeps the history on the computer. For FPS your
 Windows user must be in the **Performance Log Users** group (the widget says so when it is missing; play time and
 hardware still show). Without the collector running the widget says there is no game data yet instead of staying
-empty. Cover art is loaded by the phone from Steam's and Microsoft's image servers (turn it off in the widget's
-options to keep the icons only); the widget's sections — chart, hardware, lows, play-time board, game picker — can
+empty. Cover art is off until you turn it on: then the phone loads it from Steam's and Microsoft's image servers
+(a pushed cover address is only ever loaded from those hosts; anything else falls back to the collector's icon);
+with it off only the icons the collector pushes show. The widget's sections — chart, hardware, lows, play-time
+board, game picker — can
 each be turned off, and the play-time board starts on the last 7 days or on the total, your choice.
 
 Starting a game from the phone is off by default: turn on **Let the phone start games** in the widget's options. Each

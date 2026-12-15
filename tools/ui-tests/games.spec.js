@@ -103,6 +103,21 @@ test('the picker opens a background game, and the totals board lists sessions', 
   await expect(w.locator('.gm-sessions')).toContainText('10 min');
 });
 
+test('a pushed cover from an unknown host is never loaded, an approved one is', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page, { covers: true });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await push(page, 'game', playing({
+    g: { id: 730, n: 'Counter-Strike 2', exe: 'cs2', store: 'Steam', appid: 730, img: 'https://unrelated.example/730.jpg', icon: '', start: Date.now() - 95000, steamMin: null },
+  }));
+  await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
+  await expect(w.locator('.gm-cover .gm-art')).toHaveCount(0);
+  await push(page, 'game', playing({
+    g: { id: 730, n: 'Counter-Strike 2', exe: 'cs2', store: 'Steam', appid: 730, img: 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/header.jpg', icon: '', start: Date.now() - 95000, steamMin: null },
+  }));
+  await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/header.jpg');
+});
+
 test('idle shows the last session, and hardware/covers options hide their sections', async ({ page }) => {
   await show(page, { hardware: false, covers: false });
   const start = Date.now() - 1800000;
