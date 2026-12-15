@@ -327,6 +327,21 @@ test('output icons follow endpoint ids and keep labels, selection and switching 
   }
 });
 
+test('switching outputs keeps the loaded picture in place', async ({ page }) => {
+  let requests = 0;
+  await page.route('**/shortcuts/icon?*', route => {
+    requests++;
+    return route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>' });
+  });
+  await show(page, 'audio-outputs', { outputIcons: { speaker: 'a'.repeat(64) } });
+  const speakers = page.getByRole('button', { name: 'Desk speakers', exact: true });
+  const image = await speakers.locator('img').elementHandle();
+  await page.getByRole('button', { name: 'Headphones', exact: true }).click();
+  await expect(speakers).toHaveAttribute('aria-pressed', 'false');
+  expect(await image.evaluate(el => el.isConnected)).toBe(true);
+  expect(requests).toBe(1);
+});
+
 test('output pictures use the agent and missing or unknown icons leave text-only buttons', async ({ page }) => {
   const id = 'b'.repeat(64), missing = 'c'.repeat(64);
   await page.route('**/shortcuts/icon?*', route => {
