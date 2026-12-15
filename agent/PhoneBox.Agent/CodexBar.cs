@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace PhoneBox.Agent;
@@ -92,11 +93,16 @@ internal static class CodexBar
     internal static QuotaOverview? SelectOverview(QuotaOverview? overview, bool enabled, long now) =>
         enabled && overview is { UpdatedAt: var updated } && now - updated <= OverviewStaleMs ? overview : null;
 
+    private static readonly TimeSpan CommandTimeout = TimeSpan.FromSeconds(25);
+
+    private static bool IsWinCodexBarCli(string path) =>
+        string.Equals(Path.GetFileNameWithoutExtension(path), "codexbar-cli", StringComparison.OrdinalIgnoreCase);
+
     internal static IReadOnlyList<string> BuildCostArguments(string path)
     {
         var args = new List<string> { "cost" };
         // Win-CodexBar defaults `cost` to Claude only; request both local log providers without changing upstream `codexbar`.
-        if (string.Equals(Path.GetFileNameWithoutExtension(path), "codexbar-cli", StringComparison.OrdinalIgnoreCase))
+        if (IsWinCodexBarCli(path))
         {
             args.Add("--provider");
             args.Add("both");
@@ -108,14 +114,19 @@ internal static class CodexBar
         return args;
     }
 
+    internal static Task<ToolProcess.Result> RunCliAsync(string path, IReadOnlyList<string> args, TimeSpan timeout, CancellationToken ct)
+    {
+        var start = new ProcessStartInfo(path);
+        foreach (var arg in args) start.ArgumentList.Add(arg);
+        return ToolProcess.RunAsync(start, timeout, ct);
+    }
+
     /// <summary>
     /// Runs `codexbar cost --days 30 --format json` (with `--provider both` on `codexbar-cli`) and parses the cost overview.
     /// </summary>
     public static async Task<QuotaOverview?> ReadCostAsync(string path, CancellationToken ct)
     {
-        var start = new ProcessStartInfo(path);
-        foreach (var arg in BuildCostArguments(path)) start.ArgumentList.Add(arg);
-        var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(25), ct);
+        var result = await RunCliAsync(path, BuildCostArguments(path), CommandTimeout, ct);
         return ParseCost(result.Output, result.ExitCode);
     }
 
@@ -269,14 +280,121 @@ internal static class CodexBar
     }
 
     /// <summary>
-    /// Runs `codexbar usage --json` and parses its provider quota snapshot.
+    /// Runs `codexbar usage --json` (or per-provider non-Claude `usage -p` calls for Win-CodexBar) and parses the quota snapshot.
     /// </summary>
-    public static async Task<IReadOnlyList<QuotaProvider>> ReadAsync(string path, CancellationToken ct)
+    public static Task<IReadOnlyList<QuotaProvider>> ReadAsync(string path, CancellationToken ct) =>
+        ReadAsync(path, RunCliAsync, ct);
+
+    internal static async Task<IReadOnlyList<QuotaProvider>> ReadAsync(
+        string path,
+        Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<ToolProcess.Result>> runProcess,
+        CancellationToken ct)
     {
-        var start = new ProcessStartInfo(path);
-        start.ArgumentList.Add("usage"); start.ArgumentList.Add("--json");
-        var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(25), ct);
-        return Parse(result.Output, result.ExitCode);
+        if (!IsWinCodexBarCli(path))
+        {
+            var result = await runProcess(path, ["usage", "--json"], CommandTimeout, ct);
+            return Parse(result.Output, result.ExitCode);
+        }
+
+        // The Claude OAuth token is read-only and must never be refreshed: Win-CodexBar's plain `usage --json`
+        // (and `-p claude` / `both` / `all`) can refresh Claude's token, so query enabled providers explicitly
+        // and exclude Claude instead of ever calling `usage` without `-p`.
+        var config = await runProcess(path, ["config", "providers", "--json"], CommandTimeout, ct);
+        var enabled = ParseEnabledProviders(config.Output, config.ExitCode);
+        if (enabled.Count == 0) return [];
+
+        using var gate = new SemaphoreSlim(3, 3);
+        var perProvider = new IReadOnlyList<string>[enabled.Count];
+        await Task.WhenAll(Enumerable.Range(0, enabled.Count).Select(async i =>
+        {
+            await gate.WaitAsync(ct);
+            try { perProvider[i] = await ReadWinProviderAsync(path, enabled[i], runProcess, ct); }
+            finally { gate.Release(); }
+        }));
+
+        var combined = "[" + string.Join(",", perProvider.SelectMany(items => items)) + "]";
+        return Parse(combined);
+    }
+
+    internal static IReadOnlyList<string> ParseEnabledProviders(string json, int exitCode = 0)
+    {
+        if (exitCode != 0) throw new IOException("CodexBar config providers exited with code " + exitCode);
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind != JsonValueKind.Array)
+            throw new JsonException("Expected a CodexBar providers array");
+
+        var enabled = new List<string>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var item in doc.RootElement.EnumerateArray())
+        {
+            if (Bool(item, "enabled") != true) continue;
+            var rawId = Str(item, "provider")?.Trim();
+            if (string.IsNullOrEmpty(rawId)) continue;
+            var id = rawId.ToLowerInvariant();
+            if (id is "claude" or "both" or "all" or "cli"
+                || id.StartsWith('-')
+                || id.Any(char.IsWhiteSpace))
+                continue;
+            if (seen.Add(id)) enabled.Add(id);
+        }
+        return enabled;
+    }
+
+    private static async Task<IReadOnlyList<string>> ReadWinProviderAsync(
+        string path,
+        string id,
+        Func<string, IReadOnlyList<string>, TimeSpan, CancellationToken, Task<ToolProcess.Result>> runProcess,
+        CancellationToken ct)
+    {
+        int? exitCode = null;
+        string errorMessage;
+        try
+        {
+            var result = await runProcess(path, ["usage", "-p", id, "--json"], CommandTimeout, ct);
+            exitCode = result.ExitCode;
+            using var doc = JsonDocument.Parse(result.Output);
+            var items = new List<string>();
+            if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var item in doc.RootElement.EnumerateArray())
+                {
+                    if (string.Equals(Str(item, "provider")?.Trim(), "claude", StringComparison.OrdinalIgnoreCase)) continue;
+                    items.Add(item.GetRawText());
+                }
+            }
+            else if (doc.RootElement.ValueKind == JsonValueKind.Object)
+            {
+                if (!string.Equals(Str(doc.RootElement, "provider")?.Trim(), "claude", StringComparison.OrdinalIgnoreCase))
+                    items.Add(doc.RootElement.GetRawText());
+            }
+            if (items.Count > 0) return items;
+            errorMessage = exitCode != 0 ? $"CodexBar exited with code {exitCode}" : "CodexBar returned no measured limits";
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (TimeoutException) { errorMessage = "CodexBar timed out"; }
+        catch (Exception)
+        {
+            errorMessage = exitCode is { } code && code != 0
+                ? $"CodexBar exited with code {code}"
+                : "CodexBar refresh failed";
+        }
+
+        return [SerializeProviderError(id, errorMessage)];
+    }
+
+    private static string SerializeProviderError(string id, string message)
+    {
+        using var buffer = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("provider", id);
+            writer.WriteStartObject("error");
+            writer.WriteString("message", message);
+            writer.WriteEndObject();
+            writer.WriteEndObject();
+        }
+        return Encoding.UTF8.GetString(buffer.ToArray());
     }
 
     /// <summary>

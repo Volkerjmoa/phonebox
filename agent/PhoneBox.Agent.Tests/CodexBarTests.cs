@@ -702,4 +702,151 @@ public sealed class CodexBarTests
                 Assert.Equal(23_982_889, m.Tokens);
             });
     }
+
+    [Fact]
+    public async Task ReadAsyncWinCodexBarQueriesOnlyEnabledNonClaudeProviders()
+    {
+        var calls = new List<IReadOnlyList<string>>();
+        var cli = Path.Combine("C:", "Programs", "CodexBar", "codexbar-cli.exe");
+
+        var providers = await CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            lock (calls) calls.Add(args);
+            if (args is ["config", "providers", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    [
+                      {"provider":"claude","displayName":"Claude","enabled":true},
+                      {"provider":"codex","displayName":"Codex","enabled":true},
+                      {"provider":"opencodego","displayName":"OpenCode Go","enabled":true},
+                      {"provider":"cursor","displayName":"Cursor","enabled":false},
+                      {"provider":"both","displayName":"Both","enabled":true},
+                      {"provider":"all","displayName":"All","enabled":true}
+                    ]
+                    """, ""));
+            }
+            if (args is ["usage", "-p", "codex", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    [{"provider":"codex","usage":{"primary":{"used_percent":12,"window_minutes":300}}}]
+                    """, ""));
+            }
+            if (args is ["usage", "-p", "opencodego", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    [{"provider":"opencodego","usage":{"login_method":"Go","primary":{"used_percent":35,"window_minutes":300}}}]
+                    """, ""));
+            }
+            throw new Xunit.Sdk.XunitException("Unexpected CLI invocation: " + string.Join(' ', args));
+        }, CancellationToken.None);
+
+        var usageCalls = calls.Where(a => a.Count > 0 && a[0] == "usage").ToList();
+        Assert.Equal(2, usageCalls.Count);
+        Assert.Contains(usageCalls, a => a.SequenceEqual(["usage", "-p", "codex", "--json"]));
+        Assert.Contains(usageCalls, a => a.SequenceEqual(["usage", "-p", "opencodego", "--json"]));
+        Assert.All(calls, args =>
+        {
+            Assert.DoesNotContain(args, a => string.Equals(a, "claude", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(args, a => string.Equals(a, "both", StringComparison.OrdinalIgnoreCase));
+            Assert.DoesNotContain(args, a => string.Equals(a, "all", StringComparison.OrdinalIgnoreCase));
+        });
+
+        Assert.Collection(providers,
+            p => { Assert.Equal("codex", p.Id); Assert.Equal(12, Assert.Single(p.Limits).Percent); },
+            p => { Assert.Equal("opencodego", p.Id); Assert.Equal(35, Assert.Single(p.Limits).Percent); });
+    }
+
+    [Fact]
+    public async Task ReadAsyncWinCodexBarNeverCallsUsageWhenConfigProvidersFailsOrOnlyClaudeIsEnabled()
+    {
+        var cli = Path.Combine("C:", "Programs", "CodexBar", "codexbar-cli.exe");
+
+        var failCalls = new List<IReadOnlyList<string>>();
+        await Assert.ThrowsAsync<IOException>(() => CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            failCalls.Add(args);
+            return Task.FromResult(new ToolProcess.Result(1, "", "boom"));
+        }, CancellationToken.None));
+        Assert.Single(failCalls);
+        Assert.Equal(["config", "providers", "--json"], failCalls[0]);
+
+        var badJsonCalls = new List<IReadOnlyList<string>>();
+        await Assert.ThrowsAnyAsync<System.Text.Json.JsonException>(() => CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            badJsonCalls.Add(args);
+            return Task.FromResult(new ToolProcess.Result(0, "not json", ""));
+        }, CancellationToken.None));
+        Assert.Single(badJsonCalls);
+        Assert.Equal(["config", "providers", "--json"], badJsonCalls[0]);
+
+        var claudeOnlyCalls = new List<IReadOnlyList<string>>();
+        var empty = await CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            claudeOnlyCalls.Add(args);
+            return Task.FromResult(new ToolProcess.Result(0, """
+                [{"provider":"Claude","enabled":true},{"provider":"codex","enabled":false}]
+                """, ""));
+        }, CancellationToken.None);
+        Assert.Empty(empty);
+        Assert.Single(claudeOnlyCalls);
+        Assert.Equal(["config", "providers", "--json"], claudeOnlyCalls[0]);
+    }
+
+    [Fact]
+    public async Task ReadAsyncWinCodexBarKeepsHealthyProvidersWhenOneProviderFails()
+    {
+        var cli = Path.Combine("C:", "Programs", "CodexBar", "codexbar-cli.exe");
+        var providers = await CodexBar.ReadAsync(cli, (_, args, _, _) =>
+        {
+            if (args is ["config", "providers", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    [{"provider":"codex","enabled":true},{"provider":"opencodego","enabled":true}]
+                    """, ""));
+            }
+            if (args is ["usage", "-p", "codex", "--json"])
+                throw new TimeoutException("codexbar-cli.exe timed out");
+            if (args is ["usage", "-p", "opencodego", "--json"])
+            {
+                return Task.FromResult(new ToolProcess.Result(0, """
+                    [{"provider":"opencodego","usage":{"primary":{"used_percent":18,"window_minutes":300}}}]
+                    """, ""));
+            }
+            throw new Xunit.Sdk.XunitException("Unexpected args");
+        }, CancellationToken.None);
+
+        Assert.Collection(providers,
+            p =>
+            {
+                Assert.Equal("codex", p.Id);
+                Assert.Empty(p.Limits);
+                Assert.NotNull(p.Error);
+            },
+            p =>
+            {
+                Assert.Equal("opencodego", p.Id);
+                Assert.Null(p.Error);
+                Assert.Equal(18, Assert.Single(p.Limits).Percent);
+            });
+    }
+
+    [Fact]
+    public async Task ReadAsyncUpstreamCodexBarKeepsSingleUsageCall()
+    {
+        var calls = new List<(string Path, IReadOnlyList<string> Args)>();
+        var providers = await CodexBar.ReadAsync("/usr/local/bin/codexbar", (path, args, _, _) =>
+        {
+            calls.Add((path, args));
+            return Task.FromResult(new ToolProcess.Result(0, """
+                [{"provider":"cursor","usage":{"primary":{"usedPercent":25,"windowMinutes":10080}}}]
+                """, ""));
+        }, CancellationToken.None);
+
+        var call = Assert.Single(calls);
+        Assert.Equal("/usr/local/bin/codexbar", call.Path);
+        Assert.Equal(["usage", "--json"], call.Args);
+        var provider = Assert.Single(providers);
+        Assert.Equal("cursor", provider.Id);
+        Assert.Equal(25, Assert.Single(provider.Limits).Percent);
+    }
 }
