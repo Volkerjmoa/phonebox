@@ -1349,7 +1349,13 @@ public sealed class DshConfig
     /// <summary>Only use the phone when the computer has been idle for a minute (you are away from the keyboard).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool OnlyWhenAway { get; set; }
-    /// <summary>Where DSH keeps its home (its profiles are found there). Empty means DSH_HOME, else ~/.dsh.</summary>
+    /// <summary>Show recent DSH sessions on the AI sessions widget (off by default: the session log holds the prompts).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show the title DSH drew from the first prompt on the phone (off by default, only with Sessions on).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+    /// <summary>Where DSH keeps its home (its profiles and its <c>sessions</c> folder are read from there). Empty means DSH_HOME, else ~/.dsh.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string? Home { get; set; }
 }
