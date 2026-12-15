@@ -295,6 +295,7 @@ public sealed class AgentConfig
         .SelectMany(p => p.Widgets ?? []).SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w).Where(c => includeDisabledCards || c.Enabled)
             .Select(c => new WidgetConfig { Type = c.Type, Options = c.Options })));
 
+    /// <summary>Ending processes is allowed when an enabled page has a processes widget that allows it.</summary>
     public bool AllowKill() => Widgets(enabledPagesOnly: true)
         .Any(w => w.Type == "processes" && w.Bool("allowKill") != false);
 
