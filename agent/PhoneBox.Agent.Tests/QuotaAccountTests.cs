@@ -385,6 +385,30 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUnrelatedEditOfAFileWithoutAccountIdsDoesNotSkipAnAccount()
+    {
+        var path = Path.Combine(_root, "no-ids.json");
+        // hand-edited rows without an id: each reload of the file generates new ids
+        var rows = $$$"""{"provider":"zai","label":"work","apiKey":"{{{WorkKey}}}"},{"provider":"zai","label":"personal","apiKey":"{{{PersonalKey}}}"}""";
+        await File.WriteAllTextAsync(path, $$$"""{"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["zai"]}}]}],"quotaAccounts":[{{{rows}}}]}""");
+        var store = new ConfigStore(path);
+        var accounts = store.Get().QuotaAccounts;
+        var http = new Script();
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+        http.Reply = _ =>
+        {
+            // an edit that has nothing to do with the accounts
+            File.WriteAllText(path, $$$"""{"display":{"theme":"dark"},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["zai"]}}]}],"quotaAccounts":[{{{rows}}}]}""");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            return Json(Body);
+        };
+
+        await agent.ExtraAccountsTickAsync(accounts, Now, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
     public void AChangedProviderRowWithAnIdDoesNotGetTheStoredKeyBack()
     {
         var path = Path.Combine(_root, "changed-provider.json");

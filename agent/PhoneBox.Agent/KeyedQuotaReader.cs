@@ -28,7 +28,7 @@ internal sealed record KeyedQuotaSpec
     /// <summary>The address that is asked. The key is sent to this host and nowhere else.</summary>
     public required string Url { get; init; }
 
-    /// <summary>Seconds between two checks while the readings come back well.</summary>
+    /// <summary>Milliseconds between two checks while the readings come back well (180_000 for three minutes).</summary>
     public required long HealthyMs { get; init; }
 
     /// <summary>Reads the reply, or null when this version does not recognize it. <paramref name="nowMs"/> is the clock of the pass.</summary>

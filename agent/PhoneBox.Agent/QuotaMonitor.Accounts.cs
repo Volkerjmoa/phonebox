@@ -77,12 +77,17 @@ public sealed partial class QuotaMonitor
         _extraAccountView = view;
     }
 
-    /// <summary>Whether the saved settings still hold this account with this key (always true without settings, as in unit tests).</summary>
+    /// <summary>
+    /// Whether the saved settings (read from the file, not from the short stat cache) still hold this account with this
+    /// key; always true without settings, as in unit tests. The account counts as the same by its id or by its label: a
+    /// hand-edited row without an id gets a new generated id on every reload, and the exact provider and key are what
+    /// decide that this request may still be sent.
+    /// </summary>
     private bool StillConfigured(QuotaAccount a) =>
-        config is null || config.Get().QuotaAccounts.Any(c =>
+        config is null || config.GetLive().Config.QuotaAccounts.Any(c =>
             c.Provider == a.Provider
-            && (a.Id.Length > 0 ? c.Id == a.Id : c.Id.Length == 0 && string.Equals(c.Label, a.Label, StringComparison.OrdinalIgnoreCase))
-            && string.Equals(c.ApiKey, a.ApiKey, StringComparison.Ordinal));
+            && string.Equals(c.ApiKey, a.ApiKey, StringComparison.Ordinal)
+            && ((a.Id.Length > 0 && c.Id == a.Id) || string.Equals(c.Label, a.Label, StringComparison.OrdinalIgnoreCase)));
 
     /// <summary>Asks the provider of this account for its quota.</summary>
     private static Task TickAccountAsync(QuotaMonitor m, string provider, long nowMs, CancellationToken ct) => provider switch
