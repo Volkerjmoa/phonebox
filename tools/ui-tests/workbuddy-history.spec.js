@@ -352,3 +352,29 @@ test('a live-frame repaint keeps the focus on Load more', async ({ page }) => {
   await expect(page.locator('.wb-hist-row')).toHaveCount(1);
   await expect(more).toBeFocused(); // Enter must still reach Load more
 });
+
+test('workBuddyHistory option off hides the fold-out entirely', async ({ page }) => {
+  await page.goto('/panel/');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [], display: { language: 'en' },
+      workBuddy: { sessions: true, showProgress: false },
+      pages: [{ id: 'one', title: 'One', widgets: [{ id: 's', type: 'sessions', x: 0, y: 0, w: 7, h: 6,
+        options: { workBuddyHistory: false } }] }],
+    }));
+  });
+  await page.reload();
+  await page.evaluate(async () => {
+    const { D, emit, agentClock } = await import('/panel/main.js');
+    D.work = {
+      sessions: [{ id: 'workbuddy:live', tool: 'workbuddy', name: 'live', project: 'live', status: 'completed',
+        waitingFor: null, since: agentClock() - 60_000, startedAt: agentClock() - 120_000, heartbeat: agentClock() - 5_000,
+        recent: true, outcome: 'completed', pid: 100 }],
+      github: { user: null, notifications: 0, reviewRequests: [], myPrs: [], error: null },
+      workbuddy: { installed: true, approvals: false, sessions: true },
+    };
+    emit('work');
+  });
+  await expect(page.locator('.wb-history')).toHaveCount(0);
+});

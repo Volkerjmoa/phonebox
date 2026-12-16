@@ -1120,6 +1120,8 @@ W.sessions = {
     // and is never handed to notifyTransitions — a history row is not a live session and must not trip a
     // toast or the status dot. The toggle is only shown while the WorkBuddy sessions switch is on: the
     // server refuses the read while it is off, so offering the button then would only promise an error.
+    // A widget option (workBuddyHistory, default on) lets a sessions widget drop the fold-out entirely.
+    const histOn = o.workBuddyHistory !== false;
     const histWrap = h('div', 'wb-history');
     const histToggle = h('button', 'wb-history-toggle', tp('WorkBuddy history'));
     histToggle.type = 'button';
@@ -1127,7 +1129,7 @@ W.sessions = {
     const histBody = h('div', 'wb-history-body');
     histBody.hidden = true;
     histWrap.append(histToggle, histBody);
-    box.append(histWrap);
+    if (histOn) box.append(histWrap);
     let histOpen = false;
     let histLoaded = false;
     let histCursor = null;
@@ -1511,7 +1513,9 @@ W.sessions = {
         const sessions = D.work?.sessions;
         // The history fold-out is offered only while the WorkBuddy sessions switch is on. Turning the switch
         // off closes it and drops what it had read, so a later turn-on fetches fresh instead of showing a
-        // list from before the switch went off ("off means forgotten").
+        // list from before the switch went off ("off means forgotten"). A widget with the history option
+        // off never built the fold, so none of this runs there.
+        if (histOn) {
         const wbOn = cfg.workBuddy?.sessions === true;
         if (!wbOn && histLoaded) {
           histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
@@ -1542,6 +1546,7 @@ W.sessions = {
           histPaint(histBody.querySelector('.wb-history-more'), null);
         }
         histWrap.hidden = !wbOn;
+        }
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
         if (!sessions) { if (light) light.hidden = true; return; }
