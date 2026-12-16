@@ -208,7 +208,8 @@
         // like AgentConfig.ToPublic: a page's own upright layout, and each widget's place on it
         upright: p.upright === true ? true : undefined,
         widgets: (p.widgets || []).map((w) => ({ id: w.id, type: w.type, x: w.x, y: w.y, w: w.w, h: w.h, appearance: w.appearance ?? null,
-          // like AgentConfig.ToPublic: the smallest size the agent accepts for the widget (the catalog is loaded by /api/config)
+          // like AgentConfig.ToPublic: the smallest size the agent accepts for the widget (1 x 1 until the catalog has loaded:
+          // /api/config never waits for it, the /place mock below does and enforces the real minimum)
           minW: catalogMin(w.type)[0], minH: catalogMin(w.type)[1],
           landscapeHidden: w.landscapeHidden === true ? true : undefined,
           upright: p.upright === true && w.upright ? { ...w.upright } : undefined, options: options(w) })) })),
@@ -908,7 +909,7 @@
     }
     if (path.startsWith('/api/controls/command/') && method === 'POST') return json(await controlCommand(path.split('/').pop(), q));
     if (path === '/api/state') return json(state(q.has('ev') ? +q.get('ev') : null));
-    if (path === '/api/config') { await loadCatalog().catch(() => {}); return json({ version: cfgVersion(), config: publicConfig(await config()) }); }
+    if (path === '/api/config') { return json({ version: cfgVersion(), config: publicConfig(await config()) }); }
     if (path.startsWith('/api/widget/') && path.endsWith('/note') && method === 'POST') {
       const parts = path.split('/');
       const pageId = decodeURIComponent(parts[3]);

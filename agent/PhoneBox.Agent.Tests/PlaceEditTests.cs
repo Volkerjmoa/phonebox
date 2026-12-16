@@ -144,6 +144,28 @@ public class PlaceEditTests
         finally { Cleanup(path); }
     }
 
+    // a plugin widget has no built-in size: the endpoint hands over the plugin-aware lookup, as the settings page uses its manifest
+    [Fact]
+    public void APluginWidgetKeepsItsManifestMinimum()
+    {
+        var (cfg, path) = Make("""
+            {"display":{"phoneCardEdit":true},"pages":[{"id":"p","title":"P","widgets":[
+              {"id":"tile","type":"plugin:acme:tile","x":0,"y":0,"w":4,"h":3}]}]}
+            """);
+        try
+        {
+            (int, int) Min(AgentConfig _, string type) => type == "plugin:acme:tile" ? (3, 2) : Catalog.MinSize(type);
+            PlaceEdit.Result Go(int w, int h) => PlaceEdit.Apply(cfg, "p", "tile", "0", "0", w.ToString(), h.ToString(), cfg.Version, Min);
+            Assert.Equal(400, Go(2, 3).Status);
+            Assert.Equal(400, Go(4, 1).Status);
+            Assert.Equal(200, Go(3, 2).Status);
+            Assert.Equal((0, 0, 3, 2), Place(cfg, "p", "tile"));
+            // without the lookup the built-in rule applies, which knows no plugin type
+            Assert.Equal(200, PlaceEdit.Apply(cfg, "p", "tile", "0", "0", "1", "1", cfg.Version).Status);
+        }
+        finally { Cleanup(path); }
+    }
+
     [Fact]
     public void TabletRowsRaiseTheRowLimit()
     {

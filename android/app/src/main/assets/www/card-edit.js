@@ -15,6 +15,7 @@ let active = false;
 let bar = null;
 let exitTimer = 0;
 let drag = null;
+const watchers = new Set(); // one observer per card: a widget that redraws its box must not take the cover with it
 
 /** Whether the panel may start the edit mode now. The agent checks the same switch again on every write. */
 const allowed = () => cfg.display?.phoneCardEdit === true && !PREVIEW && !BROWSER && !isPortrait();
@@ -51,10 +52,13 @@ function enter() {
   setTimeout(() => document.removeEventListener('click', swallow, true), 400);
 }
 
+export { exit as exitCardEdit };
 export function exit() {
   if (!active) return;
   active = false;
   drag = null;
+  watchers.forEach((o) => o.disconnect());
+  watchers.clear();
   clearTimeout(exitTimer);
   document.body.classList.remove('card-edit');
   bar?.remove();
@@ -66,7 +70,16 @@ export function exit() {
 export function cardEditRebuilt() {
   if (!active) return;
   if (!allowed()) { exit(); return; }
+  cancelDrag(); // its card was just replaced: the gesture can no longer end
   decorate();
+}
+
+/** Drops a drag that can no longer end (its card was rebuilt or the browser lost the gesture). Nothing is sent. */
+function cancelDrag() {
+  if (!drag) return;
+  drag.off();
+  drag.ghost.remove();
+  drag = null;
 }
 
 function decorate() {
@@ -78,7 +91,13 @@ function decorate() {
     handle.setAttribute('aria-label', t('cardEdit.resize'));
     cover.append(handle);
     cover.addEventListener('pointerdown', (e) => { if (e.target === handle) begin(e, box); }); // the rest of the card only blocks the widget under it
+    // a tap on the cover must not reach the card's own handlers (a Note opens its editor, for one)
+    cover.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
     box.append(cover);
+    // widgets that redraw by replacing their children (Agenda, Slack, Discord) would remove the cover: put it back
+    const watch = new MutationObserver(() => { if (active && !cover.isConnected) box.append(cover); });
+    watch.observe(box, { childList: true });
+    watchers.add(watch);
   }
 }
 
@@ -93,7 +112,8 @@ function lookup(box) {
 }
 
 function begin(e, box) {
-  if (!active || drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  if (!active || (e.pointerType === 'mouse' && e.button !== 0)) return;
+  cancelDrag(); // a gesture whose end never came (its cover was replaced) must not block the next one
   const found = lookup(box);
   if (!found) return;
   e.preventDefault();
@@ -106,7 +126,9 @@ function begin(e, box) {
   const ghost = h('div', 'ce-ghost');
   grid.append(ghost);
   drag = {
-    ...found, box, grid, ghost, id: e.pointerId, x0: e.clientX, y0: e.clientY, next: { ...found.at },
+    ...found, box, grid, ghost, id: e.pointerId, x0: e.clientX, y0: e.clientY,
+    // the saved size, which can be taller than what this screen shows (a tablet's rows): a drag along one axis keeps the other
+    saved: { x: found.at.x, y: found.at.y, w: found.w.w, h: found.w.h }, next: { x: found.at.x, y: found.at.y, w: found.w.w, h: found.w.h },
     // one cell and the gap after it
     stepX: (rect.width + gapX) / found.cols, stepY: (rect.height + gapY) / found.rows,
     minW: clamp(found.w.minW | 0, 1, found.cols), minH: clamp(found.w.minH | 0, 1, found.rows),
@@ -131,8 +153,12 @@ function fits(d, place) {
   });
 }
 
+/** The part of a size this screen shows. */
+const shown = (d, p) => ({ ...p, w: Math.min(p.w, d.cols - p.x), h: Math.min(p.h, d.rows - p.y) });
+
 function paint() {
-  const { next, ghost } = drag;
+  const { ghost } = drag;
+  const next = shown(drag, drag.next);
   ghost.style.gridArea = `${next.y + 1} / ${next.x + 1} / span ${next.h} / span ${next.w}`;
   ghost.classList.toggle('bad', !fits(drag, next));
 }
@@ -141,7 +167,8 @@ function onMove(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const dx = Math.round((e.clientX - drag.x0) / drag.stepX), dy = Math.round((e.clientY - drag.y0) / drag.stepY);
   const { at, cols, rows } = drag;
-  const next = { x: at.x, y: at.y, w: clamp(at.w + dx, drag.minW, cols - at.x), h: clamp(at.h + dy, drag.minH, rows - at.y) };
+  const next = { x: at.x, y: at.y,
+    w: dx === 0 ? drag.saved.w : clamp(at.w + dx, drag.minW, cols - at.x), h: dy === 0 ? drag.saved.h : clamp(at.h + dy, drag.minH, rows - at.y) };
   if (next.x === drag.next.x && next.y === drag.next.y && next.w === drag.next.w && next.h === drag.next.h) return;
   drag.next = next;
   paint();
@@ -156,9 +183,9 @@ async function onEnd(e, drop) {
   d.off();
   d.ghost.remove();
   keepAlive();
-  const { next, at } = d;
-  if (!drop || (next.x === at.x && next.y === at.y && next.w === at.w && next.h === at.h)) return;
-  if (!fits(d, next)) {
+  const { next, saved } = d;
+  if (!drop || (next.w === saved.w && next.h === saved.h)) return;
+  if (!fits(d, shown(d, next))) {
     toast(t('cardEdit.noFit'), 'warn');
     return;
   }
@@ -188,7 +215,6 @@ export function startCardEdit() {
   });
   pager.addEventListener('pointermove', (e) => { if (from && Math.hypot(e.clientX - from[0], e.clientY - from[1]) > 10) cancel(); });
   ['pointerup', 'pointercancel'].forEach((ev) => pager.addEventListener(ev, cancel));
-  document.addEventListener('keydown', (e) => { if (active && e.key === 'Escape') exit(); });
   pager.addEventListener('pointerdown', () => { if (active) keepAlive(); }, true);
   window.addEventListener('resize', () => { if (active && !allowed()) exit(); });
 }

@@ -9,21 +9,24 @@ const WIDGETS = [
   { id: 'nt2', type: 'note', x: 0, y: 4, w: 3, h: 2, options: { text: 'Low' } },
 ];
 
-async function setup(page, { on = true, widgets = WIDGETS } = {}) {
+async function setup(page, { on = true, widgets = WIDGETS, display = {} } = {}) {
   // midday: before the agent's settings arrive the panel follows its built-in night schedule, and a night screen would catch the press
   await page.clock.install({ time: new Date('2026-06-15T12:00:00') });
   await page.goto('/panel/style.css');
-  await page.evaluate(({ on, widgets }) => {
+  await page.evaluate(({ on, widgets, display }) => {
     localStorage.clear();
     localStorage.setItem('pb-demo-version', '1');
     localStorage.setItem('pb-demo-config', JSON.stringify({
       night: { enabled: false }, rules: [], shortcuts: [],
-      display: { language: 'en', idleReturnSec: 0, phoneCardEdit: on },
+      display: { language: 'en', idleReturnSec: 0, phoneCardEdit: on, ...display },
       pages: [{ id: 'one', title: 'One', enabled: true, widgets }],
     }));
-  }, { on, widgets });
+  }, { on, widgets, display });
   await page.goto('/panel/');
   await expect(page.locator('.w[data-wid="nt"]')).toBeVisible();
+  // the demo's settings carry each widget's minimum size once its catalog has loaded (the agent's always do)
+  await page.evaluate(async () => { await fetch('/agent/api/catalog'); await (await import('/panel/main.js')).loadConfig(); });
+  await page.waitForFunction(async () => (await import('/panel/main.js')).cfg.pages[0].widgets.every((w) => w.minW >= 1));
 }
 
 const saved = (page, id) => page.evaluate((id) =>
@@ -89,6 +92,7 @@ test('a long press starts the edit mode and Done ends it', async ({ page }) => {
   await expect(page.locator('#cardEditBar')).toBeVisible();
   await page.keyboard.press('Escape');
   await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden(); // Escape ends the edit mode first, it does not open the overview too
   expect(errors).toEqual([]);
 });
 
@@ -177,4 +181,51 @@ test('an upright panel keeps its automatic layout', async ({ page }) => {
   await setup(page);
   await longPress(page, '.w[data-wid="nt"]');
   await expect(page.locator('#cardEditBar')).toHaveCount(0);
+});
+
+test('a tap on a card in the edit mode does not reach the card itself', async ({ page }) => {
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await page.waitForTimeout(600); // past the window that swallows the press's own release
+  const b = await page.locator('.w[data-wid="nt"]').boundingBox();
+  await page.mouse.click(b.x + 20, b.y + 60);
+  await page.waitForTimeout(300);
+  await expect(page.locator('.note-edit')).toHaveCount(0);
+});
+
+test('a widget that redraws its box does not take the resize handle away, and a lost drag does not block the next', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await page.evaluate(() => document.querySelector('.w[data-wid="nt"]').replaceChildren(document.createTextNode('redrawn')));
+  await expect(page.locator('.w[data-wid="nt"] .ce-handle')).toHaveCount(1);
+  // a gesture whose end never comes: the cover is replaced under the finger
+  const f = await corner(page, 'nt');
+  await page.mouse.move(f.x, f.y);
+  await page.mouse.down();
+  await page.mouse.move(f.x + c.x, f.y, { steps: 2 });
+  await page.evaluate(() => { const cv = document.querySelector('.w[data-wid="nt"] .ce-cover'); cv.remove(); });
+  await page.mouse.up();
+  await drag(page, await corner(page, 'nt'), c.x * 1 + 2, 0);
+  await expect.poll(() => place(page, 'nt')).toEqual([6, 0, 5, 3]);
+});
+
+test('a card clipped by a shorter screen keeps its saved height when only the width changes', async ({ page }) => {
+  // saved 10 rows tall (More rows on a tablet), shown here with the phone's 6
+  await setup(page, { display: { tabletRows: true }, widgets: [
+    { id: 'nt', type: 'note', x: 6, y: 0, w: 4, h: 10, options: { text: 'Hello' } },
+  ] });
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await drag(page, await corner(page, 'nt'), c.x * 1 + 2, 0);
+  await expect.poll(() => place(page, 'nt')).toEqual([6, 0, 5, 10]);
+});
+
+test('the Back key of the app ends the edit mode before anything else', async ({ page }) => {
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden();
 });

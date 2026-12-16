@@ -6,7 +6,7 @@ import { W, widgetDef, typeClass } from './registry.js';
 import './appearance.js';
 import { depthMotion } from './theme-depth.js';
 import { startBrowserPanel } from './browser.js';
-import { cardEditRebuilt, startCardEdit } from './card-edit.js';
+import { cardEditActive, cardEditRebuilt, exitCardEdit, startCardEdit } from './card-edit.js';
 import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { cached } from './widgets/helpers.js';
@@ -4184,6 +4184,7 @@ document.addEventListener('keydown', (e) => {
     if (closeSessionDetails()) { e.preventDefault(); return; }
     if (closeCameraView()) { e.preventDefault(); return; }
     if (sheet) { e.preventDefault(); closeSheet(); return; }
+    if (cardEditActive()) { e.preventDefault(); exitCardEdit(); return; }
     $('overview').hidden ? openOverview() : closeOverview();
     return;
   }
@@ -4227,6 +4228,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
   const noteEdit = document.querySelector('.note-edit');
   if (noteEdit) { (noteEdit.close || noteEdit.remove).call(noteEdit); return; }

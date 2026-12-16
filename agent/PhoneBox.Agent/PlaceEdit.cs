@@ -29,8 +29,10 @@ public static class PlaceEdit
 
     /// <param name="expectedVersion">The settings version the phone's layout came from. An older one is a conflict and none
     /// is refused: the new place is only ever checked against the layout the phone showed.</param>
+    /// <param name="minSize">The smallest size of a widget type; null: the built-in catalog's. The endpoint passes the plugin-aware
+    /// lookup, so a plugin widget keeps the minimum its manifest names, as in the settings page.</param>
     public static Result Apply(ConfigStore cfg, string pageId, string widgetId, string? x, string? y, string? w, string? h,
-        long? expectedVersion)
+        long? expectedVersion, Func<AgentConfig, string, (int MinW, int MinH)>? minSize = null)
     {
         if (expectedVersion is not { } version) return new(400, "version is missing");
         if (!TryNumber(x, out var nx) || !TryNumber(y, out var ny) || !TryNumber(w, out var nw) || !TryNumber(h, out var nh))
@@ -51,7 +53,7 @@ public static class PlaceEdit
         // the 12 x 6 grid of a phone; a tablet shows more rows only with Settings > Display > More rows on a tablet, the same
         // limit the settings page's editor uses. A card below row 6 would show on no phone.
         var rows = current.Display.TabletRows ? Catalog.MaxRows : Catalog.Rows;
-        var (minW, minH) = Catalog.MinSize(widget.Type);
+        var (minW, minH) = minSize is null ? Catalog.MinSize(widget.Type) : minSize(current, widget.Type);
         if (nw < Math.Min(minW, Catalog.Cols) || nw > Catalog.Cols) return new(400, "width out of range");
         if (nh < Math.Min(minH, rows) || nh > rows) return new(400, "height out of range");
         if (nx + nw > Catalog.Cols || ny + nh > rows) return new(400, "place is outside the grid");

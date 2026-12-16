@@ -749,7 +749,8 @@ section.
   text or an empty part of it. Each drop sends the agent only the card's id and the new place; the agent checks it again
   (grid, smallest size, other cards, that the card's corner is where it was, and that the switch is on) and saves just that
   card's size, so every phone shows it. It works over USB and over Wi-Fi with the paired phone, not from a browser panel.
-  The upright layout stays automatic, and a card left off landscape is not shown, so it cannot be edited here.
+  An automatic upright layout repacks from the new size; a page with its own upright layout keeps it unchanged. A card left
+  off landscape is not shown, so it cannot be edited here.
 - **Photo frame** (in General): the Photo frame widget shows a folder on this computer, or one album of an Immich
   server: enter its address and an API key with the `album.read`, `asset.read` and `asset.view` permissions, press
   **Load albums** and pick one. The Immich source has been tested with Immich 3.4.2 (and earlier with 3.4.1); other versions may work.
