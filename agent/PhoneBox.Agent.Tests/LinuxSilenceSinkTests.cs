@@ -246,12 +246,81 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.Equal(2, fake.StartCount); // new sink started cleanly
     }
 
+    [Fact]
+    public async Task FailsClosedWhenSetDefaultFailsStillRestoresDefaultOnRollback()
+    {
+        var fake = new FakeSystem { FailSetDefault = true };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Contains("wpctl set-default 57", fake.Commands);
+        Assert.Equal(1, fake.KillCount);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
+    public async Task FailsClosedWhenPactlListFailsAndRestoresDefault()
+    {
+        var fake = new FakeSystem { FailPactlListInputs = true };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Contains("wpctl set-default 57", fake.Commands);
+        Assert.Equal(1, fake.KillCount);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
+    public async Task FailsClosedWhenMoveFailsForStreamStillOnSpeakers()
+    {
+        var fake = new FakeSystem();
+        fake.InputSinks[85] = 57;
+        fake.FailMoveInputs.Add(85); // 84 succeeds, 85 fails and remains on speakers
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Contains("wpctl set-default 57", fake.Commands);
+        Assert.Equal(57, fake.InputSinks[84]); // already-moved stream rolled back
+        Assert.Equal(1, fake.KillCount);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
+    public async Task SucceedsWhenFailedMoveWasStreamThatEndedBeforeMove()
+    {
+        var fake = new FakeSystem();
+        fake.InputSinks[85] = 57;
+        fake.VanishOnMoveInputs.Add(85); // stream 85 ends before move completes
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await using var lease = await sink.AcquireAsync(CancellationToken.None);
+        Assert.Equal(72, fake.InputSinks[84]);
+        Assert.False(fake.InputSinks.ContainsKey(85));
+    }
+
+    [Fact]
+    public async Task FailsClosedWhenPulseDefaultDoesNotSwitch()
+    {
+        var fake = new FakeSystem { NeverSwitchPulseDefault = true };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Contains("wpctl set-default 57", fake.Commands);
+        Assert.Equal(57, fake.InputSinks[84]);
+        Assert.Equal(1, fake.KillCount);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
     private sealed class FakeSystem : ISilenceSinkSystem
     {
         public bool IsLinux => true;
         public bool FailSetDefault { get; init; }
         public bool FailReadDefault { get; init; }
         public bool FailRestoreDefault { get; set; }
+        public bool FailPactlListInputs { get; init; }
+        public bool NeverSwitchPulseDefault { get; init; }
+        public HashSet<int> FailMoveInputs { get; } = [];
+        public HashSet<int> VanishOnMoveInputs { get; } = [];
         public int StartCount { get; private set; }
         public int KillCount { get; private set; }
         public HashSet<int> AlivePids { get; } = [];
@@ -293,6 +362,14 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             {
                 if (int.TryParse(inputStr, out var inputId))
                 {
+                    if (destSink == LinuxSilenceSink.SinkNodeName && VanishOnMoveInputs.Contains(inputId))
+                    {
+                        InputSinks.Remove(inputId);
+                        return Task.FromResult<string?>(null);
+                    }
+                    if (destSink == LinuxSilenceSink.SinkNodeName && FailMoveInputs.Contains(inputId))
+                        return Task.FromResult<string?>(null);
+
                     InputSinks[inputId] = destSink switch
                     {
                         LinuxSilenceSink.SinkNodeName => 72,
@@ -315,7 +392,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             if (tool == "pactl" && args is ["info"])
             {
                 if (FailReadDefault) return Task.FromResult<string?>(null);
-                return Task.FromResult<string?>(_defaultIsVirtual
+                return Task.FromResult<string?>(_defaultIsVirtual && !NeverSwitchPulseDefault
                     ? "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: phonebox-phone-audio\n"
                     : "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: alsa_output.speakers\n");
             }
@@ -328,7 +405,10 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             }
 
             if (tool == "pactl" && args is ["list", "short", "sink-inputs"])
+            {
+                if (FailPactlListInputs) return Task.FromResult<string?>(null);
                 return Task.FromResult<string?>(string.Join('\n', InputSinks.Select(kv => $"{kv.Key}\t{kv.Value}\t1\tPipeWire")) + "\n");
+            }
 
             return Task.FromResult<string?>("");
         }

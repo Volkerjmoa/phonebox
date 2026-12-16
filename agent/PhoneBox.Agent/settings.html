@@ -7905,7 +7905,12 @@ async function loadInfo() {
     osName = i.os || 'windows';
     if (osName !== osBefore) {
       if ($('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
-      if (selWidget >= 0) renderInspector(); // widget options such as silenceSpeakers are per system
+      if (selWidget >= 0) {
+        // Commit an uncommitted inspector edit before the inspector is rebuilt.
+        const f = document.activeElement;
+        if (f && $('inspector')?.contains(f)) f.blur();
+        renderInspector(); // widget options such as silenceSpeakers are per system
+      }
     }
     $('codexMcp').hidden = i.os !== 'windows';
     $('lhmHelp').hidden = osName !== 'windows';

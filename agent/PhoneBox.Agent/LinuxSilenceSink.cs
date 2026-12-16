@@ -231,9 +231,10 @@ internal sealed class LinuxSilenceSink : IDisposable
                 SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved));
                 recoveryWritten = true;
 
+                // Mark before running so cancellation/timeout after PipeWire applies the change still restores the old default.
+                defaultChanged = true;
                 if (await _sys.RunAsync("wpctl", ct, "set-default", virtualId.ToString()) is null)
                     throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to set PipeWire virtual sink as default."));
-                defaultChanged = true;
 
                 await _sys.RunAsync("wpctl", ct, "set-mute", virtualId.ToString(), "0");
                 await _sys.RunAsync("wpctl", ct, "set-volume", virtualId.ToString(), "1.0");
@@ -241,16 +242,32 @@ internal sealed class LinuxSilenceSink : IDisposable
                 // Move only streams that were on the old default sink, preserving per-app routes to other outputs.
                 if (!string.IsNullOrEmpty(origName) && _sys.Has("pactl"))
                 {
-                    var sinksShort = await _sys.RunAsync("pactl", ct, "list", "short", "sinks");
-                    var inputsShort = await _sys.RunAsync("pactl", ct, "list", "short", "sink-inputs");
+                    var sinksShort = await _sys.RunAsync("pactl", ct, "list", "short", "sinks")
+                        ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to list PipeWire sinks."));
+                    var inputsShort = await _sys.RunAsync("pactl", ct, "list", "short", "sink-inputs")
+                        ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to list PipeWire playback streams."));
+                    var failedMoves = new List<int>();
                     foreach (var inputId in FilterSinkInputsOnSink(sinksShort, inputsShort, origName))
                     {
-                        if (ct.IsCancellationRequested) break;
+                        ct.ThrowIfCancellationRequested();
                         if (await _sys.RunAsync("pactl", ct, "move-sink-input", inputId.ToString(), SinkNodeName) is not null)
                             moved.Add(inputId);
+                        else
+                            failedMoves.Add(inputId);
                     }
                     if (moved.Count > 0) SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved));
-                    await WaitForPulseDefaultAsync(SinkNodeName, ct);
+                    if (failedMoves.Count > 0)
+                    {
+                        var recheckSinks = await _sys.RunAsync("pactl", ct, "list", "short", "sinks")
+                            ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to verify PipeWire sinks after moving streams."));
+                        var recheckInputs = await _sys.RunAsync("pactl", ct, "list", "short", "sink-inputs")
+                            ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to verify PipeWire streams after moving streams."));
+                        var stillOnOrig = new HashSet<int>(FilterSinkInputsOnSink(recheckSinks, recheckInputs, origName));
+                        if (failedMoves.Any(stillOnOrig.Contains))
+                            throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to move active playback stream off the computer speakers."));
+                    }
+                    if (!await WaitForPulseDefaultAsync(SinkNodeName, ct))
+                        throw new ListenDeviceUnavailableException(new InvalidOperationException("PipeWire PulseAudio default sink did not switch to the virtual sink."));
                 }
 
                 _sinkPid = pid;
@@ -451,14 +468,15 @@ internal sealed class LinuxSilenceSink : IDisposable
         return null;
     }
 
-    private async Task WaitForPulseDefaultAsync(string sinkName, CancellationToken ct)
+    private async Task<bool> WaitForPulseDefaultAsync(string sinkName, CancellationToken ct)
     {
         for (var i = 0; i < 15 && !ct.IsCancellationRequested; i++)
         {
             var info = await _sys.RunAsync("pactl", ct, "info");
-            if (string.Equals(ParseDefaultSinkName(info), sinkName, StringComparison.Ordinal)) return;
+            if (string.Equals(ParseDefaultSinkName(info), sinkName, StringComparison.Ordinal)) return true;
             await Task.Delay(_pollDelayMs, ct);
         }
+        return false;
     }
 
     private void SaveRecoveryOrThrow(RecoveryState state)
