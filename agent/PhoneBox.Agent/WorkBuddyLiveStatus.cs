@@ -32,8 +32,11 @@ internal static class WorkBuddyLiveStatus
     /// A stale "working" row (WorkBuddy closed or crashed) must not pin a session busy for hours and
     /// suppress the finish chime. Only rows whose last_activity_at is within this window of the server
     /// clock are eligible for the override — including rows served from the cache, since the stamp
-    /// does not move while WorkBuddy merely idles. Tests may shorten this.</summary>
-    internal static long OverrideTtlMs = 30_000; // 30 seconds
+    /// does not move while WorkBuddy merely idles. The window is wide enough to cover real between-turn
+    /// gaps (the transcript is quiet for minutes while the user reads the answer) while still bounding
+    /// the stale-row risk to a fixed duration. Tests may shorten this.</summary>
+    internal static long OverrideTtlMs = 600_000; // 10 minutes — covers real between-turn gaps (observed ~7.5 min)
+    // while bounding stale-row risk after a WorkBuddy crash to a fixed window
     internal static Func<long> Clock = static () => Environment.TickCount64;
     /// <summary>The wall clock the override window is measured against. Split from <see cref="Clock"/>
     /// (which orders cache retries) so a cached row can age out without a store write, and so tests
