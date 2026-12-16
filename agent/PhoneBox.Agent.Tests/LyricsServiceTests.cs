@@ -436,6 +436,8 @@ public sealed class LyricsServiceTests : IDisposable
     [InlineData("Song | Live at Lab Radar | Zlab", "Artist", "Song", "Artist")]
     [InlineData("Song ｜ Album", "Artist", "Song", "Artist")]
     [InlineData("| Song", "Artist", "| Song", "Artist")]
+    [InlineData(" | Song", "Artist", "| Song", "Artist")]
+    [InlineData(" ｜ Song", "Artist", "｜ Song", "Artist")]
     [InlineData("Song (ft. Itsnk)", "Artist", "Song", "Artist")]
     [InlineData("Song (feat. A, B) [Official Audio]", "Artist", "Song", "Artist")]
     public void TitlesAreCleanedForTheSearch(string title, string artist, string expectedTitle, string expectedArtist)

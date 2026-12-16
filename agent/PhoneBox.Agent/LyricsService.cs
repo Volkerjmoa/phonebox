@@ -357,9 +357,9 @@ public sealed partial class LyricsService : IDisposable
     internal static (string Title, string Artist) CleanQuery(string title, string? artist)
     {
         // an upload puts the show, the album or the channel after a bar: "Song | Live at Lab Radar | Zlab". Only a bar
-        // with something in front of it counts, so a title that starts with one is left alone rather than emptied.
+        // with something in front of it counts (not just spaces), so a title that starts with one is left alone rather than emptied.
         var bar = title.IndexOfAny(['|', '｜']);
-        if (bar > 0) title = title[..bar];
+        if (bar > 0 && title[..bar].Trim().Length > 0) title = title[..bar];
         var t = Extras().Replace(title, "").Trim();
         var a = (artist ?? "").Trim();
         if (a.EndsWith(" - Topic", StringComparison.OrdinalIgnoreCase)) a = a[..^8].Trim();
