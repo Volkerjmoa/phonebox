@@ -64,6 +64,12 @@ internal static class WorkBuddyDb
             using var queryOnly = connection.CreateCommand();
             queryOnly.CommandText = "PRAGMA query_only = 1;";
             queryOnly.ExecuteNonQuery();
+            // A short busy timeout so a locked database does not block the two-second
+            // session-monitor frame: the caller falls back to the previous cache snapshot
+            // and retries after RetryMs, keeping unrelated session rows flowing.
+            using var busyTimeout = connection.CreateCommand();
+            busyTimeout.CommandText = "PRAGMA busy_timeout = 100;";
+            busyTimeout.ExecuteNonQuery();
             // Open() is lazy: a file that is not a database still opens and even takes query_only, and only
             // the first real read throws. Touch sqlite_master here so a corrupt store is reported at the
             // gate with a small reason code, never as an exception from a reader later.

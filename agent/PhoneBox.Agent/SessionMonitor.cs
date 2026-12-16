@@ -29,7 +29,8 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
     string? Outcome = null, string? LastTool = null, string? Title = null,
     long? Heartbeat = null, bool? Recent = null, long? CodexCompletedAt = null, string? UntitledName = null,
     string? Activity = null,
-    long? ActivityId = null);
+    long? ActivityId = null,
+    long? TurnCompletedAt = null);
 
 /// <summary>
 /// Watches running AI coding sessions (local and read-only):
@@ -629,11 +630,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // rings a finish chime for a conversation that never ended. Only a store that answers with
                 // an explicit in-progress state overrides the transcript; a missing/old/locked store (null)
                 // or a terminal one keeps the transcript's verdict, so this never hides a real finish.
+                // A turn that failed keeps its outcome on the busy row: the phone shows the failure
+                // (red label) without ringing the chat-finish chime, which is tied to the status
+                // transition — suppressing the finish sound must not hide that the last turn failed.
                 if (status is "completed" or "failed"
                     && WorkBuddyLiveStatus.Status(home, id) is "working" or "active" or "pending" or "in_progress")
                 {
                     status = "busy";
-                    outcome = null;
+                    if (outcome is not "failed") outcome = null;
                 }
                 // A store that overrode a terminal turn with an in-progress status made this a busy row,
                 // so its age is the transcript's write, not the terminal time that was overridden. Only a
@@ -654,6 +658,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     // Only a finished turn takes its Since from its own end.
                     WaitingFor: null, Since: since, StartedAt: 0,
                     Outcome: outcome,
+                    // The last turn's own end, carried even while the store override keeps the
+                    // row busy: the phone keys its finish toast on this stamp, so a chat that
+                    // flips busy→completed→busy→completed (store unreadable, then recovered,
+                    // then unreadable again) announces the finish only once per turn end.
+                    TurnCompletedAt: endedAt?.At,
                     // no pid: this reader never saw the process, and a made-up one would be checked against a
                     // stranger's process (see ProcessMonitor, which names a process by the rows' pids).
                     // The row also carries no Recent flag: the status files' flag means "the feed

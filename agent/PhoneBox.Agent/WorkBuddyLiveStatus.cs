@@ -116,7 +116,7 @@ internal static class WorkBuddyLiveStatus
     private static (Dictionary<string, (string Status, long Activity)> Map, bool Reliable, bool DbExists) Load(string? homeDir)
     {
         var map = new Dictionary<string, (string, long)>(StringComparer.Ordinal);
-        using var con = WorkBuddyDb.Open(homeDir, 2, out _);
+        using var con = WorkBuddyDb.Open(homeDir, 1, out _);
         if (con is null) return (map, false, false); // database does not exist
         var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status", "last_activity_at");
         if (!schema.Usable)

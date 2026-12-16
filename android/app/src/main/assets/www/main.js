@@ -1671,6 +1671,7 @@ export const prevStatus = new Map();
 export let workLoaded = false;
 let workBuddyBusyAt = new Map();
 const codexCompletedAt = new Map();
+const workBuddyCompletedAt = new Map();
 let workStartedAt = 0;
 const validAgentTime = (ms) => Number.isFinite(ms) && ms > 0;
 
@@ -1722,6 +1723,10 @@ export function notifyTransitions(sessions, changes = null) {
         buzz('0,90,90,90,90,160');
         toast(t('sess.failed'), 'err', s.name);
       } else if (s.tool === 'workbuddy' && before === 'busy' && (s.status === 'completed' || s.status === 'stopped')) {
+        // Dedup: a store cycle (busy→completed→busy→completed) can re-announce the same turn.
+        const turnKey = s.turnCompletedAt;
+        if (turnKey && workBuddyCompletedAt.get(s.id) === turnKey) continue;
+        if (turnKey) workBuddyCompletedAt.set(s.id, turnKey);
         buzzCompletion();
         // the turn's own record of what it touched: "changed 3 files · +127 −40" says whether it is worth a look,
         // which "finished" alone cannot. The agent sends it only while that chat's steps are shared. Both facts go
