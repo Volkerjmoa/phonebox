@@ -17,6 +17,8 @@
   "adbPath": null,
   // Wi-Fi ADB: connect the phones remembered by a manual Connect again when they drop off (their port may change)
   "wifiAdb": { "autoConnect": false },
+  // USB: keep a small script on a phone that stays plugged in, so it finds the computer again when that is switched on
+  "usb": { "reconnect": false },
   // Port of the settings page and the local API on 127.0.0.1 (used after a restart; phones are not affected)
   "port": 8765,
 

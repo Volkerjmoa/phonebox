@@ -509,6 +509,21 @@ than one device is connected), check it against the release's
 from the phone's file manager.
 </details>
 
+<details><summary><b>The phone only charges after the computer is switched on, until I plug the cable in again.</b></summary>
+
+Some computers cut the power of their USB ports when they are off. At the next start the port has power again well before
+Windows, macOS or Linux answers on it; after about 5 seconds without an answer the phone takes the port for a wall
+charger, and stays with that ([#1825](https://github.com/ersinkoc/phonebox/issues/1825)). Turn on **Settings › General ›
+Phone connection › Reconnect the phone when the computer starts** (off by default, a phone with USB-C and Android 9 or later).
+
+The agent then keeps a small script on the phone, started over adb each time the phone connects on the cable. When a port
+looked like a computer for a few seconds and then like a charger, the script makes the phone detect it again, as a replug
+would, every 20 seconds or so for about 5 minutes; the screen may light up meanwhile. A wall charger, or a computer you
+switch off, does not set it off. After a restart of the phone the script is gone until the phone has connected once. It
+writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only). Tried on a Pixel 6 with
+Android 17.
+</details>
+
 <details><summary><b>The phone keeps dropping off USB.</b></summary>
 
 The panel carries on over Wi-Fi when Wi-Fi is on, and **Settings › General › Phone connection** says what the phone

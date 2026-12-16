@@ -54,6 +54,8 @@ public sealed class AgentConfig
     public LanConfig Lan { get; set; } = new();
     /// <summary>Settings › Phone connection › Wi-Fi ADB: connect remembered phones again by themselves.</summary>
     public WifiAdbConfig WifiAdb { get; set; } = new();
+    /// <summary>Settings › Phone connection: what the agent does for a phone on the USB cable.</summary>
+    public UsbConfig Usb { get; set; } = new();
     /// <summary>Settings › Display › Kiosk: follow the computer's lock, sleep and resume on Windows.</summary>
     public WindowsSessionConfig WindowsSession { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();
@@ -645,6 +647,17 @@ public sealed class DisplayConfig
     public int RotationSec { get; set; } = 15;
     /// <summary>Page ids to rotate through, in order; null or empty = every enabled page.</summary>
     public List<string>? RotationPages { get; set; }
+}
+
+public sealed class UsbConfig
+{
+    /// <summary>
+    /// Keep a script on the phone that makes it look for the computer again when it took the port of a computer that was
+    /// still starting for a wall charger (see <see cref="AdbReverse"/>, #1825). Off by default: it leaves something running
+    /// on the phone; a malformed value reads as off.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Reconnect { get; set; }
 }
 
 public sealed class WifiAdbConfig
@@ -1951,6 +1964,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.StandbyGraceSec = Math.Clamp(c.Display.StandbyGraceSec, 3, 600);
         c.Lan ??= new();
         c.WifiAdb ??= new();
+        c.Usb ??= new();
         c.WindowsSession ??= new();
         c.Updates ??= new();
         c.Ping ??= new();

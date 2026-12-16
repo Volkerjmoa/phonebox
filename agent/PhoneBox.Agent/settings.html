@@ -1577,6 +1577,8 @@ codex</pre>
             <div class="row" id="appMissing" hidden style="margin-top:8px"><button class="btn primary sm" id="installApp" data-i18n="s.conn.installApp">Install the phone app</button><span class="hint" id="appMissingText"></span></div></div>
           <div class="field"><label data-i18n="s.conn.adbPath">Path to adb.exe (empty = auto-detect)</label><input type="text" data-bind="adbPath" placeholder="auto-detected"><span class="hint" id="adbFound"></span></div>
         </div>
+        <div class="row" style="margin:4px 0"><label class="switch"><input type="checkbox" data-bind="usb.reconnect" aria-labelledby="usbReconnectLabel"><span></span></label> <span id="usbReconnectLabel" data-i18n="s.conn.usbReconnect">Reconnect the phone when the computer starts</span></div>
+        <p class="hint" style="margin:0 0 8px" data-i18n="s.conn.usbReconnectHint">For a phone that stays plugged in. A computer that is still starting can look like a wall charger to the phone, which then only charges until the cable is plugged in again. A small script on the phone (Android 9 or later) makes it look again, for about 5 minutes. The agent starts it whenever the phone connects over USB; it ends when the phone restarts or you turn this off.</p>
         <div class="opt-section" data-i18n="s.conn.wifiAdb">Wi-Fi ADB</div>
         <p class="hint" style="margin:0 0 10px" data-i18n="s.conn.wifiAdbHint">Android 11 or later, on the same network as this computer: open Developer options › Wireless debugging and tap “Pair device with pairing code”. Enter the IP address, port and code it shows, then connect with the IP address and port on the Wireless debugging screen itself (another port). A connected phone is an ADB device like one on USB: choose it under “Phone to use”, and Updates installs the app over Wi-Fi.</p>
         <div class="grid2" id="wifiAdb">
@@ -1816,6 +1818,7 @@ codex</pre>
 <script src="../panel/locale-zz-page-animations.js"></script>
 <script src="../panel/locale-zz-dev-servers.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
+<script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
