@@ -118,6 +118,21 @@ test('a pushed cover from an unknown host is never loaded, an approved one is', 
   await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/730/header.jpg');
 });
 
+test('a non-Steam game shows the collector total and a tidy name', async ({ page }) => {
+  await show(page);
+  await push(page, 'game', playing({
+    g: { id: '11111111-1111-1111-1111-111111111111', n: 'FortniteClient-Win64-Shipping', exe: 'FortniteClient-Win64-Shipping', store: 'Epic', appid: null, img: '', icon: '', start: Date.now() - 60000, steamMin: null },
+  }));
+  await push(page, 'gamestats', {
+    week: { sec: 45000, since: null, games: [], others: { count: 0, sec: 0 } },
+    total: { sec: 45000, since: null, games: [{ n: 'FortniteClient', sec: 45000, avg: 90, last: Date.now(), img: '', icon: '', ss: [], ssMore: 0 }], others: { count: 0, sec: 0 } },
+    cur: null,
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-name')).toHaveText('FortniteClient');
+  await expect(w.locator('.gm-id .gm-sub', { hasText: 'Total' })).toContainText('12 h');
+});
+
 test('idle shows the last session, and hardware/covers options hide their sections', async ({ page }) => {
   await show(page, { hardware: false, covers: false });
   const start = Date.now() - 1800000;

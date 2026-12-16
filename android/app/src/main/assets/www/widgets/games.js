@@ -362,6 +362,12 @@ W.games = {
         const s1 = h('div', 'gm-sub'); s1.append(t('w.games.today') + ' '); s1.append(h('b', null, hm(shown.today || 0))); a.append(s1);
         if (shownGame.steamMin != null) {
           const s2 = h('div', 'gm-sub'); s2.append(t('w.games.steam') + ' '); s2.append(h('b', null, hm(shownGame.steamMin * 60 + (shown.sec || 0)))); a.append(s2);
+        } else {
+          // Epic/Xbox expose no played total the way Steam does: the collector's own all-time for this game is the honest number
+          const tot = statsPayload()?.total?.games?.find((x) => x.n === shownGame.name)?.sec;
+          if (tot != null) {
+            const s2 = h('div', 'gm-sub'); s2.append(t('w.games.total') + ' '); s2.append(h('b', null, hm(tot))); a.append(s2);
+          }
         }
         body.append(a);
 
