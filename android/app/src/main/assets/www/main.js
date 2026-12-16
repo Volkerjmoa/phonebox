@@ -1266,6 +1266,7 @@ function applyShortcutIcon(b, icon, id, rev, cover, upload) {
   // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
   const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
   loadPanelPicture(b, url, (img, asCover) => {
+    b.classList.remove('k-tile'); // a picture is not drawn on a tile: the key keeps its own colour (it stays if the picture fails)
     if (asCover) {
       img.className = 'k-bg';
       img.alt = '';

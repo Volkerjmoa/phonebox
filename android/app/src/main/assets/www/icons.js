@@ -32,13 +32,31 @@ window.PhoneBoxIconViewBox = (name) =>
   Object.prototype.hasOwnProperty.call(iconOffsets, name) ? iconOffsets[name].join(' ') + ' 24 24' : '0 0 24 24';
 
 // The glyph colour on a key's tile (iconStyle "tile"): white, or near black when the key's colour is too light for white
-// to read on it (under the 3:1 WCAG asks of graphics); anything that is not #rgb / #rrggbb gets white.
+// to read on it (under the 3:1 WCAG asks of graphics). The colour is resolved by the browser, so a name (white), rgb(),
+// hsl() and the like count as well as #rgb / #rrggbb; text that is not a colour gets white.
+let tileCtx;
+const tileFgCache = new Map();
 window.PhoneBoxTileFg = (color) => {
-  let m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(String(color == null ? '' : color).trim());
-  if (!m) return '#fff';
-  let hex = m[1];
-  if (hex.length === 3) hex = hex.replace(/./g, '$&$&');
-  const lin = (i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
-  const l = 0.2126 * lin(0) + 0.7152 * lin(2) + 0.0722 * lin(4);
-  return 1.05 / (l + 0.05) >= 3 ? '#fff' : '#111827'; // white while it keeps the 3:1 an icon needs, else #111827
+  const text = String(color == null ? '' : color).trim();
+  if (tileFgCache.has(text)) return tileFgCache.get(text);
+  let rgb = null;
+  try {
+    if (!tileCtx) tileCtx = document.createElement('canvas').getContext('2d');
+    tileCtx.fillStyle = '#010203'; // a text that is not a colour leaves this in place
+    tileCtx.fillStyle = text;
+    // "#rrggbb" for an opaque colour, "rgba(r, g, b, a)" otherwise
+    const v = tileCtx.fillStyle, hex = /^#([0-9a-f]{6})$/i.exec(v), fn = /^rgba?\(\s*(\d+),\s*(\d+),\s*(\d+)/i.exec(v);
+    if (hex) rgb = [0, 2, 4].map((i) => parseInt(hex[1].slice(i, i + 2), 16));
+    else if (fn) rgb = [+fn[1], +fn[2], +fn[3]];
+    if (rgb && v === '#010203' && text.toLowerCase() !== '#010203') rgb = null;
+  } catch (_) { rgb = null; }
+  let fg = '#fff';
+  if (rgb) {
+    const lin = (c) => { c /= 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); };
+    const l = 0.2126 * lin(rgb[0]) + 0.7152 * lin(rgb[1]) + 0.0722 * lin(rgb[2]);
+    fg = 1.05 / (l + 0.05) >= 3 ? '#fff' : '#111827'; // white while it keeps the 3:1 an icon needs, else #111827
+  }
+  if (tileFgCache.size > 200) tileFgCache.clear();
+  tileFgCache.set(text, fg);
+  return fg;
 };

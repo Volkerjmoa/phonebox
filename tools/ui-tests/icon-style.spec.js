@@ -101,3 +101,76 @@ test('the settings card and its Icon style control show the same tile', async ({
   await seg.getByRole('button', { name: 'Plain' }).click();
   await expect(card.locator('.k-tilebg')).toHaveCount(0);
 });
+
+test('the glyph colour follows any CSS colour, not only hex: a name, rgb() and hsl() read like their hex', async ({ page }) => {
+  const keys = await open(page, [
+    { id: 'w', icon: '🎵', color: 'white', iconStyle: 'tile' },
+    { id: 'k', icon: '🎵', color: 'black', iconStyle: 'tile' },
+    { id: 'y', icon: '🎵', color: 'rgb(250, 204, 21)', iconStyle: 'tile' },
+    { id: 'n', icon: '🎵', color: 'hsl(226, 71%, 33%)', iconStyle: 'tile' },
+    { id: 'h', icon: '🎵', color: '#ffffff', iconStyle: 'tile' },
+  ]);
+  const fg = (i) => keys.nth(i).locator('.k-tilebg').evaluate((n) => getComputedStyle(n).color);
+  expect(await fg(0)).toBe('rgb(17, 24, 39)'); // white tile: dark glyph, as for #ffffff
+  expect(await fg(1)).toBe('rgb(255, 255, 255)');
+  expect(await fg(2)).toBe('rgb(17, 24, 39)');
+  expect(await fg(3)).toBe('rgb(255, 255, 255)');
+  expect(await fg(4)).toBe(await fg(0));
+});
+
+test('a picture that loads replaces the tile, a picture that fails leaves it', async ({ page }) => {
+  await page.route((url) => url.pathname.endsWith('/agent/api/shortcuts/icon'), (route) => {
+    if (new URL(route.request().url()).searchParams.get('id') === 'bad') return route.fulfill({ status: 404, body: '' });
+    route.fulfill({ contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64"><rect width="64" height="64" fill="#c00"/></svg>' });
+  });
+  const keys = await open(page, [
+    { id: 'pic', icon: '🎵', color: '#2563eb', iconStyle: 'tile', iconRev: 1, iconUpload: true },
+    { id: 'bad', icon: '🎵', color: '#2563eb', iconStyle: 'tile', iconRev: 1, iconUpload: true },
+  ]);
+  await expect(keys).toHaveCount(2);
+  // the picture is shown on the key's own colour, not on the neutral tile key
+  await expect(keys.nth(0).locator('.k-icon img')).toBeVisible();
+  await expect(keys.nth(0)).not.toHaveClass(/k-tile/);
+  await expect(keys.nth(0).locator('.k-tilebg')).toHaveCount(0);
+  // no picture arrived: the tile stays
+  await expect(keys.nth(1)).toHaveClass(/\bk-tile\b/);
+  await expect(keys.nth(1).locator('.k-tilebg')).toHaveCount(1);
+});
+
+test('the demo agent reads the style like the agent: trimmed and in any case', async ({ page }) => {
+  const keys = await open(page, [
+    { id: 'a', icon: '🎵', color: '#2563eb', iconStyle: ' Tile ' },
+    { id: 'b', icon: '🎵', color: '#2563eb', iconStyle: 'TILE' },
+    { id: 'c', icon: '🎵', color: '#2563eb', iconStyle: 'round' },
+    { id: 'd', icon: '🎵', color: '#2563eb', iconStyle: 7 },
+  ]);
+  await expect(keys).toHaveCount(4);
+  await expect(keys.nth(0)).toHaveClass(/\bk-tile\b/);
+  await expect(keys.nth(1)).toHaveClass(/\bk-tile\b/);
+  await expect(keys.nth(2)).not.toHaveClass(/k-tile/);
+  await expect(keys.nth(3)).not.toHaveClass(/k-tile/);
+});
+
+test('in Settings a tile card is neutral like the key on the phone, and a plain card keeps its colour', async ({ page }) => {
+  await page.goto('/settings/#shortcuts');
+  await page.waitForFunction(() => document.querySelectorAll('#deck .key:not(.add)').length > 1);
+  const cards = page.locator('#deck .key:not(.add)');
+  const card = cards.first();
+  const style = page.getByRole('group', { name: 'Icon style' });
+  // read with another card selected: the selected card has its own ring
+  const look = async () => {
+    await cards.nth(1).click();
+    return card.evaluate((n) => { const c = getComputedStyle(n); return { bg: c.backgroundImage, border: c.borderTopColor }; });
+  };
+  const plain = await look();
+  await card.click();
+  await style.getByRole('button', { name: 'Tile' }).click();
+  await expect(card).toHaveClass(/\bk-tile\b/);
+  const tile = await look();
+  expect(tile.bg).not.toBe(plain.bg);
+  expect(tile.border).toBe('rgba(255, 255, 255, 0.1)');
+  await card.click();
+  await style.getByRole('button', { name: 'Plain' }).click();
+  await expect(card).not.toHaveClass(/k-tile/);
+  expect(await look()).toEqual(plain);
+});

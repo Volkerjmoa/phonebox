@@ -319,6 +319,7 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 /* the picture the user uploaded for the key, in place of the emoji, at the emoji's own size */
 .key .ki img { width: 1em; height: 1em; object-fit: contain; display: block; }
 /* Icon style "tile": the same tile the phone draws (see .k-tilebg in the panel's style.css) */
+.key.k-tile { background: linear-gradient(160deg, rgba(255, 255, 255, .07), rgba(255, 255, 255, .02)); border-color: rgba(255, 255, 255, .1); } /* the colour lives on the tile */
 .key.k-tile .ki { font-size: 30px; }
 .k-tilebg {
   display: inline-flex; align-items: center; justify-content: center; width: 1em; height: 1em; border-radius: 28%;
@@ -6921,6 +6922,8 @@ function renderDeck() {
       onclick: () => { selKey = i; renderDeck(); } },
       ki, h('span', { class: 'kl' }, s.label || '(untitled)'));
     k.style.setProperty('--k', s.color || '#6b7280');
+    // paintDeckIcon ran before the card existed, so its tile class is set here (a picture that arrives later removes it again)
+    k.classList.toggle('k-tile', !!ki.querySelector('.k-tilebg'));
     dragSort(k, cfg.shortcuts, (from, to) => { selKey = to; renderDeck(); changed(); });
     deck.append(k);
   });
