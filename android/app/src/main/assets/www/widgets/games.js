@@ -25,7 +25,8 @@ const nf1 = { format: (v) => { const n = Number(v) || 0; return Number.isInteger
 // The fields of one pushed game, read defensively: an unknown or older collector must degrade, not throw.
 const num = (v) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
 const cleanGame = (g) => (g && typeof g === 'object' ? {
-  id: g.id ?? null, name: String(g.n || ''), exe: String(g.exe || ''), store: String(g.store || ''),
+  // an exe-derived fallback name keeps its build suffix ("FortniteClient-Win64-Shipping"): show the game, not the binary
+  id: g.id ?? null, name: String(g.n || '').replace(/-(Win64|Win32)-Shipping$/i, '').replace(/-Shipping$/i, '').replace(/-Win64$/i, ''), exe: String(g.exe || ''), store: String(g.store || ''),
   appid: g.appid ?? null, img: typeof g.img === 'string' ? g.img : '', icon: typeof g.icon === 'string' ? g.icon : '',
   start: num(g.start), steamMin: num(g.steamMin),
 } : null);
@@ -48,7 +49,7 @@ const imgOk = (src) => {
   if (src.startsWith('data:image/')) return true;
   try {
     const u = new URL(src);
-    return u.protocol === 'https:' && (/(^|\.)steamstatic\.com$/.test(u.hostname) || /(^|\.)s-microsoft\.com$/.test(u.hostname) || /(^|\.)microsoft\.com$/.test(u.hostname));
+    return u.protocol === 'https:' && (/(^|\.)steamstatic\.com$/.test(u.hostname) || /(^|\.)s-microsoft\.com$/.test(u.hostname) || /(^|\.)microsoft\.com$/.test(u.hostname) || /(^|\.)unrealengine\.com$/.test(u.hostname));
   } catch (_) { return false; }
 };
 /** The one image to load for a game: an approved cover when covers are on, else the pushed local icon only. */
