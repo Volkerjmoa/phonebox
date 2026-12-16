@@ -183,7 +183,7 @@ test('a page a key with no command opens is not deleted, and a key with a comman
   await settingsWith(page, [key('chat', { cmd: '', subPage: 'chat-sub' }), key('held', { subPage: 'chat-sub', subPageHold: true }), key('blank', { cmd: '  ', subPage: 'chat-sub' })]);
   page.on('dialog', (d) => d.accept());
   await page.goto('/settings/#pages');
-  await page.locator('.ptab').nth(1).click();
+  await page.locator('.ptab.sub').click();
   await page.locator('#pageSettingsBtn').click();
   await page.locator('#pageSettings .btn.danger').click();
   await expect(page.locator('.toast')).toContainText('chat, blank'); // only spaces is no command either, as the agent sees it
@@ -244,4 +244,47 @@ test('a rule opens the page with its id, while a page number stays a number', as
   await shows(page, 'Deeper controls');
   await ask({ page: '1', rule: 'r2' }); // no page has this id
   await shows(page, 'Page one');
+});
+
+test('many sub pages start folded in the page list, and the choice is remembered', async ({ page }) => {
+  const sub = (n) => ({ id: `sub-${n}`, title: `Sub ${n}`, subPage: true, widgets: [] });
+  await page.addInitScript((config) => { if (!localStorage.getItem('pb-demo-config')) localStorage.setItem('pb-demo-config', config); },
+    JSON.stringify({ rules: [], pages: [PAGES[0], sub(1), sub(2), sub(3), sub(4)], shortcuts: [key('chat', { subPage: 'sub-1' })], display: {} }));
+  await page.goto('/settings/#pages');
+  const rows = page.locator('#pageTabs .ptab'), fold = page.locator('#pageTabs .pt-fold');
+  await expect(rows).toHaveCount(1); // four sub pages are folded away
+  await expect(fold.locator('.pt-n')).toHaveText('4');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(fold).toHaveAttribute('aria-controls', 'subPageRows');
+
+  await fold.press('Enter');
+  await expect(rows).toHaveCount(5);
+  await page.reload();
+  await expect(rows).toHaveCount(5); // left open
+  const by = page.locator('#pageTabs .pt-by');
+  await expect(by.first()).toContainText('chat'); // the key that opens it
+  await expect(by.nth(1)).toHaveClass(/warn/); // none opens this one
+
+  await rows.last().click(); // edit a sub page: folding keeps it in sight
+  await fold.press('Space');
+  await expect(rows).toHaveCount(2);
+  await rows.first().click();
+  await expect(rows).toHaveCount(1);
+  await page.reload();
+  await expect(rows).toHaveCount(1); // left folded
+});
+
+test('a few sub pages start open', async ({ page }) => {
+  await settingsWith(page, []);
+  await page.goto('/settings/#pages');
+  await expect(page.locator('#pageTabs .pt-fold')).toHaveAttribute('aria-expanded', 'true');
+  await expect(page.locator('#pageTabs .ptab')).toHaveCount(3);
+});
+
+test('renaming a page changes its own row, though sub pages are listed apart', async ({ page }) => {
+  await settingsWith(page, []);
+  await page.goto('/settings/#pages');
+  await page.locator('#pageTabs .ptab').nth(1).click(); // "Two": listed before the sub page that comes before it
+  await page.locator('#pageEditor input[type="text"]:not(.icon-input)').first().fill('Renamed');
+  await expect(page.locator('#pageTabs .ptab .pt-name')).toHaveText(['One', 'Renamed', 'Chat controls']);
 });
