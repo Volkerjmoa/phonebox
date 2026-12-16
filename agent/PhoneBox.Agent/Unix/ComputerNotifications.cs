@@ -161,24 +161,28 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // Process notifications outside the lock (especially important for icon reading)
         foreach (var pending in toProcess)
         {
-            // The settings are read before the icon, so a notification that is no longer wanted costs no file read, and
-            // again after it: the switch, the allow-list or Title only may have changed while it was queued or while the
-            // file was read, and the notification is emitted under the settings of that moment.
+            // The settings are read before the picture, so a notification that is no longer wanted costs no file read, and
+            // again after it, without the short cache: the switch, the allow-list or Title only may have changed while it was
+            // queued or while the file was read, and the notification is emitted under the settings of that moment.
             var config = _config.Get().ComputerNotifications;
             if (!Allows(config, pending.App)) continue;
 
-            // Load icon if needed - do this OUTSIDE the lock and off the dbus reader thread. The notification's own picture
-            // goes with the body: with Title only on it is not read.
-            byte[]? iconBytes = null;
-            if (!string.IsNullOrEmpty(pending.AppIcon) && !(config.TitleOnly && pending.OwnPicture))
-            {
-                // The app was already allow-list checked at enqueue time
-                iconBytes = TryReadIcon(pending.AppIcon);
-            }
+            // Load the picture if needed - do this OUTSIDE the lock and off the dbus reader thread. The notification's own
+            // picture goes with the body: with Title only on it is not read, and the app's icon is sent instead.
+            var ownPicture = pending.Picture.Length > 0 && !config.TitleOnly;
+            var path = ownPicture ? pending.Picture : pending.AppIcon;
+            // The app was already allow-list checked at enqueue time
+            var iconBytes = path.Length > 0 ? TryReadIcon(path) : null;
 
-            config = _config.Get().ComputerNotifications;
+            config = _config.GetLive().Config.ComputerNotifications;
             if (!Allows(config, pending.App)) continue;
-            if (config.TitleOnly && pending.OwnPicture) iconBytes = null; // Title only came on during the read
+            if (ownPicture && config.TitleOnly)
+            {
+                // Title only came on during the read: the picture is dropped, the app's icon goes in its place
+                iconBytes = pending.AppIcon.Length > 0 ? TryReadIcon(pending.AppIcon) : null;
+                config = _config.GetLive().Config.ComputerNotifications;
+                if (!Allows(config, pending.App)) continue;
+            }
 
             // Apply dedup and burst limit checks, then emit. The picture's bytes count as content: an update that only
             // changes the picture is not a repeat (the same path may hold a new picture).
@@ -362,9 +366,9 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // the image-path hint is the notification's own picture, app_icon the app's: the specification ranks the hint first.
         // A picture of its own is often part of the message (a photo, a sender's avatar), so Title only keeps it off the
         // phone with the body and leaves the app's icon
-        var ownPicture = data.ImagePath.Length > 0 && !config.TitleOnly;
-        var picked = ownPicture ? data.ImagePath : data.AppIcon;
-        var icon = picked.Length <= MaxIcon ? picked : "";
+        // Both are kept and one is picked when the notification is emitted, under the settings of that moment
+        var picture = data.ImagePath.Length <= MaxIcon ? data.ImagePath : "";
+        var icon = data.AppIcon.Length <= MaxIcon ? data.AppIcon : "";
 
         lock (_gate)
         {
@@ -380,7 +384,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
             }
             
             // Queue the notification without icon (icon will be loaded later, off the dbus thread)
-            _queue.Enqueue(new PendingNotification(app, title, body, key, data.ReplacesId, icon, ownPicture));
+            _queue.Enqueue(new PendingNotification(app, title, body, key, data.ReplacesId, icon, picture));
         }
     }
 
@@ -476,7 +480,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         public long HeldSince;
     }
 
-    private sealed record PendingNotification(string App, string Title, string Text, string Key, uint ReplacesId, string AppIcon, bool OwnPicture);
+    private sealed record PendingNotification(string App, string Title, string Text, string Key, uint ReplacesId, string AppIcon, string Picture);
 }
 
 /// <summary>Extension method to get or create a value in a dictionary.</summary>

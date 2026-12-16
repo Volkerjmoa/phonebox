@@ -219,4 +219,24 @@ public sealed class ComputerNotificationPictureTests : IDisposable
         Assert.Equal(2, events.Count);
         Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(photo)), events[1].Data!.Value.GetProperty("icon").GetString());
     }
+
+    [Fact]
+    public void TitleOnlyTurnedOnWhileQueuedSendsTheAppIconInPlaceOfThePicture()
+    {
+        var photo = Save("photo.png", Png(64, 64, 7));
+        var appIcon = Save("app.png", Png(32, 32, 9));
+        var configPath = Path.Combine(_dir, "late-icon.json");
+        File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"apps\": [\"PicApp\"]}}");
+        File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddMinutes(-1));
+        var push = new PushStore(new MockLogger<PushStore>(), Path.Combine(_dir, "push5.json"));
+        var cn = new ComputerNotifications(new ConfigStore(configPath), push, new MockLogger<ComputerNotifications>());
+        foreach (var line in Call(appIcon, Hint("image-path", $"string \"{photo}\""))) cn.OnDbusLine(line);
+        File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"titleOnly\": true, \"apps\": [\"PicApp\"]}}");
+        File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddMinutes(1));
+        ProcessQueue.Invoke(cn, null);
+        var data = push.Since(0).Single().Data!.Value;
+        Assert.Equal("", data.GetProperty("text").GetString());
+        // the same as when Title only was on before the notification was queued
+        Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(appIcon)), data.GetProperty("icon").GetString());
+    }
 }
