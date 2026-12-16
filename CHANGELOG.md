@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Claude Code on other machines (#1366)**: Claude Code on a server, a NAS or a VM can ask on the phone too. Turn on the new switch under the Claude Code options in Settings › General (off by default; it needs Wi-Fi & Tailscale), then add a machine and give it a name. PhoneBox makes a key for each machine, and each key can be removed or replaced on its own. *Set up* gives one line that writes the key to `~/.claude/phonebox-hook.key` on that machine (readable only by its user), and the hooks for its `~/.claude/settings.json`. The hooks call `curl` over the Wi-Fi port's TLS with this computer's certificate key pinned, and hold no key. A machine key opens only Claude Code's three hook addresses, only as a Bearer header and only while the switch is on. The phone key and the webhook key never open them, and nothing opens them without a key. The card says **Remote** and shows the machine's name, taken from the key that matched. A machine withdraws only its own cards. If its key is removed or replaced while a card waits, the answer is not sent back. Setup is in docs/GUIDE.md and the data flow in PRIVACY.md. Translated into all 25 languages.
+
 ## 0.11.6 — 2026-12-16
 
 **New widget:** Audio devices, in the Control Deck category: output and microphone selection in one card, tap a device to make it the default.

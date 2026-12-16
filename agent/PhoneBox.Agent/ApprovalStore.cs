@@ -22,11 +22,14 @@ namespace PhoneBox.Agent;
 /// <param name="UntitledProject">The name a card must show when WorkBuddy chat-title sharing is off, captured when
 /// the card is created: once <see cref="Project"/> holds a chat title the title cannot be taken back out of it.
 /// Only WorkBuddy cards carry one; other sources keep their project as before.</param>
+/// <param name="Machine">For Claude Code on another machine: the name of the machine whose key the hook carried, set on
+/// this computer (never taken from the request). The phone shows the card as remote, with that name. Null for a request
+/// from this computer.</param>
 public sealed record Approval(string Id, string Source, string Session, string Project, string Cwd, string Tool, string Detail,
     string? Description, long CreatedAt, long ExpiresAt, string Kind = "permission",
     ApprovalOption[]? Options = null, bool Custom = false, bool Always = false,
     long AlwaysNotBefore = 0, string? AlwaysPattern = null, bool HighRisk = false, bool Reply = false,
-    string? UntitledProject = null);
+    string? UntitledProject = null, string? Machine = null);
 
 /// <summary>One answer an agent question can be answered with.</summary>
 public sealed record ApprovalOption(string Value, string Label, string? Description);
@@ -108,7 +111,8 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
         // instead of the chat title, so logs people attach to bug reports keep prompt-derived text out
         var loggedProject = a.Source == "WorkBuddy" && a.UntitledProject is { } plain
             && !(config?.Get().WorkBuddy.ShareSessionTitles ?? false) ? plain : a.Project;
-        log.LogInformation("approval {Id}: {Tool} in {Project} sent to the phone", a.Id, a.Tool, loggedProject);
+        if (a.Machine is null) log.LogInformation("approval {Id}: {Tool} in {Project} sent to the phone", a.Id, a.Tool, loggedProject);
+        else log.LogInformation("approval {Id}: {Tool} in {Project} from remote machine {Machine} sent to the phone", a.Id, a.Tool, loggedProject, a.Machine);
         try
         {
             // exactly the time left: Decide refuses an answer from the expiry on, so waiting longer only delays the terminal
@@ -188,15 +192,17 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
     /// <summary>
     /// The coding agent went on without the phone (the user answered in its own window), so its cards leave the phone
     /// now instead of at their expiry. With a tool and detail, only the card for that request; without, every card of
-    /// the session, except the cards titled <paramref name="exceptTool"/>. Returns how many cards were withdrawn.
+    /// the session, except the cards titled <paramref name="exceptTool"/>. Only the cards of <paramref name="machine"/>
+    /// (null: this computer), so one machine never withdraws another's or this computer's. Returns how many cards were withdrawn.
     /// </summary>
-    public int Withdraw(string source, string session, string? tool = null, string? detail = null, string? exceptTool = null)
+    public int Withdraw(string source, string session, string? tool = null, string? detail = null, string? exceptTool = null,
+        string? machine = null)
     {
         var n = 0;
         foreach (var p in _pending.Values)
         {
             var a = p.Approval;
-            if (a.Source != source || a.Session != session) continue;
+            if (a.Source != source || a.Session != session || a.Machine != machine) continue;
             if (tool is not null && (a.Tool != tool || a.Detail != detail)) continue;
             if (exceptTool is not null && a.Tool == exceptTool) continue;
             // AskAsync wakes with no decision, drops the pending entry and tells the phone (approval-done)
