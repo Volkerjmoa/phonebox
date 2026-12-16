@@ -49,7 +49,7 @@ const imgOk = (src) => {
   if (src.startsWith('data:image/')) return true;
   try {
     const u = new URL(src);
-    return u.protocol === 'https:' && (/(^|\.)steamstatic\.com$/.test(u.hostname) || /(^|\.)s-microsoft\.com$/.test(u.hostname) || /(^|\.)microsoft\.com$/.test(u.hostname) || /(^|\.)unrealengine\.com$/.test(u.hostname));
+    return u.protocol === 'https:' && (/(^|\.)steamstatic\.com$/.test(u.hostname) || /(^|\.)s-microsoft\.com$/.test(u.hostname) || /(^|\.)microsoft\.com$/.test(u.hostname) || /(^|\.)unrealengine\.com$/.test(u.hostname) || /(^|\.)epicgames\.com$/.test(u.hostname));
   } catch (_) { return false; }
 };
 /** The one image to load for a game: an approved cover when covers are on, else the pushed local icon only. */
