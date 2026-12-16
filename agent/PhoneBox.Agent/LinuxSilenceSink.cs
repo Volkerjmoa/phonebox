@@ -211,7 +211,7 @@ internal sealed class LinuxSilenceSink : IDisposable
             }
 
             var (origId, origName) = await ReadDefaultSinkAsync(ct);
-            if (origId is null && string.IsNullOrEmpty(origName))
+            if ((origId is null && string.IsNullOrEmpty(origName)) || (_sys.Has("pactl") && string.IsNullOrEmpty(origName)))
                 throw new ListenDeviceUnavailableException(new InvalidOperationException("Cannot identify the current default PipeWire sink."));
 
             var started = _sys.StartVirtualSink(SinkNodeName, SinkDescription)

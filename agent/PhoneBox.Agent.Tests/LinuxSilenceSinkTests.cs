@@ -1,4 +1,5 @@
 using System.Text.Json;
+using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Abstractions;
 using Xunit;
 
@@ -309,6 +310,80 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.Equal(57, fake.InputSinks[84]);
         Assert.Equal(1, fake.KillCount);
         Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
+    public async Task ListenWhenCaptureToolsUnavailableReturns503WithoutChangingSink()
+    {
+        if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        Directory.CreateDirectory(_dir);
+        var cfgPath = Path.Combine(_dir, "config.json");
+        await File.WriteAllTextAsync(cfgPath, """
+            {
+              "controls": { "allowListening": true, "linuxListening": true },
+              "pages": [{
+                "id": "home",
+                "enabled": true,
+                "widgets": [{ "id": "m", "type": "media", "options": { "listen": true, "silenceSpeakers": true } }]
+              }]
+            }
+            """);
+
+        var fake = new FakeSystem();
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+        using var native = new UnavailableListenNative();
+        using var deck = new ControlDeck(new ConfigStore(cfgPath), native, NullLogger<ControlDeck>.Instance, silenceSink: sink);
+
+        var ctx = new DefaultHttpContext();
+        var body = new MemoryStream();
+        ctx.Response.Body = body;
+
+        await deck.Listen(null, "home/m", ctx.Response, CancellationToken.None);
+
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.Contains("pulseaudio-utils", System.Text.Encoding.UTF8.GetString(body.ToArray()));
+        Assert.Equal(0, fake.StartCount);
+        Assert.Empty(fake.Commands);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+#if !WINDOWS
+    [Fact]
+    public void PortableDeckNativeWithoutPulseToolsReportsUnavailableReason()
+    {
+        using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        using var native = new PortableDeckNative(new AudioControl(), media, _ => null, pulse: null);
+        var reason = native.ListenUnavailableReason();
+        Assert.NotNull(reason);
+        if (OperatingSystem.IsLinux())
+            Assert.Contains("pulseaudio-utils", reason);
+    }
+#endif
+
+    private sealed class UnavailableListenNative : IDeckNative
+    {
+        public string? ListenUnavailableReason() =>
+            "Listen to PC audio on Linux requires PipeWire with pulseaudio-utils (pactl and parec). Install pulseaudio-utils and try again.";
+        public async IAsyncEnumerable<DeckAudioPacket> Listen([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+        {
+            await Task.CompletedTask;
+            yield break;
+        }
+        public DeckAudio Audio() => new(true, null, [], [], null);
+        public bool Device(string id, int? volume, bool? muted, int? channel = null) => true;
+        public bool Session(string id, int? volume, bool? muted) => true;
+        public bool DefaultDevice(string id, int? role = null) => true;
+        public IReadOnlyList<DeckMonitor> Monitors() => [];
+        public bool Brightness(string id, int value) => true;
+        public IReadOnlyList<DeckItem> PowerPlans() => [];
+        public Task<bool> PlatformAction(string kind, string target, string? argument, int value, CancellationToken ct) => Task.FromResult(true);
+        public Task<IReadOnlyList<DeckMedia>> Media(CancellationToken ct) => Task.FromResult<IReadOnlyList<DeckMedia>>([]);
+        public Task<bool> MediaAction(string id, string action, long value, CancellationToken ct) => Task.FromResult(true);
+        public void Play(string id, string file, string? device, int volume) { }
+        public void StopSound(string? id) { }
+        public IReadOnlyList<DeckItem> MidiPorts() => [];
+        public void Midi(int port, string message, int value) { }
+        public void Dispose() { }
     }
 
     private sealed class FakeSystem : ISilenceSinkSystem

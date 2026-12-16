@@ -835,6 +835,14 @@ public sealed partial class ControlDeck : BackgroundService
         });
         try
         {
+            if (_native.ListenUnavailableReason() is { } unavailable)
+            {
+                _log.LogWarning("listen to PC audio: {Msg}", unavailable);
+                response.StatusCode = 503;
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync(unavailable, listening.Token);
+                return;
+            }
             if (silence) await _silenceRecovery.WaitAsync(listening.Token);
             await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token) : null;
             if (!StillWanted()) { response.StatusCode = 403; return; }
