@@ -24,6 +24,20 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   once (a file held open by another program) is no longer sent, and the deletion is retried the next time that page's
   picture is requested or the settings are saved. If even a marker for it can't be written, it is still not sent for the
   rest of that run.
+- **Plugins**: a plugin you install in **Settings › Plugins** is kept in `<config dir>/plugins/<id>` on this computer, and
+  what you approved is recorded in `config.json`. PhoneBox downloads no plugin, checks for no update and sends nothing about
+  plugins anywhere. A plugin that is switched on, whose files still match what you approved, has its files (its widgets'
+  pages and pictures, its declared reads and its own widget texts) sent only to your own phone over USB or the paired Wi-Fi
+  link, and to a browser you paired for the browser panel (the same list of paths as a phone), when a page that phone or
+  browser shows uses one of its widgets: the agent announces and serves a plugin only for the pages of the device that asks.
+  The Settings preview names no device, so it sees all pages, and runs the plugin in the browser on this computer. On the phone a plugin gets only the pushed values and readings it lists,
+  shown to you before you switch it on (each reading whole: the playing media includes the album and the length), plus its own
+  widget options. It cannot reach the computer or other widgets, and it has no ordinary network access. A plugin you don't trust could still send what it lists, its own widget
+  settings, and what you type into it, off your phone through side channels browsers leave open (WebRTC from a frame it adds
+  itself, and the DNS and connection hints, are not closed); install plugins only from
+  people you trust. A plugin that lists the playing media (app, title and artist) is marked as reading personal data when
+  you install it. On a device where PhoneBox cannot keep a plugin's frame from navigating away, or cannot restart a panel that a
+  plugin freezes (iOS, and Android before 10), plugins are off and their widgets say so.
 - **Discord login**: if you use the Discord widget, `discord-token.json` next to `config.json` holds the access and
   refresh token Discord gave PhoneBox (on macOS and Linux readable only by your user).
 - **Command Code account**: if you use the Command Code quota card, the agent reads the account summary the Command Code app
@@ -207,6 +221,15 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   result or a failed tool) and keeps nothing else: no command, output, file content or prompt is stored, logged or
   sent. The phone gets only that state on the session's row. *Remove hook* takes the hooks out, and while they are not
   installed the agent drops anything sent to that address unread.
+- **MCP questions (Windows)** are off by default. Copying the private address creates a random key
+  beside the config and puts the address on the Windows clipboard, marked sensitive. Only give it to
+  trusted clients. A client can send the key in the URL or as a bearer token. A saved URL may show up
+  in client listings. Processes can inherit a token stored in an environment variable. Any local program
+  with the key can ask a question over loopback and receive its own reply. A separate switch allows free
+  text. The paired phone clears the question when the card closes and the answer after the confirmation
+  fades. PhoneBox never logs or saves question or answer text. The client may keep the URL and send
+  answers to a model provider or save them in chat history.
+  No new external service is contacted by PhoneBox. Turn off MCP questions in Settings to stop requests.
 - **Answer Claude Code's questions** (off by default): with Settings › General › "Answer Claude Code's questions on
   the phone" on, a Claude Code question (the `AskUserQuestion` tool, through the permission hook) that has one question
   and one set of choices is shown with its choices as buttons. The phone gets the question, the choices and their
@@ -341,7 +364,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   `~/.local/state/opencode/service.json`; that password never leaves the computer. Only session metadata is requested
   (the folder, title, model, token counters, start and update times and the outcome); prompts, replies and tool
   arguments are never fetched, and sessions older than three hours are ignored. A stopped WSL distro is never started
-  for this. Titles reach the phone only while Settings › General › "Show OpenCode session titles" is also on;
+  for this. OpenCode run in a terminal has no background service, so the agent also opens OpenCode's own database
+  (`~/.local/share/opencode/opencode.db`, or under `$XDG_DATA_HOME`) read-only, never writing or checkpointing it,
+  and reads the same metadata from its session table, plus the role, finish reason, error name and completion
+  time of each recent session's newest message, and the update times of that message's parts, to tell a working
+  session from an idle one; message text, prompts, tool output and the accounts and credentials stored in that file
+  are never selected, and the title column is read only while titles are shared. Titles reach the phone only while
+  Settings › General › "Show OpenCode session titles" is also on;
   otherwise the widget shows the project folder. The data goes only to your phone over the same local USB / paired
   Wi-Fi link as other panel data.
 - **OpenCode permission prompts and questions (off by default):** when OpenCode's background service asks for
@@ -414,7 +443,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   computer plays; the choice is kept on the phone for that widget and wins over the automatic order from then on (a
   saved computer choice keeps the computer's side shown, even when it plays nothing). Its buttons then control that app
   on the phone. The song stays on the phone: it is not sent to the computer,
-  stored, or logged, and nothing is read from notifications for it.
+  stored, or logged, and nothing is read from notifications for it. While it is on, the app also reads the names and
+  icons of the media players installed on the phone and keeps the package name of the pinned one, and a tap on a player
+  starts playback or opens its app; all of it stays on the phone.
   While it is on, the app also keeps the play queue that app publishes on its media session (each track's title and
   artist, the queue's name and which track plays) and hands it to a **Phone queue** widget while that widget is on
   the panel; a tap on a track asks that app to play it, and only a track in that queue can be asked for. The queue is
@@ -474,16 +505,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   to** (the default output unless one is picked), through loopback; on Linux the default output's monitor through
   `parec`, never moved or first linked to a microphone. It goes to that phone only, over your USB or Wi-Fi connection,
   at most to two phones at once. Nothing is recorded or kept, and silence is not sent. On Linux, KDE Plasma's tray shows
-  it as microphone use.
-- **Routing computer audio output to the phone** (Now playing *Sound out: Computer / Phone*; Linux on PipeWire): off
-  until the same desktop listening switch (`controls.linuxListening`) is turned on and an enabled page contains a Now
-  playing widget with its **Listen** option enabled, and then only while switched to **Phone** on the phone. While
-  active, the agent creates a temporary PipeWire virtual sink (`phonebox-phone-audio`) via `pw-cat`, sets it as the
-  default output sink (and moves active playback streams via `pactl` when present) so playback moves from the
-  computer's speakers to the phone (e.g. a Bluetooth speaker or headphones connected to the phone), and streams raw
-  48 kHz stereo PCM over your USB or Wi-Fi connection to that phone only. Switching back to **Computer**, disconnecting,
-  removing the widget's Listen option, or turning `controls.linuxListening` off closes the virtual sink within a second
-  and restores the previous PipeWire output sink. Nothing is recorded, logged, or sent off the local network.
+  it as microphone use. With a Now playing widget's **Silence the computer's speakers while listening** option on (Linux
+  only, off by default), the agent routes the default output through a temporary PipeWire virtual sink (moving only
+  streams on that default output) while listening, restoring the previous default sink and those streams on stop or next
+  startup.
 - **This computer's screen in a Camera widget** (Windows): off until **Show this computer’s screen in Camera
   widgets** is turned on in **Settings › General › Cameras** and the screen is added there as a camera. Then, only while
   an enabled page shows a Camera widget for it, ffmpeg on this computer captures the whole desktop (gdigrab) and the
@@ -538,7 +563,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   presses a key (moving between desktops or pages). While you gesture, the agent reads the Mac's Trackpad, `com.apple.dock`
   and `com.apple.symbolichotkeys` preferences (at most once every 2 seconds) to do what your own trackpad would do. Only
   the gesture settings are kept, in memory, and nothing is stored or sent.
-- **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), a running Antigravity language server
+- **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), MSI Afterburner's monitoring
+  shared memory (read only, for the CPU temperature and power while LibreHardwareMonitor isn't running; PhoneBox has no
+  switch of its own for it: it stops while Afterburner isn't running or LibreHardwareMonitor answers), a running Antigravity language server
   (loopback, over HTTP or HTTPS), the Docker / Podman socket, OBS WebSocket and the Discord desktop app's local connection (a named pipe
   or socket on this computer) are local connections.
 

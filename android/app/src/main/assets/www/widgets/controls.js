@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, evSeq, fmtTime, h, en, haptic, icon, idle, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
@@ -792,7 +792,7 @@ const stopListenPlayer = () => {
   markListening(listenPlayer, false); paintListenViews();
 };
 async function startListenPlayer(key, box, keep) {
-  if (listenPlayer.ctl) return;
+  if (PREVIEW || listenPlayer.ctl) return;   // the settings preview is another document: starting there would play a second, out-of-sync stream on the same device
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio || !window.ReadableStream) { fail(new Error(tp('This WebView does not support live audio'))); return; }
   const mine = new Audio();
@@ -852,10 +852,12 @@ async function startListenPlayer(key, box, keep) {
   finally { if (listenPlayer.ctl === own) stopListenPlayer(); }
 }
 
+export const isListening = () => !!listenPlayer.ctl;
+
 // The Listen toggle button itself, for the pc-listen widget and for a media widget that carries its own (#1661):
 // both drive the one shared player above. compact keeps only the headphone glyph (the words stay in the aria-label).
-export function listenToggleButton(key, o, guardBox, compact = false) {
-  let allowed = false;   // the desktop permission from render(); toggle.disabled also flaps while a tap is handled
+export function listenToggleButton(key, o, guardBox, compact = false, onState = null) {
+  let allowed = false, wasOn = false;   // the desktop permission from render(); toggle.disabled also flaps while a tap is handled
   // not awaited: the stream loop runs until stopped, and button() keeps the button disabled while its handler runs
   const toggle = button(t('w.listen'), async () => {
     if (listenPlayer.ctl) stopListenPlayer();
@@ -867,6 +869,7 @@ export function listenToggleButton(key, o, guardBox, compact = false) {
     toggle.setAttribute('aria-label', t(on ? 'w.stopListening' : 'w.listen'));
     toggle.setAttribute('aria-pressed', String(on));
     toggle.classList.toggle('on', on);
+    if (on !== wasOn) { wasOn = on; onState?.(on); }
   };
   listenPlayer.views.add(paint);
   toggle.disabled = true;
@@ -875,7 +878,7 @@ export function listenToggleButton(key, o, guardBox, compact = false) {
     toggle,
     render(data) {
       allowed = !!data.allowListening;
-      toggle.disabled = !allowed;
+      toggle.disabled = PREVIEW || !allowed;   // inert in the layout/appearance preview, like stepPage
       paint();
     },
     destroy() { listenPlayer.views.delete(paint); },

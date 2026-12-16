@@ -209,7 +209,6 @@ AddMonitor<RuleEngine>(builder.Services);
 AddMonitor<ChargeGuard>(builder.Services);
 // the phone's microphone into a virtual cable (off by default)
 AddMonitor<PhoneMic>(builder.Services);
-builder.Services.AddSingleton<PcAudioRouter>();
 builder.Services.AddHostedService<Tray>();
 // #1008: names a background service that failed and stopped the host, for the exit code below
 builder.Services.AddSingleton(sp => new HostFailure(() => sp.GetServices<IHostedService>(), sp.GetRequiredService<ILogger<HostFailure>>()));
@@ -267,6 +266,7 @@ Shortcuts.OnLocked = cfgNow =>
 ControlDeck.MapState(app);
 ControlDeck.MapLevels(app);
 app.Services.GetRequiredService<ControlDeck>().RestoreEqualizer();
+app.Services.GetRequiredService<ControlDeck>().RecoverSilenceSink();
 app.MapPost("/api/controls/command/{kind}", async (string kind, string? id, string? op, int? value, bool? muted,
     string? lease, ControlDeck deck, CancellationToken ct) => Results.Json(await deck.Act(kind, id, op, value, muted, lease, ct)));
 app.MapGet("/api/controls/listen", async (HttpRequest req, HttpResponse response, string? widget, ControlDeck deck, CancellationToken ct) =>
@@ -737,7 +737,7 @@ app.MapGet("/api/info", (AdbReverse adb, ConfigStore cfg, SystemMonitor monitor,
 {
     version = AppPaths.Version,
     os = AppPaths.Os,
-    sensors = new { lhm = monitor.LhmStatus },
+    sensors = new { lhm = monitor.LhmStatus, source = monitor.SensorSource },
     configPath = cfg.Path,
     logPath = AppPaths.LogPath,
     adb = AdbReverse.FindAdb(cfg.Get().AdbPath),
@@ -803,9 +803,9 @@ app.MapPost("/api/phone-mic/setup", async (ConfigStore cfg, CancellationToken ct
 app.MapPost("/api/phone/open", async (AdbReverse adb) => { await adb.OpenPanelAsync(); return Results.Ok(); });
 
 // Widget types and page templates for the settings page's layout editor.
-// Plugins (#40, stage 1; docs/PLUGINS-DESIGN.md): managed from the settings page only. None of these is in
-// Lan.AllowedOverLan or the USB link's list, and the filter answers 404 on any other port as well. The bundle route is
-// local-only too until the panel uses it.
+// Plugins (#40, stage 1; docs/PLUGINS-DESIGN.md): /api/plugins/* is managed from the settings page only. None of it is in
+// Lan.AllowedOverLan or the USB link's list, and the filter answers 404 on any other port as well. GET /api/plugin (the
+// bundle of a plugin that is on and used) is the one route the phone's ports serve.
 PluginApi.Map(app, Port);
 // read the plugin folders at start, so a plugin changed while the agent was stopped is switched off now
 _ = app.Services.GetRequiredService<PluginStore>();
@@ -1560,6 +1560,14 @@ app.MapPost(CodexHook.Endpoint, async (HttpRequest req, ConfigStore cfg, Approva
     return output is null ? Results.Text("") : Results.Json(output);
 });
 app.MapGet("/api/codex/hook", () => Results.Json(new { installed = CodexHook.Installed(), path = CodexHook.HooksPath }));
+#if WINDOWS
+// Only the desktop client creates a question. The phone answers via the existing card API.
+var phoneQuestions = new PhoneQuestions(TimeProvider.System);
+app.MapPost(PhoneQuestions.Endpoint, (HttpRequest req, ConfigStore cfg, ApprovalStore approvals) =>
+    phoneQuestions.HandleAsync(req, Port, cfg, approvals));
+app.MapPost(PhoneQuestions.Endpoint + "/copy", (HttpRequest req, ConfigStore cfg) =>
+    PhoneQuestions.CopyAddress(req, Port, cfg, PhoneBox.Agent.Clipboard.SetText));
+#endif
 app.MapPost("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(true, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(false, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 
@@ -1673,19 +1681,21 @@ app.MapGet("/api/spectrum", (SpectrumAnalyzer spectrum) =>
 app.MapGet("/api/widget/{page}/{widget}", (string page, string widget, bool? force, CommandRunner runner) =>
     runner.Get(page, widget, force == true) is { } r ? Results.Json(r) : Results.NotFound());
 
-app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, SoundUploads sounds, WallpaperStore wallpaper, PagePictures pagePictures, FontStore font) =>
+app.MapGet("/api/config", (ConfigStore cfg, HttpRequest req, ShortcutIconUploads icons, SoundUploads sounds, WallpaperStore wallpaper, PagePictures pagePictures, FontStore font, PluginStore pluginStore) =>
 {
     var (settings, version) = cfg.GetLive();
     // the phone the request came from (its tunnel key) is the one "Phone to use" names, also by a remembered phone's
     // serial number while it is on Wi-Fi ADB
     var standby = req.HttpContext.Connection.LocalPort == usb.Port && !string.IsNullOrEmpty(settings.DeviceSerial)
         && adbReverse.PinnedAny(settings, usb.SerialsOf(req.Headers.Authorization));
+    var device = req.Headers["X-PhoneBox-Device"].ToString();
     return Results.Json(new
     {
         version = version.ToString(CultureInfo.InvariantCulture),
-        config = settings.ToPublic(req.Headers["X-PhoneBox-Device"].ToString(),
+        config = settings.ToPublic(device,
             s => icons.Revision(s.Id) is { } up ? (up, true) : (ShortcutIcons.Revision(s), false), wallpaper.Revision(), standby,
-            pagePicture: pagePictures.Revision, soundRev: sounds.Revision, customFont: font.Info())
+            pagePicture: pagePictures.Revision, soundRev: sounds.Revision, customFont: font.Info(),
+            plugins: pluginStore.Announce(settings, device))
     });
 });
 
@@ -1807,19 +1817,6 @@ app.MapPost("/api/media/select", async (int? step, MediaMonitor media, ControlDe
     if (ok) StateSignal.Poke();
     return ok ? Results.Json(new { ok = true, media = deck.EffectiveMedia(media.Snapshot()) }) : Results.BadRequest();
 });
-
-// Computer audio output routing (computer speakers <-> paired phone over USB/Wi-Fi; gated by desktop listening opt-in)
-app.MapGet("/api/media/output", (PcAudioRouter router, ConfigStore cfg) =>
-    Results.Json(router.Snapshot(PcAudioRouter.IsAllowed(cfg.Get()))));
-app.MapPost("/api/media/output", (string? target, PcAudioRouter router, ConfigStore cfg) =>
-{
-    var allowed = PcAudioRouter.IsAllowed(cfg.Get());
-    var toPhone = string.Equals(target, "phone", StringComparison.OrdinalIgnoreCase);
-    if (toPhone && !allowed) return Results.StatusCode(StatusCodes.Status403Forbidden);
-    return Results.Json(router.SetTarget(target, allowed));
-});
-app.MapGet("/api/media/audio-stream", async (HttpContext ctx, PcAudioRouter router, ConfigStore cfg, CancellationToken ct) =>
-    await router.StreamAsync(ctx, () => PcAudioRouter.IsAllowed(cfg.Get()), ct));
 
 // Now Playing's volume row: the playing app's own volume in the mixer (Chrome for a YouTube video, Spotify for
 // Spotify), not the whole computer's. A player without its own mixer session falls back to the master volume.

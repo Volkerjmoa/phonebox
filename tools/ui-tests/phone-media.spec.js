@@ -10,10 +10,13 @@ const mac = (extra = {}) => ({ app: 'Music', title: 'Mac song', artist: 'Mac art
 
 const PAGES = [{ id: 'music', title: 'Music', icon: '', enabled: true, widgets: [{ id: 'm', type: 'media', x: 0, y: 0, w: 12, h: 6 }] }];
 
-async function open(page, initial = null, pages = PAGES) {
-  await page.addInitScript((first) => {
+async function open(page, initial = null, pages = PAGES, players = null) {
+  await page.addInitScript(({ first, initPlayers }) => {
     window.__calls = [];
     window.__phone = first;
+    window.__selectedPlayers = [];
+    window.__openedPlayers = [];
+    window.__players = initPlayers;
     window.Android = {
       phoneMedia: () => JSON.stringify(window.__phone),
       phoneMediaArt: () => '',
@@ -22,11 +25,22 @@ async function open(page, initial = null, pages = PAGES) {
       phoneVolume: (key, percent) => { window.__calls.push(['volume', percent]); return true; },
       phoneMute: () => { window.__calls.push(['mute']); return true; },
     };
-    window.__pcAudioOut = false;
-    window.__pcAudioOutCalls = [];
-    window.Android.setPcAudioOutput = (key, toPhone) => { window.__pcAudioOut = !!toPhone; window.__pcAudioOutCalls.push(!!toPhone); return true; };
-    window.Android.pcAudioOutputToPhone = () => !!window.__pcAudioOut;
-  }, initial);
+    if (initPlayers !== null) {
+      window.Android.phoneMediaPlayers = () => JSON.stringify(window.__players);
+      window.Android.phoneMediaPlayerIcon = () => '';
+      window.Android.selectPhoneMediaPlayer = (key, pkg) => {
+        window.__selectedPlayers.push(pkg);
+        const alreadyPinned = window.__players.some((p) => p.pkg === pkg && p.pinned);
+        window.__players = window.__players.map((p) => ({
+          ...p,
+          pinned: alreadyPinned ? false : p.pkg === pkg,
+          selected: alreadyPinned ? false : p.pkg === pkg,
+        }));
+        return true;
+      };
+      window.Android.openPhoneMediaPlayer = (key, pkg) => { window.__openedPlayers.push(pkg); return true; };
+    }
+  }, { first: initial, initPlayers: players });
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
   await page.goto('/panel/');
   await page.evaluate((pages) => {
@@ -545,57 +559,84 @@ test('tapping pause in an auto-phone widget keeps the phone track while the paus
   await expect(page.locator('.m-title').first()).toHaveText('Mac song');
 });
 
-test('computer sound output label requires the widget Listen option, toggles between Computer and Phone, and hides on the phone side', async ({ page }) => {
-  const listenPages = [{ id: 'music', title: 'Music', icon: '', enabled: true, widgets: [
-    { id: 'm', type: 'media', x: 0, y: 0, w: 6, h: 6, options: { listen: true } },
-    { id: 'm2', type: 'media', x: 6, y: 0, w: 6, h: 6 },
-  ] }];
-  await open(page, song({ app: 'Spotify', playing: false }), listenPages);
+test('phone media player icons appear beside the switch, pin on tap, and unpin back to Auto on second tap', async ({ page }) => {
+  const players = [
+    { pkg: 'com.spotify.music', name: 'Spotify', playing: true, paused: false, selected: true, pinned: false },
+    { pkg: 'com.amazon.mp3', name: 'Amazon Music', playing: false, paused: true, selected: false, pinned: false },
+    { pkg: 'deezer.android.app', name: 'Deezer', playing: false, paused: false, selected: false, pinned: false },
+  ];
+  await open(page, song({ pkg: 'com.spotify.music', app: 'Spotify' }), PAGES, players);
+
+  // on PC side, phone player icons stay hidden; once switched to phone, they appear beside .m-swap
+  await frame(page, mac());
+  await expect(page.locator('.m-phone-players').first()).toBeHidden();
+  await page.locator('.m-swap').first().click();
+  await expect(page.locator('.m-phone-players').first()).toBeVisible();
+  const btns = page.locator('.m-phone-players .m-pbtn');
+  await expect(btns).toHaveCount(3);
+  await expect(btns.nth(0)).toHaveClass(/active/);
+  await expect(btns.nth(0)).not.toHaveClass(/pinned/);
+
+  // clicking Amazon Music pins it without leaving the phone side
+  await btns.nth(1).click();
+  expect(await page.evaluate(() => window.__selectedPlayers)).toEqual(['com.amazon.mp3']);
+  await expect(page.locator('.m-swap').first()).toHaveClass(/phone/);
+  await expect(btns.nth(1)).toHaveClass(/pinned/);
+
+  // clicking the already-pinned Amazon Music icon again unpins back to Auto
+  await btns.nth(1).click();
+  expect(await page.evaluate(() => window.__selectedPlayers)).toEqual(['com.amazon.mp3', 'com.amazon.mp3']);
+  await expect(btns.nth(1)).not.toHaveClass(/pinned/);
+
+  // tapping album cover while on phone side opens the current phone player
+  await page.locator('.art-wrap').first().click();
+  expect(await page.evaluate(() => window.__openedPlayers)).toEqual(['com.spotify.music']);
+
+  // tapping album cover while on PC side does not open any phone player
+  await page.locator('.m-swap').first().click();
+  await expect(page.locator('.m-title').first()).toHaveText('Mac song');
+  await page.locator('.art-wrap').first().click();
+  expect(await page.evaluate(() => window.__openedPlayers)).toEqual(['com.spotify.music']);
+});
+
+test('a standby pinned phone player stays shown as idle and Play resumes it', async ({ page }) => {
+  await open(page, {
+    phone: true, pkg: 'com.spotify.music', app: 'Spotify', title: '', artist: '', album: '',
+    playing: false, posMs: 0, durMs: 0, artId: 0, canSeek: false, playbackRate: 1, ageMs: 0, idle: true,
+  });
+  await frame(page, null);
+  await expect(page.locator('.w-media').first()).toHaveClass(/idle/);
+  await expect(page.locator('.m-app-name').first()).toHaveText('Spotify');
+  await expect(page.locator('.m-title').first()).toHaveText('Nothing playing');
+  await page.locator('[data-media="playpause"]').first().click();
+  expect(await page.evaluate(() => window.__calls.map((c) => c[0]))).toEqual(['playpause']);
+});
+
+test('phone side with discovered players and no active session routes controls, volume and mute to the phone only', async ({ page }) => {
+  const players = [
+    { pkg: 'com.spotify.music', name: 'Spotify', playing: false, paused: false, selected: false, pinned: false },
+    { pkg: 'deezer.android.app', name: 'Deezer', playing: false, paused: false, selected: false, pinned: false },
+  ];
+  await open(page, null, PAGES, players);
   await page.evaluate(() => {
     const inner = window.fetch.bind(window);
-    window.__outTarget = 'pc';
-    window.__outPosts = [];
+    window.__posts = [];
     window.fetch = (input, init = {}) => {
-      const url = typeof input === 'string' ? input : input?.url || '';
-      if (url.includes('/api/media/output')) {
-        if ((init.method || 'GET').toUpperCase() === 'POST') {
-          const u = new URL(url, location.href);
-          window.__outTarget = u.searchParams.get('target') === 'phone' ? 'phone' : 'pc';
-          window.__outPosts.push(window.__outTarget);
-        }
-        return Promise.resolve(new Response(JSON.stringify({
-          supported: true, target: window.__outTarget, streaming: window.__outTarget === 'phone', sampleRate: 48000, channels: 2,
-        }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
-      }
+      if ((init.method || 'GET').toUpperCase() === 'POST') window.__posts.push(new URL(typeof input === 'string' ? input : input.url, location.href).pathname);
       return inner(input, init);
     };
   });
-
   await frame(page, mac());
-  const outBtn = page.locator('.m-audio-out').nth(0);
-  await expect(outBtn).toBeVisible();
-  await expect(outBtn).toHaveText('Sound out: Computer');
-  await expect(page.locator('.m-audio-out').nth(1)).toBeHidden();
+  await page.locator('.m-swap').first().click(); // switch to phone side with no active phone track
+  await expect(page.locator('.m-swap').first()).toHaveClass(/phone/);
+  await expect(page.locator('.volr').first()).toHaveValue('40'); // phone's own volume, not computer's
 
-  // single tap switches PC sound output to the phone, and volume/mute now control the phone
-  await outBtn.click();
-  await expect(outBtn).toHaveText('Sound out: Phone');
-  await expect(outBtn).toHaveClass(/phone/);
-  expect(await page.evaluate(() => window.__outPosts)).toEqual(['phone']);
-  expect(await page.evaluate(() => window.__pcAudioOutCalls)).toEqual([true]);
-  await page.locator('.volr').first().fill('75');
-  await page.clock.runFor(300);
+  await page.locator('[data-media="playpause"]').first().click();
+  await page.locator('[data-media="next"]').first().click();
   await page.locator('.mute').first().click();
-  expect(await page.evaluate(() => window.__calls.filter((c) => c[0] === 'volume' || c[0] === 'mute'))).toEqual([['volume', 75], ['mute']]);
+  await page.locator('.volr').first().fill('65');
+  await page.clock.runFor(300);
 
-  // tapping again switches back to the computer
-  await outBtn.click();
-  await expect(outBtn).toHaveText('Sound out: Computer');
-  await expect(outBtn).not.toHaveClass(/phone/);
-  expect(await page.evaluate(() => window.__outPosts)).toEqual(['phone', 'pc']);
-  expect(await page.evaluate(() => window.__pcAudioOutCalls)).toEqual([true, false]);
-
-  // switching to phone media hides the PC sound output label
-  await page.locator('.m-swap').first().click();
-  await expect(outBtn).toBeHidden();
+  expect(await page.evaluate(() => window.__calls)).toEqual([['playpause', 0], ['mute'], ['volume', 65]]);
+  expect(await page.evaluate(() => window.__posts.filter((p) => p.includes('/media/') || p.endsWith('/volume')))).toEqual([]);
 });
