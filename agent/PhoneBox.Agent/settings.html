@@ -2509,7 +2509,7 @@ function renderPages() {
   const subs = cfg.pages.map((p, i) => i).filter((i) => cfg.pages[i].subPage);
   let choice = null; // what the user last chose; until then they are folded only when there are many
   try { choice = localStorage.getItem('pb-subpages'); } catch (_) {}
-  choice = choice || subPagesChoice; // a browser with storage blocked still remembers it until the page is reloaded
+  choice = subPagesChoice || choice; // what was chosen on this page wins over storage: with storage blocked it is still remembered until reload
   const open = choice ? choice === 'open' : subs.length <= 3;
   const fold = subs.length ? h('button', { class: 'pt-fold', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'subPageRows',
     onclick: () => {

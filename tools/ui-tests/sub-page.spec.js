@@ -319,3 +319,20 @@ test('the Sub pages group still opens and folds when the browser blocks storage'
   await expect(fold).toHaveAttribute('aria-expanded', 'false');
   await expect(rows).toHaveCount(1);
 });
+
+test('a choice made on this page wins over a stored one when the browser cannot save it', async ({ page }) => {
+  const sub = (n) => ({ id: `sub-${n}`, title: `Sub ${n}`, subPage: true, widgets: [] });
+  await page.addInitScript((config) => {
+    if (!localStorage.getItem('pb-demo-config')) localStorage.setItem('pb-demo-config', config);
+    if (!localStorage.getItem('pb-subpages')) localStorage.setItem('pb-subpages', 'closed'); // an earlier visit folded it
+    const set = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) { if (k === 'pb-subpages') throw new Error('blocked'); return set.call(this, k, v); };
+  }, JSON.stringify({ rules: [], pages: [PAGES[0], sub(1), sub(2), sub(3), sub(4)], shortcuts: [], display: {} }));
+  await page.goto('/settings/#pages');
+  const fold = page.locator('#pageTabs .pt-fold');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click(); // storage says closed, saving fails: the click must still open it
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+});
