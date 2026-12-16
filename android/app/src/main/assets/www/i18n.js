@@ -16909,6 +16909,7 @@
     "hi": "WorkBuddy इतिहास",
     "cs": "Historie WorkBuddy",
     "ar": "سجل WorkBuddy",
+    "fa": "تاریخچه WorkBuddy",
     "zh-Hant": "WorkBuddy 記錄"
   };
   for (const [lang, label] of Object.entries(WORKBUDDY_HISTORY_LABEL)) {
