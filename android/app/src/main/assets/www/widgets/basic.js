@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, gpuFan, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -359,7 +359,128 @@ W.media = {
     });
     const playersBar = q('.m-phone-players');
     let playersSig = '';
+    // Hold an icon (300 ms on touch, or hold / drag on mouse) and slide sideways to reorder the phone player bar.
+    let playerDrag = null; // { id, btn, x, y, armed, origOrder, timer }
+    let suppressPlayerClick = false;
+    const onWindowReleasePending = (e) => {
+      if (!playerDrag || playerDrag.armed) return;
+      if (e.type === 'blur' || e.pointerId === playerDrag.id) cancelPlayerDrag(false);
+    };
+    const detachPendingRelease = () => {
+      window.removeEventListener('pointerup', onWindowReleasePending, true);
+      window.removeEventListener('pointercancel', onWindowReleasePending, true);
+      window.removeEventListener('blur', onWindowReleasePending);
+    };
+    const cancelPlayerDrag = (restore = true) => {
+      detachPendingRelease();
+      if (!playerDrag) return;
+      const d = playerDrag;
+      playerDrag = null;
+      clearTimeout(d.timer);
+      if (d.armed) {
+        playersBar.classList.remove('reordering');
+        d.btn.classList.remove('dragging');
+        if (restore) {
+          const byPkg = new Map([...playersBar.querySelectorAll('.m-pbtn')].map((el) => [el.dataset.pkg, el]));
+          const restored = d.origOrder.map((pkg) => byPkg.get(pkg)).filter(Boolean);
+          if (restored.length) playersBar.replaceChildren(...restored);
+        }
+      }
+    };
+    const armPlayerDrag = () => {
+      if (!playerDrag || playerDrag.armed) return;
+      if (!playersBar.isConnected || !playerDrag.btn.isConnected || playersBar.querySelectorAll('.m-pbtn').length < 2) {
+        cancelPlayerDrag(false);
+        return;
+      }
+      detachPendingRelease();
+      playerDrag.armed = true;
+      playersBar.classList.add('reordering');
+      playerDrag.btn.classList.add('dragging');
+      haptic();
+      try { playersBar.setPointerCapture(playerDrag.id); } catch (_) {}
+    };
+    const moveDraggedPlayer = (clientX) => {
+      if (!playerDrag?.armed) return;
+      const btn = playerDrag.btn;
+      const others = [...playersBar.querySelectorAll('.m-pbtn')].filter((el) => el !== btn);
+      if (!others.length) return;
+      const rtl = getComputedStyle(playersBar).direction === 'rtl';
+      let before = null;
+      for (const el of others) {
+        const r = el.getBoundingClientRect();
+        const mid = r.left + r.width / 2;
+        if (rtl ? clientX > mid : clientX < mid) { before = el; break; }
+      }
+      if (before) {
+        if (btn.nextSibling !== before) { playersBar.insertBefore(btn, before); haptic(); }
+      } else if (btn.nextSibling !== null) {
+        playersBar.append(btn);
+        haptic();
+      }
+    };
+    playersBar.addEventListener('contextmenu', (e) => { e.preventDefault(); });
+    playersBar.addEventListener('keydown', () => { suppressPlayerClick = false; });
+    playersBar.addEventListener('pointerdown', (e) => {
+      suppressPlayerClick = false;
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (playerDrag?.armed) return;
+      const btn = e.target.closest?.('.m-pbtn');
+      if (!btn || !playersBar.contains(btn)) return;
+      cancelPlayerDrag(false);
+      const origOrder = [...playersBar.querySelectorAll('.m-pbtn')].map((el) => el.dataset.pkg);
+      if (origOrder.length < 2) return;
+      playerDrag = { id: e.pointerId, btn, x: e.clientX, y: e.clientY, armed: false, origOrder, timer: 0 };
+      // Catch releases outside the bar (e.g. mouse leaving before arming) so the hold timer never arms after release.
+      window.addEventListener('pointerup', onWindowReleasePending, true);
+      window.addEventListener('pointercancel', onWindowReleasePending, true);
+      window.addEventListener('blur', onWindowReleasePending);
+      playerDrag.timer = setTimeout(armPlayerDrag, HOLD_MS);
+    });
+    playersBar.addEventListener('pointermove', (e) => {
+      if (!playerDrag || e.pointerId !== playerDrag.id) return;
+      if (playerDrag.armed) { moveDraggedPlayer(e.clientX); return; }
+      const dx = Math.abs(e.clientX - playerDrag.x), dy = Math.abs(e.clientY - playerDrag.y);
+      if (e.pointerType === 'mouse' && dx > 6 && dx >= dy) {
+        clearTimeout(playerDrag.timer);
+        armPlayerDrag();
+        moveDraggedPlayer(e.clientX);
+        return;
+      }
+      if (dx > HOLD_SLOP || dy > HOLD_SLOP) cancelPlayerDrag(false);
+    });
+    playersBar.addEventListener('pointerup', (e) => {
+      if (!playerDrag || e.pointerId !== playerDrag.id) return;
+      detachPendingRelease();
+      const d = playerDrag;
+      playerDrag = null;
+      clearTimeout(d.timer);
+      if (!d.armed) return;
+      suppressPlayerClick = true;
+      playersBar.classList.remove('reordering');
+      d.btn.classList.remove('dragging');
+      try { if (playersBar.hasPointerCapture?.(d.id)) playersBar.releasePointerCapture(d.id); } catch (_) {}
+      const nextOrder = [...playersBar.querySelectorAll('.m-pbtn')].map((el) => el.dataset.pkg);
+      const changed = nextOrder.length === d.origOrder.length && nextOrder.some((pkg, i) => pkg !== d.origOrder[i]);
+      if (changed) {
+        haptic();
+        playersSig = '';
+        setPhoneMediaPlayerOrder(nextOrder);
+        emit('state');
+      }
+    });
+    playersBar.addEventListener('pointercancel', (e) => {
+      if (playerDrag && e.pointerId === playerDrag.id) cancelPlayerDrag(true);
+    });
+    playersBar.addEventListener('lostpointercapture', (e) => {
+      // Ignore lostpointercapture bubbling up from the child icon button when capture transfers to playersBar.
+      if (e.target === playersBar && playerDrag?.armed && e.pointerId === playerDrag.id) cancelPlayerDrag(true);
+    });
+    playersBar.addEventListener('touchmove', (e) => {
+      if (playerDrag?.armed && e.cancelable) e.preventDefault();
+    }, { passive: false });
     const renderPhonePlayers = (sw, m) => {
+      if (playerDrag?.armed) return;
       const players = source === 'pc' ? [] : phoneMediaPlayers();
       const show = players.length > 0 && (source === 'phone' || sw.swapPhone);
       playersBar.hidden = !show;
@@ -393,6 +514,7 @@ W.media = {
         }
         b.addEventListener('click', (e) => {
           e.stopPropagation();
+          if (suppressPlayerClick) { suppressPlayerClick = false; e.preventDefault(); return; }
           haptic();
           selectPhoneMediaPlayer(p.pkg);
           if (source === 'auto' || source === 'auto-phone') setMediaChoice('phone', widgetKey);
@@ -663,7 +785,7 @@ W.media = {
           else { img.classList.remove('on'); setArtColor(null); }
         }
       },
-      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); listenParts?.destroy(); },
+      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); cancelPlayerDrag(false); listenParts?.destroy(); },
     };
   },
 };
@@ -687,6 +809,14 @@ W.stat = {
     const lbl = h('div', 't-label', tp(m.label));
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
+    // "Show the model and more sensors": a CPU or GPU tile carries the model in the label, so the line below can hold
+    // the sensors; the GPU tile has a second line for memory and clock. Off, the tile is the plain one. The metric is
+    // the one the tile shows: CPU too when none is set, as in METRICS' fallback above.
+    const shown = METRICS[o.metric] ? o.metric : 'cpu';
+    const cpuTile = o.details === true && shown === 'cpu', gpuTile = o.details === true && shown === 'gpu';
+    if (cpuTile || gpuTile) box.classList.add('stat-named');
+    const sub2 = gpuTile ? h('div', 't-sub t-sub2', ' ') : null;
+    if (sub2) box.append(sub2);
     if (o.metric === 'cpu') bindCpuDetails(box);
     else if (ram) bindProcessLink(box, 'mem');
     return {
@@ -699,7 +829,24 @@ W.stat = {
         val.textContent = v;
         unit.textContent = u;
         if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;
-        sub.replaceChildren(h('bdi', null, m.sub?.(s) || ' '));
+        let line = m.sub?.(s);
+        if (cpuTile) {
+          const name = cpuModel(s.pc?.cpuName);
+          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          line = cpuSensors(s.pc); // without sensors the line stays empty: the name is in the label already
+        } else if (gpuTile) {
+          const g = s.pc?.gpu;
+          const name = g?.name ? shortGpu(g.name).replace(/^GeForce\s+/i, '') : '';
+          lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label);
+          const sensors = [g?.temp != null ? `${Math.round(g.temp)}°C` : null, gpuPower(g), gpuFan(g)].filter(Boolean);
+          if (g && sensors.length) line = sensors.join(' · ');
+          // without any sensor the first line keeps METRICS' fallback, which already names the memory (Apple GPUs)
+          const mem = sensors.length ? gpuMem(g) : null;
+          const more = [mem ? `${r1(mem.used)}/${Math.round(mem.total)} ${tp('GB')}` : null,
+            g?.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
+          sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
+        }
+        sub.replaceChildren(h('bdi', null, line || ' '));
         chart(canvas, [{ data: hist[m.hist || o.metric] || hist.cpu, color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
