@@ -35,6 +35,8 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
     private NotificationData? _held;
     private string _heldIndent = "";
     private bool _heldAfterDictEntry;
+    /// <summary>The top-level hint whose value is on the next line: image-path or image_path.</summary>
+    private bool _heldImagePathKey;
     private CancellationTokenSource? _stop;
     private Task? _worker;
     private long _droppedCount;
@@ -281,7 +283,16 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
                     // Only the key of a top-level hint counts: it follows a dict entry one level in, and dbus-monitor
                     // indents each level by three spaces. An action of that name or a key inside a hint's value is not it.
                     line = line.TrimEnd();
-                    if (_heldAfterDictEntry && line == _heldIndent + "      string \"x-shell-sender\"") _held = null;
+                    if (_heldImagePathKey)
+                    {
+                        // the value line: "variant             string "/path/to/picture.png""
+                        _heldImagePathKey = false;
+                        if (_held is { } held && DesktopNotifications.HintString(line, _heldIndent) is { Length: > 0 } path)
+                            _held = held with { ImagePath = path };
+                    }
+                    else if (_heldAfterDictEntry && (line == _heldIndent + "      string \"image-path\"" || line == _heldIndent + "      string \"image_path\""))
+                        _heldImagePathKey = true;
+                    else if (_heldAfterDictEntry && line == _heldIndent + "      string \"x-shell-sender\"") _held = null;
                     // the expire timeout is the last argument; the hints before it are not kept (image-data runs long)
                     else if (line.StartsWith(_heldIndent + "int32 ", StringComparison.Ordinal)) ReleaseHeld();
                     _heldAfterDictEntry = line == _heldIndent + "   dict entry(";
@@ -297,6 +308,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
                     {
                         _held = data;
                         _heldAfterDictEntry = false;
+                        _heldImagePathKey = false;
                         _heldIndent = _lineBuffer[1][..(_lineBuffer[1].Length - _lineBuffer[1].TrimStart().Length)];
                         _lineBuffer.Clear();
                     }
@@ -334,7 +346,11 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         var title = Cut(data.Summary, MaxTitle);
         var body = Cut(data.Body, MaxText);
         var app = Cut(data.AppName, MaxApp);
-        var icon = data.AppIcon.Length <= MaxIcon ? data.AppIcon : "";
+        // the image-path hint is the notification's own picture, app_icon the app's: the specification ranks the hint first.
+        // A picture of its own is often part of the message (a photo, a sender's avatar), so Title only keeps it off the
+        // phone with the body and leaves the app's icon
+        var picked = data.ImagePath.Length > 0 && !config.TitleOnly ? data.ImagePath : data.AppIcon;
+        var icon = picked.Length <= MaxIcon ? picked : "";
 
         lock (_gate)
         {
@@ -357,14 +373,19 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
     /// <summary>
     /// Attempts to read and validate a notification icon from a file path.
     /// Only accepts existing regular PNG files that meet the size constraints.
-    /// Theme icon names, file:// URIs, symlinks, FIFOs, devices, and image_data hints are skipped.
+    /// Theme icon names, remote file:// URIs, symlinks, FIFOs, devices and the raw image-data hint are skipped.
     /// </summary>
-    private static byte[]? TryReadIcon(string path)
+    internal static byte[]? TryReadIcon(string path)
     {
         // Skip non-file paths: file:// URIs and theme icon names (e.g., "notification-message") are not rooted paths.
         // Path.IsPathRooted accepts both "/usr/share/..." (Linux) and "C:\..." (Windows), which a ":"-based check would misclassify.
+        // a file:// URI names a local file when it has no host (or localhost); it is turned into the path it stands for,
+        // and that path goes through every check below like any other, symlinks and size included
         if (path.StartsWith("file://", StringComparison.OrdinalIgnoreCase))
-            return null;
+        {
+            if (!Uri.TryCreate(path, UriKind.Absolute, out var uri) || !uri.IsFile || uri.Host is not ("" or "localhost")) return null;
+            path = uri.LocalPath;
+        }
         if (!Path.IsPathRooted(path))
             return null; // Theme icon name, not a file path
 
