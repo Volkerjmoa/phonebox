@@ -179,13 +179,18 @@ public sealed class ComputerNotificationPictureTests : IDisposable
         var photo = Save("photo.png", Png(64, 64, 7));
         var configPath = Path.Combine(_dir, "late.json");
         File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"apps\": [\"PicApp\"]}}");
+        // the store reloads when the file's write time changes; two writes in a few milliseconds can share one, so the
+        // first gets a time in the past and the second one in the future
+        File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddMinutes(-1));
+        var store = new ConfigStore(configPath);
         var push = new PushStore(new MockLogger<PushStore>(), Path.Combine(_dir, "push3.json"));
-        var cn = new ComputerNotifications(new ConfigStore(configPath), push, new MockLogger<ComputerNotifications>());
+        var cn = new ComputerNotifications(store, push, new MockLogger<ComputerNotifications>());
         foreach (var line in Call("", Hint("image-path", $"string \"{photo}\""))) cn.OnDbusLine(line);
         // queued with its picture; the switch is turned on before the worker emits it
         File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"titleOnly\": true, \"apps\": [\"PicApp\"]}}");
-        // the store reloads when the file's write time changes; two writes in a few milliseconds can share one on Windows
         File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddMinutes(1));
+        // what the worker will read: if this fails the store missed the write, if the checks below fail ProcessQueue is at fault
+        Assert.True(store.Get().ComputerNotifications.TitleOnly, "the config store did not see the second write");
         ProcessQueue.Invoke(cn, null);
         var data = push.Since(0).Single().Data!.Value;
         Assert.Equal("", data.GetProperty("text").GetString());
