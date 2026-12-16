@@ -1,0 +1,180 @@
+const { test, expect } = require('@playwright/test');
+
+// Resizing cards on the phone (#1831): off unless Settings › Display has the switch on; a long press starts the
+// edit mode, a drag on a card's corner resizes it (the body does not move it), and each drop is one write to the agent (here the web
+// demo, which keeps the agent's rules: grid, minimum size, no overlap, version).
+const WIDGETS = [
+  { id: 'cl', type: 'checklist', x: 0, y: 0, w: 4, h: 3, options: { title: 'Shopping', items: ['Milk', 'Eggs'], daily: false } },
+  { id: 'nt', type: 'note', x: 6, y: 0, w: 4, h: 3, options: { text: 'Hello' } },
+  { id: 'nt2', type: 'note', x: 0, y: 4, w: 3, h: 2, options: { text: 'Low' } },
+];
+
+async function setup(page, { on = true, widgets = WIDGETS } = {}) {
+  // midday: before the agent's settings arrive the panel follows its built-in night schedule, and a night screen would catch the press
+  await page.clock.install({ time: new Date('2026-06-15T12:00:00') });
+  await page.goto('/panel/style.css');
+  await page.evaluate(({ on, widgets }) => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-version', '1');
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [],
+      display: { language: 'en', idleReturnSec: 0, phoneCardEdit: on },
+      pages: [{ id: 'one', title: 'One', enabled: true, widgets }],
+    }));
+  }, { on, widgets });
+  await page.goto('/panel/');
+  await expect(page.locator('.w[data-wid="nt"]')).toBeVisible();
+}
+
+const saved = (page, id) => page.evaluate((id) =>
+  JSON.parse(localStorage.getItem('pb-demo-config')).pages[0].widgets.find((w) => w.id === id), id);
+const place = async (page, id) => { const w = await saved(page, id); return [w.x, w.y, w.w, w.h]; };
+
+/** One cell plus its gap, as the panel measures it. */
+async function cell(page) {
+  return page.evaluate(() => {
+    const g = document.querySelector('.grid'), r = g.getBoundingClientRect(), cs = getComputedStyle(g);
+    return { x: (r.width + parseFloat(cs.columnGap)) / 12, y: (r.height + parseFloat(cs.rowGap)) / 6 };
+  });
+}
+
+async function longPress(page, selector) {
+  const box = await page.locator(selector).boundingBox();
+  // the note's text, not a control: a press on a button keeps its own long press
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.waitForTimeout(750);
+  await page.mouse.up();
+}
+
+async function drag(page, from, dx, dy) {
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move(from.x + dx / 2, from.y + dy / 2, { steps: 3 });
+  await page.mouse.move(from.x + dx, from.y + dy, { steps: 3 });
+  await page.mouse.up();
+}
+
+async function corner(page, id) {
+  const b = await page.locator(`.w[data-wid="${id}"] .ce-handle`).boundingBox();
+  return { x: b.x + b.width - 10, y: b.y + b.height - 10 };
+}
+
+test('a long press does nothing while the switch is off', async ({ page }) => {
+  await setup(page, { on: false });
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  await expect(page.locator('.ce-cover')).toHaveCount(0);
+});
+
+test('a quick tap does not start the edit mode', async ({ page }) => {
+  await setup(page);
+  await page.locator('.w[data-wid="nt"]').click();
+  await page.waitForTimeout(800);
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+});
+
+test('a long press starts the edit mode and Done ends it', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  await expect(page.locator('.ce-cover')).toHaveCount(WIDGETS.length);
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  await expect(page.locator('.ce-cover')).toHaveCount(0);
+  await expect(page.locator('body')).not.toHaveClass(/card-edit/);
+
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('the corner resizes a card on the grid and the agent keeps the new size', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await drag(page, await corner(page, 'nt'), c.x * 2 + 4, c.y * 1 + 3);
+  await expect.poll(() => place(page, 'nt')).toEqual([6, 0, 6, 4]);
+  // the panel shows the saved place, and the edit mode is still on
+  await expect(page.locator('.w[data-wid="nt"]')).toHaveCSS('grid-column-end', 'span 6');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  await expect(page.locator('.w[data-wid="nt"] .ce-cover')).toHaveCount(1);
+  // nothing else changed
+  expect(await place(page, 'cl')).toEqual([0, 0, 4, 3]);
+  expect((await saved(page, 'nt')).options.text).toBe('Hello');
+});
+
+test('dragging the body of a card does not move it', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  const b = await page.locator('.w[data-wid="nt"]').boundingBox();
+  await drag(page, { x: b.x + 20, y: b.y + 60 }, -c.x * 1 - 2, c.y * 3 + 2);
+  await expect(page.locator('.ce-ghost')).toHaveCount(0);
+  await page.waitForTimeout(300);
+  expect(await place(page, 'nt')).toEqual([6, 0, 4, 3]);
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+});
+
+test('a card cannot grow past the edge of the grid', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await drag(page, await corner(page, 'nt'), c.x * 5, 0);
+  await expect.poll(() => place(page, 'nt')).toEqual([6, 0, 6, 3]);
+});
+
+test('a card stops at its minimum size', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt2"]');
+  // a Note's minimum is 2 × 1
+  await drag(page, await corner(page, 'nt2'), -c.x * 5, -c.y * 5);
+  await expect.poll(() => place(page, 'nt2')).toEqual([0, 4, 2, 1]);
+});
+
+test('a size that reaches another card is refused and nothing is saved', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]'); // the Checklist's middle is a button, which keeps its own long press
+  await drag(page, await corner(page, 'cl'), c.x * 3, 0); // 7 wide reaches the note at column 6
+  await expect(page.locator('#toast')).toContainText('does not fit');
+  expect(await place(page, 'cl')).toEqual([0, 0, 4, 3]);
+  expect(await place(page, 'nt')).toEqual([6, 0, 4, 3]);
+});
+
+test('the agent refuses a write while the switch is off', async ({ page }) => {
+  await setup(page, { on: false });
+  const status = await page.evaluate(async () => {
+    const r = await fetch('/agent/api/widget/one/nt/place?x=0&y=0&w=2&h=2&version=1', { method: 'POST' });
+    return r.status;
+  });
+  expect(status).toBe(403);
+  expect(await place(page, 'nt')).toEqual([6, 0, 4, 3]);
+});
+
+test('the agent refuses a size off the grid, below the minimum, over another card, or with the card moved', async ({ page }) => {
+  await setup(page);
+  const send = (q) => page.evaluate(async (q) => (await fetch('/agent/api/widget/one/cl/place?' + q + '&version=1', { method: 'POST' })).status, q);
+  expect(await send('x=0&y=0&w=1&h=3')).toBe(400);   // narrower than 2
+  expect(await send('x=0&y=0&w=13&h=3')).toBe(400);  // wider than the grid
+  expect(await send('x=10&y=0&w=4&h=3')).toBe(400);  // past the right edge
+  expect(await send('x=0&y=0&w=7&h=3')).toBe(400);   // over the note
+  expect(await send('x=0&y=0&w=4&h=7')).toBe(400);   // below row 6, which no phone shows
+  expect(await send('x=1&y=0&w=4&h=3')).toBe(400);   // a move, not a resize
+  expect(await send('x=0&y=1&w=3&h=3')).toBe(400);   // a move with a resize
+  expect(await send('x=-1&y=0&w=3&h=3')).toBe(400);  // not a whole number
+  expect(await place(page, 'cl')).toEqual([0, 0, 4, 3]);
+  expect(await send('x=0&y=0&w=5&h=3')).toBe(200);
+  expect(await place(page, 'cl')).toEqual([0, 0, 5, 3]);
+});
+
+test('an upright panel keeps its automatic layout', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 780 });
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+});
