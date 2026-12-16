@@ -100,6 +100,12 @@ test('AI sessions hides with no session at all and gives its columns to the widg
     { id: 'n', type: 'note', x: 0, y: 0, w: 8, h: 6, options: { text: 'left' } },
     { id: 's', type: 'sessions', x: 8, y: 0, w: 4, h: 6, options: { autoHide: true, giveTo: 'left' } },
   ]);
+  // stop the demo's work poll and drop any answer still on its way (loadWork() takes a new epoch), or its sessions can
+  // replace the fixture between two steps
+  await page.evaluate(async () => {
+    window.onAppPause(true);
+    await (await import('/panel/main.js')).loadWork();
+  });
   const set = (sessions) => page.evaluate(async (sessions) => {
     const main = await import('/panel/main.js');
     main.D.work = { ...(main.D.work || {}), sessions };
@@ -120,7 +126,9 @@ test('AI sessions stays in place without the option', async ({ page }) => {
     { id: 's', type: 'sessions', x: 8, y: 0, w: 4, h: 6 },
   ]);
   await page.evaluate(async () => {
+    window.onAppPause(true); // as above: no poll and no late answer may put the demo's sessions back
     const main = await import('/panel/main.js');
+    await main.loadWork();
     main.D.work = { ...(main.D.work || {}), sessions: [] };
     main.emit('work');
   });
