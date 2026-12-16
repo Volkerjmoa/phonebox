@@ -35,6 +35,10 @@ choose **Mute only** under **Layout**. It fits a 2×2 tile and shows the selecte
 **Device** blank to follow the computer's default microphone, or choose a specific input. You can also switch
 the Microphone widget on the **Audio deck** template to this layout.
 
+To give each output a picture, select **Output selection** in **Settings → Pages**. Under **Devices to show**,
+use the icon button beside an output to pick a built-in icon or upload a PNG, WEBP or SVG (up to 512 KB).
+Leave the boxes unticked to keep showing all devices. Save to see the icons alongside the labels.
+
 The audio device list, microphone controls, per-application volume, balance and switching the default device use
 Windows Core Audio on Windows and `pactl` on Linux (PulseAudio, or PipeWire through pipewire-pulse); on macOS, and on
 Linux without `pactl`, the deck controls the system output's volume and mute and the media player, and those widgets
@@ -292,12 +296,12 @@ of the time, for example a reminder that should replace a CPU stat only while so
 shows a web page by address gets no `phonebox` object, so it cannot ask, and its settings do not offer the option.
 Outside a stack, the call does nothing.
 
-**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json`.
+**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
 The CodexBar template and quota widget can show every provider reported by the CLI, with configurable provider rotation.
 An optional cost overview shows the last 30 days of spend and tokens; it is off by default.
 Local Claude, Codex, Antigravity, Grok and Ollama sources keep refreshing when CodexBar is absent, fails, or reports stale data. General settings
 provide defaults; a widget's own options override them, including an empty provider selection.
-Install a compatible CLI from [CodexBar](https://github.com/steipete/CodexBar) if available for your system.
+Install a compatible CLI from [CodexBar](https://github.com/steipete/CodexBar) or [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) if available for your system.
 PhoneBox uses native local sources when no compatible CLI is installed.
 
 **Which providers show** is set once in **Settings › General › AI quotas & CodexBar › Tracked AI services** (all on by
@@ -970,13 +974,19 @@ MCP client ask one question on the paired phone. It works independently of the C
 
 1. In the same settings, turn on **Ask on the phone** and **Allow local apps to ask questions via
    ask_on_phone**. To allow answers outside the choices, also enable typed replies. Save your settings.
-2. Click **Copy private MCP address** to create the installation key. The copied address includes the
-   key. You can use the full address in a trusted Streamable HTTP client, but it may appear in that
-   client's server list.
+2. **Codex CLI 0.174.0 or later.** Older versions can rewrite unrelated MCP entries, so use manual
+   setup with those versions. Expand **Manage Codex MCP** to check the `phonebox` entry in your local
+   CLI profile. Click **Install MCP**. PhoneBox creates the key beside its config if needed and
+   runs `codex mcp add` with the settings port and `--bearer-token-env-var PHONEBOX_MCP_KEY`.
+   Only the variable name goes into the profile. This keeps the key out of process arguments, the
+   URL and `codex mcp list`. If you set `CODEX_HOME`, use the same **absolute path** for PhoneBox
+   and Codex. They can start in different working directories, so a relative path can select
+   different profiles.
 
-   For Codex CLI, keep the key out of the URL and `codex mcp list` by using a
-   [bearer token](https://developers.openai.com/codex/mcp/). Add or update this entry in your user
-   `config.toml`. Use your settings port in place of `8765` if different.
+   **Manual setup.** Click **Copy private MCP address** to create the key. The copied address
+   includes the key. A trusted Streamable HTTP client can use it, but may show it in its server list.
+   For manual Codex setup with a [bearer token](https://developers.openai.com/codex/mcp/), use this
+   entry in your user `config.toml`. Replace `8765` with your settings port if different.
 
    ```toml
    [mcp_servers.phonebox]
@@ -984,8 +994,9 @@ MCP client ask one question on the paired phone. It works independently of the C
    bearer_token_env_var = "PHONEBOX_MCP_KEY"
    ```
 
-   In a new PowerShell window, load the key and launch Codex. If you start PhoneBox with `--config`,
-   read the key beside that config instead. Programs started from this window can inherit the key.
+3. **Start Codex.** For either bearer setup, load the key in a new PowerShell window and launch Codex
+   there. Repeat this in each new shell. If you start PhoneBox with `--config`, read the key beside
+   that config instead. Programs started from this window can inherit the key.
 
    ```powershell
    $env:PHONEBOX_MCP_KEY = Get-Content -Raw -LiteralPath "$env:APPDATA\PhoneBox\codex-mcp.key"
@@ -996,13 +1007,19 @@ MCP client ask one question on the paired phone. It works independently of the C
    with both are rejected. After changing the settings port, copy the address again and update the
    client URL. For bearer authentication, keep only the part before `?key=`.
 
-3. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
+4. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
    keyboard and mouse idle for a full minute before the tool runs. Otherwise the question stays in chat.
    Try “Use ask_on_phone to ask whether I prefer a grid or a list.” The **Local MCP** card is a
    question only. Choose one of up to six answers or type a reply if enabled. Existing chat questions
    stay in chat. The tool cannot grant permissions. On skip, timeout (at most 50 seconds), another
    pending MCP question or no connected phone, the client is asked to continue in chat. For 10 seconds
    after a skip or timeout, further MCP questions also stay in chat so the phone can stay quiet.
+
+**Remove MCP** runs `codex mcp remove phonebox` after confirmation, even with questions off. It removes
+the matching entry and its settings, including options such as `required` that the CLI may not show.
+Review any manual changes before confirming. The key stays in place
+for other clients. PhoneBox leaves disabled or conflicting entries alone. If you changed the port, used
+a private URL, or customized the entry, check your Codex profile manually. Avoid editing it during setup.
 
 Treat the key and the full copied address like passwords. The client gets the reply and may save or forward it.
 Never enter secrets. To stop new requests, switch off MCP questions and save. If the key leaked,
