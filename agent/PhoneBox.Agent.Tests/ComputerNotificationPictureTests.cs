@@ -184,6 +184,8 @@ public sealed class ComputerNotificationPictureTests : IDisposable
         foreach (var line in Call("", Hint("image-path", $"string \"{photo}\""))) cn.OnDbusLine(line);
         // queued with its picture; the switch is turned on before the worker emits it
         File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"titleOnly\": true, \"apps\": [\"PicApp\"]}}");
+        // the store reloads when the file's write time changes; two writes in a few milliseconds can share one on Windows
+        File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddMinutes(1));
         ProcessQueue.Invoke(cn, null);
         var data = push.Since(0).Single().Data!.Value;
         Assert.Equal("", data.GetProperty("text").GetString());
