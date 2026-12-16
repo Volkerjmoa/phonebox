@@ -161,32 +161,24 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // Process notifications outside the lock (especially important for icon reading)
         foreach (var pending in toProcess)
         {
-            // The settings are read before the picture, so a notification that is no longer wanted costs no file read, and
-            // again after it, without the short cache: the switch, the allow-list or Title only may have changed while it was
-            // queued or while the file was read, and the notification is emitted under the settings of that moment.
+            // The settings are read before the pictures, so a notification that is no longer wanted costs no file read, and
+            // again after them, without the short cache: the switch, the allow-list or Title only may have changed while it
+            // was queued or while the files were read, and the notification is emitted under the settings of that moment.
             var config = _config.Get().ComputerNotifications;
             if (!Allows(config, pending.App)) continue;
 
-            // Load the picture if needed - do this OUTSIDE the lock and off the dbus reader thread. The notification's own
-            // picture goes with the body: with Title only on it is not read, and the app's icon is sent instead. The picture
-            // follows the Title only of the moment the notification is emitted, in both directions: if the setting changed
-            // during the read, the other file is read once (at most two reads each), and a picture that is the notification's
-            // own is never sent under Title only.
-            var ownPicture = pending.Picture.Length > 0 && !config.TitleOnly;
-            // The app was already allow-list checked at enqueue time
-            var iconBytes = ReadPicture(pending, ownPicture);
+            // Load the pictures - do this OUTSIDE the lock and off the dbus reader thread. Both files are read (two reads at
+            // most), so that the one that goes out can be chosen from the settings of the moment the notification is emitted
+            // and not from the ones it was read under: the notification's own picture goes with the body, so with Title only
+            // on the app's icon is sent in its place, and an own picture never is. The app was already allow-list checked
+            // at enqueue time.
+            var ownBytes = pending.Picture.Length > 0 ? TryReadIcon(pending.Picture) : null;
+            var appBytes = pending.AppIcon.Length > 0 ? TryReadIcon(pending.AppIcon) : null;
 
             config = _config.GetLive().Config.ComputerNotifications;
             if (!Allows(config, pending.App)) continue;
-            var wantOwn = pending.Picture.Length > 0 && !config.TitleOnly;
-            if (wantOwn != ownPicture)
-            {
-                ownPicture = wantOwn;
-                iconBytes = ReadPicture(pending, ownPicture);
-                config = _config.GetLive().Config.ComputerNotifications;
-                if (!Allows(config, pending.App)) continue;
-            }
-            if (ownPicture && config.TitleOnly) iconBytes = null; // came on again during the second read
+            // a notification that names a picture of its own gets no icon at all when that one fails, as before
+            var iconBytes = pending.Picture.Length > 0 && !config.TitleOnly ? ownBytes : appBytes;
 
             // Apply dedup and burst limit checks, then emit. The picture's bytes count as content: an update that only
             // changes the picture is not a repeat (the same path may hold a new picture).
@@ -247,12 +239,6 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
             foreach (var app in _burstWindows.Where(w => w.Value.Times.Count == 0 && w.Value.Held == 0).Select(w => w.Key).ToList())
                 _burstWindows.Remove(app);
         }
-    }
-
-    private static byte[]? ReadPicture(PendingNotification pending, bool own)
-    {
-        var path = own ? pending.Picture : pending.AppIcon;
-        return path.Length > 0 ? TryReadIcon(path) : null;
     }
 
     private bool CanForwardInternal(string app, string key, uint replacesId, int content)
