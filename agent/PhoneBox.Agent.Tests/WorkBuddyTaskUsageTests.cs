@@ -138,29 +138,50 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
             WorkBuddyTaskUsage.MissTtlMs = 60_000;
             const string sid = "4a444444-4444-4444-8444-444444444444";
 
-            // first miss: one walk, then remembered
-            Assert.False(Read(sid).Found);
-            // a second request inside the TTL is answered from the memory, not a walk:
-            // the walk hooks would throw if it walked again
-            WorkBuddyTaskUsage.EnumerateFilesInDir = _ => throw new IOException("walked again");
-            WorkBuddyTaskUsage.EnumerateSubDirs = _ => throw new IOException("walked again");
-            try
-            {
-                Assert.False(Read(sid).Found); // answered by the negative cache, no walk
-            }
-            finally
-            {
-                WorkBuddyTaskUsage.Forget(); // restores the real enumerators below
-                ResetEnumerators();
-            }
+            // The tree exists so the walk really runs: without it the enumerators
+            // below would never be invoked and the cache assertions would pass
+            // for the wrong reason.
+            Directory.CreateDirectory(Path.Combine(_home, ".workbuddy", "projects"));
 
-            // after the TTL the memory is dropped: the tree is walked again, and a
-            // transcript created in between is found
-            now = 60_001;
+            // first miss: one walk, then remembered
+            var fileWalkCount = 0;
+            var dirWalkCount = 0;
+            WorkBuddyTaskUsage.EnumerateFilesInDir = dir => {
+                fileWalkCount++;
+                return Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
+            };
+            WorkBuddyTaskUsage.EnumerateSubDirs = dir => {
+                dirWalkCount++;
+                return Directory.EnumerateDirectories(dir)
+                    .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0);
+            };
+            Assert.False(Read(sid).Found);
+            var firstFileWalks = fileWalkCount;
+            var firstDirWalks = dirWalkCount;
+            Assert.True(firstFileWalks + firstDirWalks > 0); // the walk really ran
+
+            // a second request inside the TTL is answered from the memory, not a walk
+            Assert.False(Read(sid).Found);
+            Assert.Equal(firstFileWalks, fileWalkCount); // the negative cache answered, no walk
+            Assert.Equal(firstDirWalks, dirWalkCount);
+
+            // the transcript is created while the miss is still cached: the miss must
+            // keep hiding it until the TTL expires, not because of a reset
             Write(sid, Turn("glm", 10, 0.1, Today));
+
+            // immediately before the TTL the cached miss still wins
+            now = 59_999;
+            Assert.False(Read(sid).Found);
+            Assert.Equal(firstFileWalks, fileWalkCount);
+            Assert.Equal(firstDirWalks, dirWalkCount);
+
+            // after the TTL the memory is dropped: the tree is walked again, and the
+            // transcript created above is found
+            now = 60_001;
             var r = Read(sid);
             Assert.True(r.Found);
             Assert.Equal(10, r.Usage!.AllTime.Tokens);
+            Assert.True(fileWalkCount > firstFileWalks || dirWalkCount > firstDirWalks); // walked again after expiry
         }
         finally
         {
