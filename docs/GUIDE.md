@@ -747,7 +747,7 @@ section.
   smallest size, and a size that reaches another card turns red and is not saved. Cards are not moved here: use the
   settings page for that. A press that starts on a button, link or field keeps its own long press, so hold a card by its
   text or an empty part of it. Each drop sends the agent only the card's id and the new place; the agent checks it again
-  (grid, smallest size, other cards, that the card's corner is where it was, and that the switch is on) and saves just that
+  (grid, smallest size, other cards, that the card is still as the phone drew it and its corner is where it was, and that the switch is on) and saves just that
   card's size, so every phone shows it. It works over USB and over Wi-Fi with the paired phone, not from a browser panel.
   An automatic upright layout repacks from the new size; a page with its own upright layout keeps it unchanged. A card left
   off landscape is not shown, so it cannot be edited here.

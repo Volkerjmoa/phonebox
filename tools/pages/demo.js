@@ -962,6 +962,10 @@
       const pg = (c.pages || []).find((p) => p.id === decodeURIComponent(parts[3]));
       const w = pg && (pg.widgets || []).find((x) => x.id === decodeURIComponent(parts[4]));
       if (!w) return json({ error: 'widget not found' }, 404);
+      // the place the drag started from: the version alone is only the panel's last applied number, as in the agent
+      const base = {};
+      for (const k of ['x', 'y', 'w', 'h']) { if (!/^\d{1,3}$/.test(q.get('b' + k) || '')) return json({ error: 'the place the resize started from is missing' }, 400); base[k] = +q.get('b' + k); }
+      if (w.x !== base.x || w.y !== base.y || w.w !== base.w || w.h !== base.h) return json({ error: 'changed' }, 409);
       if (w.x !== n.x || w.y !== n.y) return json({ error: 'only the size can change' }, 400);
       if (w.landscapeHidden === true) return json({ error: 'widget is not on the landscape layout' }, 400);
       await loadCatalog();

@@ -190,7 +190,8 @@ async function onEnd(e, drop) {
     return;
   }
   const path = `/widget/${encodeURIComponent(d.pageId)}/${encodeURIComponent(d.w.id)}/place?x=${next.x}&y=${next.y}&w=${next.w}&h=${next.h}`
-    + `&version=${encodeURIComponent(cfgVersion ?? '')}`;
+    // the saved place this drag started from: the agent refuses (409) when the card is no longer as this panel drew it
+    + `&bx=${saved.x}&by=${saved.y}&bw=${saved.w}&bh=${saved.h}&version=${encodeURIComponent(cfgVersion ?? '')}`;
   try {
     await api(path, 'POST', 8000);
   } catch (err) {

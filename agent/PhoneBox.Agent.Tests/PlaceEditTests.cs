@@ -39,7 +39,14 @@ public class PlaceEditTests
 
     private static PlaceEdit.Result Apply(ConfigStore cfg, string widget, int x, int y, int w, int h, long? version = null, string page = "p") =>
         PlaceEdit.Apply(cfg, page, widget, x.ToString(CultureInfo.InvariantCulture), y.ToString(CultureInfo.InvariantCulture),
-            w.ToString(CultureInfo.InvariantCulture), h.ToString(CultureInfo.InvariantCulture), version ?? cfg.Version);
+            w.ToString(CultureInfo.InvariantCulture), h.ToString(CultureInfo.InvariantCulture), version ?? cfg.Version, Live(cfg, widget, page));
+
+    /// <summary>What a phone that has the current layout sends as the place it started from.</summary>
+    private static PlaceEdit.Base? Live(ConfigStore cfg, string widget, string page = "p")
+    {
+        var w = cfg.Get().Pages!.FirstOrDefault(p => p.Id == page)?.Widgets?.FirstOrDefault(c => c.Id == widget);
+        return w is null ? new(0, 0, 1, 1) : new(w.X, w.Y, w.W, w.H);
+    }
 
     [Fact]
     public void TheSwitchIsOffByDefault() => Assert.False(new DisplayConfig().PhoneCardEdit);
@@ -155,13 +162,13 @@ public class PlaceEditTests
         try
         {
             (int, int) Min(AgentConfig _, string type) => type == "plugin:acme:tile" ? (3, 2) : Catalog.MinSize(type);
-            PlaceEdit.Result Go(int w, int h) => PlaceEdit.Apply(cfg, "p", "tile", "0", "0", w.ToString(), h.ToString(), cfg.Version, Min);
+            PlaceEdit.Result Go(int w, int h) => PlaceEdit.Apply(cfg, "p", "tile", "0", "0", w.ToString(), h.ToString(), cfg.Version, Live(cfg, "tile"), Min);
             Assert.Equal(400, Go(2, 3).Status);
             Assert.Equal(400, Go(4, 1).Status);
             Assert.Equal(200, Go(3, 2).Status);
             Assert.Equal((0, 0, 3, 2), Place(cfg, "p", "tile"));
             // without the lookup the built-in rule applies, which knows no plugin type
-            Assert.Equal(200, PlaceEdit.Apply(cfg, "p", "tile", "0", "0", "1", "1", cfg.Version).Status);
+            Assert.Equal(200, PlaceEdit.Apply(cfg, "p", "tile", "0", "0", "1", "1", cfg.Version, Live(cfg, "tile")).Status);
         }
         finally { Cleanup(path); }
     }
@@ -204,7 +211,7 @@ public class PlaceEditTests
         var (cfg, path) = Make();
         try
         {
-            var r = PlaceEdit.Apply(cfg, "p", "a", x, y, w, h, cfg.Version);
+            var r = PlaceEdit.Apply(cfg, "p", "a", x, y, w, h, cfg.Version, Live(cfg, "a"));
             Assert.Equal(400, r.Status);
             Assert.Equal((0, 0, 4, 3), Place(cfg, "p", "a"));
         }
@@ -266,7 +273,7 @@ public class PlaceEditTests
     public void ARequestWithoutAVersionIsRefused()
     {
         var (cfg, path) = Make();
-        try { Assert.Equal(400, PlaceEdit.Apply(cfg, "p", "a", "0", "0", "3", "3", null).Status); }
+        try { Assert.Equal(400, PlaceEdit.Apply(cfg, "p", "a", "0", "0", "3", "3", null, Live(cfg, "a")).Status); }
         finally { Cleanup(path); }
     }
 
@@ -280,6 +287,41 @@ public class PlaceEditTests
             Assert.Equal(200, Apply(cfg, "free", 8, 4, 3, 2).Status); // another phone's edit moves the version on
             var r = Apply(cfg, "a", 0, 0, 3, 3, seen);
             Assert.Equal(409, r.Status);
+            Assert.Equal((0, 0, 4, 3), Place(cfg, "p", "a"));
+        }
+        finally { Cleanup(path); }
+    }
+
+    // The version is only the panel's last applied number: a Note retry can advance it without the layout. The place the
+    // drag started from is what proves the phone saw the card as it is.
+    [Fact]
+    public void AStaleLayoutIsAConflictEvenWithTheCurrentVersion()
+    {
+        var (cfg, path) = Make();
+        try
+        {
+            var stale = Live(cfg, "a"); // the phone drew the card 4 x 3
+            Assert.Equal(200, Apply(cfg, "a", 0, 0, 3, 3).Status); // another editor resized it
+            var before = cfg.Version;
+            // the phone's version is current, its drawing is not: same corner, a size that still fits
+            var r = PlaceEdit.Apply(cfg, "p", "a", "0", "0", "4", "5", cfg.Version, stale);
+            Assert.Equal(409, r.Status);
+            Assert.Equal((0, 0, 3, 3), Place(cfg, "p", "a"));
+            Assert.Equal(before, cfg.Version);
+        }
+        finally { Cleanup(path); }
+    }
+
+    [Fact]
+    public void ARequestWithoutTheStartingPlaceIsRefused()
+    {
+        var (cfg, path) = Make();
+        try
+        {
+            Assert.Equal(400, PlaceEdit.Apply(cfg, "p", "a", "0", "0", "3", "3", cfg.Version, null).Status);
+            Assert.Null(PlaceEdit.ParseBase("0", "0", "4", null));
+            Assert.Null(PlaceEdit.ParseBase("0", "-1", "4", "3"));
+            Assert.Equal(new PlaceEdit.Base(0, 0, 4, 3), PlaceEdit.ParseBase("0", "0", "4", "3"));
             Assert.Equal((0, 0, 4, 3), Place(cfg, "p", "a"));
         }
         finally { Cleanup(path); }

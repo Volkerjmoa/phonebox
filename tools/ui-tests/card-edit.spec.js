@@ -153,7 +153,7 @@ test('a size that reaches another card is refused and nothing is saved', async (
 test('the agent refuses a write while the switch is off', async ({ page }) => {
   await setup(page, { on: false });
   const status = await page.evaluate(async () => {
-    const r = await fetch('/agent/api/widget/one/nt/place?x=0&y=0&w=2&h=2&version=1', { method: 'POST' });
+    const r = await fetch('/agent/api/widget/one/nt/place?x=0&y=0&w=2&h=2&bx=6&by=0&bw=4&bh=3&version=1', { method: 'POST' });
     return r.status;
   });
   expect(status).toBe(403);
@@ -162,7 +162,7 @@ test('the agent refuses a write while the switch is off', async ({ page }) => {
 
 test('the agent refuses a size off the grid, below the minimum, over another card, or with the card moved', async ({ page }) => {
   await setup(page);
-  const send = (q) => page.evaluate(async (q) => (await fetch('/agent/api/widget/one/cl/place?' + q + '&version=1', { method: 'POST' })).status, q);
+  const send = (q) => page.evaluate(async (q) => (await fetch('/agent/api/widget/one/cl/place?' + q + '&bx=0&by=0&bw=4&bh=3&version=1', { method: 'POST' })).status, q);
   expect(await send('x=0&y=0&w=1&h=3')).toBe(400);   // narrower than 2
   expect(await send('x=0&y=0&w=13&h=3')).toBe(400);  // wider than the grid
   expect(await send('x=10&y=0&w=4&h=3')).toBe(400);  // past the right edge
@@ -228,4 +228,23 @@ test('the Back key of the app ends the edit mode before anything else', async ({
   await page.evaluate(() => window.onAndroidBack());
   await expect(page.locator('#cardEditBar')).toHaveCount(0);
   await expect(page.locator('#overview')).toBeHidden();
+});
+
+test('a card another editor already resized is not overwritten, and the panel shows the agent\'s layout after the conflict', async ({ page }) => {
+  await setup(page);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  // another editor shrinks the card and the panel's version number moves on without its layout (a recovered Note save does this)
+  await page.evaluate(async () => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    Object.assign(c.pages[0].widgets.find((w) => w.id === 'nt'), { w: 3, h: 2 });
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    localStorage.setItem('pb-demo-version', '2');
+    (await import('/panel/main.js')).setCfgVersion(2);
+  });
+  await drag(page, await corner(page, 'nt'), c.x * 2 + 2, 0); // drawn 4 wide: this asks for 6 wide, 3 tall
+  await expect(page.locator('#toast')).toContainText('changed elsewhere');
+  expect(await place(page, 'nt')).toEqual([6, 0, 3, 2]); // the other editor's size, not the panel's drawing
+  // the panel took the agent's layout over: the card is drawn 3 wide now
+  await expect(page.locator('.w[data-wid="nt"]')).toHaveCSS('grid-column-end', 'span 3');
 });

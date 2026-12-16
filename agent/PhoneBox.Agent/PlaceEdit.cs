@@ -12,6 +12,13 @@ namespace PhoneBox.Agent;
 /// </summary>
 public static class PlaceEdit
 {
+    /// <summary>The place the phone based its drag on: the saved x, y, w and h of the widget in the settings the panel last applied.</summary>
+    public sealed record Base(int X, int Y, int W, int H);
+
+    /// <summary>Four whole numbers as the phone sends them, or null when one is missing or malformed.</summary>
+    public static Base? ParseBase(string? x, string? y, string? w, string? h) =>
+        TryNumber(x, out var bx) && TryNumber(y, out var by) && TryNumber(w, out var bw) && TryNumber(h, out var bh) ? new(bx, by, bw, bh) : null;
+
     public sealed record Result(int Status, string? Error = null, string? Version = null, GridPlace? Place = null);
 
     /// <summary>The largest number accepted before the range checks, so a long digit string can't overflow the parse.</summary>
@@ -29,12 +36,16 @@ public static class PlaceEdit
 
     /// <param name="expectedVersion">The settings version the phone's layout came from. An older one is a conflict and none
     /// is refused: the new place is only ever checked against the layout the phone showed.</param>
+    /// <param name="basedOn">The widget's saved place the drag started from. The version alone is only the panel's last
+    /// applied number (a recovery path can advance it without the layout), so a widget that is not as the phone drew it is a
+    /// conflict: a stale layout is never written over another editor's size.</param>
     /// <param name="minSize">The smallest size of a widget type; null: the built-in catalog's. The endpoint passes the plugin-aware
     /// lookup, so a plugin widget keeps the minimum its manifest names, as in the settings page.</param>
     public static Result Apply(ConfigStore cfg, string pageId, string widgetId, string? x, string? y, string? w, string? h,
-        long? expectedVersion, Func<AgentConfig, string, (int MinW, int MinH)>? minSize = null)
+        long? expectedVersion, Base? basedOn, Func<AgentConfig, string, (int MinW, int MinH)>? minSize = null)
     {
         if (expectedVersion is not { } version) return new(400, "version is missing");
+        if (basedOn is null) return new(400, "the place the resize started from is missing");
         if (!TryNumber(x, out var nx) || !TryNumber(y, out var ny) || !TryNumber(w, out var nw) || !TryNumber(h, out var nh))
             return new(400, "x, y, w and h must be whole numbers");
 
@@ -46,6 +57,7 @@ public static class PlaceEdit
         var page = copy?.Pages?.FirstOrDefault(p => p.Id == pageId);
         var widget = page?.Widgets?.FirstOrDefault(c => c.Id == widgetId);
         if (page is null || widget is null) return new(404, "widget not found");
+        if (widget.X != basedOn.X || widget.Y != basedOn.Y || widget.W != basedOn.W || widget.H != basedOn.H) return new(409, ConfigStore.Conflict);
         // resize only: the card keeps its corner. Moving is not part of this write.
         if (widget.X != nx || widget.Y != ny) return new(400, "only the size can change");
         if (widget.LandscapeHidden == true) return new(400, "widget is not on the landscape layout");

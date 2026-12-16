@@ -739,11 +739,11 @@ app.MapPost("/api/widget/{pageId}/{widgetId}/checklist", (string pageId, string 
 // grid, the widget's minimum size and the other cards; refused while Settings › Display has the switch off. Query string
 // only, like the writes above. Over Wi-Fi it needs the paired key like every path under /api/widget, and a browser panel
 // never gets it (BrowserPanel.AllowedForBrowser).
-app.MapPost("/api/widget/{pageId}/{widgetId}/place", (string pageId, string widgetId, string? x, string? y, string? w, string? h, string? version, ConfigStore cfg, PluginStore plugins) =>
+app.MapPost("/api/widget/{pageId}/{widgetId}/place", (string pageId, string widgetId, string? x, string? y, string? w, string? h, string? bx, string? by, string? bw, string? bh, string? version, ConfigStore cfg, PluginStore plugins) =>
 {
     long? expected = long.TryParse(version, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v) ? v : null;
     PlaceEdit.Result r;
-    lock (IconCommit) r = PlaceEdit.Apply(cfg, pageId, widgetId, x, y, w, h, expected, plugins.MinSize);
+    lock (IconCommit) r = PlaceEdit.Apply(cfg, pageId, widgetId, x, y, w, h, expected, PlaceEdit.ParseBase(bx, by, bw, bh), plugins.MinSize);
     return r.Status switch
     {
         200 => Results.Ok(new { version = r.Version, place = r.Place }),
