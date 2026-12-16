@@ -123,7 +123,7 @@ The default **Bytes per second** shows the same rate as 22 KB/s. The minimum net
 | **Weather & sky** | Weather · Forecast (hourly / 7 days) · Sun & moon (daylight left, UV, moon phase) · **Moon** · Air quality (European AQI, PM2.5, PM10, O₃, NO₂) |
 | **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile (**Show the model and more sensors**, off by default: a CPU or GPU tile names the model in its label and shows temperature and power below it, the GPU tile also the fan, memory and clock) · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
 | **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline, Kiro; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
-| **Personal** | **Agenda** (Google / Outlook / iCloud calendars) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
+| **Personal** | **Agenda** (Google / Outlook / iCloud calendars, or on macOS the Calendar app's own) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
 | **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
 
 Widgets scale to the size you give them. Weather, air quality, rates, crypto and Hacker News come straight from free
@@ -594,13 +594,15 @@ repository shows *Not found, or not public*.
 
 ### Widgets that hide when they have nothing to show
 
-**Synced lyrics**, **Notifications**, **Agenda** and **Next up** have **Hide when there is nothing to show** (off by
-default). While it is on, the widget hides itself when it has nothing to show (a song without lyrics or nothing playing,
-no notification, no event) and comes back by itself, like the Discord bar does outside a voice channel. Its cells go to
+**Synced lyrics**, **Notifications**, **Agenda**, **Next up** and **AI sessions** have a **Hide when ...** switch, worded
+for the widget (off by default). While it is on, the widget hides itself when it has nothing to show (a song without
+lyrics or nothing playing, no notification, no event, no session at all) and comes back by itself, like the Discord bar does outside a voice channel. Its cells go to
 a neighbour, which grows into them and goes back when the widget returns. **When hidden, give its space to** picks
 which: the widget above or below it (the default), or the widget right beside it on its left or on its right, which
 has to lie within the hidden widget's rows. So a Now playing card next to a Lyrics card is half the width with lyrics
 and fills the pair without them. The settings preview keeps the widget in place, so the layout can still be arranged.
+Inside a **Smart Stack** the option does nothing: a widget in a stack is not placed on the page by itself, so there are no
+cells to hand over, and the stack keeps showing it.
 
 ## Synced lyrics
 
@@ -609,7 +611,9 @@ middle, from [LRCLIB](https://lrclib.net), a free and open lyrics database. It i
 the agent shows in Now playing (title, artist, album, length and position), whichever player reports it.
 
 Nothing is looked up until you turn on the widget's **Look up lyrics on LRCLIB** (off by default); each widget has its
-own switch. Then the agent (never the phone) asks LRCLIB once per song, only for a widget with the option on while it
+own switch. The **Now playing** widget can instead show just the line being sung under its title with its own
+**Look up lyrics on LRCLIB** option on (the same lookup and disclosure); that line ignores the lyrics widget's *Timing offset*
+and *Timing offset per player*, and shows nothing for untimed lyrics. Then the agent (never the phone) asks LRCLIB once per song, only for a widget with the option on while it
 is on an enabled page, and sends the title, artist, album and length, nothing about you. Answers stay in memory, never on disk; after a failure the agent
 leaves LRCLIB alone for a while (1 minute, doubling up to 30, or as long as LRCLIB asks).
 
@@ -697,8 +701,10 @@ section.
   swiping, the dots, the overview, page rotation and the pages chosen per phone under **Phones**; rules, webhooks, a
   macro's `page:` step and a Page buttons widget that has it ticked can still open it. PhoneBox apps from before this
   show a sub page as an ordinary page.
+  In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
+  does. Click the heading to fold or unfold them; with more than three they start folded.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
-- **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
+- **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
   it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off); theme and accent colour, orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
   vibration, including the **Completion vibration pattern** and **Completion vibration strength** in Display.
@@ -1106,6 +1112,44 @@ PhoneBox leaves it, and the file it points to, alone and says so, and the hooks 
 distro. *Remove hook* rewrites only a file that has PhoneBox's hooks; any other file, an empty one too, stays exactly
 as it is.
 
+### Claude Code on other machines
+
+Claude Code running on another machine (a server, a NAS, a VM; Linux or macOS with `curl`) can ask on the phone too.
+Turn on **Wi-Fi & Tailscale** in General, then **Also take permission prompts and replies from Claude Code on other
+machines** under the Claude Code options (off by default). Add a machine, give it a name and save: PhoneBox makes a key
+for that machine alone. Each machine has its own key, so you can remove one, or give it a **New key**, without touching
+the others.
+
+Press **Set up** next to the machine, then on that machine:
+
+1. Run the line from step 1. It writes the key, as an `Authorization: Bearer …` header line, to
+   `~/.claude/phonebox-hook.key`, readable only by that user: it runs in a subshell with `umask 077`, removes an older
+   file first and ends with `chmod 600`. Clicking the line copies it with the whole key; the page shows only its start.
+2. Pick the address of this computer the machine can reach (a LAN or Tailscale address), copy the hooks and add them
+   to `~/.claude/settings.json` there, next to any hooks you already have. They hold no key, so they are the same for
+   every machine.
+
+The hooks are the ones *Install hook* writes here (permission prompts, the reply when Claude finishes, and the
+withdrawal when you answer in the terminal). They call `curl` over the Wi-Fi port's TLS with this computer's
+certificate key pinned (`--pinnedpubkey`), so no other machine can pose as this one and get the key. With this
+computer off or out of reach, the hook gives up and Claude Code asks on that machine as usual. The machine needs
+`curl` 7.55 or newer (for `-H @file`).
+
+**Ask on the phone** and **Only when I am away** apply to the other machines too; *Only when I am away* looks at this
+computer's keyboard and mouse, not the other machine's. A machine has at most 20 cards waiting at once; past that its
+requests get no decision and Claude Code asks on that machine.
+
+The card on the phone says **Remote** and shows *Claude Code · name*, where the name is the one you gave the machine
+whose key matched: a request cannot choose it. A machine only withdraws its own cards, also after you rename it. If you
+remove a machine, give it a new key or turn the switch off while one of its cards waits, the answer is not sent back,
+and Claude Code asks on that machine.
+
+Removing a machine, giving it a new key or turning the switch off makes this computer refuse its requests. It does not
+stop them: the hooks on that machine keep sending the key and what they carry (a Write's file content, Claude's last
+reply) each time Claude Code runs them. To stop that, delete the PhoneBox hook entries from `~/.claude/settings.json`
+on that machine, and `~/.claude/phonebox-hook.key` with them. Sessions on another machine are not listed in the AI sessions widget, and the reply card's project is
+the folder's name.
+
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**
 in an AI sessions widget on an enabled page. Save the settings, then click **Install hook** in the WorkBuddy
@@ -1487,8 +1531,16 @@ mouse that reports only its battery voltage gets a level computed from it, the w
   on its own.
 - Ending processes is limited to your own session, never touches a list of Windows-critical processes, and can be
   switched off in the processes widget's options.
-- **AI agent permission prompts** are opt-in. Codex and Claude Code hooks only post the request to the agent on `127.0.0.1`; the
-  phone can only answer allow or deny for that one request.
+- **AI agent permission prompts** are opt-in. The Codex and Claude Code hooks installed on this computer only post the
+  request to the agent on `127.0.0.1` (Claude Code on other machines, below, posts over the Wi-Fi port); the phone can
+  only answer allow or deny for that one request.
+- **Claude Code on other machines** (opt-in, off by default) uses one key per machine, made by PhoneBox. That key opens
+  only Claude Code's three hook addresses on the Wi-Fi port, only as an `Authorization: Bearer` header (never in the
+  URL, never from a browser), and only while the switch is on. The phone key and the webhook key never open those
+  addresses, and nothing opens them without a key. The card's machine name comes from the key that matched. Turning
+  the switch off or removing a machine makes this computer refuse that machine's requests, but its hooks keep sending
+  them until you delete the hook entries and `~/.claude/phonebox-hook.key` on that machine. See
+  [Claude Code on other machines](#claude-code-on-other-machines).
 - **OpenCode permission prompts** (opt-in, off by default) are read from OpenCode's background service on `127.0.0.1`,
   with the password OpenCode itself wrote to `~/.local/state/opencode/service.json`; that password never leaves this
   computer and the service address is accepted only on this machine's loopback interface. The phone answers one

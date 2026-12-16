@@ -2,6 +2,7 @@ import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, ligh
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
+import { lyricAt, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every, emptyHider } from './helpers.js';
 
@@ -320,6 +321,25 @@ W.media = {
       listenParts.toggle.classList.add('m-listen');
       q('.m-controls').appendChild(listenParts.toggle);
     }
+    // optional synced lyric line under the title (#945 follow-up): the same agent lookup the lyrics widget
+    // uses (authorized for a media widget only with this option on), showing just the line being sung
+    const lyricEl = o.lyrics === true ? q('.m-lyric') : null;
+    let lyricLines = [];
+    const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
+    const paintLyric = (m) => {
+      if (!lyricEl) return;
+      const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
+      const line = at >= 0 ? lyricLines[at].text : '';
+      lyricEl.hidden = !line;
+      if (line && lyricEl.textContent !== line) lyricEl.textContent = line;
+    };
+    // timed lines only: a plain-lyrics first line is not "the line being sung", so it stays hidden here
+    const fetchLyrics = async (m) => {
+      if (!lyricFetcher) return;
+      const snap = await lyricFetcher.load(m);
+      lyricLines = snap.status === 'ok' && !snap.instrumental ? snap.lines : [];
+      paintLyric(current());
+    };
     let swipe = null;
     top.addEventListener('pointerdown', (e) => { if (!switching) swipe = { x: e.clientX, y: e.clientY, id: e.pointerId, dragging: false }; });
     top.addEventListener('pointermove', (e) => {
@@ -698,6 +718,7 @@ W.media = {
             q('.fill').style.width = (pos / m.durMs) * 100 + '%';
             q('.m-pos').textContent = fmtTime(pos);
             if (Math.floor(pos / 1000) !== ariaSec) { ariaSec = Math.floor(pos / 1000); paintAria(pos); } // once a second, not every 250 ms
+            paintLyric(m);
           } else if (m.app === 'Internet Radio') {
             const pos = mediaPosMs(m);
             q('.fill').style.width = m.playing ? '100%' : '0';
@@ -707,6 +728,7 @@ W.media = {
         }
         if (kind === 'state') stateGen++;
         if (listenParts) deckState().then((data) => listenParts.render(data)).catch(() => {});
+        if (lyricEl) { fetchLyrics(m); paintLyric(m); }
         const usePhoneAudio = usePhoneVolume(sw, m);
         const a = usePhoneAudio ? phoneAudio() : (perApp ? (D.state?.mediaAudio || D.state?.audio) : D.state?.audio); // the row follows the song shown: the app's own volume only when opted in
         vol.disabled = (!a || a.canControl === false);
@@ -785,7 +807,7 @@ W.media = {
           else { img.classList.remove('on'); setArtColor(null); }
         }
       },
-      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); cancelPlayerDrag(false); listenParts?.destroy(); },
+      destroy() { dropBar(); dropVol(); endScrub(false); cancelVolumeDrag(); cancelPlayerDrag(false); listenParts?.destroy(); lyricFetcher?.invalidate(); },
     };
   },
 };
@@ -1268,7 +1290,9 @@ W.codexbar = W.quotas;
 
 W.sessions = {
   needs: ['work', 'tick'],
-  create(box, { o }) {
+  create(box, ctx) {
+    const { o } = ctx;
+    const hideWhenEmpty = emptyHider(ctx);
     // The WorkBuddy light lives in this widget's own header and only exists while WorkBuddy sessions and task
     // progress are both shared. A grey dot would say "nothing to report", not "this is turned off".
     // Nothing is judged before the first work frame, so the dot is hidden until one arrives: a green dot on a phone
@@ -1727,6 +1751,8 @@ W.sessions = {
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
         if (!sessions) { if (light) light.hidden = true; return; }
+        // no session at all is nothing to show (a finished or unknown one is still a session)
+        hideWhenEmpty(sessions.length === 0);
         // The light follows only WorkBuddy's rows and its own prompts (lightOf decides); the headline and the list below
         // keep describing every tool. Written only when the colour changes: the dot is meant to be ignored until it
         // moves, so nothing here may cause a repaint for its own sake. The count is taken here rather than passed in as
