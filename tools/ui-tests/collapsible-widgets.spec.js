@@ -77,6 +77,8 @@ test('Agenda with no events hides, and Lyrics with nothing playing hides', async
 });
 
 test('lyrics that arrive while the widget is hidden come back with the sung line in view', async ({ page }) => {
+  // the list scrolls smoothly; with reduced motion the scroll is instant, so the geometry below is read after it has finished
+  await page.emulateMedia({ reducedMotion: 'reduce' });
   await openPanel(page, [
     { id: 'n', type: 'note', x: 0, y: 0, w: 8, h: 6, options: { text: 'left' } },
     { id: 'l', type: 'lyrics', x: 8, y: 0, w: 4, h: 3, options: { lookup: true, autoHide: true, giveTo: 'left' } },
