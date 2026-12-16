@@ -287,7 +287,7 @@ public class ComputerNotificationsTests
         try
         {
             // the worker has seen the settings once (its first round runs at start): wait for that round, not a guess
-            await WaitForRounds(cn, 1);
+            await WaitForVersion(cn, config.GetLive().Version);
             foreach (var line in new[]
             {
                 "method call time=1 sender=:1.2 -> destination=org.freedesktop.Notifications serial=1 path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify",
@@ -297,20 +297,21 @@ public class ComputerNotificationsTests
             // switched off and on again between two of the worker's checks: a new save, the same settings
             File.WriteAllText(configPath, configText + " ");
             File.SetLastWriteTimeUtc(configPath, DateTime.UtcNow.AddSeconds(5));
-            // the worker's next round has seen the new save (it drops what was read before it) and run to its end
-            await WaitForRounds(cn, 2);
+            // a round that has seen the new save (it drops what was read before it) has run to its end; an older round
+            // does not count, however late this thread got here
+            await WaitForVersion(cn, config.GetLive().Version);
             Assert.DoesNotContain(push.Since(0), e => e.Kind == "notify");
         }
         finally { await cn.StopAsync(CancellationToken.None); cn.Dispose(); }
     }
 
-    /// <summary>Waits until the worker has run the given number of rounds to the end.</summary>
-    private static async Task WaitForRounds(ComputerNotifications cn, long rounds)
+    /// <summary>Waits until a round of the worker that saw this settings version has run to the end.</summary>
+    private static async Task WaitForVersion(ComputerNotifications cn, long version)
     {
         var deadline = DateTime.UtcNow.AddSeconds(60);
-        while (cn.CompletedRounds < rounds)
+        while (cn.CompletedVersion != version)
         {
-            Assert.True(DateTime.UtcNow < deadline, "the worker did not complete a round in time");
+            Assert.True(DateTime.UtcNow < deadline, "the worker did not complete a round that saw the settings in time");
             await Task.Delay(20);
         }
     }

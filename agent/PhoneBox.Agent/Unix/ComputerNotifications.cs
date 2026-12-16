@@ -39,10 +39,10 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
     private Task? _worker;
     private long _droppedCount;
     private long _seenVersion = long.MinValue;
-    private long _rounds;
+    private long _completedVersion = long.MinValue;
 
-    /// <summary>How many rounds of the worker have run to the end; tests wait on it instead of a guessed delay.</summary>
-    internal long CompletedRounds => Interlocked.Read(ref _rounds);
+    /// <summary>The settings version the worker's latest finished round had seen; tests wait on it instead of a guessed delay.</summary>
+    internal long CompletedVersion => Interlocked.Read(ref _completedVersion);
 
     public ComputerNotifications(ConfigStore config, PushStore push, ILogger<ComputerNotifications> log)
     {
@@ -101,7 +101,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
                     Discard();
                 }
 
-                Interlocked.Increment(ref _rounds);
+                Interlocked.Exchange(ref _completedVersion, version);
                 await Task.Delay(delay, _stop?.Token ?? CancellationToken.None);
             }
         }
