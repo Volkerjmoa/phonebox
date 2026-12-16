@@ -6641,7 +6641,10 @@ function remoteSetup(m, savedKey) {
   const wrap = h('div', { class: 'card', style: { padding: '10px 12px', margin: '4px 0 10px' } }, h('b', {}, m.name));
   if (!key || !info?.lan) { wrap.append(h('p', { class: 'hint', style: { margin: '6px 0 0' } }, t('s.claude.remoteSaveFirst'))); return wrap; }
   // the key goes in a header file only the user can read; the hooks name the file, so the key is in no settings and no command line
-  const line = (k) => `umask 077; mkdir -p ~/.claude; printf 'Authorization: Bearer %s\\n' '${k}' > ${info.keyFile}`;
+  // in a subshell, so the umask does not stay set in the shell it is typed in; an existing file keeps its mode when
+  // written to, so it is removed first, and chmod makes sure of the mode either way
+  const f = info.keyFile;
+  const line = (k) => `(umask 077; mkdir -p ~/.claude && rm -f ${f} && printf 'Authorization: Bearer %s\\n' '${k}' > ${f} && chmod 600 ${f})`;
   const hosts = info.hosts || [];
   if (!hosts.includes(claudeRemoteHost)) claudeRemoteHost = hosts[0] || '';
   const snippet = info.snippets?.[claudeRemoteHost] || '';

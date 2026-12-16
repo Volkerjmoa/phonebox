@@ -44,6 +44,8 @@ test('a machine added and saved gets its own key, and Set up shows the hooks wit
   const line = box.locator('code.cmdline');
   await expect(line).toContainText("printf 'Authorization: Bearer %s\\n'");
   await expect(line).toContainText('~/.claude/phonebox-hook.key');
+  // a subshell (the umask does not stay set), an older file removed, and the mode made sure of
+  await expect(line).toHaveText(/^\(umask 077; mkdir -p ~\/\.claude && rm -f ~\/\.claude\/phonebox-hook\.key && printf .* && chmod 600 ~\/\.claude\/phonebox-hook\.key\)$/);
   const stored = await page.evaluate(() => JSON.parse(localStorage.getItem('pb-demo-config')).claude.remoteMachines[0].key);
   expect(stored.length).toBeGreaterThanOrEqual(32);
   await expect(line).not.toContainText(stored); // only its start is on screen

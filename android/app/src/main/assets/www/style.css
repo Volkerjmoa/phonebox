@@ -3011,6 +3011,8 @@ body[data-theme="white"] :is(.w-batteries, .w-steam, .w-steam-library, .w-ha, .w
   color: var(--muted);
 }
 body[data-theme="white"] :is(.fc-r, .dcf-call.on) { color: var(--info); }
+/* the Remote badge on a white card: the pale blue of the dark themes is too faint there */
+body[data-theme="white"] .ap-remote { color: var(--info); background: rgba(36, 92, 152, .08); border-color: rgba(36, 92, 152, .45); }
 body[data-theme="white"] :is(.ap-btn.always, .dk-btn.go, .w-countdown.past .cd-v, .w-checklist.all .w-sub,
   .gh-pr .ci.SUCCESS, .gh-pr .rv.APPROVED, .q-left, .q-pace.calm) { color: var(--ok); }
 body[data-theme="white"] :is(.gh-pr .ci.FAILURE, .gh-pr .ci.ERROR, .gh-pr .rv.CHANGES_REQUESTED,

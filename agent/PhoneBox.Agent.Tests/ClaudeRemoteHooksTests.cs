@@ -216,11 +216,11 @@ public sealed class ClaudeRemoteHooksTests : IDisposable
 
     // ------------------------------------------------------------------ the cards
 
-    private Task<string?> Ask(string id, string session, string? machine, CancellationToken ct)
+    private Task<string?> Ask(string id, string session, ClaudeRemoteMachine? machine, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         return _store.AskAsync(new Approval(id, "Claude Code", session, "p", "/work/p", "Run a command", "ls", null, now, now + 60_000,
-            Machine: machine), ct);
+            Machine: machine?.Name, MachineId: machine?.Id), ct);
     }
 
     private static JsonElement Event(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -231,12 +231,14 @@ public sealed class ClaudeRemoteHooksTests : IDisposable
         using var abort = new CancellationTokenSource();
         // the same session id on this computer and on two other machines
         var local = Ask("local", "s1", null, abort.Token);
-        var nas = Ask("nas", "s1", "nas", abort.Token);
-        var vm = Ask("vm", "s1", "vm", abort.Token);
+        var nas = Ask("nas", "s1", Nas(), abort.Token);
+        var vm = Ask("vm", "s1", Vm(), abort.Token);
         var prompt = Event("""{"hook_event_name":"UserPromptSubmit","session_id":"s1"}""");
 
-        Assert.Equal(0, ClaudeHook.Continued(prompt, _store, "other"));
-        Assert.Equal(1, ClaudeHook.Continued(prompt, _store, "nas"));
+        // another machine given the name "nas" does not own nas's card: the id decides
+        Assert.Equal(0, ClaudeHook.Continued(prompt, _store, new ClaudeRemoteMachine { Id = "cccccccccccc", Name = "nas", Key = NasKey }));
+        // nas renamed while its card waits still withdraws it
+        Assert.Equal(1, ClaudeHook.Continued(prompt, _store, new ClaudeRemoteMachine { Id = Nas().Id, Name = "server", Key = NasKey }));
         Assert.Null(await nas.WaitAsync(TimeSpan.FromSeconds(5)));
         Assert.Equal(["local", "vm"], _store.Snapshot().Select(a => a.Id).Order());
         // this computer's hook withdraws only this computer's card
@@ -248,12 +250,31 @@ public sealed class ClaudeRemoteHooksTests : IDisposable
     }
 
     [Fact]
-    public void TheCardCarriesTheMachineToThePhone()
+    public async Task AMachineHasAtMostTwentyCardsWaiting()
     {
-        var a = new Approval("1", "Claude Code", "s", "p", "/w", "t", "d", null, 0, 1, Machine: "nas");
+        using var abort = new CancellationTokenSource();
+        var waiting = Enumerable.Range(0, ApprovalStore.MaxPerMachine).Select(i => Ask($"nas{i}", $"s{i}", Nas(), abort.Token)).ToList();
+        Assert.Equal(ApprovalStore.MaxPerMachine, _store.Snapshot().Count);
+        // one more from that machine gets no decision at once, so Claude Code asks there
+        Assert.Null(await Ask("nas-over", "x", Nas(), abort.Token).WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.DoesNotContain(_store.Snapshot(), a => a.Id == "nas-over");
+        // another machine and this computer are not held back by it
+        var vm = Ask("vm", "x", Vm(), abort.Token);
+        var local = Ask("local", "x", null, abort.Token);
+        Assert.Contains(_store.Snapshot(), a => a.Id == "vm");
+        Assert.Contains(_store.Snapshot(), a => a.Id == "local");
+        abort.Cancel();
+        await Task.WhenAll(waiting.Append(vm).Append(local)).WaitAsync(TimeSpan.FromSeconds(5));
+    }
+
+    [Fact]
+    public void TheCardCarriesTheMachineNameToThePhoneButNotItsId()
+    {
+        var a = new Approval("1", "Claude Code", "s", "p", "/w", "t", "d", null, 0, 1, Machine: "nas", MachineId: "aaaaaaaaaaaa");
         var json = JsonSerializer.Serialize(a, new JsonSerializerOptions(JsonSerializerDefaults.Web));
         Assert.Contains("\"machine\":\"nas\"", json);
         Assert.Contains("\"source\":\"Claude Code\"", json);
+        Assert.DoesNotContain("aaaaaaaaaaaa", json);
     }
 
     [Fact]

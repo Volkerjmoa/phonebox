@@ -1082,8 +1082,8 @@ the others.
 Press **Set up** next to the machine, then on that machine:
 
 1. Run the line from step 1. It writes the key, as an `Authorization: Bearer …` header line, to
-   `~/.claude/phonebox-hook.key`, readable only by that user (`umask 077`). Clicking the line copies it with the whole
-   key; the page shows only its start.
+   `~/.claude/phonebox-hook.key`, readable only by that user: it runs in a subshell with `umask 077`, removes an older
+   file first and ends with `chmod 600`. Clicking the line copies it with the whole key; the page shows only its start.
 2. Pick the address of this computer the machine can reach (a LAN or Tailscale address), copy the hooks and add them
    to `~/.claude/settings.json` there, next to any hooks you already have. They hold no key, so they are the same for
    every machine.
@@ -1091,12 +1091,22 @@ Press **Set up** next to the machine, then on that machine:
 The hooks are the ones *Install hook* writes here (permission prompts, the reply when Claude finishes, and the
 withdrawal when you answer in the terminal). They call `curl` over the Wi-Fi port's TLS with this computer's
 certificate key pinned (`--pinnedpubkey`), so no other machine can pose as this one and get the key. With this
-computer off or out of reach, the hook gives up and Claude Code asks on that machine as usual.
+computer off or out of reach, the hook gives up and Claude Code asks on that machine as usual. The machine needs
+`curl` 7.55 or newer (for `-H @file`).
+
+**Ask on the phone** and **Only when I am away** apply to the other machines too; *Only when I am away* looks at this
+computer's keyboard and mouse, not the other machine's. A machine has at most 20 cards waiting at once; past that its
+requests get no decision and Claude Code asks on that machine.
 
 The card on the phone says **Remote** and shows *Claude Code · name*, where the name is the one you gave the machine
-whose key matched: a request cannot choose it. A machine only withdraws its own cards. If you remove a machine, give it
-a new key or turn the switch off while one of its cards waits, the answer is not sent back, and Claude Code asks on
-that machine. Sessions on another machine are not listed in the AI sessions widget, and the reply card's project is
+whose key matched: a request cannot choose it. A machine only withdraws its own cards, also after you rename it. If you
+remove a machine, give it a new key or turn the switch off while one of its cards waits, the answer is not sent back,
+and Claude Code asks on that machine.
+
+Removing a machine, giving it a new key or turning the switch off makes this computer refuse its requests. It does not
+stop them: the hooks on that machine keep sending the key and what they carry (a Write's file content, Claude's last
+reply) each time Claude Code runs them. To stop that, delete the PhoneBox hook entries from `~/.claude/settings.json`
+on that machine, and `~/.claude/phonebox-hook.key` with them. Sessions on another machine are not listed in the AI sessions widget, and the reply card's project is
 the folder's name.
 
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
@@ -1464,12 +1474,15 @@ the battery level. Nothing is changed on the keyboard, and it answers only while
   on its own.
 - Ending processes is limited to your own session, never touches a list of Windows-critical processes, and can be
   switched off in the processes widget's options.
-- **AI agent permission prompts** are opt-in. Codex and Claude Code hooks only post the request to the agent on `127.0.0.1`; the
-  phone can only answer allow or deny for that one request.
+- **AI agent permission prompts** are opt-in. The Codex and Claude Code hooks installed on this computer only post the
+  request to the agent on `127.0.0.1` (Claude Code on other machines, below, posts over the Wi-Fi port); the phone can
+  only answer allow or deny for that one request.
 - **Claude Code on other machines** (opt-in, off by default) uses one key per machine, made by PhoneBox. That key opens
   only Claude Code's three hook addresses on the Wi-Fi port, only as an `Authorization: Bearer` header (never in the
   URL, never from a browser), and only while the switch is on. The phone key and the webhook key never open those
-  addresses, and nothing opens them without a key. The card's machine name comes from the key that matched. See
+  addresses, and nothing opens them without a key. The card's machine name comes from the key that matched. Turning
+  the switch off or removing a machine makes this computer refuse that machine's requests, but its hooks keep sending
+  them until you delete the hook entries and `~/.claude/phonebox-hook.key` on that machine. See
   [Claude Code on other machines](#claude-code-on-other-machines).
 - **OpenCode permission prompts** (opt-in, off by default) are read from OpenCode's background service on `127.0.0.1`,
   with the password OpenCode itself wrote to `~/.local/state/opencode/service.json`; that password never leaves this

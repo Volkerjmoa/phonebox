@@ -44,23 +44,23 @@ public static partial class ClaudeHook
     internal static bool StillAllowed(ClaudeRemoteMachine asked, ClaudeConfig now) =>
         now.RemoteHooks && now.RemoteMachines.Any(m => m.Id == asked.Id && m.Key == asked.Key);
 
-    /// <param name="machine">The remote machine the hook came from (its key's name), or null for this computer: only
+    /// <param name="machine">The remote machine whose key the hook carried, or null for this computer: only
     /// that machine's cards are withdrawn.</param>
-    public static int Continued(JsonElement input, ApprovalStore approvals, string? machine = null)
+    public static int Continued(JsonElement input, ApprovalStore approvals, ClaudeRemoteMachine? machine = null)
     {
         if (input.ValueKind != JsonValueKind.Object) return 0;
         var session = Str(input, "session_id") ?? "";
         if (session.Length == 0) return 0;
         // Stop runs this hook and the reply hook side by side: the reply card the other one is putting up stays
-        if (Str(input, "hook_event_name") == "Stop") return approvals.Withdraw("Claude Code", session, exceptTool: ReplyTitle, machine: machine);
-        if (Str(input, "hook_event_name") != "PostToolUse") return approvals.Withdraw("Claude Code", session, machine: machine);
+        if (Str(input, "hook_event_name") == "Stop") return approvals.Withdraw("Claude Code", session, exceptTool: ReplyTitle, machineId: machine?.Id);
+        if (Str(input, "hook_event_name") != "PostToolUse") return approvals.Withdraw("Claude Code", session, machineId: machine?.Id);
         var tool = Str(input, "tool_name") ?? "a tool";
         var ti = input.TryGetProperty("tool_input", out var t) && t.ValueKind == JsonValueKind.Object ? t : default;
         // the same title and detail DecideAsync put on the card. There is no request id to match: two identical
         // requests pending in one session (parallel identical Bash calls) are both withdrawn here, and the second one
         // is answered in the terminal as usual
         return approvals.Withdraw("Claude Code", session, ToolTitle(tool), tool == "AskUserQuestion" ? QuestionDetail(ti) : Detail(tool, ti),
-            machine: machine);
+            machineId: machine?.Id);
     }
 
     /// <summary>
@@ -73,7 +73,7 @@ public static partial class ClaudeHook
     internal const string ReplyTitle = "Claude finished: reply";
 
     public static async Task<object?> HandleStopAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals, SessionMonitor? sessions,
-        CancellationToken aborted, string? machine = null)
+        CancellationToken aborted, ClaudeRemoteMachine? machine = null)
     {
         var c = cfg.Get().Claude;
         if (!c.ReplyOnStop) return null;
@@ -85,7 +85,7 @@ public static partial class ClaudeHook
     /// <summary>Puts the reply card up and waits for it: the typed reply, or null without one (Done, no phone, the time
     /// ran out). The reply itself is never logged.</summary>
     internal static async Task<string?> AskReplyAsync(JsonElement input, ClaudeConfig c, ApprovalStore approvals, SessionMonitor? sessions,
-        CancellationToken aborted, string? machine = null)
+        CancellationToken aborted, ClaudeRemoteMachine? machine = null)
     {
         if (input.ValueKind != JsonValueKind.Object) return null;
         var sessionId = Str(input, "session_id") ?? "";
@@ -102,16 +102,17 @@ public static partial class ClaudeHook
             : "Claude Code finished its turn. Type what it should do next, or let this card go.";
         var a = new Approval(ApprovalStore.NewId(), "Claude Code", sessionId, project, cwd.Length <= 1000 ? cwd : "…" + cwd[^999..],
             ReplyTitle, detail, null, now, now + Math.Clamp(c.TimeoutSec, 10, 3600) * 1000L, "question", Custom: true, Reply: true,
-            Machine: machine);
+            Machine: machine?.Name, MachineId: machine?.Id);
         var answer = await approvals.AskAsync(a, aborted);
         // Done completes the card with no answer (see ApprovalStore.Decide), so any text here is a reply, even "skip"
         return answer is { Length: > 0 } ? answer : null;
     }
 
     /// <summary>Handles one hook call; returns the JSON for the hook to print, or null for "no decision".</summary>
-    /// <param name="machine">The remote machine the hook came from (its key's name), or null for this computer.</param>
+    /// <param name="machine">The remote machine whose key the hook carried, or null for this computer. Its cards carry
+    /// its name for the phone and its id, which they belong to.</param>
     public static async Task<object?> HandleAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions,
-        CancellationToken aborted, string? machine = null)
+        CancellationToken aborted, ClaudeRemoteMachine? machine = null)
         // a session on another machine is not one this computer watches, so there is no session to look it up by
         => await HandlePermissionAsync(input, cfg, approvals, sessions, aborted, "Claude Code", machine is null ? "claude:" : null,
             allowQuestions: true, answerQuestions: true, machine: machine);
@@ -135,7 +136,7 @@ public static partial class ClaudeHook
     /// <summary>Shared PermissionRequest protocol used by Claude Code, Codex and compatible agents.</summary>
     internal static async Task<object?> HandlePermissionAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals,
         SessionMonitor sessions, CancellationToken aborted, string source, string? sessionPrefix, bool allowQuestions,
-        WorkBuddyConfig? workBuddy = null, bool answerQuestions = false, string? homeDir = null, string? machine = null)
+        WorkBuddyConfig? workBuddy = null, bool answerQuestions = false, string? homeDir = null, ClaudeRemoteMachine? machine = null)
     {
         // Claude Code's and Codex's own switches (Ask on the phone, Only when I am away); Cursor checks its own
         var c = cfg.Get().Claude;
@@ -229,7 +230,7 @@ public static partial class ClaudeHook
     /// </summary>
     internal static async Task<string?> DecideAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals,
         SessionMonitor sessions, CancellationToken aborted, string source, string? sessionPrefix, bool allowQuestions,
-        int? timeoutSec, WorkBuddyConfig? workBuddy, string? homeDir = null, string? machine = null)
+        int? timeoutSec, WorkBuddyConfig? workBuddy, string? homeDir = null, ClaudeRemoteMachine? machine = null)
     {
         if (Card(input, cfg, sessions, source, sessionPrefix, allowQuestions, timeoutSec, homeDir: homeDir, machine: machine) is not { } a) return null;
         // the workspace exactly as sent: on Linux and macOS a trailing space is part of a folder's name
@@ -281,7 +282,7 @@ public static partial class ClaudeHook
     /// </summary>
     internal static async Task<string?> AskQuestionAsync(JsonElement input, ConfigStore cfg, ApprovalStore approvals,
         SessionMonitor sessions, CancellationToken aborted, string source, string? sessionPrefix, ApprovalOption[] choices, bool typed,
-        string? machine = null)
+        ClaudeRemoteMachine? machine = null)
     {
         if (Card(input, cfg, sessions, source, sessionPrefix, allowQuestions: true, null, choices, typed, machine: machine) is not { } a) return null;
         var answer = await approvals.AskAsync(a, aborted);
@@ -345,7 +346,7 @@ public static partial class ClaudeHook
     /// </summary>
     private static Approval? Card(JsonElement input, ConfigStore cfg, SessionMonitor sessions, string source, string? sessionPrefix,
         bool allowQuestions, int? timeoutSec, ApprovalOption[]? choices = null, bool typed = false, string? homeDir = null,
-        string? machine = null)
+        ClaudeRemoteMachine? machine = null)
     {
         if (input.ValueKind != JsonValueKind.Object) return null;
         var c = cfg.Get().Claude;
@@ -368,7 +369,7 @@ public static partial class ClaudeHook
             ti.ValueKind == JsonValueKind.Object ? Str(ti, "description") : null, now, now + Math.Clamp(timeoutSec ?? c.TimeoutSec, 10, 3600) * 1000L,
             question ? "question" : "permission", HighRisk: !question && IsHighRisk(tool),
             Options: question ? choices : null, Custom: question && choices is not null && typed, UntitledProject: untitled,
-            Machine: machine);
+            Machine: machine?.Name, MachineId: machine?.Id);
     }
 
     /// <summary>
