@@ -66,6 +66,7 @@ public sealed partial class ControlDeck : BackgroundService
     private readonly PushStore? _push;
     private readonly AudioControl? _master;
     private readonly IVirtualCamera? _camera;
+    private Task _silenceRecovery = Task.CompletedTask;
     public ControlDeck(ConfigStore config, AudioControl audio, MediaMonitor media, ILogger<ControlDeck> log, SpotifyControl spotify, PlexControl plex, PushStore push, ObsMonitor obs)
         : this(config, CreateNative(audio, media, log), log, null, push, audio, spotify, plex: plex, camera: obs) { }
 
@@ -834,6 +835,7 @@ public sealed partial class ControlDeck : BackgroundService
         });
         try
         {
+            if (silence) await _silenceRecovery.WaitAsync(listening.Token);
             await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token) : null;
             if (!StillWanted()) { response.StatusCode = 403; return; }
             response.ContentType = "application/x-ndjson";
@@ -872,7 +874,7 @@ public sealed partial class ControlDeck : BackgroundService
 
     /// <summary>Restores the computer's default audio sink on Linux if an earlier agent run died while silencing speakers.</summary>
     internal void RecoverSilenceSink() =>
-        _ = Task.Run(async () => { try { await _silenceSink.RecoverOnStartupAsync(); } catch (Exception ex) { _log.LogDebug(ex, "Silence sink recovery failed"); } });
+        _silenceRecovery = Task.Run(async () => { try { await _silenceSink.RecoverOnStartupAsync(); } catch (Exception ex) { _log.LogDebug(ex, "Silence sink recovery failed"); } });
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {

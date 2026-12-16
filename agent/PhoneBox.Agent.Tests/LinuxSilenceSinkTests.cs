@@ -151,6 +151,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         await File.WriteAllTextAsync(RecoveryFile, JsonSerializer.Serialize(saved));
 
         var fake = new FakeSystem { AlivePids = { 4242 } };
+        fake.InputSinks[84] = 72; // stream 84 is still attached to the orphaned virtual sink
         using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
 
         await sink.RecoverOnStartupAsync();
@@ -161,14 +162,101 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.False(File.Exists(RecoveryFile));
     }
 
+    [Fact]
+    public void DisposeIsIdempotent()
+    {
+        var fake = new FakeSystem();
+        var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+        sink.Dispose();
+        sink.Dispose();
+    }
+
+    [Fact]
+    public async Task RejectsAcquireWhenPreviousDefaultCannotBeIdentified()
+    {
+        var fake = new FakeSystem { FailReadDefault = true };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Equal(0, fake.StartCount);
+        Assert.DoesNotContain(fake.Commands, c => c.StartsWith("wpctl set-default", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task RejectsAcquireWhenRecoveryWriteFailsWithoutChangingDefault()
+    {
+        Directory.CreateDirectory(_dir);
+        var blocker = Path.Combine(_dir, "not-a-dir");
+        await File.WriteAllTextAsync(blocker, "x");
+        var badRecoveryPath = Path.Combine(blocker, "listen-silence-recovery.json");
+
+        var fake = new FakeSystem();
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, badRecoveryPath, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.Equal(1, fake.KillCount);
+        Assert.DoesNotContain(fake.Commands, c => c.StartsWith("wpctl set-default", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ReleasePreservesPerAppRouteChangedDuringLease()
+    {
+        var fake = new FakeSystem();
+        fake.InputSinks[85] = 57; // second stream also on speakers initially
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        var lease = await sink.AcquireAsync(CancellationToken.None);
+        Assert.Equal(72, fake.InputSinks[84]);
+        Assert.Equal(72, fake.InputSinks[85]);
+
+        // While listening, user explicitly routes stream 84 to headphones (63); stream 85 stays on virtual sink (72).
+        fake.InputSinks[84] = 63;
+
+        await lease.DisposeAsync();
+        Assert.Equal(63, fake.InputSinks[84]); // preserved!
+        Assert.Equal(57, fake.InputSinks[85]); // restored!
+        Assert.DoesNotContain("pactl move-sink-input 84 alsa_output.speakers", fake.Commands);
+        Assert.Contains("pactl move-sink-input 85 alsa_output.speakers", fake.Commands);
+    }
+
+    [Fact]
+    public async Task ReleaseKeepsRecoveryStateWhenRestoreFailsAndRetriesOnNextAcquire()
+    {
+        var fake = new FakeSystem();
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        var lease = await sink.AcquireAsync(CancellationToken.None);
+
+        // Simulate transient failure restoring default sink (both wpctl and pactl fail).
+        fake.FailRestoreDefault = true;
+        await lease.DisposeAsync();
+
+        // Recovery file must remain on disk and orphan must not be silently forgotten.
+        Assert.True(File.Exists(RecoveryFile));
+        Assert.Equal(0, fake.KillCount);
+
+        // Still failing -> new Acquire refuses to overwrite recovery state.
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+        Assert.True(File.Exists(RecoveryFile));
+
+        // Once PipeWire recovers, next Acquire finishes prior restoration first and then acquires cleanly.
+        fake.FailRestoreDefault = false;
+        await using var lease2 = await sink.AcquireAsync(CancellationToken.None);
+        Assert.Equal(1, fake.KillCount); // previous orphan killed during retry
+        Assert.Equal(2, fake.StartCount); // new sink started cleanly
+    }
+
     private sealed class FakeSystem : ISilenceSinkSystem
     {
         public bool IsLinux => true;
         public bool FailSetDefault { get; init; }
+        public bool FailReadDefault { get; init; }
+        public bool FailRestoreDefault { get; set; }
         public int StartCount { get; private set; }
         public int KillCount { get; private set; }
         public HashSet<int> AlivePids { get; } = [];
         public List<string> Commands { get; } = [];
+        public Dictionary<int, int> InputSinks { get; } = new() { [84] = 57, [91] = 63 };
         private bool _defaultIsVirtual;
 
         public bool Has(string tool) => true;
@@ -179,14 +267,40 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             Commands.Add(cmd);
 
             if (tool == "wpctl" && args is ["inspect", "@DEFAULT_AUDIO_SINK@"])
+            {
+                if (FailReadDefault) return Task.FromResult<string?>(null);
                 return Task.FromResult<string?>(_defaultIsVirtual
                     ? "id 72, type PipeWire:Interface:Node\n    node.name = \"phonebox-phone-audio\""
                     : "id 57, type PipeWire:Interface:Node\n    node.name = \"alsa_output.speakers\"");
+            }
 
             if (tool == "wpctl" && args is ["set-default", var target])
             {
                 if (target == "72" && FailSetDefault) return Task.FromResult<string?>(null);
+                if (target != "72" && FailRestoreDefault) return Task.FromResult<string?>(null);
                 _defaultIsVirtual = target == "72";
+                return Task.FromResult<string?>("");
+            }
+
+            if (tool == "pactl" && args is ["set-default-sink", var sinkName])
+            {
+                if (FailRestoreDefault) return Task.FromResult<string?>(null);
+                _defaultIsVirtual = sinkName == LinuxSilenceSink.SinkNodeName;
+                return Task.FromResult<string?>("");
+            }
+
+            if (tool == "pactl" && args is ["move-sink-input", var inputStr, var destSink])
+            {
+                if (int.TryParse(inputStr, out var inputId))
+                {
+                    InputSinks[inputId] = destSink switch
+                    {
+                        LinuxSilenceSink.SinkNodeName => 72,
+                        "alsa_output.speakers" => 57,
+                        "alsa_output.headphones" => 63,
+                        _ => InputSinks.GetValueOrDefault(inputId, 57),
+                    };
+                }
                 return Task.FromResult<string?>("");
             }
 
@@ -199,15 +313,22 @@ public sealed class LinuxSilenceSinkTests : IDisposable
                     """);
 
             if (tool == "pactl" && args is ["info"])
+            {
+                if (FailReadDefault) return Task.FromResult<string?>(null);
                 return Task.FromResult<string?>(_defaultIsVirtual
                     ? "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: phonebox-phone-audio\n"
                     : "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: alsa_output.speakers\n");
+            }
 
             if (tool == "pactl" && args is ["list", "short", "sinks"])
-                return Task.FromResult<string?>("57\talsa_output.speakers\tPipeWire\n63\talsa_output.headphones\tPipeWire\n");
+            {
+                var lines = "57\talsa_output.speakers\tPipeWire\n63\talsa_output.headphones\tPipeWire\n";
+                if (AlivePids.Count > 0) lines += "72\tphonebox-phone-audio\tPipeWire\n";
+                return Task.FromResult<string?>(lines);
+            }
 
             if (tool == "pactl" && args is ["list", "short", "sink-inputs"])
-                return Task.FromResult<string?>("84\t57\t1\tPipeWire\n91\t63\t2\tPipeWire\n");
+                return Task.FromResult<string?>(string.Join('\n', InputSinks.Select(kv => $"{kv.Key}\t{kv.Value}\t1\tPipeWire")) + "\n");
 
             return Task.FromResult<string?>("");
         }

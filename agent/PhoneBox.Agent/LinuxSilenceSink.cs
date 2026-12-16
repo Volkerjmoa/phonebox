@@ -164,6 +164,7 @@ internal sealed class LinuxSilenceSink : IDisposable
     private string? _previousSinkName;
     private List<int> _movedInputs = [];
     private bool _disposed;
+    private int _disposeStarted;
 
     internal sealed record RecoveryState(int Pid, long? StartTime, int? PreviousSinkId, string? PreviousSinkName, List<int> MovedInputs);
 
@@ -189,6 +190,7 @@ internal sealed class LinuxSilenceSink : IDisposable
         if (!Supported)
             throw new ListenDeviceUnavailableException(new InvalidOperationException("Silencing speakers requires PipeWire (pw-cat, wpctl, pw-dump) on Linux."));
 
+        ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposeStarted) != 0, this);
         await _gate.WaitAsync(ct);
         try
         {
@@ -199,23 +201,39 @@ internal sealed class LinuxSilenceSink : IDisposable
                 return new Lease(this);
             }
 
+            // If a prior release failed to restore, retry before starting a new lease so recovery state is never overwritten.
+            if (HasPendingRestoreState())
+            {
+                var cleaned = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, restoreDefault: true);
+                if (!cleaned)
+                    throw new ListenDeviceUnavailableException(new InvalidOperationException("Previous audio output restoration is still pending."));
+                ClearInMemoryState();
+            }
+
             var (origId, origName) = await ReadDefaultSinkAsync(ct);
+            if (origId is null && string.IsNullOrEmpty(origName))
+                throw new ListenDeviceUnavailableException(new InvalidOperationException("Cannot identify the current default PipeWire sink."));
+
             var started = _sys.StartVirtualSink(SinkNodeName, SinkDescription)
                 ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to start PipeWire virtual sink."));
 
             var pid = started.Pid;
             var startTime = started.StartTime;
             var moved = new List<int>();
+            var defaultChanged = false;
+            var recoveryWritten = false;
             try
             {
                 var virtualId = await WaitForSinkNodeIdAsync(SinkNodeName, ct)
                     ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("PipeWire virtual sink did not appear."));
 
                 // Persist recovery state before modifying the system default so even an immediate SIGKILL can recover.
-                SaveRecovery(new RecoveryState(pid, startTime, origId, origName, moved));
+                SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved));
+                recoveryWritten = true;
 
                 if (await _sys.RunAsync("wpctl", ct, "set-default", virtualId.ToString()) is null)
                     throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to set PipeWire virtual sink as default."));
+                defaultChanged = true;
 
                 await _sys.RunAsync("wpctl", ct, "set-mute", virtualId.ToString(), "0");
                 await _sys.RunAsync("wpctl", ct, "set-volume", virtualId.ToString(), "1.0");
@@ -231,7 +249,7 @@ internal sealed class LinuxSilenceSink : IDisposable
                         if (await _sys.RunAsync("pactl", ct, "move-sink-input", inputId.ToString(), SinkNodeName) is not null)
                             moved.Add(inputId);
                     }
-                    if (moved.Count > 0) SaveRecovery(new RecoveryState(pid, startTime, origId, origName, moved));
+                    if (moved.Count > 0) SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved));
                     await WaitForPulseDefaultAsync(SinkNodeName, ct);
                 }
 
@@ -247,7 +265,16 @@ internal sealed class LinuxSilenceSink : IDisposable
             }
             catch
             {
-                await RestoreAndCleanupLockedAsync(pid, startTime, origId, origName, moved);
+                var restored = await RestoreAndCleanupLockedAsync(pid, startTime, origId, origName, moved,
+                    restoreDefault: defaultChanged, deleteRecovery: recoveryWritten);
+                if (!restored && defaultChanged)
+                {
+                    _sinkPid = pid;
+                    _sinkStartTime = startTime;
+                    _previousSinkId = origId;
+                    _previousSinkName = origName;
+                    _movedInputs = moved;
+                }
                 throw;
             }
         }
@@ -259,23 +286,15 @@ internal sealed class LinuxSilenceSink : IDisposable
 
     private async Task ReleaseAsync()
     {
+        if (Volatile.Read(ref _disposeStarted) != 0) return;
         try { await _gate.WaitAsync(CancellationToken.None); }
         catch (ObjectDisposedException) { return; }
         try
         {
-            if (_refCount <= 0) return;
+            if (_disposed || _refCount <= 0) return;
             if (--_refCount > 0) return;
-            var pid = _sinkPid;
-            var startTime = _sinkStartTime;
-            var prevId = _previousSinkId;
-            var prevName = _previousSinkName;
-            var moved = _movedInputs;
-            _sinkPid = null;
-            _sinkStartTime = null;
-            _previousSinkId = null;
-            _previousSinkName = null;
-            _movedInputs = [];
-            await RestoreAndCleanupLockedAsync(pid, startTime, prevId, prevName, moved);
+            var restored = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, restoreDefault: true);
+            if (restored) ClearInMemoryState();
         }
         finally
         {
@@ -289,8 +308,9 @@ internal sealed class LinuxSilenceSink : IDisposable
     /// </summary>
     public async Task RecoverOnStartupAsync(CancellationToken ct = default)
     {
-        if (!Supported) return;
-        await _gate.WaitAsync(ct);
+        if (!Supported || Volatile.Read(ref _disposeStarted) != 0) return;
+        try { await _gate.WaitAsync(ct); }
+        catch (ObjectDisposedException) { return; }
         try
         {
             if (_refCount > 0 || _disposed) return;
@@ -299,7 +319,8 @@ internal sealed class LinuxSilenceSink : IDisposable
             {
                 _log.LogWarning("recovering computer audio output after unclean shutdown (previous sink {Id}/{Name})",
                     saved.PreviousSinkId, saved.PreviousSinkName);
-                await RestoreAndCleanupLockedAsync(saved.Pid, saved.StartTime, saved.PreviousSinkId, saved.PreviousSinkName, saved.MovedInputs);
+                var moved = new List<int>(saved.MovedInputs ?? []);
+                await RestoreAndCleanupLockedAsync(saved.Pid, saved.StartTime, saved.PreviousSinkId, saved.PreviousSinkName, moved, restoreDefault: true);
                 return;
             }
 
@@ -321,30 +342,84 @@ internal sealed class LinuxSilenceSink : IDisposable
         }
         finally
         {
-            _gate.Release();
+            try { _gate.Release(); } catch (ObjectDisposedException) { }
         }
     }
 
-    private async Task RestoreAndCleanupLockedAsync(int? pid, long? startTime, int? prevId, string? prevName, IReadOnlyList<int> moved)
-    {
-        if (prevId is { } id)
-            await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", id.ToString());
-        else if (!string.IsNullOrEmpty(prevName) && _sys.Has("pactl"))
-            await _sys.RunAsync("pactl", CancellationToken.None, "set-default-sink", prevName);
+    private bool HasPendingRestoreState() =>
+        _sinkPid is not null || _previousSinkId is not null || !string.IsNullOrEmpty(_previousSinkName) || _movedInputs.Count > 0;
 
-        // Move back only the specific streams we moved, leaving any streams routed elsewhere untouched.
-        if (!string.IsNullOrEmpty(prevName) && moved.Count > 0 && _sys.Has("pactl"))
+    private void ClearInMemoryState()
+    {
+        _sinkPid = null;
+        _sinkStartTime = null;
+        _previousSinkId = null;
+        _previousSinkName = null;
+        _movedInputs = [];
+    }
+
+    private async Task<bool> RestoreAndCleanupLockedAsync(int? pid, long? startTime, int? prevId, string? prevName, List<int> moved, bool restoreDefault = true, bool deleteRecovery = true)
+    {
+        var defaultOk = true;
+        if (restoreDefault && (prevId is not null || !string.IsNullOrEmpty(prevName)))
         {
-            foreach (var inputId in moved)
-                await _sys.RunAsync("pactl", CancellationToken.None, "move-sink-input", inputId.ToString(), prevName);
+            defaultOk = false;
+            if (prevId is { } id && await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", id.ToString()) is not null)
+                defaultOk = true;
+            if (!defaultOk && !string.IsNullOrEmpty(prevName) && _sys.Has("pactl")
+                && await _sys.RunAsync("pactl", CancellationToken.None, "set-default-sink", prevName) is not null)
+                defaultOk = true;
         }
 
-        if (pid is { } p && _sys.IsOurSinkProcess(p, SinkNodeName, startTime))
-            _sys.Kill(p);
+        // Move back only the specific streams we moved that are still routed to our virtual sink,
+        // preserving any per-app route the user changed explicitly while listening.
+        var streamsOk = true;
+        var remainingMoved = new List<int>();
+        if (!string.IsNullOrEmpty(prevName) && moved.Count > 0 && _sys.Has("pactl"))
+        {
+            var sinksShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sinks");
+            var inputsShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sink-inputs");
+            if (sinksShort is null || inputsShort is null)
+            {
+                streamsOk = false;
+                remainingMoved.AddRange(moved);
+            }
+            else
+            {
+                var stillOnVirtual = new HashSet<int>(FilterSinkInputsOnSink(sinksShort, inputsShort, SinkNodeName));
+                foreach (var inputId in moved)
+                {
+                    if (!stillOnVirtual.Contains(inputId)) continue;
+                    if (await _sys.RunAsync("pactl", CancellationToken.None, "move-sink-input", inputId.ToString(), prevName) is null)
+                    {
+                        streamsOk = false;
+                        remainingMoved.Add(inputId);
+                    }
+                }
+            }
+        }
 
-        DeleteRecovery();
-        if (prevId is not null || !string.IsNullOrEmpty(prevName))
-            _log.LogInformation("listen silence sink stopped; restored computer sink {PrevId}/{PrevName}", prevId, prevName);
+        var allRestored = defaultOk && streamsOk;
+        if (allRestored)
+        {
+            if (pid is { } p && _sys.IsOurSinkProcess(p, SinkNodeName, startTime))
+                _sys.Kill(p);
+            if (deleteRecovery) DeleteRecovery();
+            if (restoreDefault && (prevId is not null || !string.IsNullOrEmpty(prevName)))
+                _log.LogInformation("listen silence sink stopped; restored computer sink {PrevId}/{PrevName}", prevId, prevName);
+            return true;
+        }
+
+        // Keep recovery state on disk and update remaining streams so a later retry or next startup can finish restoring.
+        moved.Clear();
+        moved.AddRange(remainingMoved);
+        if (deleteRecovery && pid is { } activePid)
+        {
+            try { SaveRecovery(new RecoveryState(activePid, startTime, prevId, prevName, remainingMoved)); }
+            catch (Exception ex) { _log.LogDebug(ex, "failed to update silence sink recovery file"); }
+        }
+        _log.LogWarning("listen silence sink restoration incomplete (defaultOk={DefaultOk}, streamsOk={StreamsOk}); retaining recovery state", defaultOk, streamsOk);
+        return false;
     }
 
     private async Task<(int? Id, string? Name)> ReadDefaultSinkAsync(CancellationToken ct)
@@ -386,17 +461,30 @@ internal sealed class LinuxSilenceSink : IDisposable
         }
     }
 
+    private void SaveRecoveryOrThrow(RecoveryState state)
+    {
+        try { SaveRecovery(state); }
+        catch (Exception ex)
+        {
+            throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to persist PipeWire recovery state.", ex));
+        }
+    }
+
     private void SaveRecovery(RecoveryState state)
     {
+        var dir = Path.GetDirectoryName(_recoveryPath);
+        if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
+        var tmp = _recoveryPath + ".tmp";
         try
         {
-            var dir = Path.GetDirectoryName(_recoveryPath);
-            if (!string.IsNullOrEmpty(dir)) Directory.CreateDirectory(dir);
-            var tmp = _recoveryPath + ".tmp";
             File.WriteAllText(tmp, JsonSerializer.Serialize(state));
             File.Move(tmp, _recoveryPath, overwrite: true);
         }
-        catch { }
+        catch
+        {
+            try { if (File.Exists(tmp)) File.Delete(tmp); } catch { }
+            throw;
+        }
     }
 
     private RecoveryState? LoadRecovery()
@@ -521,25 +609,16 @@ internal sealed class LinuxSilenceSink : IDisposable
 
     public void Dispose()
     {
+        if (Interlocked.Exchange(ref _disposeStarted, 1) != 0) return;
         _gate.Wait();
         try
         {
-            if (_disposed) return;
             _disposed = true;
-            if (_refCount > 0 || _sinkPid is not null)
+            if (_refCount > 0 || HasPendingRestoreState())
             {
-                var pid = _sinkPid;
-                var startTime = _sinkStartTime;
-                var prevId = _previousSinkId;
-                var prevName = _previousSinkName;
-                var moved = _movedInputs;
                 _refCount = 0;
-                _sinkPid = null;
-                _sinkStartTime = null;
-                _previousSinkId = null;
-                _previousSinkName = null;
-                _movedInputs = [];
-                RestoreAndCleanupLockedAsync(pid, startTime, prevId, prevName, moved).GetAwaiter().GetResult();
+                var restored = RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, restoreDefault: true).GetAwaiter().GetResult();
+                if (restored) ClearInMemoryState();
             }
         }
         finally

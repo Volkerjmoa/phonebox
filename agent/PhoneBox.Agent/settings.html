@@ -7903,7 +7903,10 @@ async function loadInfo() {
     pill.querySelector('span').textContent = i.connected ? t('s.conn.connected') + (i.via ? ' · ' + i.via : '') : t('s.conn.notConnected');
     const osBefore = osName;
     osName = i.os || 'windows';
-    if (osName !== osBefore && $('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
+    if (osName !== osBefore) {
+      if ($('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
+      if (selWidget >= 0) renderInspector(); // widget options such as silenceSpeakers are per system
+    }
     $('codexMcp').hidden = i.os !== 'windows';
     $('lhmHelp').hidden = osName !== 'windows';
     $('mediaArtworkCard').hidden = osName !== 'linux';
