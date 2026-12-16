@@ -939,6 +939,20 @@ public sealed class AntigravityTests
         Assert.Equal("usage exited with 3", read.Why);
     }
 
+    [Theory]
+    [InlineData("{\"status\":\"ERROR\",\"command\":{\"name\":\"private-marker\"}}", "usage reply status was not SUCCESS")]
+    [InlineData("{\"status\":\"SUCCESS\",\"command\":{\"name\":\"private-marker\"}}", "usage reply command was not usage")]
+    public async Task AnInvalidReplyEnvelopeGivesAFixedReasonNeverItsText(string reply, string why)
+    {
+        var read = await QuotaMonitor.ReadAntigravityCliOutcomeAsync("agy", CancellationToken.None, (start, _, _) =>
+            Task.FromResult(start.ArgumentList.Contains("--version")
+                ? new ToolProcess.Result(0, "1.5.31", "")
+                : new ToolProcess.Result(0, reply, "")), signedIn: true);
+        Assert.Equal(QuotaMonitor.AntigravityCliOutcome.Unavailable, read.Outcome);
+        Assert.Equal(why, read.Why);
+        Assert.DoesNotContain("private-marker", read.Why);
+    }
+
     [Fact]
     public async Task NoStoredSignInIsNotSignedInWithoutRunningAgy()
     {

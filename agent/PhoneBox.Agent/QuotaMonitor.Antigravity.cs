@@ -470,7 +470,7 @@ public sealed partial class QuotaMonitor
                 Str(doc.RootElement, "status") != "SUCCESS" && IsAntigravityAuthPrompt(result.Output, allowJson: true)
                     ? AntigravityCliOutcome.AuthRequired
                     : AntigravityCliOutcome.Unavailable,
-                null, $"usage reply status {Str(doc.RootElement, "status") ?? "missing"}, command {Str(AntigravityProp(doc.RootElement, "command"), "name") ?? "missing"}");
+                null, Str(doc.RootElement, "status") != "SUCCESS" ? "usage reply status was not SUCCESS" : "usage reply command was not usage");
         // a usage reply without a quota in use (none, or all paused)
         return new AntigravityCliRead(AntigravityCliOutcome.Unavailable, null, "usage reply held no measurable bucket");
     }
