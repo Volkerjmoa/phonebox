@@ -151,3 +151,20 @@ test('in the list a server button is described by its state, and Stopping keeps 
   await expect(focused).toHaveAccessibleName('Start Web dev server');
   await expect(focused).toHaveAccessibleDescription('Stopped');
 });
+
+test('options that name each other in a loop (a plugin may define one) do not hang the editor', async ({ page }) => {
+  await page.goto('/settings/#pages');
+  await page.waitForFunction(() => typeof optionShown === 'function');
+  const shown = (values) => page.evaluate((values) => {
+    const d = { options: [
+      { key: 'a', type: 'bool', default: true, showWhen: { key: 'b', is: true } },
+      { key: 'b', type: 'bool', default: true, showWhen: { key: 'a', is: true } },
+      { key: 'c', type: 'bool', default: false, showWhen: { key: 'a', is: true } },
+    ] };
+    return d.options.map((o) => optionShown({ type: 'plugin', options: values }, d, o));
+  }, values);
+  // the loop is cut, so each call returns; past the cut only the values count
+  expect(await shown({ a: true, b: true })).toEqual([true, true, true]);
+  // a needs b (off), so it hides, and b and c hang off the hidden a
+  expect(await shown({ a: true, b: false })).toEqual([false, false, false]);
+});
