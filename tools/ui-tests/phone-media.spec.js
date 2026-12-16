@@ -779,3 +779,29 @@ test('child lostpointercapture does not cancel an armed player drag, and releasi
   });
   expect(await page.evaluate(() => window.__orderedPlayers)).toEqual([['deezer.android.app', 'com.amazon.mp3', 'com.spotify.music']]);
 });
+
+test('returning from pause while offline redraws the phone player bar when the saved order changed', async ({ page }) => {
+  const players = [
+    { pkg: 'com.amazon.mp3', name: 'Amazon Music', playing: false, paused: false, selected: false, pinned: false },
+    { pkg: 'com.spotify.music', name: 'Spotify', playing: false, paused: false, selected: false, pinned: false },
+    { pkg: 'deezer.android.app', name: 'Deezer', playing: false, paused: false, selected: false, pinned: false },
+  ];
+  await open(page, null, PAGES, players);
+  await frame(page, null);
+  await page.locator('.m-swap').first().click();
+
+  const btns = page.locator('.m-phone-players .m-pbtn');
+  const orderNow = () => btns.evaluateAll((els) => els.map((el) => el.dataset.pkg));
+  expect(await orderNow()).toEqual(['com.amazon.mp3', 'com.spotify.music', 'deezer.android.app']);
+
+  // Simulate computer offline and a reorder saved in BridgePlayersCard while the panel is paused.
+  await page.evaluate(async () => {
+    const main = await import('/panel/main.js');
+    main.setOnline(false);
+    window.__players = [window.__players[2], window.__players[0], window.__players[1]];
+    window.onAppPause(false);
+    window.onPhoneMedia('null');
+  });
+
+  await expect.poll(orderNow).toEqual(['deezer.android.app', 'com.amazon.mp3', 'com.spotify.music']);
+});

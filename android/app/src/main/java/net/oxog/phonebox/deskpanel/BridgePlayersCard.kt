@@ -109,7 +109,7 @@ class BridgePlayersCard(private val activity: Activity, private val theme: Bridg
     private fun render(hasCustomOrder: Boolean) {
         list.removeAllViews()
         empty.visibility = if (items.isEmpty()) View.VISIBLE else View.GONE
-        resetButton.visibility = if (hasCustomOrder && items.size > 1) View.VISIBLE else View.GONE
+        resetButton.visibility = if (hasCustomOrder) View.VISIBLE else View.GONE
         val canReorder = items.size > 1
         items.forEachIndexed { index, item ->
             list.addView(buildRow(index, item, canReorder))

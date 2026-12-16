@@ -1508,11 +1508,12 @@ export function effectiveMedia(fromAgentState, fresh = true) {
   return r.media;
 }
 export const phoneMediaControl = (action, ms) => { try { return !!bridge?.phoneMediaControl?.(action, ms || 0); } catch (_) { return false; } };
-let phonePlayersAt = -1e9, phonePlayersNow = [];
+let phonePlayersAt = -1e9, phonePlayersNow = [], phonePlayersRead = false;
 const phonePlayerIcons = new Map();
 export const phoneMediaPlayers = () => {
   const now = performance.now();
   if (now - phonePlayersAt < 3000 && now >= phonePlayersAt) return phonePlayersNow;
+  phonePlayersRead = true;
   try {
     const j = bridge?.phoneMediaPlayers?.();
     const parsed = j ? JSON.parse(j) : [];
@@ -1521,6 +1522,13 @@ export const phoneMediaPlayers = () => {
   phonePlayersAt = now;
   return phonePlayersNow;
 };
+function refreshPhonePlayersOnWake() {
+  if (!phonePlayersRead || !bridge?.phoneMediaPlayers) return;
+  const sig = (list) => list.map((p) => `${p.pkg}:${p.name || ''}:${p.playing ? 1 : 0}:${p.paused ? 1 : 0}:${p.selected ? 1 : 0}:${p.pinned ? 1 : 0}`).join('\n');
+  const prev = sig(phonePlayersNow);
+  phonePlayersAt = -1e9;
+  if (sig(phoneMediaPlayers()) !== prev) emit('state');
+}
 export const phoneMediaPlayerIcon = (pkg) => {
   if (!pkg) return '';
   if (phonePlayerIcons.has(pkg)) return phonePlayerIcons.get(pkg);
@@ -5085,6 +5093,7 @@ document.addEventListener('visibilitychange', () => {
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {
+  refreshPhonePlayersOnWake();
   if (!online) return;
   loadConfig(); loadPush(); loadApprovals();
   watchMedia(true);
