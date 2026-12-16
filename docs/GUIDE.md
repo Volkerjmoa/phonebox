@@ -35,6 +35,10 @@ choose **Mute only** under **Layout**. It fits a 2×2 tile and shows the selecte
 **Device** blank to follow the computer's default microphone, or choose a specific input. You can also switch
 the Microphone widget on the **Audio deck** template to this layout.
 
+To give each output a picture, select **Output selection** in **Settings → Pages**. Under **Devices to show**,
+use the icon button beside an output to pick a built-in icon or upload a PNG, WEBP or SVG (up to 512 KB).
+Leave the boxes unticked to keep showing all devices. Save to see the icons alongside the labels.
+
 The audio device list, microphone controls, per-application volume, balance and switching the default device use
 Windows Core Audio on Windows and `pactl` on Linux (PulseAudio, or PipeWire through pipewire-pulse); on macOS, and on
 Linux without `pactl`, the deck controls the system output's volume and mute and the media player, and those widgets
@@ -111,7 +115,7 @@ The default **Bytes per second** shows the same rate as 22 KB/s. The minimum net
 |---|---|
 | **Time** | Clock (with status line and weather) · Analog clock (any time zone) · **Word clock** · World clocks · Calendar · **Next up** · Time progress (day / week / month / year) · Countdown · **Prayer times** (offline daily Islamic prayer times with live countdown) · Pomodoro · **Focus history** · Quick timer · Stopwatch · **Next alarm** (the phone's next alarm, the one in the status bar, with a countdown; tap to open it in the app that set it; phone app only) |
 | **Weather & sky** | Weather · Forecast (hourly / 7 days) · Sun & moon (daylight left, UV, moon phase) · **Moon** · Air quality (European AQI, PM2.5, PM10, O₃, NO₂) |
-| **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
+| **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile (**Show the model and more sensors**, off by default: a CPU or GPU tile names the model in its label and shows temperature and power below it, the GPU tile also the fan, memory and clock) · Gauge · Chart · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
 | **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
 | **Personal** | **Agenda** (Google / Outlook / iCloud calendars) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
 | **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
@@ -276,12 +280,12 @@ of the time, for example a reminder that should replace a CPU stat only while so
 shows a web page by address gets no `phonebox` object, so it cannot ask, and its settings do not offer the option.
 Outside a stack, the call does nothing.
 
-**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json`.
+**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
 The CodexBar template and quota widget can show every provider reported by the CLI, with configurable provider rotation.
 An optional cost overview shows the last 30 days of spend and tokens; it is off by default.
 Local Claude, Codex, Antigravity, Grok and Ollama sources keep refreshing when CodexBar is absent, fails, or reports stale data. General settings
 provide defaults; a widget's own options override them, including an empty provider selection.
-Install a compatible CLI from [CodexBar](https://github.com/steipete/CodexBar) if available for your system.
+Install a compatible CLI from [CodexBar](https://github.com/steipete/CodexBar) or [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) if available for your system.
 PhoneBox uses native local sources when no compatible CLI is installed.
 
 **Which providers show** is set once in **Settings › General › AI quotas & CodexBar › Tracked AI services** (all on by
@@ -956,13 +960,19 @@ MCP client ask one question on the paired phone. It works independently of the C
 
 1. In the same settings, turn on **Ask on the phone** and **Allow local apps to ask questions via
    ask_on_phone**. To allow answers outside the choices, also enable typed replies. Save your settings.
-2. Click **Copy private MCP address** to create the installation key. The copied address includes the
-   key. You can use the full address in a trusted Streamable HTTP client, but it may appear in that
-   client's server list.
+2. **Codex CLI 0.174.0 or later.** Older versions can rewrite unrelated MCP entries, so use manual
+   setup with those versions. Expand **Manage Codex MCP** to check the `phonebox` entry in your local
+   CLI profile. Click **Install MCP**. PhoneBox creates the key beside its config if needed and
+   runs `codex mcp add` with the settings port and `--bearer-token-env-var PHONEBOX_MCP_KEY`.
+   Only the variable name goes into the profile. This keeps the key out of process arguments, the
+   URL and `codex mcp list`. If you set `CODEX_HOME`, use the same **absolute path** for PhoneBox
+   and Codex. They can start in different working directories, so a relative path can select
+   different profiles.
 
-   For Codex CLI, keep the key out of the URL and `codex mcp list` by using a
-   [bearer token](https://developers.openai.com/codex/mcp/). Add or update this entry in your user
-   `config.toml`. Use your settings port in place of `8765` if different.
+   **Manual setup.** Click **Copy private MCP address** to create the key. The copied address
+   includes the key. A trusted Streamable HTTP client can use it, but may show it in its server list.
+   For manual Codex setup with a [bearer token](https://developers.openai.com/codex/mcp/), use this
+   entry in your user `config.toml`. Replace `8765` with your settings port if different.
 
    ```toml
    [mcp_servers.phonebox]
@@ -970,8 +980,9 @@ MCP client ask one question on the paired phone. It works independently of the C
    bearer_token_env_var = "PHONEBOX_MCP_KEY"
    ```
 
-   In a new PowerShell window, load the key and launch Codex. If you start PhoneBox with `--config`,
-   read the key beside that config instead. Programs started from this window can inherit the key.
+3. **Start Codex.** For either bearer setup, load the key in a new PowerShell window and launch Codex
+   there. Repeat this in each new shell. If you start PhoneBox with `--config`, read the key beside
+   that config instead. Programs started from this window can inherit the key.
 
    ```powershell
    $env:PHONEBOX_MCP_KEY = Get-Content -Raw -LiteralPath "$env:APPDATA\PhoneBox\codex-mcp.key"
@@ -982,13 +993,19 @@ MCP client ask one question on the paired phone. It works independently of the C
    with both are rejected. After changing the settings port, copy the address again and update the
    client URL. For bearer authentication, keep only the part before `?key=`.
 
-3. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
+4. If **Only when I am away from the PC** is on, turn it off and save before testing, or leave the
    keyboard and mouse idle for a full minute before the tool runs. Otherwise the question stays in chat.
    Try “Use ask_on_phone to ask whether I prefer a grid or a list.” The **Local MCP** card is a
    question only. Choose one of up to six answers or type a reply if enabled. Existing chat questions
    stay in chat. The tool cannot grant permissions. On skip, timeout (at most 50 seconds), another
    pending MCP question or no connected phone, the client is asked to continue in chat. For 10 seconds
    after a skip or timeout, further MCP questions also stay in chat so the phone can stay quiet.
+
+**Remove MCP** runs `codex mcp remove phonebox` after confirmation, even with questions off. It removes
+the matching entry and its settings, including options such as `required` that the CLI may not show.
+Review any manual changes before confirming. The key stays in place
+for other clients. PhoneBox leaves disabled or conflicting entries alone. If you changed the port, used
+a private URL, or customized the entry, check your Codex profile manually. Avoid editing it during setup.
 
 Treat the key and the full copied address like passwords. The client gets the reply and may save or forward it.
 Never enter secrets. To stop new requests, switch off MCP questions and save. If the key leaked,

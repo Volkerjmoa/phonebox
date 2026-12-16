@@ -844,6 +844,17 @@ export function ringSvg(pct, elapsed) {
 
 // ---------------------------------------------------------------- metrics (stat, gauge, chart widgets)
 export const shortCpu = (n) => (n || '').replace(/^(AMD|Intel\(R\))\s*/, '').split(' ').slice(0, 4).join(' ');
+/**
+ * A CPU's model without the vendor, trademarks, built-in graphics and filler: "Core i7-12700K" from "12th Gen Intel(R) Core(TM) i7-12700K",
+ * "Core i7-9700K" from "Intel(R) Core(TM) i7-9700K CPU @ 3.60GHz", "Ryzen 9 7950X" from "AMD Ryzen 9 7950X 16-Core Processor".
+ */
+export const cpuModel = (n) => (n || '')
+  .replace(/\((TM|R)\)/gi, ' ')
+  .replace(/\b\d+(st|nd|rd|th) Gen\b/gi, ' ')
+  .replace(/\s*@\s*[\d.]+\s*GHz/gi, ' ')
+  .replace(/\b(with|w\/)\s*Radeon\b.*$/i, ' ')
+  .replace(/\b(AMD|Intel|CPU|Processor|\d+-Core)\b/gi, ' ')
+  .replace(/\s+/g, ' ').trim();
 export const gpuOf = (s) => s?.pc?.gpu;
 /** All GPUs, main one first (older agents only send pc.gpu). */
 export const gpusOf = (s) => (s?.pc?.gpus?.length ? s.pc.gpus : s?.pc?.gpu ? [s.pc.gpu] : []);
@@ -862,6 +873,11 @@ export function gpuMem(g) {
 const memText = (m) => `${r1(m.used)} / ${Math.round(m.total)} ${tp('GB')}`;
 /** Board power: watts when a sensor gives them, otherwise the share of the power limit Windows reports. */
 export const gpuPower = (g) => (g?.power != null ? `${Math.round(g.power)} ${tp("W")}` : g?.powerPct != null ? tpv('{n}% power', { n: Math.round(g.powerPct) }) : null);
+/** The fan: its duty in percent when the card reports one, otherwise its speed. */
+export const gpuFan = (g) => (g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null);
+/** The CPU's temperature and power, as far as the computer reports them ("" without either). */
+export const cpuSensors = (pc) => [pc?.cpuTemp != null ? `${Math.round(pc.cpuTemp)}°C` : null,
+  pc?.cpuPower != null ? `${Math.round(pc.cpuPower)} ${tp('W')}` : null].filter(Boolean).join(' · ');
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
 export const METRICS = {
@@ -900,7 +916,7 @@ export const METRICS = {
       const g = gpuOf(s);
       if (!g) return tp('No GPU data');
       const detail = [g.hotSpot != null ? tpv('Hot spot {n}°', { n: Math.round(g.hotSpot) }) : null,
-        g.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null,
+        gpuFan(g),
         g.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
       return detail.length ? detail.join(' · ') : (g.temp != null ? tp('Temperature') : tp('No GPU data'));
     } },
@@ -1213,7 +1229,7 @@ function holdToRun(b, tap, hold) {
 /** Shows another shortcut's face on a key: a cycle key shows the key that ran last, with its icon (emoji, program icon or
  *  upload) and name; the key's own picture is taken off. Shown with the key's own shortcut it restores the key's face. */
 export function setKeyFace(b, s, cover = false) {
-  b._shortcutIconAttempt = null;
+  b._panelPictureAttempt = null;
   b.dataset.face = s.id === b.dataset.id ? '' : s.id;
   b.querySelectorAll('.k-bg, .k-shade').forEach((n) => n.remove());
   b.classList.remove('k-cover', ...ICON_SIZE_CLASSES);
@@ -1231,14 +1247,33 @@ export function setKeyFace(b, s, cover = false) {
  *  with it. `upload`: the picture the agent serves is an upload, so the key's icon size applies to it (k-icon-up); a
  *  program's own icon is not resized. */
 function applyShortcutIcon(b, icon, id, rev, cover, upload) {
+  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
+  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
+  loadPanelPicture(b, url, (img, asCover) => {
+    if (asCover) {
+      img.className = 'k-bg';
+      img.alt = '';
+      b.prepend(img, h('span', 'k-shade'));
+      b.classList.add('k-cover');
+    } else {
+      icon.replaceChildren(img);
+      icon.classList.add('k-icon-img');
+      icon.classList.toggle('k-icon-up', !cover && upload === true);
+    }
+  }, cover);
+}
+
+// Both output buttons and shortcut keys may stay mounted across an outage. Retry only interrupted
+// requests after settings arrive, leaving the label or built-in icon in place until the image loads.
+export function loadPanelPicture(b, url, show, cover = false) {
   const request = appliedConfigRequest;
   const offlineAtStart = online === false;
   const offlineGenerationAtStart = offlineGeneration;
   const attempt = { retry: null };
-  b._shortcutIconAttempt = attempt;
-  const current = () => b._shortcutIconAttempt === attempt;
+  b._panelPictureAttempt = attempt;
+  const current = () => b._panelPictureAttempt === attempt;
   const canRetry = () => b.isConnected && appliedConfigRequest > request;
-  const retry = () => applyShortcutIcon(b, icon, id, rev, cover, upload);
+  const retry = () => loadPanelPicture(b, url, show, cover);
   const interrupted = () => offlineAtStart || offlineGeneration !== offlineGenerationAtStart;
   let failedBeforeState = false;
   const retryAfterInterruption = () => {
@@ -1256,24 +1291,13 @@ function applyShortcutIcon(b, icon, id, rev, cover, upload) {
     }
     return false;
   };
-  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
-  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
   const load = (asCover) => {
     const img = new Image();
     img.onload = () => {
       if (!current()) return;
       // The fallback may finish after reconnect made the uploaded cover available again.
       if (cover && !asCover && retryAfterInterruption()) return;
-      if (asCover) {
-        img.className = 'k-bg';
-        img.alt = '';
-        b.prepend(img, h('span', 'k-shade'));
-        b.classList.add('k-cover');
-      } else {
-        icon.replaceChildren(img);
-        icon.classList.add('k-icon-img');
-        icon.classList.toggle('k-icon-up', !cover && upload === true);
-      }
+      show(img, asCover);
     };
     img.onerror = () => {
       if (!current()) return;
@@ -2539,7 +2563,7 @@ export function handleEvent(e) {
   else if (e.kind === 'reload') location.reload();
 }
 
-export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
+export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
   github: '🐙', gitea: '🍵', 'github-stars': '⭐', processes: '⚙️', shortcuts: '🎛️', button: '🔘', worldclock: '🌍', calendar: '📅', pomodoro: '🍅', focushistory: '📈', countdown: '⏳', note: '📝', command: '💻', 'ha-voice': '🎙️',
   push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', pet: '💧', breathe: '🫁', quote: '💬',
   checklist: '✅', battery: '🔋', topprocs: '🔥', quotaring: '🎯', volume: '🔊', sun: '🌅', air: '🍃', 'prayer-times': '🕌', hackernews: '📰', hadash: '🏡', feeds: '🗞️', photos: '🖼️', exchange: '💱', crypto: '🪙', image: '🖼️', pcswitch: '🖥️', pagebuttons: '🧭', 'plex-queue': '🎛️', 'phone-queue': '🎛️', 'plex-playlists': '🎶', 'spotify-library': '🎶' };
@@ -4857,8 +4881,7 @@ export async function loadConfig() {
       }
       loadWeather();
     }
-    // A settings change can leave the existing keys mounted with failed image requests.
-    pager.querySelectorAll('.key').forEach((key) => key._shortcutIconAttempt?.retry?.());
+    pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
   } catch (_) {}
 }
 
