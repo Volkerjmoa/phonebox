@@ -7756,7 +7756,13 @@ function bindForm() {
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
     el.oninput = el.onchange = () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
-      if (type === 'num') val = parseFloat(val);
+      if (type === 'num') {
+        const n = parseFloat(val);
+        // Clearing a number field (the weather's latitude while retyping it) wrote NaN, which JSON turns into null and
+        // the panel then asked Open-Meteo for as latitude=undefined: a 400 and "Weather unavailable" for good.
+        if (!Number.isFinite(n)) return;
+        val = n;
+      }
       if (type === 'int') val = parseInt(val || '0', 10);
       if (p === 'libreHardwareMonitorPort') val = el.valueAsNumber;
       if (type === 'device-serials' || type === 'lines') val = [...new Set(val.split('\n').map(s => s.trim()).filter(Boolean))];

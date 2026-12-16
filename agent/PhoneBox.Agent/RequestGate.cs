@@ -146,7 +146,7 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
                 }
             }
             var access = Lan.AuthorizeRequest(lan, ctx.Request.Method, ctx.Request.Path, origin,
-                ctx.Request.Headers.Authorization, ctx.Request.Query["token"]);
+                ctx.Request.Headers.Authorization, ctx.Request.Query["token"], IsIosApp(ctx.Request.Headers));
             if (access == Lan.LanAccess.Denied)
             {
                 ctx.Response.StatusCode = StatusCodes.Status403Forbidden;

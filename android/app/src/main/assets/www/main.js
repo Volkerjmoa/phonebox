@@ -198,22 +198,32 @@ let histSeq = null;
 let histRunId = null;
 
 // ---------------------------------------------------------------- helpers
+/** How long the agent's feed proxy gets: it fetches the feed itself, so a slow route from the computer still counts. */
+const FEED_FALLBACK_MS = 20_000;
+
 /** fetch() to the panel's local/USB feed proxy when the phone cannot reach an allowed public HTTPS feed directly. */
 export async function safeFetch(url, opts = {}) {
   try {
     return await fetch(url, opts);
   } catch (e) {
-    if (!opts.signal?.aborted && typeof url === 'string' && url.startsWith('https://')) {
+    if (typeof url !== 'string' || !url.startsWith('https://')) throw e;
+    // The direct attempt hitting its own deadline is the case this proxy exists for (an 8 s cap on a slow route), so
+    // the retry must not inherit the aborted controller: it gets one of its own. A caller that cancelled on purpose
+    // costs one harmless GET.
+    const { signal: _aborted, ...rest } = opts;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => ctl.abort(), FEED_FALLBACK_MS);
+    try {
       return await fetch(`${API}/proxy?url=${encodeURIComponent(url)}`, {
-        ...opts,
+        ...rest,
+        signal: ctl.signal,
         headers: {
           ...(opts.headers || {}), ...PANEL_HEADERS,
-          ...(/^https:\/\/(?:www\.cbr\.ru|api\.bcra\.gob\.ar|totoro\.banrep\.gov\.co)\//i.test(url)
-            ? { 'X-PhoneBox-Timeout': '20000' } : {}),
+          // the app's own bridge waits as long as this call does, like api() (#720)
+          'X-PhoneBox-Timeout': String(FEED_FALLBACK_MS),
         },
       });
-    }
-    throw e;
+    } finally { clearTimeout(timer); }
   }
 }
 
@@ -956,16 +966,28 @@ export const wxDeg = (c) => Math.round(cfg.weather?.unit === 'fahrenheit' ? c * 
 let weatherRetry = 0;
 let weatherFor = ''; // the location the forecast in D.weather belongs to
 let unitShown = ''; // the unit the widgets last drew: a settings change redraws the cached forecast, no new request
+// A place without usable coordinates (a settings page that saved a name only, a hand-edited config) used to be asked
+// for as latitude=undefined, which Open-Meteo answers with 400 — the widget then said "Weather unavailable" for good,
+// with no hint that the place, not the network, was wrong. Ask for nothing then: no request with a place we don't have.
+const wxPlace = () => {
+  const { lat, lon } = cfg.weather || DEFAULT_CFG.weather;
+  const la = Number(lat), lo = Number(lon);
+  const usable = Number.isFinite(la) && Number.isFinite(lo) && la >= -90 && la <= 90 && lo >= -180 && lo <= 180;
+  return { lat: la, lon: lo, usable };
+};
 // the model is part of the key: another model is another forecast, fetched now rather than in up to 14 minutes
-const weatherKey = () => { const { lat, lon } = cfg.weather || DEFAULT_CFG.weather; const model = wxModel(); return `v3:${lat},${lon}${model ? ':' + model : ''}`; };
+const weatherKey = () => { const { lat, lon, usable } = wxPlace(); const model = wxModel(); return `v3:${usable ? `${lat},${lon}` : 'noplace'}${model ? ':' + model : ''}`; };
 // the agent passes only known model names; this guard keeps a hand-edited cached config out of the URL as well
 const wxModel = () => (/^[a-z0-9_]{1,40}$/.test(cfg.weather?.model || '') ? cfg.weather.model : '');
 export async function loadWeather(force = false) {
-  const { lat, lon, unit } = cfg.weather || DEFAULT_CFG.weather;
+  const { lat, lon, usable } = wxPlace();
+  const { unit } = cfg.weather || DEFAULT_CFG.weather;
   const key = weatherKey();
   const cached = store.get('wx', null);
   // a new place starts from its own cache or from "Loading…", never from the previous place's forecast
   if (D.weather && weatherFor !== key) { D.weather = null; emit('weather'); }
+  // no place, no forecast: "unavailable" at once, rather than a request that can only be answered with 400
+  if (!usable) { if (D.weather !== false) { D.weather = false; emit('weather'); } return; }
   if (cached && cached.key === key && !D.weather) { D.weather = cached.data; weatherFor = key; emit('weather'); }
   // buildLayout keeps the widgets when the pages did not change, so a new unit must be drawn from here
   else if (D.weather && unit !== unitShown) emit('weather');

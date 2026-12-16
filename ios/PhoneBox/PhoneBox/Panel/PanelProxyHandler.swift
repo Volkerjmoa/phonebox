@@ -41,6 +41,10 @@ final class PanelProxyHandler: NSObject, WKScriptMessageHandlerWithReply {
         }
 
         let contentType = headers.first { $0.key.caseInsensitiveCompare("Content-Type") == .orderedSame }?.value as? String
+        // The panel's own deadline for this call (main.js api(), and the feed proxy's 20 s), the same header the
+        // Android shell reads. Bounded so a page cannot hold a native request open for good.
+        let timeoutHeader = headers.first { $0.key.caseInsensitiveCompare("X-PhoneBox-Timeout") == .orderedSame }?.value
+        let timeout = Self.timeout(from: timeoutHeader)
         var payload: Data?
         if let encoded = body["body"] as? String, !encoded.isEmpty {
             guard let decoded = Data(base64Encoded: encoded), decoded.count <= 64 * 1024 else {
@@ -51,7 +55,7 @@ final class PanelProxyHandler: NSObject, WKScriptMessageHandlerWithReply {
         }
 
         Task {
-            let reply = await client.request(method: method, pathAndQuery: target, body: payload, contentType: contentType)
+            let reply = await client.request(method: method, pathAndQuery: target, body: payload, contentType: contentType, timeout: timeout)
             let result: [String: Any]
             if let reply {
                 result = [
@@ -79,6 +83,14 @@ final class PanelProxyHandler: NSObject, WKScriptMessageHandlerWithReply {
             "headers": ["Content-Type": "application/json"],
             "body": Data("{\"error\":\"\(reason)\"}".utf8).base64EncodedString(),
         ]
+    }
+
+    /// A caller's deadline in seconds, at least 4 s and at most 20 s (AgentLink.MAX_REQUEST_READ_TIMEOUT); nil when the
+    /// page named none, which leaves AgentClient's own default.
+    private static func timeout(from value: Any?) -> TimeInterval? {
+        let text = (value as? String) ?? (value as? NSNumber)?.stringValue
+        guard let milliseconds = text.flatMap({ Int($0.trimmingCharacters(in: .whitespaces)) }), milliseconds > 0 else { return nil }
+        return TimeInterval(min(max(milliseconds, 4_000), 20_000)) / 1_000
     }
 
     private static func statusText(for status: Int) -> String {

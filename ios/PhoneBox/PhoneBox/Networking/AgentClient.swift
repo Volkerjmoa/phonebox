@@ -56,18 +56,20 @@ final class AgentClient {
 
     /// Forwards one request. Returns nil when no address answered (the caller turns that into the panel's
     /// usual 503 "offline"). Only GET and POST are accepted.
-    func request(method: String, pathAndQuery: String, body: Data? = nil, contentType: String? = nil) async -> AgentReply? {
+    /// `timeout` is the caller's own deadline in seconds (the panel's `X-PhoneBox-Timeout`); nil keeps 8 s for a GET
+    /// and 30 s for a POST. A feed proxy call needs the longer one: the computer fetches the feed itself.
+    func request(method: String, pathAndQuery: String, body: Data? = nil, contentType: String? = nil, timeout: TimeInterval? = nil) async -> AgentReply? {
         // A request this client never sends is a mistake in the caller, not a computer that doesn't answer: it must
         // not count towards a switch.
         let upper = method.uppercased()
         guard upper == "GET" || upper == "POST", pathAndQuery.hasPrefix("/") else { return nil }
-        let reply = await send(method: upper, pathAndQuery: pathAndQuery, body: body, contentType: contentType)
+        let reply = await send(method: upper, pathAndQuery: pathAndQuery, body: body, contentType: contentType, timeout: timeout)
         if reply == nil { activeFailed() } else { activeAnswered() }
         return reply
     }
 
     /// `method` is GET or POST and `pathAndQuery` starts with "/" (checked by `request`).
-    private func send(method upper: String, pathAndQuery: String, body: Data?, contentType: String?) async -> AgentReply? {
+    private func send(method upper: String, pathAndQuery: String, body: Data?, contentType: String?, timeout: TimeInterval? = nil) async -> AgentReply? {
 
         // The cable first, then the addresses from the pairing link. The relay at 127.0.0.1:8767 only
         // listens while an authenticated USB pipe exists; otherwise the connection is refused at once and
@@ -77,7 +79,7 @@ final class AgentClient {
             var request = URLRequest(url: url)
             request.httpMethod = upper
             // A POST can start a macro or toggle a switch: it gets the agent's long timeout, like on Android.
-            request.timeoutInterval = upper == "POST" ? 30 : 8
+            request.timeoutInterval = timeout ?? (upper == "POST" ? 30 : 8)
             identify(&request, token: computer.token)
             if let contentType { request.setValue(contentType, forHTTPHeaderField: "Content-Type") }
             if let body { request.httpBody = body }

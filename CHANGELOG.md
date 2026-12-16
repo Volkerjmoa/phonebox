@@ -2,6 +2,23 @@
 
 ## Unreleased
 
+- **iOS: the weather no longer says "unavailable" after a place change**: the panel fetches a forecast from Open-Meteo
+  itself, and only falls back to the agent's feed proxy when that fails. The iOS app had no way to use that fallback —
+  its "USB" is a loopback pipe the agent dials into the Wi-Fi port, so it is judged by the Wi-Fi list, which did not
+  contain `/api/proxy` (the Android app has it over the cable, in `UsbLink.Allowed`). A place the panel had not cached
+  yet (a new weather location, a cold start) therefore depended on the phone reaching Open-Meteo within 8 s, and a
+  phone that could not showed "Weather unavailable" for good. The proxy is now open to the iOS app alone, GET only, and
+  is still the eight-host HTTPS list in `WidgetFeedProxy`; a paired browser is not offered it.
+- **The feed proxy's fallback no longer cancels itself**: `safeFetch` retried with the caller's `AbortController`, which
+  had just fired — the exact case the proxy exists for (a direct attempt that hit its deadline) aborted the retry before
+  it left the page. The retry now brings its own 20 s deadline and passes it on as `X-PhoneBox-Timeout`, which the iOS
+  shell now forwards to the agent like the Android shell does.
+- **A weather place with no coordinates asks for nothing**: clearing the latitude or longitude field saved `NaN`, which
+  JSON writes as `null`, and the panel asked Open-Meteo for `latitude=undefined` — a 400 it reported as "Weather
+  unavailable" for good. The settings page keeps the last valid number while a field is being retyped, and the panel
+  makes no request without a usable place.
+
+
 ## 0.11.6 — 2026-12-16
 
 **New widget:** Audio devices, in the Control Deck category: output and microphone selection in one card, tap a device to make it the default.

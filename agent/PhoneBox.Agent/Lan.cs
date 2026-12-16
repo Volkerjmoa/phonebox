@@ -190,6 +190,9 @@ public static class Lan
         !string.IsNullOrEmpty(given) && CryptographicOperations.FixedTimeEquals(
             System.Text.Encoding.UTF8.GetBytes(given), System.Text.Encoding.UTF8.GetBytes(token));
 
+    /// <summary>The panel's feed proxy: the public widget feeds, HTTPS only, GET only, allow-listed hosts (WidgetFeedProxy).</summary>
+    public const string FeedProxyPath = "/api/proxy";
+
     /// <summary>Endpoints the phone may use over Wi-Fi. Settings, tests and pairing stay local-only.</summary>
     public static bool AllowedOverLan(PathString path) =>
         path == "/api/controls/spotify/state" || path.StartsWithSegments("/api/controls/spotify/action")
@@ -257,6 +260,21 @@ public static class Lan
         || path.StartsWithSegments("/api/widget") || path.StartsWithSegments("/api/calendar") || path.StartsWithSegments("/api/feeds") || path.StartsWithSegments("/api/photos") || path == "/api/camera" || path == "/api/spectrum" || path.StartsWithSegments("/api/docker") || path.StartsWithSegments("/api/obs") || path.StartsWithSegments("/api/discord") || path == "/api/steam" || path == "/api/steam/avatar" || path == "/api/slack" || path == "/api/slack/refresh" || path.StartsWithSegments("/api/batteries") || path.StartsWithSegments("/api/clipboard") || path.StartsWithSegments("/api/ha/states") || path.StartsWithSegments("/api/ha/toggle") || path.StartsWithSegments("/api/approvals") || path.StartsWithSegments("/api/rules/pause") || path.StartsWithSegments("/api/phone/battery") || path.StartsWithSegments("/api/stream") || path.StartsWithSegments("/api/trackpad") || path == "/api/pair/claim" || path == "/api/wake/macs" || path == "/api/bridge/clipboard" || path == "/api/bridge/stream" || path == "/api/bridge/notification" || IsWebhook(path);
 
     /// <summary>
+    /// <see cref="AllowedOverLan"/> plus the one path only the iOS companion may reach over Wi-Fi.
+    /// <para>
+    /// Android gets the feed proxy from <see cref="UsbLink.Allowed"/>: over the cable, where it is the only route a phone
+    /// without internet of its own has, and Wi-Fi is just a second one. The iOS app has no such cable route — its "USB" is
+    /// a loopback pipe that the agent dials into the Wi-Fi port — so every iOS request is judged by this Wi-Fi list, and the
+    /// proxy was on neither: a place the panel had not cached yet (a new weather location, a cold start) could only be
+    /// fetched by the phone itself, and when that failed the widget said "Weather unavailable" for good.
+    /// </para>
+    /// The proxy is still the narrow thing WidgetFeedProxy describes — HTTPS, GET, eight public hosts, no redirects,
+    /// 1 MB, public addresses only — and a paired browser is not offered it (<see cref="BrowserPanel.AllowedForBrowser"/>).
+    /// </summary>
+    public static bool AllowedOverLanFor(PathString path, string method, bool isIos) =>
+        AllowedOverLan(path) || (isIos && HttpMethods.IsGet(method) && path == FeedProxyPath);
+
+    /// <summary>
     /// The one Wi-Fi path that needs no key: a phone pairing without USB trades a one-time code for it (see
     /// <see cref="PairingCodes"/>). The endpoint checks the code; everything else still needs the paired key.
     /// </summary>
@@ -280,9 +298,9 @@ public static class Lan
 
     internal enum LanAccess { Denied, Phone, Webhook, PairingClaim }
 
-    internal static LanAccess AuthorizeRequest(LanConfig lan, string method, PathString path, string origin, string? authorization, string? queryToken)
+    internal static LanAccess AuthorizeRequest(LanConfig lan, string method, PathString path, string origin, string? authorization, string? queryToken, bool isIos = false)
     {
-        if (!lan.Enabled || origin != "" || !AllowedOverLan(path)) return LanAccess.Denied;
+        if (!lan.Enabled || origin != "" || !AllowedOverLanFor(path, method, isIos)) return LanAccess.Denied;
         // A hand-edited config can give both keys the same value. Every webhook sender then holds the phone key too,
         // and the agent cannot tell them apart, so that value is not trusted as a phone key until one of them changes.
         var sharedKey = string.Equals(lan.Token, lan.WebhookToken, StringComparison.Ordinal);
