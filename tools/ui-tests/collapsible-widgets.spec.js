@@ -75,3 +75,20 @@ test('Agenda with no events hides, and Lyrics with nothing playing hides', async
   await expect(page.locator('.w-agenda')).toBeVisible();
   expect(await area(page, 'note')).toBe('1/1/span6/span9');
 });
+
+test('lyrics that arrive while the widget is hidden come back with the sung line in view', async ({ page }) => {
+  await openPanel(page, [
+    { id: 'n', type: 'note', x: 0, y: 0, w: 8, h: 6, options: { text: 'left' } },
+    { id: 'l', type: 'lyrics', x: 8, y: 0, w: 4, h: 3, options: { lookup: true, autoHide: true, giveTo: 'left' } },
+  ]);
+  const lyrics = page.locator('.w-lyrics');
+  await expect(lyrics).toBeVisible();
+  await expect(lyrics.locator('.ly-line.now')).toHaveCount(1);
+  // checked at once, not polled: the sung line is in the visible part of the list the moment the card is back, so the
+  // scroll was applied while the card was on screen (a later line change would scroll it into view anyway)
+  const inView = await lyrics.locator('.ly-line.now').evaluate((el) => {
+    const list = el.parentElement;
+    return el.offsetTop >= list.scrollTop - 1 && el.offsetTop + el.offsetHeight <= list.scrollTop + list.clientHeight + 1;
+  });
+  expect(inView).toBe(true);
+});

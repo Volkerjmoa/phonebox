@@ -113,7 +113,9 @@ W.lyrics = {
       }
       list.scrollTop = 0;
     };
-    const paint = () => { paintWords(); settle(); };
+    // settle() first: a hidden widget has no layout, so the lines would be scrolled to the current one before it is on screen
+    // and follow() would then remember that line as already shown
+    const paint = () => { settle(); paintWords(); };
     // a tap on a line plays the song from that line (#744), when the computer's player lets the agent move its position
     const canSeek = () => !!(media && !media.phone && media.canSeek && Number(media.durMs) > 0 && trackKey(media) === track);
     const seekTo = (row) => {
