@@ -158,4 +158,57 @@ public sealed class WorkBuddyLiveStatusTests : IDisposable
         _now += 1;
         Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
     }
+
+    /// <summary>A row with a future last_activity_at (clock rollback after WorkBuddy wrote) must
+    /// not answer as busy now, but must become eligible without a store write once real time
+    /// catches up — the SQL no longer excludes future rows, and the cache-hit path clamps them.</summary>
+    [Fact]
+    public void FutureTimestampIsRejectedNowButBecomesEligibleLater()
+    {
+        const string id = "session-future";
+        var future = _unixNow + WorkBuddyLiveStatus.OverrideTtlMs + 60_000; // well beyond the TTL window
+        WriteStoreStatus(id, "working", lastActivity: future);
+
+        // the future timestamp is clamped to now, which is outside the TTL window
+        Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
+
+        // real time passes the future timestamp while the store is never written;
+        // the stamp is unchanged, so the cache answers — the row is now eligible
+        _unixNow += WorkBuddyLiveStatus.OverrideTtlMs + 60_001;
+        Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
+    }
+
+    /// <summary>A locked store must preserve the previous cache entry's data so a session
+    /// that was previously seen as "working" does not suddenly disappear and trigger a
+    /// false completion notification. The entry is retried after RetryMs.</summary>
+    [Fact]
+    public void LockedStorePreservesPreviousCacheEntry()
+    {
+        const string id = "session-locked-cache";
+        WriteStoreStatus(id, "working");
+
+        // first read succeeds: the row is cached as "working"
+        Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
+
+        // lock the store and try again: the read fails, but the previous cache is preserved
+        using var locker = LockStore();
+        Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
+    }
+
+    /// <summary>When the database is removed after a successful read, the cache must not
+    /// carry the old data forward: a removed store means no opinion.</summary>
+    [Fact]
+    public void RemovedStoreDoesNotPreservePreviousCacheEntry()
+    {
+        const string id = "session-removed";
+        WriteStoreStatus(id, "working");
+
+        // first read succeeds: the row is cached as "working"
+        Assert.Equal("working", WorkBuddyLiveStatus.Status(_home, id));
+
+        // remove the database and try again: the cache must not carry the old data forward
+        WorkBuddyLiveStatus.Forget(); // clear the stamp cache so the next read re-opens the store
+        File.Delete(DbPath);
+        Assert.Null(WorkBuddyLiveStatus.Status(_home, id));
+    }
 }

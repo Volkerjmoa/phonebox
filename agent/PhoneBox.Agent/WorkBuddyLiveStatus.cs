@@ -18,7 +18,7 @@ namespace PhoneBox.Agent;
 /// </summary>
 internal static class WorkBuddyLiveStatus
 {
-    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, (string Status, long Activity)> Status, bool Reliable, long RetryAt);
+    private sealed record CacheEntry(string Stamp, string Home, Dictionary<string, (string Status, long Activity)> Status, bool Reliable, long RetryAt, bool DbExists);
 
     private static readonly object Gate = new();
     private static CacheEntry? _cache;
@@ -70,10 +70,10 @@ internal static class WorkBuddyLiveStatus
             }
             else
             {
-                var (loaded, reliable) = Load(homeDir);
+                var (loaded, reliable, dbExists) = Load(homeDir);
                 if (reliable)
                 {
-                    var entry = new CacheEntry(stamp, home, loaded, true, 0);
+                    var entry = new CacheEntry(stamp, home, loaded, true, 0, dbExists);
                     _cache = entry;
                     found = loaded.TryGetValue(sessionId, out row);
                 }
@@ -83,18 +83,24 @@ internal static class WorkBuddyLiveStatus
                     // session that was previously seen as "working" does not suddenly
                     // disappear and trigger a false completion notification. The entry
                     // is marked unreliable so it will be retried after RetryMs.
-                    var data = _cache is { } prev && prev.Home == home ? prev.Status : loaded;
-                    _cache = new CacheEntry(stamp, home, data, false, now + RetryMs);
+                    // When the database itself is gone (dbExists false), do not carry
+                    // the old data forward: a removed store means no opinion.
+                    var data = !dbExists || _cache is null || _cache.Home != home
+                        ? loaded
+                        : _cache.Status;
+                    _cache = new CacheEntry(stamp, home, data, false, now + RetryMs, dbExists);
                     found = data.TryGetValue(sessionId, out row);
                 }
             }
         }
         // Reject future timestamps: a clock rollback after WorkBuddy wrote
         // last_activity_at must not let a crashed session remain busy beyond
-        // the normal TTL. Clamp to now so the window check is bounded.
+        // the normal TTL. A future timestamp is rejected entirely; once real
+        // time passes it, the row becomes eligible on the next lookup without
+        // needing a store write — the SQL includes future rows in the map.
         var wallNow = UnixNow();
-        var activity = row.Activity > wallNow ? wallNow : row.Activity;
-        return found && activity >= wallNow - OverrideTtlMs ? row.Status : null;
+        if (found && row.Activity > wallNow) return null;
+        return found && row.Activity >= wallNow - OverrideTtlMs ? row.Status : null;
     }
 
     /// <summary>The map (id to its status with the row's own last_activity_at) and whether it
@@ -107,23 +113,21 @@ internal static class WorkBuddyLiveStatus
     /// included, so a stale "working" row from a closed or crashed WorkBuddy cannot pin a session busy.
     /// Deleted rows (deleted_at &gt; 0) are excluded too. The window is re-applied per call even on
     /// cache hits, so a row ages out without needing a store write.</summary>
-    private static (Dictionary<string, (string Status, long Activity)> Map, bool Reliable) Load(string? homeDir)
+    private static (Dictionary<string, (string Status, long Activity)> Map, bool Reliable, bool DbExists) Load(string? homeDir)
     {
         var map = new Dictionary<string, (string, long)>(StringComparer.Ordinal);
         using var con = WorkBuddyDb.Open(homeDir, 2, out _);
-        if (con is null) return (map, false);
+        if (con is null) return (map, false, false); // database does not exist
         var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status", "last_activity_at");
         if (!schema.Usable)
-            return (map, schema.Reason is WorkBuddyDb.Unavailable.NoSuchTable or WorkBuddyDb.Unavailable.NoSuchColumn);
+            return (map, schema.Reason is WorkBuddyDb.Unavailable.NoSuchTable or WorkBuddyDb.Unavailable.NoSuchColumn, true);
         try
         {
             using var cmd = con.CreateCommand();
             cmd.CommandText = "SELECT id, status, last_activity_at FROM sessions"
                 + " WHERE COALESCE(deleted_at, 0) <= 0"
-                + " AND last_activity_at >= $activityCutoff"
-                + " AND last_activity_at <= $now";
+                + " AND last_activity_at >= $activityCutoff";
             cmd.Parameters.AddWithValue("$activityCutoff", UnixNow() - OverrideTtlMs);
-            cmd.Parameters.AddWithValue("$now", UnixNow());
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
@@ -139,9 +143,9 @@ internal static class WorkBuddyLiveStatus
         {
             // A store that moved or locked mid-read: rows read so far are not a whole snapshot.
             // Drop them so a partial answer is never cached as the truth about a session.
-            return (new Dictionary<string, (string, long)>(StringComparer.Ordinal), false);
+            return (new Dictionary<string, (string, long)>(StringComparer.Ordinal), false, true);
         }
-        return (map, true);
+        return (map, true, true);
     }
 
     /// <summary>Drop the cached map. Tests call this so a temporary store from one fixture cannot answer
