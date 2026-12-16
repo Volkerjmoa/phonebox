@@ -1814,6 +1814,7 @@ codex</pre>
 <script src="../panel/locale-zz-sonix.js"></script>
 <script src="../panel/locale-zz-ring-pages.js"></script>
 <script src="../panel/locale-zz-page-animations.js"></script>
+<script src="../panel/locale-zz-dev-servers.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -2270,6 +2271,8 @@ function optionShown(w, d, o) {
   if (!o.showWhen) return true;
   const { key, is, not, includesAny } = o.showWhen;
   const driver = d.options.find((x) => x.key === key);
+  // an option hangs off a hidden one too: the card colours show only while the cards view is chosen
+  if (driver && !optionShown(w, d, driver)) return false;
   const v = driver ? optVal(w, driver) : undefined;
   if (includesAny) return Array.isArray(v) ? includesAny.some((choice) => v.includes(choice)) : includesAny.includes(v);
   if (is !== undefined) return v === is;
