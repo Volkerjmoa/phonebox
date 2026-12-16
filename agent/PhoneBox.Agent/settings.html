@@ -201,7 +201,7 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .pal-chip { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 2px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; touch-action: manipulation; }
 .pal-chip:hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .pal-chip:disabled { opacity: .45; cursor: default; }
-.pal-chip[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.pal-chip[aria-pressed="true"], .pal-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .pal-chip-n { font-variant-numeric: tabular-nums; opacity: .75; }
 .pal-count { min-height: 16px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .pal-meta { display: block; margin-top: 1px; font-size: 11px; font-style: normal; color: var(--muted); }
