@@ -3068,7 +3068,7 @@ export function reflowPage(pi) {
       const sides = {
         below: shown.filter((m) => inside(at(m)) && at(m).y === g.y + g.h),
         above: shown.filter((m) => inside(at(m)) && at(m).y + at(m).h === g.y),
-        before: shown.filter((m) => rowsInside(at(m)) && at(m).x + at(m).w === g.x), // the neighbour on the left (the right in a right-to-left language is the same cells)
+        before: shown.filter((m) => rowsInside(at(m)) && at(m).x + at(m).w === g.x), // the grid is left to right in every language
         after: shown.filter((m) => rowsInside(at(m)) && at(m).x === g.x + g.w),
       };
       const give = gone.ctx.o?.giveTo;
