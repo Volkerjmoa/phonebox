@@ -174,3 +174,15 @@ test('in Settings a tile card is neutral like the key on the phone, and a plain 
   await expect(card).not.toHaveClass(/k-tile/);
   expect(await look()).toEqual(plain);
 });
+
+test('a translucent key colour is judged over the page behind it, not as if it were solid', async ({ page }) => {
+  const keys = await open(page, [
+    { id: 'f', icon: '🎵', color: 'rgba(255, 255, 255, 0.05)', iconStyle: 'tile' }, // nearly the dark page itself: white glyph
+    { id: 's', icon: '🎵', color: 'rgba(250, 204, 21, 1)', iconStyle: 'tile' }, // solid light colour: dark glyph
+    { id: 'm', icon: '🎵', color: 'rgba(250, 204, 21, 0.9)', iconStyle: 'tile' }, // still light over the dark page
+  ], { theme: 'amoled' });
+  const fg = (i) => keys.nth(i).locator('.k-tilebg').evaluate((n) => getComputedStyle(n).color);
+  expect(await fg(0)).toBe('rgb(255, 255, 255)');
+  expect(await fg(1)).toBe('rgb(17, 24, 39)');
+  expect(await fg(2)).toBe('rgb(17, 24, 39)');
+});
