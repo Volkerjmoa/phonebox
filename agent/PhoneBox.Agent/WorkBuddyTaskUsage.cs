@@ -41,6 +41,17 @@ public static class WorkBuddyTaskUsage
     // creates a new file, and a miss is the signal that the tree moved since the last build.
     private static readonly Dictionary<string, string> Index = new(StringComparer.Ordinal);
 
+    // A miss rebuilds the whole index under the lock, and the history list asks for ids
+    // that have no transcript at all (a live chat without a file yet, say) — without a
+    // memory, every such request walks the projects tree again for nothing. A negative
+    // answer is held briefly: short enough that a transcript created a moment later is
+    // found without a long wait, long enough that a burst of misses costs one walk.
+    private static readonly Dictionary<string, long> Misses = new(StringComparer.Ordinal);
+    internal static long MissTtlMs { get; set; } = 60_000;
+
+    // The clock behind the negative cache, a field so tests can advance it.
+    internal static Func<long> NowMs { get; set; } = static () => Environment.TickCount64;
+
     private readonly record struct Cached(string Stamp, WorkBuddyTaskUsageResult Value);
     private static readonly Dictionary<string, Cached> Cache = new(StringComparer.Ordinal);
     private const int MaxCached = 32;
@@ -126,13 +137,18 @@ public static class WorkBuddyTaskUsage
         // is rare and a torn index would answer a lookup with the wrong file — or none at all.
         lock (Gate)
         {
+            if (Misses.TryGetValue(key, out var missAt)
+                && NowMs() - missAt < MissTtlMs) return null; // recently walked, nothing there
             if (Index.TryGetValue(key, out var hit) && File.Exists(hit)) return hit;
             // no entry, or a stale one: rebuild the whole index once and try again
             Index.Clear();
             if (Directory.Exists(root)) IndexTranscripts(root, home);
             // A folder that could not be listed costs only its own transcripts: files from every
             // readable folder were kept, so one unreadable folder cannot hide another's chat.
-            return Index.TryGetValue(key, out var found) ? found : null;
+            if (Index.TryGetValue(key, out var found)) { Misses.Remove(key); return found; }
+            if (Misses.Count >= MaxCached) Misses.Clear();
+            Misses[key] = NowMs(); // the walk found nothing; remember it for a while
+            return null;
         }
     }
 
@@ -166,6 +182,7 @@ public static class WorkBuddyTaskUsage
         {
             if (Index.TryGetValue(home + "|" + sessionId, out var indexed) && indexed == path)
                 Index.Remove(home + "|" + sessionId);
+            Misses.Remove(home + "|" + sessionId); // a hit clears the walk's memory too
         }
     }
 
@@ -279,7 +296,7 @@ public static class WorkBuddyTaskUsage
     /// later fixture that reuses the same temporary home.</summary>
     internal static void Forget()
     {
-        lock (Gate) { Cache.Clear(); Index.Clear(); }
+        lock (Gate) { Cache.Clear(); Index.Clear(); Misses.Clear(); }
     }
 }
 

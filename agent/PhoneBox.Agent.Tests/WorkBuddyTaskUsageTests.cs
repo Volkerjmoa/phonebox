@@ -123,6 +123,62 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
     }
 
     [Fact]
+    public void AMissIsRememberedBrieflyAndThenForgotten()
+    {
+        // A miss walks the whole projects tree under the lock. The history list asks
+        // for ids that have no transcript at all; the negative cache keeps that walk
+        // from repeating on every request. The clock is a field, so the test can
+        // advance it instead of waiting out the TTL.
+        var clock = WorkBuddyTaskUsage.NowMs;
+        var ttl = WorkBuddyTaskUsage.MissTtlMs;
+        try
+        {
+            var now = 0L;
+            WorkBuddyTaskUsage.NowMs = () => now;
+            WorkBuddyTaskUsage.MissTtlMs = 60_000;
+            const string sid = "4a444444-4444-4444-8444-444444444444";
+
+            // first miss: one walk, then remembered
+            Assert.False(Read(sid).Found);
+            // a second request inside the TTL is answered from the memory, not a walk:
+            // the walk hooks would throw if it walked again
+            WorkBuddyTaskUsage.EnumerateFilesInDir = _ => throw new IOException("walked again");
+            WorkBuddyTaskUsage.EnumerateSubDirs = _ => throw new IOException("walked again");
+            try
+            {
+                Assert.False(Read(sid).Found); // answered by the negative cache, no walk
+            }
+            finally
+            {
+                WorkBuddyTaskUsage.Forget(); // restores the real enumerators below
+                ResetEnumerators();
+            }
+
+            // after the TTL the memory is dropped: the tree is walked again, and a
+            // transcript created in between is found
+            now = 60_001;
+            Write(sid, Turn("glm", 10, 0.1, Today));
+            var r = Read(sid);
+            Assert.True(r.Found);
+            Assert.Equal(10, r.Usage!.AllTime.Tokens);
+        }
+        finally
+        {
+            WorkBuddyTaskUsage.NowMs = clock;
+            WorkBuddyTaskUsage.MissTtlMs = ttl;
+            ResetEnumerators();
+        }
+    }
+
+    private static void ResetEnumerators()
+    {
+        WorkBuddyTaskUsage.EnumerateFilesInDir =
+            dir => Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
+        WorkBuddyTaskUsage.EnumerateSubDirs = dir => Directory.EnumerateDirectories(dir)
+            .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0);
+    }
+
+    [Fact]
     public void SwitchOffNeverOpensTheTree()
     {
         const string sid = "55555555-5555-4555-8555-555555555555";
