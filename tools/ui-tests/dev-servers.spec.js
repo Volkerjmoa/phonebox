@@ -98,6 +98,8 @@ test('a stop the agent never confirms reads Stopping for ten seconds, then the s
   await page.clock.install({ time: new Date('2026-01-01T12:00:00Z') });
   const box = await show(page, { layout: 'list' });
   await reportStates(page, { web: 'Running' });
+  // From here only runFor moves the time, so an assertion that waits and retries cannot carry it past the ten seconds.
+  await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
   const row = box.locator('.dev-row').first();
   const stop = box.getByRole('button', { name: 'Stop Web dev server' });
   await stop.click();
