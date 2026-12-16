@@ -71,12 +71,30 @@ internal static class WorkBuddyLiveStatus
             else
             {
                 var (loaded, reliable) = Load(homeDir);
-                var entry = new CacheEntry(stamp, home, loaded, reliable, reliable ? 0 : now + RetryMs);
-                _cache = entry;
-                found = loaded.TryGetValue(sessionId, out row);
+                if (reliable)
+                {
+                    var entry = new CacheEntry(stamp, home, loaded, true, 0);
+                    _cache = entry;
+                    found = loaded.TryGetValue(sessionId, out row);
+                }
+                else
+                {
+                    // Load failed: preserve the previous cache entry's data so a
+                    // session that was previously seen as "working" does not suddenly
+                    // disappear and trigger a false completion notification. The entry
+                    // is marked unreliable so it will be retried after RetryMs.
+                    var data = _cache is { } prev && prev.Home == home ? prev.Status : loaded;
+                    _cache = new CacheEntry(stamp, home, data, false, now + RetryMs);
+                    found = data.TryGetValue(sessionId, out row);
+                }
             }
         }
-        return found && row.Activity >= UnixNow() - OverrideTtlMs ? row.Status : null;
+        // Reject future timestamps: a clock rollback after WorkBuddy wrote
+        // last_activity_at must not let a crashed session remain busy beyond
+        // the normal TTL. Clamp to now so the window check is bounded.
+        var wallNow = UnixNow();
+        var activity = row.Activity > wallNow ? wallNow : row.Activity;
+        return found && activity >= wallNow - OverrideTtlMs ? row.Status : null;
     }
 
     /// <summary>The map (id to its status with the row's own last_activity_at) and whether it
@@ -102,8 +120,10 @@ internal static class WorkBuddyLiveStatus
             using var cmd = con.CreateCommand();
             cmd.CommandText = "SELECT id, status, last_activity_at FROM sessions"
                 + " WHERE COALESCE(deleted_at, 0) <= 0"
-                + " AND last_activity_at >= $activityCutoff";
+                + " AND last_activity_at >= $activityCutoff"
+                + " AND last_activity_at <= $now";
             cmd.Parameters.AddWithValue("$activityCutoff", UnixNow() - OverrideTtlMs);
+            cmd.Parameters.AddWithValue("$now", UnixNow());
             using var reader = cmd.ExecuteReader();
             while (reader.Read())
             {
