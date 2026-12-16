@@ -230,8 +230,8 @@ class BridgeActivity : Activity() {
                 add(appInfoButton)
             }
         }
-        add(card(*mediaViews.toTypedArray()), 12)
-        add(playersCard.view, 0)
+        add(card(*mediaViews.toTypedArray()), if (mediaOnly) 0 else 12)
+        add(playersCard.view, 12)
         // the scroll view, not the column, keeps clear of the bars: with the padding on the column the cards scroll up under the clock
         val scroll = ScrollView(this).apply { setBackgroundColor(theme.page); isFillViewport = true; addView(column) }
         theme.keepClearOfSystemBars(scroll)
