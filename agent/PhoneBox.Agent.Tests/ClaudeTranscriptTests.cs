@@ -96,6 +96,8 @@ public sealed class ClaudeTranscriptTests : IDisposable
     [InlineData("echo \"\\$(literal)\"", "echo")]
     [InlineData("(git status)", "git")]
     [InlineData("ls\\ -la", null)] // an escaped space makes one word: not something to name
+    [InlineData("$x=1 sk-live-123", null)] // a shell variable is not an assignment: never name the following argument
+    [InlineData("env:TOKEN=1 PRIVATE_TOKEN", null)] // and env: is a PowerShell scope, not a shell variable name
     public void ACommandIsShownAsTheProgramItRuns(string command, string? expected) =>
         Assert.Equal(expected, ClaudeTranscript.Program(command));
 
