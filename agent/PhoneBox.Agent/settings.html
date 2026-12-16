@@ -2490,6 +2490,7 @@ const pageNumber = (i) => (cfg.pages[i].subPage ? '↳' : String(cfg.pages.slice
 /** The last shown ordinary page must stay one: the phone has nothing else to show. */
 const lastMainPage = (p) => !p.subPage && p.enabled !== false && cfg.pages.filter((x) => !x.subPage && x.enabled !== false).length === 1;
 
+let subPagesChoice = null; // 'open' or 'closed' once the user has folded or opened the Sub pages group
 function renderPages() {
   if (selPage >= cfg.pages.length) selPage = Math.max(0, cfg.pages.length - 1);
   const list = $('pageTabs');
@@ -2508,10 +2509,12 @@ function renderPages() {
   const subs = cfg.pages.map((p, i) => i).filter((i) => cfg.pages[i].subPage);
   let choice = null; // what the user last chose; until then they are folded only when there are many
   try { choice = localStorage.getItem('pb-subpages'); } catch (_) {}
+  choice = choice || subPagesChoice; // a browser with storage blocked still remembers it until the page is reloaded
   const open = choice ? choice === 'open' : subs.length <= 3;
   const fold = subs.length ? h('button', { class: 'pt-fold', type: 'button', 'aria-expanded': String(open), 'aria-controls': 'subPageRows',
     onclick: () => {
-      try { localStorage.setItem('pb-subpages', open ? 'closed' : 'open'); } catch (_) {}
+      subPagesChoice = open ? 'closed' : 'open';
+      try { localStorage.setItem('pb-subpages', subPagesChoice); } catch (_) {}
       renderPages();
       $('pageTabs').querySelector('.pt-fold').focus();
     } },
@@ -2540,7 +2543,7 @@ function renderPages() {
 function fillSubKeys() {
   for (const el of document.querySelectorAll('#pageTabs .pt-by')) {
     const p = cfg.pages[+el.closest('.ptab').dataset.i];
-    const keys = cfg.shortcuts.filter((s) => p?.id && s.subPage === p.id).map((s) => s.label || s.id).join(', ');
+    const keys = (cfg.shortcuts || []).filter((s) => p?.id && s.subPage === p.id).map((s) => s.label || s.id).join(', ');
     el.textContent = keys ? t('s.js.subBy', { keys }) : `⚠ ${t('s.js.subNoKey')}`;
     el.title = el.textContent; // a long list of key names is cut short
     el.classList.toggle('warn', !keys);
@@ -3269,7 +3272,9 @@ function addWidget(d, cell = null) {
   selWidget = p.widgets.length - 1;
   rememberWidget(d.type);
   changed(); renderCanvas(); renderInspector(); renderTabsOnly(); renderPalette();
-  $('pageTabs').querySelectorAll('.pt-n')[selPage].textContent = p.widgets.length;
+  // the row is found by its page index: the sub pages are listed apart and may be folded away
+  const count = $('pageTabs').querySelector(`.ptab[data-i="${selPage}"] .pt-n`);
+  if (count) count.textContent = p.widgets.length;
 }
 
 function renderInspector() {

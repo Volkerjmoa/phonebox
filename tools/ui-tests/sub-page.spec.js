@@ -288,3 +288,34 @@ test('renaming a page changes its own row, though sub pages are listed apart', a
   await page.locator('#pageEditor input[type="text"]:not(.icon-input)').first().fill('Renamed');
   await expect(page.locator('#pageTabs .ptab .pt-name')).toHaveText(['One', 'Renamed', 'Chat controls']);
 });
+
+test('adding a widget counts on its own page, not on the Sub pages group', async ({ page }) => {
+  await settingsWith(page, []);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/#pages');
+  const two = page.locator('#pageTabs .ptab').nth(1); // "Two" comes after the sub page in the list of pages
+  await two.click();
+  await expect(two.locator('.pt-n')).toHaveText('1');
+  await page.locator('#palette .pal', { hasText: 'Note' }).first().click();
+  await expect(two.locator('.pt-n')).toHaveText('2');
+  await expect(page.locator('#pageTabs .pt-fold .pt-n')).toHaveText('1'); // the group still counts its sub pages
+});
+
+test('the Sub pages group still opens and folds when the browser blocks storage', async ({ page }) => {
+  const sub = (n) => ({ id: `sub-${n}`, title: `Sub ${n}`, subPage: true, widgets: [] });
+  await page.addInitScript((config) => {
+    if (!localStorage.getItem('pb-demo-config')) localStorage.setItem('pb-demo-config', config);
+    // storage blocked for the fold choice only: the page can still read its demo configuration
+    const get = Storage.prototype.getItem, set = Storage.prototype.setItem;
+    Storage.prototype.getItem = function (k) { if (k === 'pb-subpages') throw new Error('blocked'); return get.call(this, k); };
+    Storage.prototype.setItem = function (k, v) { if (k === 'pb-subpages') throw new Error('blocked'); return set.call(this, k, v); };
+  }, JSON.stringify({ rules: [], pages: [PAGES[0], sub(1), sub(2), sub(3), sub(4)], shortcuts: [], display: {} }));
+  await page.goto('/settings/#pages');
+  const rows = page.locator('#pageTabs .ptab'), fold = page.locator('#pageTabs .pt-fold');
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'true');
+  await fold.click();
+  await expect(fold).toHaveAttribute('aria-expanded', 'false');
+  await expect(rows).toHaveCount(1);
+});
