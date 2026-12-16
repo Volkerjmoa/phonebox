@@ -38,6 +38,7 @@ public sealed class ComputerNotificationPictureTests : IDisposable
     [Fact]
     public void APercentEncodedFileUriIsDecoded()
     {
+        if (OperatingSystem.IsWindows()) return; // "file://" + a drive path is not a URI there; the other tests use new Uri(path)
         var path = Save("two words.png", Png(48, 48));
         var uri = "file://" + path.Replace(" ", "%20");
         Assert.Equal(File.ReadAllBytes(path), ComputerNotifications.TryReadIcon(uri));
@@ -53,6 +54,7 @@ public sealed class ComputerNotificationPictureTests : IDisposable
     [Fact]
     public void AFileUriToALinkIsIgnored()
     {
+        if (OperatingSystem.IsWindows()) return; // creating a symlink there often needs admin (the older link tests skip too)
         var target = Save("real.png", Png(48, 48));
         var link = Path.Combine(_dir, "link.png");
         File.CreateSymbolicLink(link, target);

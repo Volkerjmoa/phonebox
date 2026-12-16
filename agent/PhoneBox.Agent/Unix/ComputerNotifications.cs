@@ -161,19 +161,24 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // Process notifications outside the lock (especially important for icon reading)
         foreach (var pending in toProcess)
         {
-            // The settings are read here, before the icon: the switch, the allow-list or Title only may have changed since
-            // the notification was queued
+            // The settings are read before the icon, so a notification that is no longer wanted costs no file read, and
+            // again after it: the switch, the allow-list or Title only may have changed while it was queued or while the
+            // file was read, and the notification is emitted under the settings of that moment.
             var config = _config.Get().ComputerNotifications;
             if (!Allows(config, pending.App)) continue;
 
             // Load icon if needed - do this OUTSIDE the lock and off the dbus reader thread. The notification's own picture
-            // goes with the body: if Title only came on while it was queued, it stays off the phone too, and is not read.
+            // goes with the body: with Title only on it is not read.
             byte[]? iconBytes = null;
             if (!string.IsNullOrEmpty(pending.AppIcon) && !(config.TitleOnly && pending.OwnPicture))
             {
                 // The app was already allow-list checked at enqueue time
                 iconBytes = TryReadIcon(pending.AppIcon);
             }
+
+            config = _config.Get().ComputerNotifications;
+            if (!Allows(config, pending.App)) continue;
+            if (config.TitleOnly && pending.OwnPicture) iconBytes = null; // Title only came on during the read
 
             // Apply dedup and burst limit checks, then emit. The picture's bytes count as content: an update that only
             // changes the picture is not a repeat (the same path may hold a new picture).

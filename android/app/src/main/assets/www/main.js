@@ -676,9 +676,6 @@ function toastInert(t) {
   if (document.activeElement === t) t.blur();
 }
 
-// `seconds` is how long the toast stays up (at least 1). Infinity keeps it until it is tapped or another toast replaces
-// it (the finished toast's "Until tapped", #1164): such a toast takes taps even without an `onTap`, and a tap on it with
-// nothing to open dismisses it. Any finite value keeps the timer every other caller has always had.
 /** A computer notification's small picture: the agent sends a base64 PNG, drawn from a data URI so nothing is fetched.
  *  Anything that isn't plain base64 of a plausible size is ignored (the note is shown without a picture). */
 export function notePic(b64, cls = 'n-pic') {
@@ -690,6 +687,9 @@ export function notePic(b64, cls = 'n-pic') {
   return img;
 }
 
+// `seconds` is how long the toast stays up (at least 1). Infinity keeps it until it is tapped or another toast replaces
+// it (the finished toast's "Until tapped", #1164): such a toast takes taps even without an `onTap`, and a tap on it with
+// nothing to open dismisses it. Any finite value keeps the timer every other caller has always had.
 export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null, pic = null) {
   const t = $('toast');
   const sticky = seconds === Infinity;
