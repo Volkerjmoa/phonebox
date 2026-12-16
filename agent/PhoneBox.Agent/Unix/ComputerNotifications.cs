@@ -161,21 +161,29 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // Process notifications outside the lock (especially important for icon reading)
         foreach (var pending in toProcess)
         {
-            // Load icon if needed - do this OUTSIDE the lock and off the dbus reader thread
+            // The settings are read here, before the icon: the switch, the allow-list or Title only may have changed since
+            // the notification was queued
+            var config = _config.Get().ComputerNotifications;
+            if (!Allows(config, pending.App)) continue;
+
+            // Load icon if needed - do this OUTSIDE the lock and off the dbus reader thread. The notification's own picture
+            // goes with the body: if Title only came on while it was queued, it stays off the phone too, and is not read.
             byte[]? iconBytes = null;
-            if (!string.IsNullOrEmpty(pending.AppIcon))
+            if (!string.IsNullOrEmpty(pending.AppIcon) && !(config.TitleOnly && pending.OwnPicture))
             {
                 // The app was already allow-list checked at enqueue time
                 iconBytes = TryReadIcon(pending.AppIcon);
             }
 
-            // Apply dedup and burst limit checks, then emit. The settings are read again here: the switch, the
-            // allow-list or Title only may have changed since the notification was queued.
-            var config = _config.Get().ComputerNotifications;
-            if (!Allows(config, pending.App)) continue;
+            // Apply dedup and burst limit checks, then emit. The picture's bytes count as content: an update that only
+            // changes the picture is not a repeat (the same path may hold a new picture).
+            var content = new HashCode();
+            content.Add(pending.Title);
+            content.Add(pending.Text);
+            if (iconBytes is not null) content.AddBytes(iconBytes);
             lock (_gate)
             {
-                if (!CanForwardInternal(pending.App, pending.Key, pending.ReplacesId, HashCode.Combine(pending.Title, pending.Text))) continue;
+                if (!CanForwardInternal(pending.App, pending.Key, pending.ReplacesId, content.ToHashCode())) continue;
 
                 var summary = pending.Title; // Already capped at enqueue
                 var body = config.TitleOnly ? "" : pending.Text; // Already capped at enqueue
@@ -349,7 +357,8 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         // the image-path hint is the notification's own picture, app_icon the app's: the specification ranks the hint first.
         // A picture of its own is often part of the message (a photo, a sender's avatar), so Title only keeps it off the
         // phone with the body and leaves the app's icon
-        var picked = data.ImagePath.Length > 0 && !config.TitleOnly ? data.ImagePath : data.AppIcon;
+        var ownPicture = data.ImagePath.Length > 0 && !config.TitleOnly;
+        var picked = ownPicture ? data.ImagePath : data.AppIcon;
         var icon = picked.Length <= MaxIcon ? picked : "";
 
         lock (_gate)
@@ -366,7 +375,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
             }
             
             // Queue the notification without icon (icon will be loaded later, off the dbus thread)
-            _queue.Enqueue(new PendingNotification(app, title, body, key, data.ReplacesId, icon));
+            _queue.Enqueue(new PendingNotification(app, title, body, key, data.ReplacesId, icon, ownPicture));
         }
     }
 
@@ -462,7 +471,7 @@ public sealed class ComputerNotifications : IHostedService, IDisposable
         public long HeldSince;
     }
 
-    private sealed record PendingNotification(string App, string Title, string Text, string Key, uint ReplacesId, string AppIcon);
+    private sealed record PendingNotification(string App, string Title, string Text, string Key, uint ReplacesId, string AppIcon, bool OwnPicture);
 }
 
 /// <summary>Extension method to get or create a value in a dictionary.</summary>

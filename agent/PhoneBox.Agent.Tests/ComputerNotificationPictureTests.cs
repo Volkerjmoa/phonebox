@@ -66,11 +66,13 @@ public sealed class ComputerNotificationPictureTests : IDisposable
         Assert.Null(ComputerNotifications.TryReadIcon(new Uri(path).AbsoluteUri));
     }
 
-    private static string[] Call(string appIcon, params string[] hints) =>
+    private static string[] Call(string appIcon, params string[] hints) => CallReplacing(0, appIcon, hints);
+
+    private static string[] CallReplacing(uint replacesId, string appIcon, params string[] hints) =>
     [
         "method call time=1797300189.731379 sender=:1.5 -> destination=org.freedesktop.Notifications serial=3 path=/org/freedesktop/Notifications; interface=org.freedesktop.Notifications; member=Notify",
         "   string \"PicApp\"",
-        "   uint32 0",
+        $"   uint32 {replacesId}",
         $"   string \"{appIcon}\"",
         "   string \"title\"",
         "   string \"body\"",
@@ -164,5 +166,48 @@ public sealed class ComputerNotificationPictureTests : IDisposable
         var data = push.Since(0).Single().Data!.Value;
         Assert.Equal("", data.GetProperty("text").GetString());
         Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(appIcon)), data.GetProperty("icon").GetString());
+    }
+
+    private static readonly System.Reflection.MethodInfo ProcessQueue =
+        typeof(ComputerNotifications).GetMethod("ProcessQueue", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+    [Fact]
+    public void TitleOnlyTurnedOnWhileTheNotificationWasQueuedKeepsItsOwnPictureOffThePhone()
+    {
+        var photo = Save("photo.png", Png(64, 64, 7));
+        var configPath = Path.Combine(_dir, "late.json");
+        File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"apps\": [\"PicApp\"]}}");
+        var push = new PushStore(new MockLogger<PushStore>(), Path.Combine(_dir, "push3.json"));
+        var cn = new ComputerNotifications(new ConfigStore(configPath), push, new MockLogger<ComputerNotifications>());
+        foreach (var line in Call("", Hint("image-path", $"string \"{photo}\""))) cn.OnDbusLine(line);
+        // queued with its picture; the switch is turned on before the worker emits it
+        File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"titleOnly\": true, \"apps\": [\"PicApp\"]}}");
+        ProcessQueue.Invoke(cn, null);
+        var data = push.Since(0).Single().Data!.Value;
+        Assert.Equal("", data.GetProperty("text").GetString());
+        Assert.Equal(JsonValueKind.Null, data.GetProperty("icon").ValueKind);
+    }
+
+    [Fact]
+    public void AReplacementThatOnlyChangesThePictureIsNotARepeat()
+    {
+        var photo = Save("photo.png", Png(64, 64, 7));
+        var configPath = Path.Combine(_dir, "replace.json");
+        File.WriteAllText(configPath, "{\"computerNotifications\": {\"enabled\": true, \"apps\": [\"PicApp\"]}}");
+        var push = new PushStore(new MockLogger<PushStore>(), Path.Combine(_dir, "push4.json"));
+        var cn = new ComputerNotifications(new ConfigStore(configPath), push, new MockLogger<ComputerNotifications>());
+        void Send()
+        {
+            foreach (var line in CallReplacing(5, "", Hint("image-path", $"string \"{photo}\""))) cn.OnDbusLine(line);
+            ProcessQueue.Invoke(cn, null);
+        }
+        Send();
+        Send(); // exact repeat: suppressed
+        Assert.Single(push.Since(0));
+        File.WriteAllBytes(photo, Png(64, 64, 8)); // the app overwrites the same file with a new picture
+        Send();
+        var events = push.Since(0);
+        Assert.Equal(2, events.Count);
+        Assert.Equal(Convert.ToBase64String(File.ReadAllBytes(photo)), events[1].Data!.Value.GetProperty("icon").GetString());
     }
 }

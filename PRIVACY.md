@@ -553,7 +553,7 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   `org.freedesktop.Notifications.Notify` calls. While it runs it receives every app's Notify calls and drops, in memory,
   those of apps not on the list. For an allowed app it sends the notification's title, text and app name, plus the app's
   icon or, with **Title only** off, the picture of its own (the `image-path` hint) when the notification names a small PNG
-  file on this computer (a path, or a `file://` address with no host; a link, a file over 32 KB or a picture over 256
+  file on this computer (a path, or a `file://` address with no host or with `localhost`; a link, a file over 32 KB or a picture over 256
   pixels is skipped; the raw `image-data` hint is not read), only to paired phones over USB or the paired Wi-Fi
   link, marked as coming from the computer; for about a minute after it arrives, the panel opened in a browser on this
   computer, or another program here that asks the agent's local address, can read it too, as every other panel event.
