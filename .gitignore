@@ -59,4 +59,3 @@ tools/ui-tests/test-results/
 # Python bytecode
 __pycache__/
 *.pyc
-agent/out/
