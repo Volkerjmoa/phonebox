@@ -69,6 +69,45 @@ public sealed class KiroQuotaTests : IDisposable
     }
 
     [Fact]
+    public void AnAnswerStillBeingWrittenIsSkippedForThePreviousCompleteOne()
+    {
+        // the IDE is in the middle of writing the newest line: its JSON is cut short
+        var path = Log("20261215T170359", "window1",
+            "2026-12-15 17:04:39.303 [info] " + Answer.Replace("1154.02", "1100"),
+            "2026-12-15 18:04:41.848 [info] " + Answer[..(Answer.Length / 2)]);
+
+        var line = KiroQuota.LastLine(path);
+        Assert.NotNull(line);
+        Assert.Contains("1100", line!.Value.Json);
+        Assert.Equal(new DateTimeOffset(new DateTime(2026, 12, 15, 17, 4, 39, 303, DateTimeKind.Local)).ToUnixTimeMilliseconds(), line.Value.At);
+        Assert.NotNull(KiroQuota.Parse(line.Value.Json, line.Value.At));
+    }
+
+    [Fact]
+    public void ALogWithOnlyACutAnswerHasNoReading()
+    {
+        var path = Log("20261215T170359", "window1", "2026-12-15 18:04:41.848 [info] " + Answer[..(Answer.Length - 3)]);
+        Assert.Null(KiroQuota.LastLine(path));
+    }
+
+    [Fact]
+    public async Task AWindowThatResetDropsTheCreditsLineWithIt()
+    {
+        // the reading is from before the reset: the credits used were of the window that is over
+        Log("20261215T170359", "window1", "2026-12-15 18:04:41.848 [info] " + Answer);
+        var monitor = new QuotaMonitor(NullLogger<QuotaMonitor>.Instance) { KiroLogsRoot = _root };
+        await monitor.KiroTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), CancellationToken.None);
+        var afterReset = DateTimeOffset.Parse("2027-01-01T00:00:01Z").ToUnixTimeMilliseconds();
+
+        var kiro = Assert.Single(monitor.Snapshot(afterReset), p => p.Id == "kiro");
+        var limit = Assert.Single(kiro.Limits);
+        Assert.Equal(0, limit.Percent);
+        Assert.Null(limit.ResetsAt);
+        Assert.Null(kiro.Extra);
+        Assert.Equal("KIRO PRO MAX", kiro.Plan);
+    }
+
+    [Fact]
     public void NoLogsMeansNoReading() => Assert.Null(KiroQuota.FindLatest(Path.Combine(_root, "missing")));
 
     [Fact]

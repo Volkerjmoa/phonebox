@@ -1118,7 +1118,7 @@ W.sessions = {
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
-    const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? 'ᗣ' : '◎';
+    const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : '◎';
     const toolTitle = (tool) => tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
@@ -1127,8 +1127,9 @@ W.sessions = {
     // "Show Hermes session titles" is on; without a title the folder is the label, as before.
     const titleOf = (s) => s.title || s.project || s.name;
     const folderOf = (s) => (s.title ? s.project : '');
-    // A Claude Code chat's recent steps, last exchange and message list. The agent sends them only when Settings › Claude Code
-    // › "Show the conversation on the phone" is on. Returns the function that stops the refresh.
+    // A Claude Code or Kiro chat's recent steps, last exchange and message list. The agent sends them only when "Show the
+    // conversation on the phone" is on (Settings › Claude Code, or Settings › Kiro sessions). Returns the function that
+    // stops the refresh.
     const conversationSection = (panel, s) => {
       const box = h('div', 'session-conv');
       panel.append(box);
@@ -1139,7 +1140,7 @@ W.sessions = {
       const toolName = (n) => n.startsWith('mcp__') ? n.slice(5).replace(/__/g, ' › ') : n;
       const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
       const message = (m, full) => h('div', 'conv-msg ' + m.role,
-        h('span', 'conv-who', m.role === 'user' ? tp('You') : 'Claude'),
+        h('span', 'conv-who', m.role === 'user' ? tp('You') : s.tool === 'kiro' ? 'Kiro' : 'Claude'),
         h('div', full ? 'conv-text' : 'conv-text clamp', full ? m.text : clip(m.text, 500)));
       const render = () => {
         const prevList = box.querySelector('.conv-list');
@@ -1149,7 +1150,7 @@ W.sessions = {
         labels = [];
         if (!data.enabled) {
           box.replaceChildren(h('p', 'session-note', s.tool === 'kiro'
-            ? tp('The conversation is off. Turn it on in Settings › Kiro sessions › Show the conversation on the phone.')
+            ? tp('The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.')
             : tp('The conversation is off. Turn it on in Settings › Claude Code › Show the conversation on the phone.')));
           return;
         }

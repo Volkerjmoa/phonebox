@@ -364,6 +364,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         const string reached = "Limit reached";
         var extra = p.Source != "codex-app-server" && p.Extra is { } x && x.StartsWith(reached, StringComparison.Ordinal) && !limits.Any(l => l.Percent >= 100)
             ? (x.Length > reached.Length + 3 ? x[(reached.Length + 3)..] : null) : p.Extra;
+        // Kiro's line is the credits used of that window ("1255 / 5000 credits"): it went with the window
+        if (p.Id == "kiro") extra = null;
         return p with { Limits = limits, Extra = extra };
     }
 

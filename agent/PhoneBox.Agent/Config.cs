@@ -899,13 +899,17 @@ public sealed class HermesConfig
 
 public sealed class KiroConfig
 {
-    /// <summary>Show recent Kiro sessions (IDE and CLI) on the AI sessions widget (off by default).</summary>
+    /// <summary>Show recent Kiro sessions (IDE and CLI) on the AI sessions widget (off by default; a null or invalid
+    /// value reads as off).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Sessions { get; set; }
     /// <summary>Show each Kiro session's title on the phone. Kiro writes the title from the chat, so it stays off the
     /// phone until you turn it on, like the other tools.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareSessionTitles { get; set; }
     /// <summary>Let the phone open a Kiro session's recent messages and steps, read from its messages.jsonl on this
     /// computer. They are your prompts and Kiro's replies, so this stays off until you turn it on.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareConversation { get; set; }
 }
 

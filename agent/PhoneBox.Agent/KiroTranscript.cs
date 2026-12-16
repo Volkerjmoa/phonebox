@@ -104,16 +104,19 @@ public static partial class KiroTranscript
         var pending = new HashSet<string>(StringComparer.Ordinal);
         foreach (var line in lines)
         {
-            if (line.Length is < 20 or > MaxLineChars) continue;
+            if (line.Length < 20) continue;
             var type = SessionMonitor.KiroLineType(line);
             if (type is not ("user" or "assistant" or "tool_call" or "tool_result" or "turn_end")) continue;
+            // these two are handled before the size check: a tool result can be megabytes, and skipping it would
+            // leave its step shown as running
             if (type == "tool_result")
             {
-                // only the id is needed, and the result can be megabytes: no parse
+                // only the id is needed: no parse
                 if (Field(line, "toolCallId") is { } done) pending.Remove(done);
                 continue;
             }
             if (type == "turn_end") { pending.Clear(); continue; }
+            if (line.Length > MaxLineChars) continue;
             try
             {
                 using var doc = JsonDocument.Parse(line);

@@ -30,8 +30,19 @@ public sealed partial class SessionMonitor
 
     /// <summary>What the files of a session say about it.</summary>
     internal sealed record KiroParsed(string SessionId, string? Title, string? Model, string Workspace, long Created,
-        long LastEvent, bool TurnOpen, long? TurnStartedAt, bool Waiting, string? LastTool, double? Credits,
-        double? ContextPercent, string? Outcome);
+        long LastEvent, bool? TurnMarker, long? TurnStartedAt, bool Waiting, string? LastTool, double? Credits,
+        double? ContextPercent, string? Outcome, long LastWrite = 0)
+    {
+        /// <summary>How long after the last write a log without turn markers still counts as a working turn.</summary>
+        internal const long UnmarkedTurnMs = 120_000;
+
+        /// <summary>
+        /// Whether a turn is open at <paramref name="now"/>. The turn markers decide when the end of the log has one;
+        /// without one, a turn is open while the log is still being written to. That fallback depends on the clock, so
+        /// it is worked out on every poll and never kept with the cached parse.
+        /// </summary>
+        internal bool TurnOpenAt(long now) => TurnMarker ?? (LastWrite > 0 && now - LastWrite < UnmarkedTurnMs);
+    }
 
     /// <summary>The Kiro home: KIRO_HOME when it is set, else ~/.kiro (the IDE and the CLI share it).</summary>
     internal static string KiroHome()
@@ -174,7 +185,7 @@ public sealed partial class SessionMonitor
         var running = pid is not null;
         var fresh = now - p.LastEvent < (long)KiroStaleTurn.TotalMilliseconds;
         // Only a session a running Kiro holds can be working or waiting: the log keeps an open turn after Kiro is closed.
-        var status = !running ? "idle" : p.Waiting ? "waiting" : p.TurnOpen && fresh ? "busy" : "idle";
+        var status = !running ? "idle" : p.Waiting ? "waiting" : p.TurnOpenAt(now) && fresh ? "busy" : "idle";
         var name = KiroName(p.Workspace, sessionId);
         return new AgentSession(
             Id: "kiro:" + sessionId,
@@ -313,10 +324,9 @@ public sealed partial class SessionMonitor
             }
         }
 
-        // a log whose end holds no turn marker: a turn is open while the log is still being written to
-        var turnOpen = open ?? (lastWrite > 0 && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - lastWrite < 120_000);
+        // with no turn marker at the end of the log, KiroParsed.TurnOpenAt falls back on the last write, on every poll
         return new KiroParsed(id, title, KiroModel(KiroStr(rec, "modelId"), model), workspace,
-            created, lastEvent, turnOpen, turnStarted, pending.Count > 0, lastTool, credits, context, outcome);
+            created, lastEvent, open, turnStarted, pending.Count > 0, lastTool, credits, context, outcome, lastWrite);
     }
 
     /// <summary>session_metadata: creditSplit (main + delegated + auxiliary credits) and contextUsage (a percentage).</summary>

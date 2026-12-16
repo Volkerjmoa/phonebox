@@ -65,7 +65,10 @@ internal static class KiroQuota
         return best;
     }
 
-    /// <summary>The last usage answer in one client log.</summary>
+    /// <summary>
+    /// The last complete usage answer in one client log. The IDE may still be writing the newest line, so a line whose
+    /// JSON does not parse is skipped and the previous complete one is used.
+    /// </summary>
     internal static (string Json, long At)? LastLine(string path)
     {
         try
@@ -83,12 +86,25 @@ internal static class KiroQuota
                 if (!line.Contains(Command, StringComparison.Ordinal) || !line.Contains("\"output\":", StringComparison.Ordinal)) continue;
                 var brace = line.IndexOf('{');
                 if (brace < 0) continue;
+                var json = line[brace..].TrimEnd('\r');
+                if (!IsCompleteJson(json)) continue;
                 var at = LineTime(line[..brace]) ?? new DateTimeOffset(File.GetLastWriteTimeUtc(path)).ToUnixTimeMilliseconds();
-                return (line[brace..].TrimEnd('\r'), at);
+                return (json, at);
             }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         return null;
+    }
+
+    /// <summary>Whether the text is one whole JSON object (a line cut while the IDE writes it is not).</summary>
+    private static bool IsCompleteJson(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object;
+        }
+        catch (JsonException) { return false; }
     }
 
     /// <summary>The time at the start of a log line ("2026-12-15 18:04:41.848 [info] "), in this computer's zone.</summary>

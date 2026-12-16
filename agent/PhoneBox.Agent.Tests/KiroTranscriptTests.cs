@@ -56,6 +56,20 @@ public sealed class KiroTranscriptTests : IDisposable
     }
 
     [Fact]
+    public void AResultLongerThanAParsedLineStillEndsItsStep()
+    {
+        // a tool result of several megabytes: its id is read without parsing it, so the step is not left running
+        var huge = new string('x', KiroTranscript.MaxLineChars + 1024);
+        var view = KiroTranscript.Parse(
+        [
+            Line("2026-12-14T14:39:13.899Z", "{\"type\":\"tool_call\",\"toolCallId\":\"t9\",\"toolName\":\"read_file\",\"args\":{\"path\":\"big.log\"},\"status\":\"pending\",\"title\":\"Read File\"}"),
+            Line("2026-12-14T14:39:15.000Z", "{\"type\":\"tool_result\",\"toolCallId\":\"t9\",\"content\":\"" + huge + "\"}"),
+        ]);
+        var step = Assert.Single(view.Steps);
+        Assert.False(step.Running);
+    }
+
+    [Fact]
     public void IncludedRulesAddedToAPromptAreDropped()
     {
         var text = "## Included Rules\n\n  [System-injected rules]\n<user-rule id=x>\n```\nrule\n```\n</user-rule>\n\ngenial, sigue";

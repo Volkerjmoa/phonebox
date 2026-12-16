@@ -167,6 +167,43 @@ public sealed class KiroSessionTests : IDisposable
     }
 
     [Fact]
+    public void ALogWithoutTurnMarkersIsWorkingOnlyWhileItIsStillWritten()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var record = JsonSerializer.Serialize(new { id = Id, workspacePaths = new[] { @"c:\Code\phonebox" }, createdAt = Iso(now.AddHours(-1)) });
+        var lastWrite = now.AddSeconds(-30).ToUnixTimeMilliseconds();
+        var parsed = SessionMonitor.ParseKiro(record, [ToolCall(now.AddSeconds(-30), "t1", "read_file", "{\"path\":\"a.cs\"}")], titles: false, lastWrite);
+        Assert.NotNull(parsed);
+        Assert.Null(parsed!.TurnMarker);
+
+        // the same cached parse answers differently as time goes on: the fallback is worked out at each poll
+        Assert.True(parsed.TurnOpenAt(now.ToUnixTimeMilliseconds()));
+        Assert.False(parsed.TurnOpenAt(now.AddMinutes(5).ToUnixTimeMilliseconds()));
+
+        // with a marker, the marker decides whatever the clock says
+        var closed = SessionMonitor.ParseKiro(record, [TurnStart(now.AddMinutes(-2)), TurnEnd(now.AddSeconds(-30))], titles: false, lastWrite);
+        Assert.False(closed!.TurnOpenAt(now.ToUnixTimeMilliseconds()));
+    }
+
+    [Theory]
+    [InlineData("null")]
+    [InlineData("\"yes\"")]
+    [InlineData("{}")]
+    public void ANullOrInvalidKiroSwitchReadsAsOff(string value)
+    {
+        var json = "{\"sessions\":" + value + ",\"shareSessionTitles\":" + value + ",\"shareConversation\":" + value + "}";
+        var kiro = JsonSerializer.Deserialize<KiroConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        Assert.NotNull(kiro);
+        Assert.False(kiro!.Sessions);
+        Assert.False(kiro.ShareSessionTitles);
+        Assert.False(kiro.ShareConversation);
+
+        var on = JsonSerializer.Deserialize<KiroConfig>("{\"sessions\":true,\"shareSessionTitles\":true,\"shareConversation\":true}",
+            new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+        Assert.True(on!.Sessions && on.ShareSessionTitles && on.ShareConversation);
+    }
+
+    [Fact]
     public void ALineTypeIsReadWithoutParsingTheLine()
     {
         var huge = Line(DateTimeOffset.UtcNow, "{\"type\":\"tool_result\",\"toolCallId\":\"t1\",\"content\":\"" + new string('x', 200_000) + "\"}");
