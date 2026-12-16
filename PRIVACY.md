@@ -339,6 +339,29 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   short name. The status is the one Cline wrote, but a session whose process is gone is not shown as running. Titles are
   read only while **Show Cline session titles on the phone** is also on, and with it
   off no title is kept or sent. Turning the setting off stops the scan and forgets what was read.
+- **Kiro sessions** (off by default; **Settings › General › Kiro sessions**): while enabled, the agent scans the
+  session folders under `~/.kiro/sessions` (or `KIRO_HOME`), which the Kiro IDE and CLI share, and the leases a
+  running Kiro writes under `~/.kiro/session-leases` (only the process id is kept, to tell a running session from a
+  closed one; the lease's token is never kept). For each session it reads the record (`session.json`: the id, the
+  model, the workspace folder and the times) and the end of its log (`messages.jsonl`), where it only looks at the
+  turn markers, the pending approvals, the name of the last tool and the session's credit and context counters. Only
+  those values are kept for the panel, with the name of the workspace folder and a short id as the row's name; the
+  prompts, the replies and the tool arguments never go on the row. Nothing is sent anywhere but to the paired phone.
+  The title Kiro wrote for a chat is read only while **Show Kiro session titles on the phone** is also on; with it off
+  no title is kept or sent. **Show the conversation on the phone** (also off by default) lets the phone ask for one
+  shown session's recent messages and steps when you open it: the agent then reads the end of that session's
+  `messages.jsonl` and sends your recent prompts (without the editor context, hook output and steering rules Kiro adds
+  to them), Kiro's replies and, for its last steps, the step's name with only a file name, the program a command
+  starts with or a web host; never the full command, file contents or tool results. Only a session the monitor shows
+  can be opened, from the folder it was found in. That text is held in memory for at most a minute after the last
+  request and is never written to disk. Turning a setting off stops the read and forgets what was read.
+- **Kiro quota** (off by default): Kiro is not in the default provider list, so nothing is read until you tick it in
+  an AI quotas or CodexBar widget, a Clock's status line or a Quota ring. While an enabled page shows Kiro quotas, the
+  agent reads, once a minute, the end of the Kiro IDE's own client log (`q-client.log`, under `%APPDATA%\Kiro\logs` on
+  Windows, `~/Library/Application Support/Kiro/logs` on macOS and `~/.config/Kiro/logs` on Linux) and takes the last
+  usage answer the IDE got from its service: the credits used, the limit, the reset date and the plan's name. PhoneBox
+  sends no request for it and never opens Kiro's sign-in or tokens; the other fields of that log line (account ids,
+  profile ARN) are not kept. The reading is as fresh as the IDE's last check, about once an hour while it runs.
 - **Pi and Gentle Shell permission prompts** (off by default; **Settings › General › AI coding agent permission
   prompts › Pi**): *Install hook* writes a small Pi extension (`phonebox-approvals.ts`) into the extensions folder of
   each agent folder on this computer that already exists (`~/.pi/agent`, or the folder `PI_CODING_AGENT_DIR` names,
@@ -555,12 +578,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   app name, one per line, no wildcards), the agent runs `dbus-monitor` on the D-Bus session bus for
   `org.freedesktop.Notifications.Notify` calls. While it runs it receives every app's Notify calls and drops, in memory,
   those of apps not on the list. For an allowed app it sends the notification's title, text and app name, plus the app's
-  icon when the notification names a small PNG file on this computer, only to paired phones over USB or the paired Wi-Fi
+  icon or, with **Title only** off, the picture of its own (the `image-path` hint) when the notification names a small PNG
+  file on this computer (a path, or a `file://` address with no host or with `localhost`; a link, a file over 32 KB or a picture over
+  256 pixels is skipped; the raw `image-data` hint is not read), only to paired phones over USB or the paired Wi-Fi
   link, marked as coming from the computer; for about a minute after it arrives, the panel opened in a browser on this
   computer, or another program here that asks the agent's local address, can read it too, as every other panel event.
   The agent never stores the title or text in a file or in its log; the log keeps only counts and error types. The phone
-  shows them for the session only and never persists them. The **Title only** switch omits the body text entirely, and
-  burst limiting caps each app to 10 notifications every 10 seconds (with a summary for held ones). Turning the switch
+  shows them for the session only and never persists them. The **Title only** switch omits the body text entirely and keeps the notification's own
+  picture off the phone too (the app's icon is still sent), and burst limiting caps each app to 10 notifications every 10 seconds (with a summary for held ones). Turning the switch
   off, or removing the last app from the allow-list, stops `dbus-monitor` within five seconds and drops anything read
   but not yet sent, held summaries included; an app removed from the list gets no summary either.
 - **Mouse control for the Trackpad widget**: touches and scroll gestures from the Android or iOS app are sent directly
