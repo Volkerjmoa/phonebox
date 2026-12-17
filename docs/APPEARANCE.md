@@ -186,7 +186,7 @@ uploaded file; any other widget uses the Font choice; with System, the panel kee
 `display.fontStyle`.
 
 The Terminal and Instrument themes set their own font on some labels, figures and buttons. With System they keep it;
-with Serif, Rounded or Mono the Font choice replaces it there too, and a widget's own Appearance font still wins.
+with Serif, Rounded or Mono the Font choice replaces it there too, and a widget's own Appearance font still wins there too, on its inner labels and figures as well as its buttons.
 
 ## Wallpaper
 

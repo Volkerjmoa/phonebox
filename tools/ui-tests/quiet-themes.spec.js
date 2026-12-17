@@ -161,6 +161,10 @@ test('Font: an uploaded font still wins where a widget chooses Custom font', asy
 // A live Font change re-measures the Stocks columns: the name and price widths were fitted in the old font, and a
 // price drawn wider in the new one must not run into the percentage column.
 test('Font: a live change refits the Stocks name and price columns', async ({ page }) => {
+  const fixture = { quotes: [
+    { code: 'sh000001', name: 'Shanghai Composite Index Extended Market Name', price: 1234567.89, changePct: 0.8, change: 26.7 },
+    { code: 'hk00700', name: 'Tencent', price: 410.8, changePct: -0.29, change: -1.2 },
+  ] };
   await page.addInitScript(() => {
     const config = JSON.stringify({
       display: { language: 'en', fontStyle: 'serif' }, night: { enabled: false }, rules: [], shortcuts: [],
@@ -170,19 +174,23 @@ test('Font: a live change refits the Stocks name and price columns', async ({ pa
     });
     localStorage.setItem('cfg', config);
     localStorage.setItem('pb-demo-config', config);
-    const fetchDemo = window.fetch;
-    window.fetch = (input, ...rest) => {
-      if (String(input).endsWith('/api/stocks')) {
-        return Promise.resolve(Response.json({ quotes: [
-          { code: 'sh000001', name: 'Shanghai Composite Index Extended Market Name', price: 1234567.89, changePct: 0.8, change: 26.7 },
-          { code: 'hk00700', name: 'Tencent', price: 410.8, changePct: -0.29, change: -1.2 },
-        ] }));
-      }
-      return fetchDemo(input, ...rest);
-    };
   });
   await page.goto('/panel/');
   await expect(page.locator('.fx-list .fx-i')).toHaveCount(2);
+  // the demo installs its own fetch when it starts, so the fixture goes in after it, in front of it
+  await page.evaluate((fixture) => {
+    const demoFetch = window.fetch;
+    window.fetch = (input, ...rest) => (String(input).endsWith('/api/stocks')
+      ? Promise.resolve(Response.json(fixture)) : demoFetch(input, ...rest));
+  }, fixture);
+  // a layout change rebuilds the pages, so the Stocks widget loads its quotes through the fixture
+  await page.evaluate(async () => {
+    const { config, version } = await (await fetch('/api/config')).json();
+    const next = { ...config, display: { ...config.display, showSeconds: !config.display?.showSeconds } };
+    const res = await fetch('/api/settings', { method: 'PUT', headers: { 'X-Config-Version': String(version), 'Content-Type': 'application/json' }, body: JSON.stringify(next) });
+    if (!res.ok) throw new Error('save failed ' + res.status);
+  });
+  await expect(page.locator('.fx-list .fx-v').first()).toHaveText('1,234,567.89', { timeout: 20000 });
   const overlaps = () => page.evaluate(() => [...document.querySelectorAll('.fx-list .fx-i')].map((row) => {
     // the text, not its grid cell: a price wider than its track overflows the cell and the box stays put
     const range = document.createRange();
@@ -190,7 +198,7 @@ test('Font: a live change refits the Stocks name and price columns', async ({ pa
     return range.getBoundingClientRect().right - row.children[2].getBoundingClientRect().left; // above 0: runs into the percentage column
   }));
   expect(Math.max(...await overlaps())).toBeLessThanOrEqual(0);
-  // change the font through the agent, as Settings does, and let the panel pick the change up
+  // change only the font through the agent, as Settings does; the widgets are not rebuilt
   await page.evaluate(async () => {
     const { config, version } = await (await fetch('/api/config')).json();
     const next = { ...config, display: { ...config.display, fontStyle: 'mono' } };
@@ -226,4 +234,36 @@ test('Font: Terminal and Instrument keep their own family with System and follow
   expect(await labelFont('terminal', 'serif')).toMatch(/Noto Serif|Georgia/);
   expect(await labelFont('instrument', 'system')).toMatch(/Roboto Condensed/);
   expect(await labelFont('instrument', 'mono')).toMatch(/Roboto Mono/);
+});
+
+// A widget's own Appearance font wins over the Font choice and the theme's family, also on the inner labels and
+// figures that the themes style themselves (Instrument keys, Terminal quota figures). Priority: Appearance font, then
+// the Font choice, then the theme's own family.
+test('Font: a widget Appearance font beats the Font choice on the inner labels of Instrument and Terminal', async ({ page }) => {
+  test.setTimeout(120_000);
+  // the demo's own sample config, with the display choices and the page's widgets' Appearance changed before the panel starts
+  const innerFont = async (theme, pageTitle, selector) => {
+    // the demo's own sample config, with the display choices and the page's widgets' Appearance changed
+    await page.goto('/panel/');
+    await expect(page.locator('.w').first()).toBeVisible();
+    await page.evaluate(({ theme, pageTitle }) => {
+      const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+      c.display = { ...(c.display || {}), theme, fontStyle: 'serif' };
+      for (const p of c.pages) if (p.title === pageTitle) for (const w of p.widgets) w.appearance = { ...(w.appearance || {}), font: 'mono' };
+      localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    }, { theme, pageTitle });
+    await page.reload();
+    await expect(page.locator('.w').first()).toBeVisible();
+    // the arrow keys flip pages as the volume keys do, from the Home page (the first)
+    const index = await page.evaluate((pageTitle) => JSON.parse(localStorage.getItem('pb-demo-config')).pages.findIndex((p) => p.title === pageTitle), pageTitle);
+    for (let k = 0; k < index; k++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(400); }
+    // the widget the Appearance font was set on (a page can hold other widgets of the same kind)
+    const el = page.locator(selector).first();
+    await expect(el).toBeVisible();
+    return el.evaluate((n) => getComputedStyle(n).fontFamily);
+  };
+  // Instrument: the key label is a span inside the key button, styled by the theme itself
+  expect(await innerFont('instrument', 'Shortcuts', '.w.has-widget-font .key .k-label')).toMatch(/^"?Roboto Mono"?/);
+  // Terminal: an AI quota figure, styled by the theme itself
+  expect(await innerFont('terminal', 'AI quotas', '.w.has-widget-font .q-pct')).toMatch(/^"?Roboto Mono"?/);
 });
