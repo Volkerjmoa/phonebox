@@ -363,6 +363,23 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
 - **Disk temperature and read/write speed as metrics** ([#1630](https://github.com/ersinkoc/phonebox/issues/1630)): from
   LibreHardwareMonitor on Windows and `/proc/diskstats` plus hwmon (`nvme`, `drivetemp`) on Linux, offered to the
   Metric tile, Gauge and Chart like the other metrics; a drive picker in the widget editor, every language.
+- **Disk used space as a metric** ([#1884](https://github.com/ersinkoc/phonebox/issues/1884)): a `disk` metric id for
+  the Metric tile, Gauge and Chart, from the drive sizes the agent already reads for Memory & disks (`pc.disks`): the
+  used percentage, "used / total GB" as the sub-line like RAM, and a *Drive* option (default the system drive, choices
+  from `pc.disks`). The drive picker is the same one the item above needs, so build it once. No new reading, local only.
+- **The computer's battery as a metric** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): a `pcbattery`
+  metric id for the Metric tile, Gauge and Chart: charge %, with *Charging*, *Plugged in* or *On battery* (and the time
+  left when the OS reports it) as the sub-line, and an empty state on a computer without a battery. Windows
+  `GetSystemPowerStatus`, Linux `/sys/class/power_supply/BAT*`, macOS `pmset -g batt`; read only while a widget shows
+  it. Not a new widget family; feeding the `battery-low` rule condition is a later step.
+- **GitHub Copilot in AI quotas** ([#1886](https://github.com/ersinkoc/phonebox/issues/1886)): a `copilot` provider
+  (`QuotaMonitor.Copilot.cs`) with premium requests used % and the reset date, plus chat and completions where the
+  plan limits them, from `GET api.github.com/copilot_internal/user`. Off by default with its own switch in the AI
+  quotas card; polled at most every 5 minutes and only while a quota widget shows it. The token comes from the GitHub
+  CLI (`gh auth token`, the way the update check already uses it) or a token field stored like the other provider
+  secrets; it is sent only to `api.github.com` and never reaches the phone (`ToPublic()`). The endpoint is not a
+  public API, so a changed or refused answer shows an error card and never retries in a loop; a row in PRIVACY.md.
+  On macOS, CodexBar's `copilot` reading keeps working and wins when fresh, as for the other providers.
 - **Output Selection: an icon per output** ([#1622](https://github.com/ersinkoc/phonebox/issues/1622)): an optional icon for each output, from the built-in icon set
   or an uploaded picture (the key pictures' upload, limits and storage), set in the widget's options, with today's
   text as the fallback; strings in every language and a browser test.
