@@ -888,6 +888,39 @@ to use** only; with no phone chosen it does nothing.
   standby for Windows lock is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
   only over the agent's Wi-Fi port is not covered.
 
+## Shortcut keys on Arch and Hyprland
+
+The default Linux keys name GNOME programs. The Terminal key falls back to a terminal that is installed, but the
+Calculator, Settings and System Monitor keys find nothing to start on a Hyprland setup. In **Shortcuts**, a key that runs a
+program takes the program (a name on your `PATH`) and its arguments as one line. These work on any Arch and Hyprland
+setup, [Omarchy](https://omarchy.org) included, because they are ordinary tools:
+
+| Key | Program | Arguments |
+|---|---|---|
+| Terminal | `xdg-terminal-exec` (or your own: `kitty`, `alacritty`, `foot`, `ghostty`) | |
+| Files | `xdg-open` | `~` |
+| Previous, Play and pause, Next | `playerctl` | `previous`, `play-pause`, `next` |
+| Volume down | `wpctl` | `set-volume @DEFAULT_AUDIO_SINK@ 5%-` |
+| Volume up | `wpctl` | `set-volume -l 1 @DEFAULT_AUDIO_SINK@ 5%+` |
+| Brightness down, up (a laptop) | `brightnessctl` | `set 5%-`, `set 5%+` |
+| Lock | `loginctl` | `lock-session` (your locker has to be listening for it) |
+
+Mute is the built-in key (`builtin:mute`), and a web address as the command opens that page in the default browser.
+
+The arguments go to the program as they are and are not read by a shell, so a pipe or a `$(...)`, such as taking a
+screenshot of a region and copying it (`grim -g "$(slurp)" - | wl-copy`), belongs in a small script that the key runs:
+
+```sh
+#!/bin/sh
+grim -g "$(slurp)" - | wl-copy
+```
+
+Make it executable and give its path as the key's command. Omarchy ships ready-made commands for the same jobs, which you
+can use instead of writing your own: `omarchy-launch-terminal`, `omarchy-launch-browser`, `omarchy-launch-nautilus`,
+`omarchy-capture-screenshot`, `omarchy-capture-screenrecording` (argument `--fullscreen`), `omarchy-toggle-nightlight`,
+`omarchy-toggle-notification-silencing` and `omarchy-system-lock`. Try a command in a terminal first: if it works there,
+it works as a key.
+
 ## Wake-on-LAN
 
 A **Wake a computer** shortcut (Settings › Shortcuts › preset *Built-in: wake a computer*) turns on another machine on
