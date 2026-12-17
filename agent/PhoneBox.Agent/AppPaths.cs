@@ -91,16 +91,19 @@ public static class AppPaths
         Directory.CreateDirectory(Path.GetDirectoryName(configPath)!);
         var name = OperatingSystem.IsMacOS() ? "config.default.macos.json" : OperatingSystem.IsLinux() ? "config.default.linux.json" : "config.default.json";
         using var src = Assembly.GetExecutingAssembly().GetManifestResourceStream(name)!;
-        using var dst = CreatePrivate(configPath);
         if (!OperatingSystem.IsLinux())
         {
+            using var dst = CreatePrivate(configPath);
             src.CopyTo(dst);
             return;
         }
-        var text = new StreamReader(src).ReadToEnd();
-        using var writer = new StreamWriter(dst, new System.Text.UTF8Encoding(false));
-        writer.Write(LinuxDefaultShortcuts.Filter(text, programExists ?? (program => ShortcutValues.Program(program) is not null),
-            Environment.GetEnvironmentVariable("TERMINAL")));
+        // look for the programs before the file exists, so an interrupted lookup leaves no empty settings file behind
+        var text = LinuxDefaultShortcuts.Filter(new StreamReader(src).ReadToEnd(),
+            programExists ?? (program => ShortcutValues.Program(program) is not null),
+            Environment.GetEnvironmentVariable("TERMINAL"));
+        using var file = CreatePrivate(configPath);
+        using var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false));
+        writer.Write(text);
     }
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;

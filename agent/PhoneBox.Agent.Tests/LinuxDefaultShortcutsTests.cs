@@ -141,4 +141,22 @@ public class LinuxDefaultShortcutsTests
             Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_failed_lookup_leaves_no_settings_file_behind()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Path.Combine(Path.GetTempPath(), "phonebox-test-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "config.json");
+        try
+        {
+            Assert.Throws<InvalidOperationException>(() => AppPaths.EnsureConfig(path, _ => throw new InvalidOperationException("interrupted")));
+
+            Assert.False(File.Exists(path));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
 }
