@@ -1920,6 +1920,7 @@ codex</pre>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
+<script src="../panel/locale-zz-screens-key.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2163,6 +2164,7 @@ const PRESETS = [
   ['taskmgr.exe', 'Task Manager'],
   ['builtin:mute', 'Built-in: toggle mute'],
   ['builtin:monitor-off', 'Built-in: turn monitors off'],
+  ['builtin:screens', 'Built-in: screens off / on (one key, each monitor)'],
   ['builtin:lock', 'Built-in: lock the PC'],
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
   ['builtin:phone-mic', 'Built-in: phone mic mute / unmute (args: mute or unmute to set it)'],
@@ -7425,8 +7427,10 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
   const isMute = s.cmd === 'builtin:mute';
+  // these keys read their state from the computer, so they are always on / off keys
+  const ownState = isMute || s.cmd === 'builtin:screens';
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isMute, disabled: isMute, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7443,7 +7447,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !isMute) {
+  if (s.toggle && !ownState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Windows: one key turns the screens off and back on (`builtin:screens`)**: a new built-in command for a shortcut key, under the Built-in presets in Settings › Shortcuts. A tap turns every monitor off and the next tap, or the computer's own keyboard or mouse, turns them back on; the key is lit while the screens are on. Each monitor that answers DDC/CI is switched off at the monitor (VCP 0xD6), so it stays connected: Windows' display off can make a DisplayPort monitor drop off the computer until its power button is pressed. A monitor without DDC/CI (a laptop panel, many TVs) is covered by a black window while the others are off, and when no monitor answers the key falls back to Windows' display off, as `builtin:monitor-off` does. Works with one monitor or any number of them. `builtin:monitor-off` is unchanged.
+
 - **Listen to PC audio on Linux: silence the computer speakers (#1727)**: a new option on the Now playing widget's Listen switch, off by default, that mutes the computer's speakers while the phone listens and restores them after. When the capture tools (`pactl`, `parec`) are missing, Listen answers with a clear error and leaves the speakers alone.
 
 - **AI quotas: the other accounts of API-key plans (#1711)**: Settings › AI quotas can hold several accounts per plan read with an API key (Z.ai, Ollama, MiniMax), each shown as its own quota. Keys are write-only, never move to another provider and never fall back to the environment for an extra account.
