@@ -26,7 +26,7 @@ public sealed class ScreenPower
     private CancellationTokenSource? _watch;
     private volatile bool _off;
     private bool _dpms, _covered;
-    private string[] _switched = [];
+    private (string Monitor, string Screen)[] _switched = [];
 
     internal ScreenPower(IScreenNative? native, Func<double>? idleSeconds = null, TimeSpan? poll = null)
     {
@@ -63,7 +63,7 @@ public sealed class ScreenPower
         var since = Stopwatch.GetTimestamp();
         var monitors = native.Power(false);
         // per physical monitor: on a mirrored screen one can take DDC/CI and the other not
-        _switched = monitors.Where(m => m.Ddc).Select(m => m.Monitor).ToArray();
+        _switched = monitors.Where(m => m.Ddc).Select(m => (m.Monitor, m.Screen)).ToArray();
         var refused = monitors.Where(m => !m.Ddc).Select(m => m.Screen).Distinct().ToArray();
         // Windows' display off can unplug a DisplayPort monitor for good: last resort
         if (_switched.Length == 0) { native.DisplayOff(); _dpms = true; }
@@ -73,18 +73,22 @@ public sealed class ScreenPower
     }
 
     /// <summary>Null when all are back on, else the monitors still off.</summary>
-    private (string Monitor, string Screen, bool Ddc)[]? TurnOn(IScreenNative native, bool tapped)
+    private (string Monitor, string Screen)[]? TurnOn(IScreenNative native, bool tapped)
     {
         _watch?.Cancel();
         _watch = null;
         // input during the slow writes of a failed try counts for the next one
         var attempt = Stopwatch.GetTimestamp();
-        var dark = native.Power(true).Where(m => !m.Ddc && _switched.Contains(m.Monitor)).ToArray();
+        var results = native.Power(true);
+        var woke = results.Where(m => m.Ddc).Select(m => m.Monitor).ToHashSet();
+        var screens = results.Select(m => m.Screen).ToHashSet();
+        // on only when the monitor says so: a failed lookup reports it under another name; a screen that is gone is dropped
+        var dark = _switched.Where(m => !woke.Contains(m.Monitor) && screens.Contains(m.Screen)).ToArray();
         if (_covered) native.Uncover();
         // input already woke what Windows turned off
         if (_dpms && tapped) native.DisplayOn();
         _covered = _dpms = false;
-        _switched = dark.Select(m => m.Monitor).ToArray();
+        _switched = dark;
         if (dark.Length == 0) { _off = false; return null; }
         Watch(native, attempt, 0);
         return dark;

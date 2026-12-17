@@ -10,6 +10,9 @@ public sealed class ScreenPowerTests
         public readonly List<string> Calls = [];
         // monitors that refuse the next "on" writes
         public readonly HashSet<string> StayDark = [];
+        // the physical monitors could not be looked up on the next "on": each screen answers under its own name
+        public bool LookupFails;
+        public readonly HashSet<string> Unplugged = [];
         public TimeSpan OffDelay, OnDelay;
 
         // one physical monitor per screen
@@ -22,7 +25,9 @@ public sealed class ScreenPowerTests
             lock (Calls)
             {
                 Calls.Add(on ? "power on" : "power off");
-                return _monitors.Select(m => (m.Monitor, m.Screen, m.Ddc && !(on && StayDark.Contains(m.Monitor)))).ToArray();
+                if (on && LookupFails) return _monitors.Select(m => m.Screen).Distinct().Select(sc => (sc, sc, false)).ToArray();
+                return _monitors.Where(m => !Unplugged.Contains(m.Screen))
+                    .Select(m => (m.Monitor, m.Screen, m.Ddc && !(on && StayDark.Contains(m.Monitor)))).ToArray();
             }
         }
         public void Cover(IReadOnlyList<string> devices) { lock (Calls) Calls.Add("cover " + string.Join(",", devices.Select(d => d[^1]))); }
@@ -170,19 +175,23 @@ public sealed class ScreenPowerTests
     public async Task AMonitorThatDoesNotWakeOnInputIsTriedAgainAtTheNextInput()
     {
         var native = new Native(true);
-        var idle = 3600.0;
-        var screens = Screens(native, () => Volatile.Read(ref idle));
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var inputAt = double.MaxValue;
+        double Idle() => clock.Elapsed.TotalSeconds > Volatile.Read(ref inputAt) ? clock.Elapsed.TotalSeconds - Volatile.Read(ref inputAt) : 3600;
+        void Input() => Volatile.Write(ref inputAt, clock.Elapsed.TotalSeconds);
+        var screens = Screens(native, Idle);
         screens.Toggle();
         native.StayDark.Add(M(1));
         await Task.Delay(1300);
-        Volatile.Write(ref idle, 0);
+        Input();
         await Until(() => native.Seen().Length == 2);
+        await Task.Delay(300);
+        // the input that led to the failed try is not used again
         Assert.True(screens.Off);
+        Assert.Equal(2, native.Seen().Length);
 
         native.StayDark.Clear();
-        Volatile.Write(ref idle, 3600);
-        await Task.Delay(1300);
-        Volatile.Write(ref idle, 0);
+        Input();
         await Until(() => !screens.Off);
         Assert.Equal(["power off", "power on", "power on"], native.Seen());
     }
@@ -218,6 +227,36 @@ public sealed class ScreenPowerTests
         native.StayDark.Clear();
         native.OnDelay = TimeSpan.Zero;
         await Until(() => !screens.Off);
+    }
+
+    [Fact]
+    public void AMonitorThatCouldNotBeLookedUpOnWakeIsStillOff()
+    {
+        var native = new Native(true, true);
+        var screens = Screens(native);
+        screens.Toggle();
+        native.LookupFails = true;
+
+        var error = Assert.Throws<InvalidOperationException>(screens.Toggle).Message;
+        Assert.Contains("DISPLAY1", error);
+        Assert.Contains("DISPLAY2", error);
+        Assert.True(screens.Off);
+
+        native.LookupFails = false;
+        screens.Toggle();
+        Assert.False(screens.Off);
+    }
+
+    [Fact]
+    public void AScreenUnpluggedWhileOffDoesNotKeepTheKeyOff()
+    {
+        var native = new Native(true, true);
+        var screens = Screens(native);
+        screens.Toggle();
+        native.Unplugged.Add(S(2));
+
+        screens.Toggle();
+        Assert.False(screens.Off);
     }
 
     [Fact]
