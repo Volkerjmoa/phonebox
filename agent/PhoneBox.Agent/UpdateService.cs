@@ -825,14 +825,17 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && u.Host.Equals("api.github.com", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The GitHub CLI's token (gh auth token), or null when gh is missing or not signed in.</summary>
-    internal static async Task<string?> GhTokenAsync(CancellationToken ct)
+    internal static Task<string?> GhTokenAsync(CancellationToken ct) => GhTokenAsync(ct, null);
+
+    internal static async Task<string?> GhTokenAsync(CancellationToken ct, string? hostname)
     {
         try
         {
             using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             cts.CancelAfter(TimeSpan.FromSeconds(10));
-            var t = (await GitHubMonitor.Gh(["auth", "token"], cts.Token)).Trim();
-            return t.Length > 0 && !t.Contains(' ') ? t : null;
+            string[] args = hostname is null ? ["auth", "token"] : ["auth", "token", "--hostname", hostname];
+            var t = (await GitHubMonitor.Gh(args, cts.Token)).Trim();
+            return t.Length > 0 && !t.Any(char.IsWhiteSpace) && !t.Any(char.IsControl) ? t : null;
         }
         catch (Exception) when (!ct.IsCancellationRequested) { return null; }
     }

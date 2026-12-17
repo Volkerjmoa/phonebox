@@ -1608,8 +1608,10 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
+            <label class="check"><input type="checkbox" id="cb_copilot"> Copilot</label>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
+          <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
@@ -1899,6 +1901,7 @@ codex</pre>
 <script src="../panel/locale-zz-browser-panel.js"></script>
 <script src="../panel/locale-zz-plugins.js"></script>
 <script src="../panel/locale-zz-opencodego.js"></script>
+<script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
@@ -2358,7 +2361,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {

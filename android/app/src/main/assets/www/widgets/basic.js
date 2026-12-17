@@ -1078,7 +1078,7 @@ function quotaCard(p, { flex, sessionDetails }) {
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
     dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only
     dial.appendChild(h('div', 'q-pct', String(Math.round(l.percent)), h('small', null, '%')));
-    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' ? h('div', 'q-left', tpv('{n}% left', { n: Math.max(0, Math.round(100 - l.percent)) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt) || quotaText(l.resetDescription) || ''),
+    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' ? h('div', 'q-left', tpv('{n}% left', { n: Math.max(0, Math.round(100 - l.percent)) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
   if (!limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
@@ -1092,7 +1092,7 @@ function quotaCard(p, { flex, sessionDetails }) {
     if (c.lastInput != null && c.contextWindow) details.append(h('div', 'q-detail q-breakdown', tpv('Last input {n} / {max} context window', { n: quotaTokens(c.lastInput), max: quotaTokens(c.contextWindow) })));
     if (details.childNodes.length) card.append(details);
   }
-  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', p.error) : h('span')));
+  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', tp(p.error)) : h('span')));
   return card;
 }
 

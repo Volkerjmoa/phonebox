@@ -30,6 +30,7 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///    (the endpoint behind Claude Code's /usage command). The token is only read and NEVER refreshed;
 ///    Claude Code refreshes it itself (refreshing it here could break Claude Code's session).
 ///  - Codex: live account quota through the signed-in Codex CLI app-server, with local session logs as fallback.
+///  - Copilot: api.github.com/copilot_internal/user with the GitHub CLI sign-in, only while opted in and shown.
 ///  - Antigravity: a running local server, or the signed-in agy CLI's structured /usage command.
 ///  - Grok: cli-chat-proxy.grok.com with the bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
 ///    The token is only read and never refreshed; the Grok CLI refreshes it itself.
@@ -332,7 +333,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal IReadOnlyList<QuotaProvider> Snapshot(long now)
     {
         var external = _external;
-        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "commandcode", "cline", "kiro" }
+        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "commandcode", "cline", "kiro", CopilotId }
             .Select(id => id switch
             {
                 "codex" => CodexSnapshot(now, external.FirstOrDefault(p => p.Id == id)),
@@ -352,12 +353,13 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 "cline" => GrokSelect(IsClineEnabled() ? _cline : null, external.FirstOrDefault(p => p.Id == id), now),
                 // read from the Kiro IDE's own log; a CodexBar answer for Kiro still wins while it is fresh
                 "kiro" => CodexBar.Select(IsKiroEnabled() ? _kiro : null, external.FirstOrDefault(p => p.Id == id), now),
+                CopilotId => CopilotSnapshot(external.FirstOrDefault(p => p.Id == id), now),
                 "antigravity" => AntigravitySelect(_antigravity, external.FirstOrDefault(p => p.Id == id), now),
                 _ => CodexBar.Select(null, external.FirstOrDefault(p => p.Id == id), now),
             })
             .OfType<QuotaProvider>();
         var extra = external
-            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "commandcode" or "cline" or "kiro"))
+            .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "commandcode" or "cline" or "kiro" or CopilotId))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
         return core.Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(_extraAccountView).Concat(extra).Select(p => Rolled(p, now)).ToList();
@@ -412,6 +414,12 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         await Task.WhenAll(RunUsageLoopAsync(ct), RunOverviewLoopAsync(ct), RunCodexLiveLoopAsync(ct));
+    }
+
+    public override void Dispose()
+    {
+        base.Dispose();
+        _copilotHttp?.Dispose();
     }
 
     private async Task RunCodexLiveLoopAsync(CancellationToken ct)
@@ -639,6 +647,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             try { await KiroTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("kiro quota: {Msg}", ex.Message); }
+            try { await CopilotTickAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             try { await VibeTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("vibe quota: {Msg}", ex.Message); }

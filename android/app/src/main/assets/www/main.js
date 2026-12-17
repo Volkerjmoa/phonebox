@@ -2029,11 +2029,14 @@ export const Q_STYLE = {
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
 };
 
-export function fmtReset(ts) {
+export function fmtReset(ts, dateOnly = false) {
   if (!ts) return '';
   const d = new Date(ts);
-  const hm = fmtHM(d);
-  const day = d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + hm;
+  const label = dateOnly
+    ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    : fmtHM(d);
+  const day = dateOnly || d.toDateString() === new Date().toDateString()
+    ? label : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + label;
   return `${day} · ${t('time.inDur', { dur: fmtDur(ts - Date.now()) })}`;
 }
 

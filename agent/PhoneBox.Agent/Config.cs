@@ -424,6 +424,9 @@ public sealed class AgentConfig
         return CodexBar.Providers.Any(p => p == id || p == provider);
     }
 
+    /// <summary>Native Copilot polling also requires the desktop opt-in, even for a widget with its own provider choice.</summary>
+    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowsQuota("copilot");
+
     // A widget shows a provider when its Providers list names the provider or one of its accounts ("zai@work"):
     // the panel matches the same way (quotaWanted in main.js).
     private bool ProviderSelected(WidgetConfig w, string id)
@@ -2207,8 +2210,8 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro").Distinct().ToArray();
+        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro, cb_copilot). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro" or "copilot").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
