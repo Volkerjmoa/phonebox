@@ -248,3 +248,37 @@ test('a card another editor already resized is not overwritten, and the panel sh
   // the panel took the agent's layout over: the card is drawn 3 wide now
   await expect(page.locator('.w[data-wid="nt"]')).toHaveCSS('grid-column-end', 'span 3');
 });
+
+test('turning the switch off on the computer ends the edit mode on the phone', async ({ page }) => {
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  await page.evaluate(async () => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.display.phoneCardEdit = false;
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    localStorage.setItem('pb-demo-version', '2');
+    await (await import('/panel/main.js')).loadConfig();
+  });
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  await expect(page.locator('.ce-cover')).toHaveCount(0);
+});
+
+test('the first resize respects the catalog minimum', async ({ page }) => {
+  await page.clock.install({ time: new Date('2026-06-15T12:00:00') });
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-version', '1');
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [],
+      display: { language: 'en', idleReturnSec: 0, phoneCardEdit: true },
+      pages: [{ id: 'one', title: 'One', enabled: true, widgets: [{ id: 'nt', type: 'note', x: 0, y: 0, w: 4, h: 3, options: { text: 'Hi' } }] }] }));
+  });
+  await page.goto('/panel/');
+  await expect(page.locator('.w[data-wid="nt"]')).toBeVisible();
+  await page.waitForFunction(async () => (await import('/panel/main.js')).cfg.pages[0].widgets[0].minW === 2);
+  const c = await cell(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await drag(page, await corner(page, 'nt'), -c.x * 5, 0); // a Note is at least 2 wide
+  await expect.poll(() => place(page, 'nt')).toEqual([0, 0, 2, 3]);
+});

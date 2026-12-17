@@ -909,7 +909,9 @@
     }
     if (path.startsWith('/api/controls/command/') && method === 'POST') return json(await controlCommand(path.split('/').pop(), q));
     if (path === '/api/state') return json(state(q.has('ev') ? +q.get('ev') : null));
-    if (path === '/api/config') { return json({ version: cfgVersion(), config: publicConfig(await config()) }); }
+    // the agent always sends each widget's minimum size; the demo has it once the catalog is loaded, so with card editing on (the
+    // only thing that reads it) the config waits for it. Specs that hold the catalog back never switch that on.
+    if (path === '/api/config') { if ((await config()).display?.phoneCardEdit === true) await loadCatalog().catch(() => {}); return json({ version: cfgVersion(), config: publicConfig(await config()) }); }
     if (path.startsWith('/api/widget/') && path.endsWith('/note') && method === 'POST') {
       const parts = path.split('/');
       const pageId = decodeURIComponent(parts[3]);

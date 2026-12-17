@@ -66,11 +66,17 @@ export function exit() {
   pager.querySelectorAll('.ce-cover, .ce-ghost').forEach((el) => el.remove());
 }
 
+/** Called when the layout is reused (the settings changed, the cards did not): the switch may have gone off. */
+export function cardEditCheck() {
+  if (active && !allowed()) exit();
+}
+
 /** Called after every layout build: the new boxes get their covers again. */
 export function cardEditRebuilt() {
   if (!active) return;
   if (!allowed()) { exit(); return; }
   cancelDrag(); // its card was just replaced: the gesture can no longer end
+  for (const w of watchers) { w.disconnect(); watchers.delete(w); } // the old cards are gone; decorate() watches the new ones
   decorate();
 }
 
@@ -95,7 +101,11 @@ function decorate() {
     cover.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); });
     box.append(cover);
     // widgets that redraw by replacing their children (Agenda, Slack, Discord) would remove the cover: put it back
-    const watch = new MutationObserver(() => { if (active && !cover.isConnected) box.append(cover); });
+    // (never for a card that left the page: appending to it would queue the very notification this reacts to, forever)
+    const watch = new MutationObserver(() => {
+      if (!active || !box.isConnected) { watch.disconnect(); watchers.delete(watch); return; }
+      if (!cover.isConnected) box.append(cover);
+    });
     watch.observe(box, { childList: true });
     watchers.add(watch);
   }
