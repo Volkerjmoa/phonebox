@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, gpuFan, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, gpuFan, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -824,7 +824,7 @@ function networkScaleFloor(kilobytesPerSec) {
 W.stat = {
   needs: ['state'],
   create(box, { o }) {
-    const m = METRICS[o.metric] || METRICS.cpu;
+    const m = metricOf(o.metric, o) || METRICS.cpu;
     const floor = m.rate ? networkScaleFloor(o.netMinKBps) : 0;
     const ram = o.metric === 'ram';
     if (ram) box.classList.add('stat-ram');
@@ -854,6 +854,7 @@ W.stat = {
         val.textContent = v;
         unit.textContent = u;
         if (o.metric === 'swap') lbl.textContent = load == null ? tp(m.label) : `${tp(m.label)} (${Math.round(load)}%)`;
+        else if (o.metric === 'disk') { const name = m.title(s); lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label); }
         let line = m.sub?.(s);
         if (cpuTile) {
           const name = cpuModel(s.pc?.cpuName);
@@ -881,10 +882,10 @@ W.stat = {
 W.gauge = {
   needs: ['state'],
   create(box, { o }) {
-    const m = METRICS[o.metric] || METRICS.cpu;
+    const m = metricOf(o.metric, o) || METRICS.cpu;
     box.style.setProperty('--q', color(m.color));
-    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub');
-    box.append(dial, h('div', 'g-label', tp(m.label)), sub);
+    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', tp(m.label));
+    box.append(dial, lbl, sub);
     dial.append(pct);
     if (o.metric === 'cpu') bindCpuDetails(box);
     else if (o.metric === 'ram') bindProcessLink(box, 'mem');
@@ -908,6 +909,7 @@ W.gauge = {
         }
         const [v, u] = metricText(m, s);
         pct.replaceChildren(v, h('small', null, u));
+        if (o.metric === 'disk') { const name = m.title(s); lbl.textContent = name ? `${tp(m.label)} · ${name}` : tp(m.label); }
         sub.replaceChildren(h('bdi', null, m.sub?.(s) || ''));
       },
     };
@@ -922,11 +924,13 @@ W.chart = {
     const keys = requested.filter(known);
     const missing = [...new Set(requested.filter(k => typeof k === 'string' && !known(k)))].join(', ');
     if (!keys.length) keys.push('cpu');
-    const single = keys.length === 1 ? METRICS[keys[0]] : null;
+    // the Drive option picks the disk for a "disk" series
+    const metrics = Object.fromEntries(keys.map((k) => [k, metricOf(k, o)]));
+    const single = keys.length === 1 ? metrics[keys[0]] : null;
     const isNet = keys.every((k) => k === 'down' || k === 'up');
     const floor = networkScaleFloor(o.netMinKBps);
-    const label = single ? tp(single.name) : isNet ? tp('Network') : keys.map((k) => tp(METRICS[k].name)).join(' · ');
-    box.style.setProperty('--c', color((single || METRICS[keys[0]]).color));
+    const label = single ? tp(single.name) : isNet ? tp('Network') : keys.map((k) => tp(metrics[k].name)).join(' · ');
+    box.style.setProperty('--c', color((single || metrics[keys[0]]).color));
     const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));
     const main = h('div', 's-main');
     const canvas = h('canvas');
@@ -940,7 +944,7 @@ W.chart = {
     if (keys.includes('cpu')) bindCpuDetails(box);
     else if (keys.includes('ram')) bindProcessLink(box, 'mem');
     return {
-      theme() { box.style.setProperty('--c', color((single || METRICS[keys[0]]).color)); },
+      theme() { box.style.setProperty('--c', color((single || metrics[keys[0]]).color)); },
       update() {
         const s = D.state;
         if (!s) return;
@@ -951,7 +955,7 @@ W.chart = {
         } else {
           const white = document.body.dataset.theme === 'white';
           main.replaceChildren(...keys.map((k, i) => {
-            const mm = METRICS[k];
+            const mm = metrics[k];
             const [v, u] = metricText(mm, s);
             const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : tp(mm.label) + ' '), h('b', null, v + ' ' + u));
             if (white) {
@@ -976,7 +980,7 @@ W.chart = {
           head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct }) : '';
         }
         chart(canvas, keys.map((k) => {
-          const m = METRICS[k];
+          const m = metrics[k];
           return { data: hist[m.hist || k], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
         }), { grid: true });
       },

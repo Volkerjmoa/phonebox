@@ -30,6 +30,7 @@ html[data-theme="terminal"] {
   --gpu: #a6ff3d;
   --ram: #3dffc5;
   --swap: #c8ff9a;
+  --disk: #9affb4;
   --net: #e6ff5c;
   --up: #5ce1ff;
   --ping: #7dffd6;

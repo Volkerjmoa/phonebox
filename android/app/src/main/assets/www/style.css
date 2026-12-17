@@ -12,6 +12,7 @@
   --gpu: #84cc16;
   --ram: #a78bfa;
   --swap: #f472b6;
+  --disk: #94a3b8;
   --net: #f59e0b;
   --up: #60a5fa;
   --ok: #22c55e;
@@ -3034,6 +3035,7 @@ body[data-theme="white"] {
   --cpu: #0f7067;
   --gpu: #4a6810;
   --ram: #6740a2;
+  --disk: #475569;
   --net: #825306;
   --up: #245c98;
   --ok: #17613a;

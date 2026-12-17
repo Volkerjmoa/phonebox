@@ -1809,6 +1809,7 @@ codex</pre>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
+<script src="../panel/locale-zz-disk-metric.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
 <script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
@@ -3851,6 +3852,33 @@ function optionField(w, o, onValChange, stack) {
           optsBox, h('span', { class: 'hint' }, t('s.w.followProvidersHint')));
       }
       return field(optsBox);
+    }
+    case 'drive': {
+      // One of the drives the agent lists in pc.disks; empty is the system drive. Any option that measures one drive
+      // uses this type, so every disk metric picks its drive the same way. A saved drive that is not listed now stays
+      // in the list, marked unavailable, so saving doesn't drop it.
+      let selected = typeof v === 'string' ? v : '';
+      const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
+      const fill = (disks) => {
+        const names = (disks || []).map((d) => d.name);
+        select.replaceChildren(h('option', { value: '', selected: !selected }, t('s.drive.system')),
+          ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
+          ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
+      };
+      let seq = 0;
+      const load = async () => {
+        const mine = ++seq;
+        try {
+          const response = await fetch('/api/state');
+          if (!response.ok || mine !== seq) return;
+          const data = await response.json();
+          if (mine !== seq) return;
+          fill((Array.isArray(data?.pc?.disks) ? data.pc.disks : []).filter((d) => d && typeof d.name === 'string' && d.name));
+        } catch (_) { }
+      };
+      fill(null);
+      load();
+      return field(h('div', { class: 'row', style: { gap: '8px' } }, select, h('button', { class: 'btn sm', onclick: load }, t('s.js.refresh'))));
     }
     case 'control-target': {
       let selected = v;

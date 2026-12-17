@@ -893,6 +893,35 @@ export const cpuSensors = (pc) => [pc?.cpuTemp != null ? `${Math.round(pc.cpuTem
   pc?.cpuPower != null ? `${Math.round(pc.cpuPower)} ${tp('W')}` : null].filter(Boolean).join(' · ');
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
+/**
+ * The disk a widget's Drive option names, from pc.disks. Empty is the system drive: "/" on Linux and macOS, C: on
+ * Windows, else the first one listed. A picked drive that is not listed now (unplugged) is null, not another drive.
+ */
+export function diskOf(s, drive) {
+  const disks = Array.isArray(s?.pc?.disks) ? s.pc.disks.filter((d) => d && typeof d.name === 'string' && d.totalGb > 0) : [];
+  if (typeof drive === 'string' && drive) return disks.find((d) => d.name === drive) || null;
+  return disks.find((d) => d.name === '/') || disks.find((d) => /^c:$/i.test(d.name)) || disks[0] || null;
+}
+const diskPct = (d) => (d && Number.isFinite(d.usedGb) ? Math.min(100, Math.max(0, (d.usedGb / d.totalGb) * 100)) : null);
+export const diskHistKey = (name) => 'disk:' + name;
+/** The disk usage metric for one drive (see diskOf); METRICS.disk is the system drive's. */
+export function diskMetric(drive) {
+  const pick = (s) => diskOf(s, drive);
+  return { label: 'DISK', name: 'Disk', color: '--disk', unit: '%', max: () => 100,
+    val: (s) => diskPct(pick(s)), pct: (s) => diskPct(pick(s)),
+    sub: (s) => { const d = pick(s); return d ? `${Math.round(d.usedGb)} / ${Math.round(d.totalGb)} ${tp('GB')}` : tp('No disk data'); },
+    // the drive's own name, for a label; "/" says nothing a plain DISK doesn't
+    title: (s) => { const d = pick(s); return d && d.name !== '/' ? d.name : ''; },
+    get hist() {
+      const d = pick(D.state);
+      const k = diskHistKey(d ? d.name : '');
+      if (!hist[k]) hist[k] = [];
+      return k;
+    } };
+}
+/** A widget's metric: the Drive option picks the disk for "disk", the rest come from METRICS as they are. */
+export const metricOf = (key, o) => (key === 'disk' ? diskMetric(o?.drive) : METRICS[key]);
+
 export const METRICS = {
   cpu: { label: 'CPU', name: 'Processor', color: '--cpu', unit: '%', max: () => 100, val: (s) => s.pc?.cpu,
     sub: (s) => {
@@ -915,6 +944,7 @@ export const METRICS = {
   swap: { label: 'SWAP', name: 'Swap', color: '--swap', unit: 'GB', max: (s) => s.pc?.swapTotalGb || 1, val: (s) => s.pc?.swapUsedGb, fmt: swapGb,
     pct: (s) => (s.pc?.swapTotalGb ? (s.pc.swapUsedGb / s.pc.swapTotalGb) * 100 : null),
     sub: (s) => (s.pc?.swapTotalGb ? `${swapGb(s.pc.swapUsedGb)} / ${swapGb(s.pc.swapTotalGb)} ${tp('GB')}` : tp('No swap')) },
+  disk: diskMetric(''),
   vram: { label: 'VRAM', name: 'Video memory', color: '--gpu', unit: '%', max: () => 100,
     val: (s) => { const m = gpuMem(gpuOf(s)); return m ? (m.used / m.total) * 100 : null; },
     sub: (s) => { const m = gpuMem(gpuOf(s)); return m ? memText(m) : tp('No GPU data'); } },
@@ -5384,6 +5414,13 @@ export function applyState(s, replayGen = null) {
       pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
+      // one series per drive, so a chart of any drive has its history whichever one a widget picks
+      for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
+        if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
+        const k = diskHistKey(dk.name);
+        if (!hist[k]) hist[k] = [];
+        pushHist(k, diskPct(dk));
+      }
     }
   }
   emit('state');

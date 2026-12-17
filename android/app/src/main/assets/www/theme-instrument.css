@@ -18,6 +18,7 @@ html[data-theme="instrument"] {
   --cpu: #e6dfcf;
   --gpu: #c9b27c;
   --ram: #9fb4a6;
+  --disk: #b3aa98;
   --net: #d79a6a;
   --up: #8fa5b9;
   --ok: #95b981;
