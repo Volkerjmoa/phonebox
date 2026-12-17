@@ -45,19 +45,21 @@ async function mouseDrag(page, row, dx, dy = 0) {
 }
 
 // a finger over the element, moved in steps and lifted; the browser decides what it does with it
-async function touchDrag(page, locator, dx, dy = 0, startX = 0.75) {
+async function touchDrag(page, locator, dx, dy = 0, startX = 0.75, steps = 10) {
   const b = await locator.boundingBox();
   const x = b.x + b.width * startX, y = b.y + b.height / 2;
   const cdp = await page.context().newCDPSession(page);
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y, id: 1 }] });
-  for (let i = 1; i <= 10; i++) {
-    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / 10, y: y + dy * i / 10, id: 1 }] });
+  for (let i = 1; i <= steps; i++) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: x + dx * i / steps, y: y + dy * i / steps, id: 1 }] });
     await page.waitForTimeout(16); // one frame apart, as a finger is
   }
   await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 }
 
 const THREE = ['First', 'Second', 'Third'];
+// a text longer than a row shows, so that the row has something to expand to
+const LONG = 'A message that runs on for much longer than a single line of a row can show, '.repeat(4);
 
 test('a sideways drag removes only that notification, and the rest survive a reload', async ({ page }) => {
   await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget()] }]);
@@ -125,7 +127,7 @@ test(`a swipe on a row does not turn the page, and a swipe on the rest of the ca
   expect(await active(page)).toBe(0);
 
   // the same finger movement on the note, outside the list, turns the page
-  await touchDrag(page, page.locator('.w-note').first(), -300, 0, 0.8);
+  await touchDrag(page, page.locator('.w-note').first(), -300, 0, 0.8, 24); // more, smaller steps: the long hold needs a longer pan
   await expect.poll(() => active(page)).toBe(1);
 });
 }
@@ -185,7 +187,7 @@ test('a tap shows the full text of a row with text, and a second tap hides it ag
 test('the keyboard expands a row with Enter or Space, and removes one with Delete', async ({ page }) => {
   await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
   // the newest is listed first: First, Second, Third
-  await send(page, [{ title: 'Third', text: 'x' }, { title: 'Second', text: 'y' }, { title: 'First', text: 'z' }]);
+  await send(page, [{ title: 'Third', text: LONG }, { title: 'Second', text: LONG }, { title: 'First', text: LONG }]);
   const rows = page.locator('.inbox .ib-i');
   await expect(rows).toHaveCount(3);
   await rows.nth(0).focus();
@@ -253,4 +255,120 @@ test('the dismiss button is reached with Tab and removes its row with Enter', as
   await page.keyboard.press('Enter');
   await expect(rows).toHaveCount(1);
   expect(await titles(page)).toEqual(['Second']);
+});
+
+// the title of the row (or the row of the dismiss button) that has keyboard focus, or null
+const focusedTitle = (page) => page.evaluate(() => {
+  const el = document.activeElement;
+  return el?.closest?.('.ib-wrap')?.querySelector('.ib-h b')?.textContent ?? null;
+});
+const focusedIsDismiss = (page) => page.evaluate(() => !!document.activeElement?.classList?.contains('ib-x'));
+
+test('a row expands only when its text is cut off: a long text with no title, a title-only row that is not, a short text that fits', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  const long = 'A message without a title that runs on for much longer than one line can show, '.repeat(4);
+  // the newest is listed first: Short text, Long text, Plain title
+  await send(page, [{ title: 'Plain title', text: '' }, { title: '', text: long }, { title: '', text: 'Short' }]);
+  const rows = page.locator('.inbox .ib-i');
+  await expect(rows).toHaveCount(3);
+  const shortText = rows.nth(0), longText = rows.nth(1), titleOnly = rows.nth(2);
+  // a short message fits its line: nothing to show in full, so no expansion
+  expect(await shortText.getAttribute('aria-expanded')).toBeNull();
+  await shortText.click();
+  await expect(shortText).not.toHaveClass(/open/);
+  // the long one is cut off with an ellipsis: a tap shows all of it
+  await expect(longText).toHaveAttribute('aria-expanded', 'false');
+  await expect(longText.locator('.ib-h b')).toHaveCSS('white-space', 'nowrap');
+  await longText.click();
+  await expect(longText).toHaveClass(/open/);
+  await expect(longText).toHaveAttribute('aria-expanded', 'true');
+  await expect(longText.locator('.ib-h b')).toHaveCSS('white-space', 'normal');
+  await longText.click();
+  await expect(longText).not.toHaveClass(/open/);
+  // a title-only row with nothing hidden keeps its look and does not expand
+  const before = await titleOnly.boundingBox();
+  await titleOnly.click();
+  await expect(titleOnly).not.toHaveClass(/open/);
+  expect(await titleOnly.getAttribute('aria-expanded')).toBeNull();
+  expect(await titleOnly.boundingBox()).toEqual(before);
+});
+
+test('after a press is let go outside its row, the next tap on that row still works', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Second', text: LONG }, { title: 'First', text: LONG }]);
+  const row = page.locator('.inbox .ib-i').nth(0);
+  const b = await row.boundingBox();
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  // a vertical move (a scroll) that leaves the row, then a release outside it: no pointerup reaches the row
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y + 80, { steps: 4 });
+  await page.mouse.up();
+  await row.click();
+  await expect(row).toHaveClass(/open/);
+});
+
+test('keyboard focus stays on its notification when a new one arrives', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Third', text: 'c' }, { title: 'Second', text: 'b' }, { title: 'First', text: 'a' }]);
+  const rows = page.locator('.inbox .ib-i');
+  await expect(rows).toHaveCount(3);
+  await rows.nth(1).focus();
+  await send(page, [{ title: 'Newest', text: 'n' }]);
+  await expect(rows).toHaveCount(4);
+  expect(await focusedTitle(page)).toBe('Second');
+});
+
+test('keyboard focus on a dismiss button stays on its notification when a new one arrives', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Second', text: 'b' }, { title: 'First', text: 'a' }]);
+  await page.locator('.inbox .ib-i').nth(1).focus();
+  await page.keyboard.press('Tab');
+  await expect(page.locator('.inbox .ib-x').nth(1)).toBeFocused();
+  await send(page, [{ title: 'Newest', text: 'n' }]);
+  await expect(page.locator('.inbox .ib-i')).toHaveCount(3);
+  expect(await focusedTitle(page)).toBe('Second');
+  expect(await focusedIsDismiss(page)).toBe(true);
+});
+
+test('when the focused notification is removed, focus moves to the one that took its place', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Third', text: 'c' }, { title: 'Second', text: 'b' }, { title: 'First', text: 'a' }]);
+  const rows = page.locator('.inbox .ib-i');
+  await rows.nth(1).focus();
+  await page.keyboard.press('Delete');
+  await expect(rows).toHaveCount(2);
+  await expect.poll(() => focusedTitle(page)).toBe('Third');
+  // a notification that arrives while the row is still sliding out does not take the focus from the row's neighbour
+  await rows.nth(0).focus();
+  await page.keyboard.press('Delete');
+  await send(page, [{ title: 'Newest', text: 'n' }]);
+  await expect(rows).toHaveCount(3);
+  await expect.poll(() => focusedTitle(page)).toBe('Third');
+});
+
+test('the dismiss button has a visible focus outline, and its hover reveal is a rule of its own', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Only', text: 'one' }]);
+  await page.locator('.inbox .ib-i').first().focus();
+  await page.keyboard.press('Tab');
+  const x = page.locator('.inbox .ib-x').first();
+  await expect(x).toBeFocused();
+  const outline = await x.evaluate((b) => ({ style: getComputedStyle(b).outlineStyle, color: getComputedStyle(b).outlineColor }));
+  expect(outline.style).toBe('solid');
+  expect(outline.color).not.toMatch(/^(transparent|rgba\(0, 0, 0, 0\))$/);
+  // a selector list with :focus-visible is dropped whole by Chromium before 86, so the hover reveal must not share one
+  const selectors = await page.evaluate(() => {
+    const out = [];
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch (_) { continue; }
+      for (const r of rules) if (r.selectorText) out.push(r.selectorText);
+    }
+    return out;
+  });
+  const hover = selectors.filter((s) => /\.ib-wrap:hover \.ib-x/.test(s));
+  expect(hover.length).toBeGreaterThan(0);
+  for (const s of hover) expect(s).not.toMatch(/focus-visible/);
+  expect(selectors.some((s) => /\.ib-wrap:focus-within \.ib-x/.test(s) && !/focus-visible/.test(s))).toBe(true);
 });

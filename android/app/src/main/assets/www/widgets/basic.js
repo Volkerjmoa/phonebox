@@ -3060,41 +3060,61 @@ W.inbox = {
     box.append(h('div', 'w-title', en('Notifications'), clear), list);
     // the notes whose text is shown in full; kept here, as the list is drawn anew on every change
     const expanded = new WeakSet();
-    // the row to focus once the list is drawn again after a key or the dismiss button removed one
-    let focusAt = -1;
+    // which notification each row belongs to, so that a list drawn anew can find it again
+    const owner = new WeakMap();
     // one notification leaves the list and the saved ones are written again, as Clear does
     const removeNote = (n) => {
       D.notes = D.notes.filter((x) => x !== n);
       store.set('notes', D.notes.filter((x) => !x.transient));
       emit('notes');
     };
+    const shade = (n) => LEVEL_COLOR[n.level] || 'var(--dim)';
+    // the rows that are sliding out: drawn again at their end position until they are removed, never back in place
+    const leaving = new WeakMap();
     // the row (with its dismiss button) slides out and is then removed; with reduced motion it is removed at once
     const leave = (n, wrap, dir) => {
       if (wrap.dataset.gone) return;
       wrap.dataset.gone = '1';
+      leaving.set(n, dir);
       if (scrollBehavior() === 'auto') { removeNote(n); return; }
       wrap.classList.remove('dragging');
       wrap.style.transform = `translateX(${dir * 110}%)`;
       wrap.style.opacity = '0';
       setTimeout(() => removeNote(n), 200);
     };
-    // a row with a title only has nothing to expand, and keeps its look and its behaviour; a row with text also
-    // answers a tap (and Enter or Space) by showing the text in full
+    // a row expands when the text it shows is cut off: the text under its title, or a title or text on one line
+    // that is ellipsized. Text that fits, and a title-only row with nothing hidden, do not expand.
+    const cutOff = (e) => {
+      const t2 = e.querySelector('.ib-t');
+      if (t2) return t2.scrollHeight > t2.clientHeight + 1;
+      const b = e.querySelector('.ib-h b');
+      return !!b && b.scrollWidth > b.clientWidth + 1;
+    };
+    const canExpand = (e, n) => expanded.has(n) || cutOff(e);
     const row = (n) => {
       const pic = n.icon ? notePic(n.icon) : null;
+      // with a title the text is in a line of its own; without one, the text is the heading
       const body = n.title && n.text ? h('div', 'ib-t', n.text) : null;
       const e = h('div', 'ib-i', h('div', 'ib-h', h('b', null, ...(pic ? [pic] : []), n.title || n.text), h('span', null, ago(n.at))), body);
-      e.style.setProperty('--lc', LEVEL_COLOR[n.level] || 'var(--dim)');
+      e.style.setProperty('--lc', shade(n));
+      if (!body) e.classList.add('ib-only');
       if (PREVIEW) return e; // the settings preview is not interactive
       const wrap = h('div', 'ib-wrap', e);
-      const index = () => Array.prototype.indexOf.call(list.children, wrap);
+      wrap.style.setProperty('--lc', shade(n)); // the dismiss button is a sibling of the row, so it needs the colour too
+      owner.set(wrap, n);
       e.tabIndex = 0;
       e.setAttribute('role', 'button');
       const expand = (on) => {
         if (on) expanded.add(n); else expanded.delete(n);
         e.classList.toggle('open', on);
-        if (body) e.setAttribute('aria-expanded', String(on));
+        if (canExpand(e, n)) e.setAttribute('aria-expanded', String(on));
       };
+      if (leaving.has(n)) {
+        // already on its way out: it stays where it is going, and takes no more touches or keys
+        wrap.dataset.gone = '1';
+        wrap.style.transform = `translateX(${leaving.get(n) * 110}%)`;
+        wrap.style.opacity = '0';
+      }
       expand(expanded.has(n));
       // the dismiss button: a real button, shown on hover and focus (and always on a touch screen), outside the row
       // so that a tap on it neither expands the row nor starts a swipe
@@ -3102,14 +3122,22 @@ W.inbox = {
       x.type = 'button';
       x.setAttribute('aria-label', t('panel.dismiss'));
       x.title = t('panel.dismiss');
-      x.addEventListener('click', () => { haptic(); focusAt = index(); leave(n, wrap, -1); });
+      x.addEventListener('click', () => { haptic(); leave(n, wrap, -1); });
       wrap.append(x);
       // a touch or mouse drag: a sideways one moves the row, anything more up or down is left to the list's scroll
       // (touch-action on the row is pan-y, so the browser never pans the pager from here)
       let g = null; // { id, x, y, at, mode: 'wait' | 'drag' | 'scroll', dx }
+      const onWindowEnd = (ev) => end(ev, ev.type === 'pointercancel');
+      const stopWatching = () => {
+        window.removeEventListener('pointerup', onWindowEnd, true);
+        window.removeEventListener('pointercancel', onWindowEnd, true);
+      };
       e.addEventListener('pointerdown', (ev) => {
-        if (g || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+        if (g || wrap.dataset.gone || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
         g = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: Date.now(), mode: 'wait', dx: 0 };
+        // the release may land anywhere on the page, not only on this row: the press is watched from the window
+        window.addEventListener('pointerup', onWindowEnd, true);
+        window.addEventListener('pointercancel', onWindowEnd, true);
       });
       e.addEventListener('pointermove', (ev) => {
         if (!g || ev.pointerId !== g.id || g.mode === 'scroll') return;
@@ -3118,7 +3146,8 @@ W.inbox = {
           if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
           if (Math.abs(dx) < 2 * Math.abs(dy)) { g.mode = 'scroll'; return; }
           g.mode = 'drag';
-          try { e.setPointerCapture(ev.pointerId); } catch (_) {}
+          // a mouse drag keeps the row's events when the pointer leaves it; a touch already has its implicit capture
+          if (ev.pointerType === 'mouse') try { e.setPointerCapture(ev.pointerId); } catch (_) {}
           window.getSelection?.()?.removeAllRanges?.(); // a mouse drag does not select the text it runs over
           wrap.classList.add('dragging');
         }
@@ -3126,11 +3155,12 @@ W.inbox = {
         wrap.style.transform = `translateX(${dx}px)`;
         wrap.style.opacity = String(Math.max(0.4, 1 - Math.abs(dx) / (wrap.offsetWidth || 1)));
       });
-      const end = (ev, cancelled) => {
+      function end(ev, cancelled) {
         if (!g || ev.pointerId !== g.id) return;
         const s = g;
         g = null;
-        if (s.mode === 'wait') { if (body && !cancelled) expand(!expanded.has(n)); return; }
+        stopWatching();
+        if (s.mode === 'wait') { if (!cancelled && canExpand(e, n)) expand(!expanded.has(n)); return; }
         if (s.mode !== 'drag') return;
         wrap.classList.remove('dragging');
         const dx = cancelled ? 0 : s.dx;
@@ -3142,20 +3172,21 @@ W.inbox = {
           wrap.style.transform = '';   // springs back
           wrap.style.opacity = '';
         }
-      };
+      }
       e.addEventListener('pointerup', (ev) => end(ev, false));
       e.addEventListener('pointercancel', (ev) => end(ev, true));
-      // a mouse press let go outside the row (before a drag has captured it) gets no pointerup here: forget it
-      e.addEventListener('pointerleave', (ev) => { if (g && g.mode === 'wait' && ev.pointerId === g.id) g = null; });
+      // the capture was taken away (the list scrolled or the widget was redrawn under the finger): the press is over
+      e.addEventListener('lostpointercapture', (ev) => end(ev, true));
+      // a press that is not captured (a wait or a scroll) is forgotten when the pointer leaves; a captured drag goes on
+      e.addEventListener('pointerleave', (ev) => { if (g && g.mode !== 'drag' && ev.pointerId === g.id) { g = null; stopWatching(); } });
       // keyboard: Enter or Space shows or hides the text, Delete or Backspace removes the row (Tab reaches the button)
       e.addEventListener('keydown', (ev) => {
         if (ev.key === 'Enter' || ev.key === ' ') {
-          if (!body) return;
+          if (!canExpand(e, n)) return;
           ev.preventDefault();
           expand(!expanded.has(n));
         } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
           ev.preventDefault();
-          focusAt = index();
           leave(n, wrap, -1);
         }
       });
@@ -3168,12 +3199,24 @@ W.inbox = {
         if (key === shown && kind === 'tick') return;
         shown = key;
         hideWhenEmpty(!D.notes.length);
+        // keyboard focus: where it is now, by notification and by control (the row or its dismiss button)
+        const cur = document.activeElement;
+        const at = cur && list.contains(cur) ? Array.prototype.indexOf.call(list.children, cur.closest('.ib-wrap') || cur) : -1;
+        const note = at >= 0 ? owner.get(list.children[at]) : undefined;
+        const onDismiss = !!cur && cur.classList.contains('ib-x');
         list.replaceChildren(...(D.notes.length ? D.notes.map(row) : [h('div', 'empty', t('w.notifyEmpty'))]));
-        if (focusAt >= 0) {
-          const at = list.children[Math.min(focusAt, list.children.length - 1)];
-          (at?.querySelector?.('.ib-i') || at)?.focus?.();
-          focusAt = -1;
+        // now that the rows are laid out, a row says whether it can expand
+        for (const w of list.children) {
+          const n = owner.get(w), e = w.querySelector?.('.ib-i');
+          if (!n || !e) continue;
+          if (canExpand(e, n)) e.setAttribute('aria-expanded', String(expanded.has(n))); else e.removeAttribute('aria-expanded');
         }
+        if (at < 0) return;
+        // the same notification if it is still listed, else the one that took the removed row's place
+        const same = note && Array.prototype.find.call(list.children, (w) => owner.get(w) === note);
+        const target = same || list.children[Math.min(at, list.children.length - 1)];
+        const el = same && onDismiss ? target.querySelector('.ib-x') : target?.querySelector?.('.ib-i') || target;
+        el?.focus?.({ preventScroll: true });
       },
     };
   },
