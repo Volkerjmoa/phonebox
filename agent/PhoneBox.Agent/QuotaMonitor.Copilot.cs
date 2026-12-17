@@ -24,11 +24,8 @@ public sealed partial class QuotaMonitor
 
     internal async Task CopilotTickAsync(CancellationToken ct)
     {
-        if (!IsCopilotEnabled())
-        {
-            _copilot = null;
-            return;
-        }
+        // Snapshot hides the native reading while disabled. Keep it for re-enabling during the cooldown.
+        if (!IsCopilotEnabled()) return;
         if (_copilotLastPoll is { } last && CopilotClock.GetElapsedTime(last) < CopilotInterval) return;
 
         try

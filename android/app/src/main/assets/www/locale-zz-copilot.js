@@ -1,9 +1,9 @@
 'use strict';
+// English panel labels use the literal fallback in tp(), not a partial PANEL.en table.
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {"s.quotas.copilotHint":"Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas."},
-    "catalog": {"Copilot":"Copilot"},
-    "panel": {"Premium requests":"Premium requests","Chat":"Chat","Completions":"Completions","Run gh auth login to sign in to GitHub.":"Run gh auth login to sign in to GitHub.","GitHub did not report usable Copilot quotas.":"GitHub did not report usable Copilot quotas.","GitHub refused the Copilot quota request.":"GitHub refused the Copilot quota request.","Could not reach GitHub for Copilot quotas.":"Could not reach GitHub for Copilot quotas."}
+    "catalog": {"Copilot":"Copilot"}
   },
   "tr": {
     "strings": {"s.quotas.copilotHint":"Copilot varsayılan olarak kapalıdır. gh auth login ile oturum açın. PhoneBox bu belirteci yalnızca api.github.com adresine, en sık 5 dakikada bir ve ancak Copilot burada seçiliyken etkin bir sayfa kotalarını gösteriyorsa gönderir."},

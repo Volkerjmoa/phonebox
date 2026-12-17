@@ -148,6 +148,42 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Empty(monitor.Snapshot());
     }
 
+    [Fact]
+    public async Task ReenablingRestoresTheHiddenReadingWithoutBypassingThePollInterval()
+    {
+        var store = Store();
+        const string options = """{"provider":"copilot"}""";
+        Configure(store, """["copilot"]""", options);
+        var clock = new Clock();
+        var handler = new Api(HttpStatusCode.OK, Paid);
+        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        {
+            HttpHandler = handler,
+            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
+            CopilotClock = clock,
+        };
+        var now = Now.ToUnixTimeMilliseconds();
+        await monitor.CopilotTickAsync(default);
+        var reading = Assert.Single(monitor.Snapshot(now));
+        Assert.Null(reading.Error);
+
+        clock.Elapsed = TimeSpan.FromMinutes(1);
+        Configure(store, """["claude"]""", options);
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot(now));
+        Assert.Equal(1, handler.Calls);
+
+        clock.Elapsed = TimeSpan.FromMinutes(2);
+        Configure(store, """["copilot"]""", options);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(reading, Assert.Single(monitor.Snapshot(now)));
+        Assert.Equal(1, handler.Calls);
+
+        clock.Elapsed = TimeSpan.FromMinutes(5);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, handler.Calls);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.OK)]
     [InlineData(HttpStatusCode.Unauthorized)]
