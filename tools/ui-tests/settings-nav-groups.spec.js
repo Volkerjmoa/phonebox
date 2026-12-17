@@ -95,6 +95,48 @@ test.describe('header on a 390px phone', () => {
   });
 });
 
+test.describe('in-page jumps on a 390px phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // a jump lands its target at the header's bottom edge, not under the header. Scroll offsets are whole pixels, so
+  // the target can sit a pixel or so above the edge; a heading's text starts further down its line box than that.
+  const belowHeader = async (page, selector) => {
+    const hdr = await page.locator('#hdr').boundingBox();
+    const target = await page.locator(selector).boundingBox();
+    expect(target.y, selector).toBeGreaterThanOrEqual(hdr.y + hdr.height - 2);
+  };
+
+  test('Live preview from the setup guide leaves its controls under the header', async ({ page }) => {
+    await page.goto('/settings/#guide');
+    await page.locator('#guideLive').click();
+    await expect(page.locator('#stageSeg')).toBeVisible();
+    await page.waitForTimeout(400); // the smooth scroll the jump starts
+    await belowHeader(page, '#stageSeg');
+  });
+
+  test('a navigation link to a section lands the section below the header', async ({ page }) => {
+    await page.goto('/settings/#pages');
+    // read down the page first: the jump is only visible when its target is above the window
+    await page.evaluate(() => window.scrollTo(0, 1500));
+    // a DOM click, so the link is not scrolled back into view before the jump
+    await page.evaluate(() => document.querySelector('#nav a[href="#shortcuts"]').click());
+    await page.waitForTimeout(400);
+    await expect(page.locator('#shortcuts')).toBeVisible();
+    await belowHeader(page, '#shortcuts h2');
+  });
+});
+
+test.describe('section links keep Back working', () => {
+  test('Back returns to the section that was open', async ({ page }) => {
+    await page.goto('/settings/#pages');
+    await page.evaluate(() => document.querySelector('#nav a[href="#shortcuts"]').click());
+    await expect(page.locator('#shortcuts')).toHaveClass(/\bon\b/);
+    await page.goBack();
+    await expect(page).toHaveURL(/#pages$/);
+    await expect(page.locator('#pages')).toHaveClass(/\bon\b/);
+  });
+});
+
 test.describe('navigation groups', () => {
   test('a group heading is a button that says whether it is open', async ({ page }) => {
     await page.goto('/settings/#s/device/display');
