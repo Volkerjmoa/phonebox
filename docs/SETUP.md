@@ -208,7 +208,9 @@ saved one. When the port is taken and the agent can't start to show its settings
 
 - **Manual download**: the [release](https://github.com/ersinkoc/phonebox/releases/latest) has the signed Android
   APK and agents for Windows x64/ARM64, Linux x64/ARM64 and macOS Apple silicon/Intel, with SHA-256 checksums and build
-  provenance. Unzip the agent and run it. It can update itself only from the install folder in the table above. On a Mac,
+  provenance. Unzip the agent and run it. On Linux, take the `.tar.gz` instead: it unpacks with the agent ready to run
+  (`tar -xzf PhoneBoxAgent-<version>-linux-x64.tar.gz`), while the agent from the zip needs `chmod +x PhoneBoxAgent` first.
+  It can update itself only from the install folder in the table above. On a Mac,
   the `.dmg` holds `PhoneBox.app`: drag it to Applications (or `~/Applications`) and open it. It has no window; the settings
   are at http://127.0.0.1:8765. If you installed with `setup.sh`, that agent is already running and holds the port, so first quit it
   and run `launchctl unload ~/Library/LaunchAgents/net.oxog.phonebox.agent.plist` (otherwise opening the app only reopens its settings,
