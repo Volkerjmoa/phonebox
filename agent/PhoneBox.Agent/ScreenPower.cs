@@ -5,8 +5,8 @@ namespace PhoneBox.Agent;
 /// <summary>What builtin:screens needs from the computer.</summary>
 internal interface IScreenNative
 {
-    /// <summary>VCP 0xD6 on every monitor; Ddc is false where the monitor did not take it.</summary>
-    IReadOnlyList<(string Device, bool Ddc)> Power(bool on);
+    /// <summary>VCP 0xD6 on each physical monitor and its screen; Ddc is false where refused.</summary>
+    IReadOnlyList<(string Monitor, string Screen, bool Ddc)> Power(bool on);
     void Cover(IReadOnlyList<string> devices);
     void Uncover();
     void DisplayOff();
@@ -53,7 +53,7 @@ public sealed class ScreenPower
         {
             if (!_off) TurnOff(_native);
             else if (TurnOn(_native, tapped: true) is { } dark)
-                throw new InvalidOperationException($"{string.Join(", ", dark)} did not turn back on; tap again");
+                throw new InvalidOperationException($"{string.Join(", ", dark.Select(m => m.Screen).Distinct())} did not turn back on; tap again");
         }
     }
 
@@ -62,45 +62,48 @@ public sealed class ScreenPower
         // the grace period counts from the tap, not from when the slow DDC/CI writes are done
         var since = Stopwatch.GetTimestamp();
         var monitors = native.Power(false);
-        _switched = monitors.Where(m => m.Ddc).Select(m => m.Device).ToArray();
-        var refused = monitors.Where(m => !m.Ddc).Select(m => m.Device).ToArray();
+        // per physical monitor: on a mirrored screen one can take DDC/CI and the other not
+        _switched = monitors.Where(m => m.Ddc).Select(m => m.Monitor).ToArray();
+        var refused = monitors.Where(m => !m.Ddc).Select(m => m.Screen).Distinct().ToArray();
         // Windows' display off can unplug a DisplayPort monitor for good: last resort
-        if (refused.Length == monitors.Count) { native.DisplayOff(); _dpms = true; }
+        if (_switched.Length == 0) { native.DisplayOff(); _dpms = true; }
         else if (refused.Length > 0) { native.Cover(refused); _covered = true; }
         _off = true;
-        Watch(native, since);
+        Watch(native, since, Slack);
     }
 
     /// <summary>Null when all are back on, else the monitors still off.</summary>
-    private string[]? TurnOn(IScreenNative native, bool tapped)
+    private (string Monitor, string Screen, bool Ddc)[]? TurnOn(IScreenNative native, bool tapped)
     {
         _watch?.Cancel();
         _watch = null;
-        var dark = native.Power(true).Where(m => !m.Ddc && _switched.Contains(m.Device)).Select(m => m.Device).ToArray();
+        // input during the slow writes of a failed try counts for the next one
+        var attempt = Stopwatch.GetTimestamp();
+        var dark = native.Power(true).Where(m => !m.Ddc && _switched.Contains(m.Monitor)).ToArray();
         if (_covered) native.Uncover();
         // input already woke what Windows turned off
         if (_dpms && tapped) native.DisplayOn();
         _covered = _dpms = false;
-        _switched = dark;
+        _switched = dark.Select(m => m.Monitor).ToArray();
         if (dark.Length == 0) { _off = false; return null; }
-        Watch(native, Stopwatch.GetTimestamp());
+        Watch(native, attempt, 0);
         return dark;
     }
 
-    private void Watch(IScreenNative native, long since)
+    private void Watch(IScreenNative native, long since, double slack)
     {
         var watch = _watch = new CancellationTokenSource();
-        _ = Task.Run(() => WatchInput(native, watch, since));
+        _ = Task.Run(() => WatchInput(native, watch, since, slack));
     }
 
-    private async Task WatchInput(IScreenNative native, CancellationTokenSource watch, long since)
+    private async Task WatchInput(IScreenNative native, CancellationTokenSource watch, long since, double slack)
     {
         try
         {
             while (true)
             {
                 await Task.Delay(_poll, watch.Token);
-                if (_idleSeconds() + Slack >= Stopwatch.GetElapsedTime(since).TotalSeconds) continue;
+                if (_idleSeconds() + slack >= Stopwatch.GetElapsedTime(since).TotalSeconds) continue;
                 lock (_gate)
                     if (ReferenceEquals(_watch, watch)) TurnOn(native, tapped: false);
                 return;

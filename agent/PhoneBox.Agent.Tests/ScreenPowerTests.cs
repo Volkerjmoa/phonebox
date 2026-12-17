@@ -4,17 +4,25 @@ using Xunit;
 /// <summary>builtin:screens with one, two, three and more monitors, with and without DDC/CI.</summary>
 public sealed class ScreenPowerTests
 {
-    private sealed class Native(params bool[] ddc) : IScreenNative
+    private sealed class Native : IScreenNative
     {
+        private readonly (string Monitor, string Screen, bool Ddc)[] _monitors;
         public readonly List<string> Calls = [];
-        // 1-based monitors that refuse the next "on" writes
-        public readonly HashSet<int> StayDark = [];
-        public IReadOnlyList<(string Device, bool Ddc)> Power(bool on)
+        // monitors that refuse the next "on" writes
+        public readonly HashSet<string> StayDark = [];
+        public TimeSpan OffDelay, OnDelay;
+
+        // one physical monitor per screen
+        public Native(params bool[] ddc) : this(ddc.Select((ok, i) => (M(i + 1), S(i + 1), ok)).ToArray()) { }
+        public Native((string Monitor, string Screen, bool Ddc)[] monitors) => _monitors = monitors;
+
+        public IReadOnlyList<(string Monitor, string Screen, bool Ddc)> Power(bool on)
         {
+            Thread.Sleep(on ? OnDelay : OffDelay);
             lock (Calls)
             {
                 Calls.Add(on ? "power on" : "power off");
-                return ddc.Select((ok, i) => ($@"\\.\DISPLAY{i + 1}", ok && !(on && StayDark.Contains(i + 1)))).ToArray();
+                return _monitors.Select(m => (m.Monitor, m.Screen, m.Ddc && !(on && StayDark.Contains(m.Monitor)))).ToArray();
             }
         }
         public void Cover(IReadOnlyList<string> devices) { lock (Calls) Calls.Add("cover " + string.Join(",", devices.Select(d => d[^1]))); }
@@ -23,6 +31,9 @@ public sealed class ScreenPowerTests
         public void DisplayOn() { lock (Calls) Calls.Add("display on"); }
         public string[] Seen() { lock (Calls) return [.. Calls]; }
     }
+
+    private static string S(int screen) => $@"\\.\DISPLAY{screen}";
+    private static string M(int screen, int monitor = 0) => $"{S(screen)}#{monitor}";
 
     // the user never touches the computer unless a test says so
     private static ScreenPower Screens(Native native, Func<double>? idle = null) =>
@@ -142,7 +153,7 @@ public sealed class ScreenPowerTests
         var native = new Native(true, true, false);
         var screens = Screens(native);
         screens.Toggle();
-        native.StayDark.Add(2);
+        native.StayDark.Add(M(2));
 
         var error = Assert.Throws<InvalidOperationException>(screens.Toggle).Message;
         Assert.Contains("DISPLAY2", error);
@@ -162,7 +173,7 @@ public sealed class ScreenPowerTests
         var idle = 3600.0;
         var screens = Screens(native, () => Volatile.Read(ref idle));
         screens.Toggle();
-        native.StayDark.Add(1);
+        native.StayDark.Add(M(1));
         await Task.Delay(1300);
         Volatile.Write(ref idle, 0);
         await Until(() => native.Seen().Length == 2);
@@ -182,23 +193,45 @@ public sealed class ScreenPowerTests
         var tap = System.Diagnostics.Stopwatch.StartNew();
         // the user comes back 1.2 s after the tap, while the writes take 1.5 s
         double Idle() => tap.Elapsed.TotalSeconds > 1.2 ? tap.Elapsed.TotalSeconds - 1.2 : 3600;
-        var screens = new ScreenPower(new SlowNative(TimeSpan.FromMilliseconds(1500)), Idle, TimeSpan.FromMilliseconds(10));
+        var screens = new ScreenPower(new Native(true) { OffDelay = TimeSpan.FromMilliseconds(1500) }, Idle, TimeSpan.FromMilliseconds(10));
 
         screens.Toggle();
         await Until(() => !screens.Off);
     }
 
-    private sealed class SlowNative(TimeSpan delay) : IScreenNative
+    [Fact]
+    public async Task InputDuringAFailedWakeIsUsedForTheNextTry()
     {
-        public IReadOnlyList<(string Device, bool Ddc)> Power(bool on)
-        {
-            if (!on) Thread.Sleep(delay);
-            return [(@"\\.\DISPLAY1", true)];
-        }
-        public void Cover(IReadOnlyList<string> devices) { }
-        public void Uncover() { }
-        public void DisplayOff() { }
-        public void DisplayOn() { }
+        var native = new Native(true);
+        var clock = System.Diagnostics.Stopwatch.StartNew();
+        var inputAt = double.MaxValue;
+        double Idle() => clock.Elapsed.TotalSeconds > Volatile.Read(ref inputAt) ? clock.Elapsed.TotalSeconds - Volatile.Read(ref inputAt) : 3600;
+        var screens = new ScreenPower(native, Idle, TimeSpan.FromMilliseconds(10));
+        screens.Toggle();
+
+        // the tap on takes 1.5 s and fails; the user moves the mouse 0.6 s into it
+        native.StayDark.Add(M(1));
+        native.OnDelay = TimeSpan.FromMilliseconds(1500);
+        Volatile.Write(ref inputAt, clock.Elapsed.TotalSeconds + 0.6);
+        Assert.Throws<InvalidOperationException>(screens.Toggle);
+
+        native.StayDark.Clear();
+        native.OnDelay = TimeSpan.Zero;
+        await Until(() => !screens.Off);
+    }
+
+    [Fact]
+    public void AMirroredScreenIsCoveredAndItsMonitorThatTookDdcIsCheckedOnWake()
+    {
+        // DISPLAY1 shows on two monitors, only the first answers DDC/CI; DISPLAY2 answers
+        var native = new Native([(M(1, 0), S(1), true), (M(1, 1), S(1), false), (M(2), S(2), true)]);
+        var screens = Screens(native);
+        screens.Toggle();
+        native.StayDark.Add(M(1, 0));
+
+        Assert.Contains("DISPLAY1", Assert.Throws<InvalidOperationException>(screens.Toggle).Message);
+        Assert.True(screens.Off);
+        Assert.Equal(["power off", "cover 1", "power on", "uncover"], native.Seen());
     }
 
     [Fact]

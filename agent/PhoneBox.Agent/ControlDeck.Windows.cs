@@ -48,11 +48,11 @@ internal sealed partial class WindowsDeckNative
         return ok;
     }
     private static int? Physical(Screen screen, Func<nint, int?> use) =>
-        Physicals(screen, items => { foreach (var item in items) if (use(item.Handle) is { } value) return value; return null; });
+        Physicals<int?>(screen, items => { foreach (var item in items) if (use(item.Handle) is { } value) return value; return null; });
 
-    // VCP 0xD6: 1 on, 4 off; a mirrored screen has several physical monitors
-    internal static bool Power(Screen screen, bool on) =>
-        Physicals(screen, items => items.Select(item => Vcp(item.Handle, 0xD6, on ? 1u : 4u)).ToArray().All(ok => ok) ? 1 : 0) is 1;
+    // VCP 0xD6: 1 on, 4 off; one result per physical monitor, none without DDC/CI access
+    internal static bool[] Power(Screen screen, bool on) =>
+        Physicals(screen, items => items.Select(item => Vcp(item.Handle, 0xD6, on ? 1u : 4u)).ToArray()) ?? [];
 
     private static bool Vcp(nint handle, byte code, uint value)
     {
@@ -65,12 +65,12 @@ internal sealed partial class WindowsDeckNative
         return false;
     }
 
-    private static int? Physicals(Screen screen, Func<PhysicalMonitor[], int?> use)
+    private static T? Physicals<T>(Screen screen, Func<PhysicalMonitor[], T?> use)
     {
         var monitor = MonitorFromPoint(new Point { X = screen.Bounds.Left + 1, Y = screen.Bounds.Top + 1 }, 2);
-        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return null;
+        if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return default;
         var items = new PhysicalMonitor[count];
-        if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return null;
+        if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return default;
         try { return use(items); }
         finally { DestroyPhysicalMonitors(count, items); }
     }

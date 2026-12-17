@@ -9,8 +9,10 @@ internal sealed class WindowsScreenNative : IScreenNative
     private Form? _host;
     private int _round;
 
-    public IReadOnlyList<(string Device, bool Ddc)> Power(bool on) =>
-        Screen.AllScreens.Select(s => (s.DeviceName, WindowsDeckNative.Power(s, on))).ToArray();
+    public IReadOnlyList<(string Monitor, string Screen, bool Ddc)> Power(bool on) =>
+        Screen.AllScreens.SelectMany(s => WindowsDeckNative.Power(s, on) is { Length: > 0 } results
+            ? results.Select((ok, i) => ($"{s.DeviceName}#{i}", s.DeviceName, ok))
+            : [(s.DeviceName, s.DeviceName, false)]).ToArray();
 
     // a black window stands in for a monitor without DDC/CI, which stays lit but shows nothing
     public void Cover(IReadOnlyList<string> devices)
