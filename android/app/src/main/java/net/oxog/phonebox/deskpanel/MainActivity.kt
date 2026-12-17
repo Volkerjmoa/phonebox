@@ -640,6 +640,33 @@ class MainActivity : Activity(), SensorEventListener {
             })
         }
         panel.addJavascriptInterface(Bridge(), "Android")
+        if (BuildConfig.INLINE_PANEL && WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
+            WebViewCompat.addWebMessageListener(panel, "PhoneBoxReads", setOf(PANEL_ORIGIN)) {
+                view, message, _, mainFrame, reply ->
+                if (!mainFrame || destroyed || view.url != "$PANEL_ORIGIN/assets/www/index.html")
+                    return@addWebMessageListener
+                val request = runCatching { JSONObject(message.data ?: "") }.getOrNull()
+                    ?: return@addWebMessageListener
+                if (request.optString("key") != bridgeKey) return@addWebMessageListener
+                val id = request.optInt("id")
+                val path = request.optString("path")
+                if (!panelReadPath.matches(path)) return@addWebMessageListener
+                panelReads.execute {
+                    val result = runCatching {
+                        val response = link.request("GET", "/api$path", 2500)
+                        response.body.bufferedReader().use { reader ->
+                            if (response.code != 200) return@use null
+                            markHostAnswer()
+                            JSONObject(reader.readText())
+                        }
+                    }.getOrNull()
+                    val answer = JSONObject().put("id", id).put("data", result).toString()
+                    runOnUiThread {
+                        if (!destroyed && web === view) reply.postMessage(answer)
+                    }
+                }
+            }
+        }
         // Lets you debug the panel from the computer via chrome://inspect.
         WebView.setWebContentsDebuggingEnabled(BuildConfig.DEBUG)
         return panel
@@ -1151,6 +1178,7 @@ class MainActivity : Activity(), SensorEventListener {
 
     override fun onDestroy() {
         destroyed = true
+        panelReads.shutdownNow()
         resumed = false
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
@@ -1227,6 +1255,9 @@ class MainActivity : Activity(), SensorEventListener {
      * Calls without it do nothing (fail closed). A WebView without document-start scripts gets the key through
      * evaluateJavascript, which only reaches the main frame (see giveKey).
      */
+    // The compatibility transport accepts only the panel's four read-only JSON requests.
+    private val panelReadPath = Regex("""/(config|work|quotas|state(\?ev=[0-9]+)?)""")
+    private val panelReads = Executors.newFixedThreadPool(2)
     private val bridgeKey = java.util.UUID.randomUUID().toString()
     private val documentStartKey by lazy { runCatching { WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) }.getOrDefault(false) }
 

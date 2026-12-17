@@ -219,12 +219,20 @@ export async function safeFetch(url, opts = {}) {
   }
 }
 
+// The inline Android build can receive the first layout and live data even when WebView stalls on fetch.
+const panelReads = new Map();
+let nextRead = 0;
+if (window.PhoneBoxReads) window.PhoneBoxReads.onmessage = ({ data }) => {
+  const reply = JSON.parse(data);
+  panelReads.get(reply.id)?.(reply.data);
+};
+
 export async function api(path, method = 'GET', timeout = 2500) {
   const ctl = new AbortController();
   // The deadline rejects the caller itself instead of only aborting the request. Aborting is not enough: a body
   // that started arriving can leave the read pending after the signal fires, and a caller waiting on it never
   // reaches its own finally - that is what left the approval poll switched off for good.
-  let timer;
+  let timer, readId;
   const deadline = new Promise((_, fail) => {
     timer = setTimeout(() => {
       ctl.abort();
@@ -233,6 +241,16 @@ export async function api(path, method = 'GET', timeout = 2500) {
   });
   try {
     const work = (async () => {
+      if (window.PhoneBoxReads && window.__phoneboxKey && method === 'GET' &&
+          /^\/(config|work|quotas|state(\?ev=\d+)?)$/.test(path)) {
+        readId = ++nextRead;
+        const data = await new Promise(resolve => {
+          panelReads.set(readId, resolve);
+          window.PhoneBoxReads.postMessage(JSON.stringify({ id: readId, key: window.__phoneboxKey, path }));
+        });
+        if (!data) throw new Error('Panel read failed');
+        return data;
+      }
       // the app's bridge waits as long as this call does (X-PhoneBox-Timeout), not its own 4 s (#720)
       const r = await fetch(API + path, { method, signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
       if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
@@ -242,7 +260,10 @@ export async function api(path, method = 'GET', timeout = 2500) {
       return ct.includes('json') ? await r.json() : await r.text();
     })();
     return await Promise.race([work, deadline]);
-  } finally { clearTimeout(timer); }
+  } finally {
+    clearTimeout(timer);
+    if (readId != null) panelReads.delete(readId);
+  }
 }
 
 export const haptic = () => { try { bridge && bridge.haptic(); } catch (_) {} };

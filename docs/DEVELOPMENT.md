@@ -94,6 +94,21 @@ On Linux or macOS, run the agent with `dotnet run --project agent/PhoneBox.Agent
 with `cd android && ./gradlew assembleDebug`. On Windows, the explicit `-f` selects one of the project's two
 target frameworks. Set `ANDROID_HOME` or `android/local.properties` (`sdk.dir`) to the Android SDK location.
 
+### Android WebView compatibility build
+
+If the panel stays blank at the first script request even though the app has a live USB stream,
+try a build with the panel scripts embedded in the Android page. From `android/`, pass the absolute
+path to a native [esbuild](https://esbuild.github.io/) executable (tested with 0.28.2):
+
+```sh
+./gradlew assembleDebug -PpanelEsbuild=/absolute/path/to/esbuild
+```
+
+The task generates the page under `app/build/`. The usual build and the browser panel still use the
+original assets. In this build, WebViews with web message support can also read the layout, PC state,
+sessions and quotas over the app's existing agent connection when WebView fetch stalls. Other requests
+still use fetch, so this workaround does not cover every widget or control.
+
 ### Demo data and media
 
 The demo server needs only Python. It serves the same demo as the [live one](https://ersinkoc.github.io/phonebox/)

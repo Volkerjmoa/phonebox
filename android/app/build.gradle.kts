@@ -9,11 +9,46 @@ plugins {
 fun signingValue(name: String): String? =
     (project.findProperty(name) as String?) ?: System.getenv(name)
 
+// Optional compatibility build for WebViews that stall on script and fetch requests to the asset loader.
+val panelBundler = providers.gradleProperty("panelEsbuild")
+val bundledAssets = layout.buildDirectory.dir("generated/inlineAssets")
+val bundlePanel by tasks.registering(Exec::class) {
+    if (!panelBundler.isPresent) {
+        enabled = false
+        return@registering
+    }
+    val assets = file("src/main/assets")
+    val output = bundledAssets.get().asFile
+    val bundle = temporaryDir.resolve("panel.js")
+    inputs.dir(assets)
+    inputs.file(panelBundler)
+    outputs.dir(output)
+    commandLine(panelBundler.get(), assets.resolve("www/main.js"), "--bundle", "--format=iife",
+        "--target=chrome80", "--outfile=$bundle")
+    doLast {
+        check(output.deleteRecursively()) { "Could not clear generated panel assets" }
+        assets.copyRecursively(output)
+        val www = output.resolve("www")
+        val page = www.resolve("index.html")
+        // Keep classic scripts in their own scopes and in the order specified by the shared HTML.
+        val scripts = Regex("""<script (?:type="module" )?src="([\w.-]+\.js)"></script>""")
+        val html = scripts.replace(page.readText()) { tag ->
+            val name = tag.groupValues[1]
+            val source = if (name == "main.js") bundle else www.resolve(name)
+            val js = source.readText().replace("</script", "<\\/script", ignoreCase = true)
+            "<script>\n$js\n</script>"
+        }
+        check(!Regex("""<script\b[^>]*\bsrc=""").containsMatchIn(html)) { "Unbundled script in panel HTML" }
+        page.writeText(html)
+    }
+}
+
 android {
     namespace = "net.oxog.phonebox.deskpanel"
     compileSdk = 35
 
     defaultConfig {
+        buildConfigField("boolean", "INLINE_PANEL", panelBundler.isPresent.toString())
         applicationId = "net.oxog.phonebox.deskpanel"
         minSdk = 21 // Android 5.0; see CONTRIBUTING.md before changing it
         targetSdk = 35
@@ -43,6 +78,11 @@ android {
 
     buildFeatures {
         buildConfig = true
+    }
+
+    if (panelBundler.isPresent) {
+        sourceSets.getByName("main").assets.setSrcDirs(listOf(bundledAssets))
+        tasks.named("preBuild").configure { dependsOn(bundlePanel) }
     }
 
     lint {

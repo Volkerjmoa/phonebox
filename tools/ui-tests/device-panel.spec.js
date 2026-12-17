@@ -1,5 +1,23 @@
 const { test, expect } = require('@playwright/test');
 
+test('inline Android panel matches out-of-order reads and leaves writes on fetch', async ({ page }) => {
+  await page.addInitScript(() => { window.PhoneBoxReads = {}; });
+  await page.goto('/panel/');
+  const result = await page.evaluate(async () => {
+    const { api } = await import('/panel/main.js');
+    const messages = [];
+    window.__phoneboxKey = 'test';
+    window.PhoneBoxReads.postMessage = raw => messages.push(JSON.parse(raw));
+    window.fetch = async (_, options) => new Response(options.method);
+    const reads = [api('/work'), api('/state?ev=12')];
+    for (const { id, path, key } of messages.reverse()) {
+      window.PhoneBoxReads.onmessage({ data: JSON.stringify({ id, data: [path, key] }) });
+    }
+    return Promise.all([...reads, api('/work', 'POST'), api('/work?other')]);
+  });
+  expect(result).toEqual([['/work', 'test'], ['/state?ev=12', 'test'], 'POST', 'GET']);
+});
+
 // /panel/?device=<id>: the browser panel sends that id like the app does, so the agent gives it that device's pages
 // and home page. The demo answers the panel's requests inside the page, so the headers are read from the module.
 const headers = (page) => page.evaluate(async () => ({ ...(await import('/panel/main.js')).PANEL_HEADERS }));
