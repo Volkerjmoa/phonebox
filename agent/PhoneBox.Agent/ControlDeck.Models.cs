@@ -134,6 +134,10 @@ internal interface IDeckNative : IDisposable
         string.IsNullOrEmpty(device) ? Listen(ct) : throw new ListenDeviceUnavailableException();
     /// <summary>Returns null when capture can start, or a short reason (HTTP 503) when capture tools are missing.</summary>
     string? ListenUnavailableReason() => null;
+    /// <summary>Cancellable preflight check for Listen to PC audio; defaults to <see cref="ListenUnavailableReason"/>.</summary>
+    Task<string?> ListenUnavailableReasonAsync(CancellationToken ct) => Task.FromResult(ListenUnavailableReason());
+    /// <summary>Clears any cached default-output probe after the default sink is switched (e.g. Linux silence sink).</summary>
+    void InvalidateListenTarget() { }
 }
 
 internal static class ListenStartup

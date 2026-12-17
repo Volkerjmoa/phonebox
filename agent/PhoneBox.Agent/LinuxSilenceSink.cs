@@ -163,11 +163,22 @@ internal sealed class LinuxSilenceSink : IDisposable
     private int? _previousSinkId;
     private string? _previousSinkName;
     private List<int> _movedInputs = [];
+    private List<TrackedStream> _movedStreams = [];
     private bool _usedPwMetadata;
     private bool _disposed;
     private int _disposeStarted;
 
-    internal sealed record RecoveryState(int Pid, long? StartTime, int? PreviousSinkId, string? PreviousSinkName, List<int> MovedInputs, bool UsedPwMetadata = false);
+    /// <summary>Identity and prior routing of a PipeWire playback stream moved during a silence lease.</summary>
+    internal sealed record TrackedStream(int NodeId, long? Serial, string? NodeName, string? PreviousTarget, string? PreviousTargetType);
+
+    internal sealed record RecoveryState(
+        int Pid,
+        long? StartTime,
+        int? PreviousSinkId,
+        string? PreviousSinkName,
+        List<int> MovedInputs,
+        bool UsedPwMetadata = false,
+        List<TrackedStream>? MovedStreams = null);
 
     public LinuxSilenceSink(ILogger log)
         : this(new RealSilenceSinkSystem(), log, Path.Combine(AppPaths.LocalDir, "listen-silence-recovery.json"), pollDelayMs: 100) { }
@@ -202,10 +213,15 @@ internal sealed class LinuxSilenceSink : IDisposable
                 return new Lease(this);
             }
 
-            // If a prior release failed to restore, retry before starting a new lease so recovery state is never overwritten.
+            // If a prior release or startup recovery failed to restore, retry before starting a new lease so recovery
+            // state is never overwritten.
+            if (!HasPendingRestoreState() && LoadRecovery() is { } diskSaved)
+                SetPendingRestoreState(diskSaved.Pid, diskSaved.StartTime, diskSaved.PreviousSinkId, diskSaved.PreviousSinkName,
+                    [.. (diskSaved.MovedInputs ?? [])], [.. (diskSaved.MovedStreams ?? [])], diskSaved.UsedPwMetadata);
+
             if (HasPendingRestoreState())
             {
-                var cleaned = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _usedPwMetadata, restoreDefault: true);
+                var cleaned = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _movedStreams, _usedPwMetadata, restoreDefault: true);
                 if (!cleaned)
                     throw new ListenDeviceUnavailableException(new InvalidOperationException("Previous audio output restoration is still pending."));
                 ClearInMemoryState();
@@ -222,6 +238,7 @@ internal sealed class LinuxSilenceSink : IDisposable
             var pid = started.Pid;
             var startTime = started.StartTime;
             var moved = new List<int>();
+            var movedStreams = new List<TrackedStream>();
             var usedPwMetadata = false;
             var defaultChanged = false;
             var recoveryWritten = false;
@@ -232,7 +249,7 @@ internal sealed class LinuxSilenceSink : IDisposable
                 var (virtualId, virtualSerial) = virtualNode;
 
                 // Persist recovery state before modifying the system default so even an immediate SIGKILL can recover.
-                SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, usedPwMetadata));
+                SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, usedPwMetadata, movedStreams));
                 recoveryWritten = true;
 
                 // Mark before running so cancellation/timeout after PipeWire applies the change still restores the old default.
@@ -250,27 +267,26 @@ internal sealed class LinuxSilenceSink : IDisposable
                     usedPwMetadata = true;
                     var dump = await _sys.RunAsync("pw-dump", ct)
                         ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to inspect PipeWire graph."));
-                    var origNodeId = origId ?? (!string.IsNullOrEmpty(origName) ? ParseSinkNodeId(dump, origName) : null);
+                    var origNodeId = origId ?? (!string.IsNullOrEmpty(origName) ? ParseAudioSinkNode(dump, origName)?.Id : null);
                     var candidates = origNodeId is { } oid ? FilterPipeWireStreamsOnSink(dump, oid) : [];
                     if (candidates.Count > 0)
                     {
-                        // Persist candidate intentions before moving so SIGKILL or cancellation mid-loop still recovers them.
-                        moved.AddRange(candidates);
-                        SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, UsedPwMetadata: true));
+                        // Persist candidate stream identities and prior target.object before moving so SIGKILL or
+                        // cancellation mid-loop still recovers them safely without touching reused node IDs.
+                        movedStreams.AddRange(candidates);
+                        moved.AddRange(candidates.Select(c => c.NodeId));
+                        SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, UsedPwMetadata: true, MovedStreams: movedStreams));
                     }
-                    var failedMoves = new List<int>();
-                    foreach (var streamId in candidates)
+                    foreach (var stream in candidates)
                     {
                         ct.ThrowIfCancellationRequested();
-                        if (await _sys.RunAsync("pw-metadata", ct, streamId.ToString(), "target.object", virtualSerial.ToString()) is null)
-                            failedMoves.Add(streamId);
+                        await _sys.RunAsync("pw-metadata", ct, stream.NodeId.ToString(), "target.object", virtualSerial.ToString());
                     }
-                    if (failedMoves.Count > 0 && origNodeId is { } checkOrigId)
+                    if (candidates.Count > 0 && origNodeId is { } checkOrigId)
                     {
-                        var recheckDump = await _sys.RunAsync("pw-dump", ct)
-                            ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to verify PipeWire streams after moving."));
-                        var stillOnOrig = new HashSet<int>(FilterPipeWireStreamsOnSink(recheckDump, checkOrigId));
-                        if (failedMoves.Any(stillOnOrig.Contains))
+                        // Always verify in a fresh graph that candidate streams left the speakers (WirePlumber may
+                        // relink asynchronously or refuse moving when linking.allow-moving-streams is disabled).
+                        if (!await WaitForPipeWireStreamsOffSinkAsync(checkOrigId, candidates, ct))
                             throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to move active playback stream off the computer speakers."));
                     }
                     if (!await WaitForWpctlDefaultAsync(SinkNodeName, ct))
@@ -310,30 +326,18 @@ internal sealed class LinuxSilenceSink : IDisposable
                         throw new ListenDeviceUnavailableException(new InvalidOperationException("PipeWire PulseAudio default sink did not switch to the virtual sink."));
                 }
 
-                _sinkPid = pid;
-                _sinkStartTime = startTime;
-                _previousSinkId = origId;
-                _previousSinkName = origName;
-                _movedInputs = moved;
-                _usedPwMetadata = usedPwMetadata;
+                SetPendingRestoreState(pid, startTime, origId, origName, moved, movedStreams, usedPwMetadata);
                 _refCount = 1;
                 _log.LogInformation("listen silence sink active (node {SinkId}, previous {PrevId}/{PrevName}, moved {Count} stream(s), backend {Backend})",
-                    virtualId, origId, origName, moved.Count, usedPwMetadata ? "pw-metadata" : "pactl");
+                    virtualId, origId, origName, usedPwMetadata ? movedStreams.Count : moved.Count, usedPwMetadata ? "pw-metadata" : "pactl");
                 return new Lease(this);
             }
             catch
             {
-                var restored = await RestoreAndCleanupLockedAsync(pid, startTime, origId, origName, moved, usedPwMetadata,
-                    restoreDefault: defaultChanged, deleteRecovery: recoveryWritten);
+                var restored = await RestoreAndCleanupLockedAsync(pid, startTime, origId, origName, moved, movedStreams, usedPwMetadata,
+                    restoreDefault: defaultChanged, deleteRecovery: recoveryWritten, cleanUnmovedTargets: true);
                 if (!restored && defaultChanged)
-                {
-                    _sinkPid = pid;
-                    _sinkStartTime = startTime;
-                    _previousSinkId = origId;
-                    _previousSinkName = origName;
-                    _movedInputs = moved;
-                    _usedPwMetadata = usedPwMetadata;
-                }
+                    SetPendingRestoreState(pid, startTime, origId, origName, moved, movedStreams, usedPwMetadata);
                 throw;
             }
         }
@@ -352,7 +356,7 @@ internal sealed class LinuxSilenceSink : IDisposable
         {
             if (_disposed || _refCount <= 0) return;
             if (--_refCount > 0) return;
-            var restored = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _usedPwMetadata, restoreDefault: true);
+            var restored = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _movedStreams, _usedPwMetadata, restoreDefault: true);
             if (restored) ClearInMemoryState();
         }
         finally
@@ -379,7 +383,10 @@ internal sealed class LinuxSilenceSink : IDisposable
                 _log.LogWarning("recovering computer audio output after unclean shutdown (previous sink {Id}/{Name})",
                     saved.PreviousSinkId, saved.PreviousSinkName);
                 var moved = new List<int>(saved.MovedInputs ?? []);
-                await RestoreAndCleanupLockedAsync(saved.Pid, saved.StartTime, saved.PreviousSinkId, saved.PreviousSinkName, moved, saved.UsedPwMetadata, restoreDefault: true);
+                var movedStreams = new List<TrackedStream>(saved.MovedStreams ?? []);
+                var restored = await RestoreAndCleanupLockedAsync(saved.Pid, saved.StartTime, saved.PreviousSinkId, saved.PreviousSinkName, moved, movedStreams, saved.UsedPwMetadata, restoreDefault: true);
+                if (!restored)
+                    SetPendingRestoreState(saved.Pid, saved.StartTime, saved.PreviousSinkId, saved.PreviousSinkName, moved, movedStreams, saved.UsedPwMetadata);
                 return;
             }
 
@@ -406,7 +413,18 @@ internal sealed class LinuxSilenceSink : IDisposable
     }
 
     private bool HasPendingRestoreState() =>
-        _sinkPid is not null || _previousSinkId is not null || !string.IsNullOrEmpty(_previousSinkName) || _movedInputs.Count > 0;
+        _sinkPid is not null || _previousSinkId is not null || !string.IsNullOrEmpty(_previousSinkName) || _movedInputs.Count > 0 || _movedStreams.Count > 0;
+
+    private void SetPendingRestoreState(int? pid, long? startTime, int? prevId, string? prevName, List<int> moved, List<TrackedStream> movedStreams, bool usedPwMetadata)
+    {
+        _sinkPid = pid;
+        _sinkStartTime = startTime;
+        _previousSinkId = prevId;
+        _previousSinkName = prevName;
+        _movedInputs = moved;
+        _movedStreams = movedStreams;
+        _usedPwMetadata = usedPwMetadata;
+    }
 
     private void ClearInMemoryState()
     {
@@ -415,6 +433,7 @@ internal sealed class LinuxSilenceSink : IDisposable
         _previousSinkId = null;
         _previousSinkName = null;
         _movedInputs = [];
+        _movedStreams = [];
         _usedPwMetadata = false;
     }
 
@@ -422,87 +441,137 @@ internal sealed class LinuxSilenceSink : IDisposable
     {
         if (prevId is null && string.IsNullOrEmpty(prevName)) return true;
 
-        async Task<bool> ConfirmedMatchesAsync()
-        {
-            if (string.IsNullOrEmpty(prevName)) return true;
-            var inspect = await _sys.RunAsync("wpctl", CancellationToken.None, "inspect", "@DEFAULT_AUDIO_SINK@");
-            return string.Equals(ParseDefaultSinkNameFromWpctl(inspect), prevName, StringComparison.Ordinal);
-        }
-
-        // 1. Fast path: try the saved numeric node ID, verifying node.name when known so a stale ID after a restart
-        // cannot silently point to the wrong device.
-        if (prevId is { } id && await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", id.ToString()) is not null
-            && await ConfirmedMatchesAsync())
-            return true;
-
-        // 2. Native PipeWire name lookup: resolve prevName's current node ID from pw-dump and set-default by ID.
+        // When the saved sink name is known, resolve it to its current Audio/Sink node ID first so a stale numeric ID
+        // after a PipeWire restart never changes the default to an unrelated sink; poll wpctl inspect because
+        // WirePlumber applies set-default asynchronously.
         if (!string.IsNullOrEmpty(prevName))
         {
             var dump = await _sys.RunAsync("pw-dump", CancellationToken.None);
-            if (ParseSinkNodeId(dump, prevName) is { } resolvedId && resolvedId != prevId
-                && await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", resolvedId.ToString()) is not null
-                && await ConfirmedMatchesAsync())
+            if (ParseAudioSinkNode(dump, prevName) is { } resolved
+                && await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", resolved.Id.ToString()) is not null
+                && await WaitForWpctlDefaultAsync(prevName, CancellationToken.None))
                 return true;
 
-            // 3. Pulse fallback when pactl is present.
             if (_sys.Has("pactl") && await _sys.RunAsync("pactl", CancellationToken.None, "set-default-sink", prevName) is not null)
                 return true;
+
+            return false;
         }
-        return false;
+
+        // Only when no saved sink name exists at all, fall back to the saved numeric node ID.
+        return prevId is { } id && await _sys.RunAsync("wpctl", CancellationToken.None, "set-default", id.ToString()) is not null;
     }
 
-    private async Task<bool> RestoreAndCleanupLockedAsync(int? pid, long? startTime, int? prevId, string? prevName, List<int> moved, bool usedPwMetadata, bool restoreDefault = true, bool deleteRecovery = true)
+    private async Task<bool> RestoreAndCleanupLockedAsync(
+        int? pid,
+        long? startTime,
+        int? prevId,
+        string? prevName,
+        List<int> moved,
+        List<TrackedStream> movedStreams,
+        bool usedPwMetadata,
+        bool restoreDefault = true,
+        bool deleteRecovery = true,
+        bool cleanUnmovedTargets = false)
     {
         var defaultOk = !restoreDefault || await RestoreDefaultSinkLockedAsync(prevId, prevName);
 
-        // Move back only the specific streams we moved that are still routed to our virtual sink,
-        // preserving any per-app route the user changed explicitly while listening.
+        // Move back only the specific streams we moved that are still routed to our virtual sink and still match their
+        // saved identity, preserving any explicit per-app route changed during listening and never touching reused IDs.
         var streamsOk = true;
         var remainingMoved = new List<int>();
-        if (usedPwMetadata && moved.Count > 0 && _sys.Has("pw-metadata"))
+        var remainingStreams = new List<TrackedStream>();
+        if (usedPwMetadata && (movedStreams.Count > 0 || moved.Count > 0))
         {
-            var dump = await _sys.RunAsync("pw-dump", CancellationToken.None);
-            if (dump is null)
+            if (!_sys.Has("pw-metadata"))
             {
                 streamsOk = false;
+                remainingStreams.AddRange(movedStreams);
                 remainingMoved.AddRange(moved);
             }
-            else
+            else if (movedStreams.Count > 0)
             {
-                var virtualNodeId = ParseSinkNodeId(dump, SinkNodeName);
-                var toRestore = virtualNodeId is { } vid
-                    ? new HashSet<int>(FilterPipeWireStreamsOnSink(dump, vid))
-                    : new HashSet<int>(FilterPipeWireUnlinkedStreams(dump, moved));
-                foreach (var streamId in moved)
+                var dump = await _sys.RunAsync("pw-dump", CancellationToken.None);
+                if (dump is null)
                 {
-                    if (!toRestore.Contains(streamId)) continue;
-                    if (await _sys.RunAsync("pw-metadata", CancellationToken.None, "-d", streamId.ToString(), "target.object") is null)
+                    streamsOk = false;
+                    remainingStreams.AddRange(movedStreams);
+                    remainingMoved.AddRange(movedStreams.Select(s => s.NodeId));
+                }
+                else
+                {
+                    var virtualNode = ParseAudioSinkNode(dump, SinkNodeName);
+                    var virtualNodeId = virtualNode?.Id;
+                    var virtualSerialStr = virtualNode is { } vn ? vn.Serial.ToString() : null;
+                    var liveStreams = ParsePipeWireStreams(dump);
+                    var linksByStream = ParsePipeWireStreamLinks(dump);
+                    var liveTargets = cleanUnmovedTargets ? ParsePipeWireStreamTargets(dump) : null;
+                    foreach (var stream in movedStreams)
                     {
-                        streamsOk = false;
-                        remainingMoved.Add(streamId);
+                        if (!liveStreams.TryGetValue(stream.NodeId, out var live) || !MatchesStreamIdentity(stream, live))
+                            continue; // ended or node ID was reused by a different stream
+
+                        var linkedSinks = linksByStream.GetValueOrDefault(stream.NodeId);
+                        var shouldRestore = virtualNodeId is { } vid
+                            ? linkedSinks is not null && linkedSinks.Contains(vid)
+                            : linkedSinks is null || linkedSinks.Count == 0;
+                        if (!shouldRestore && cleanUnmovedTargets && virtualSerialStr is not null
+                            && liveTargets!.TryGetValue(stream.NodeId, out var curTarget)
+                            && string.Equals(curTarget.Value, virtualSerialStr, StringComparison.Ordinal))
+                        {
+                            shouldRestore = true;
+                        }
+                        if (!shouldRestore) continue;
+
+                        string? res;
+                        if (!string.IsNullOrEmpty(stream.PreviousTarget))
+                        {
+                            res = !string.IsNullOrEmpty(stream.PreviousTargetType)
+                                ? await _sys.RunAsync("pw-metadata", CancellationToken.None, stream.NodeId.ToString(), "target.object", stream.PreviousTarget, stream.PreviousTargetType)
+                                : await _sys.RunAsync("pw-metadata", CancellationToken.None, stream.NodeId.ToString(), "target.object", stream.PreviousTarget);
+                        }
+                        else
+                        {
+                            res = await _sys.RunAsync("pw-metadata", CancellationToken.None, "-d", stream.NodeId.ToString(), "target.object");
+                        }
+
+                        if (res is null)
+                        {
+                            streamsOk = false;
+                            remainingStreams.Add(stream);
+                            remainingMoved.Add(stream.NodeId);
+                        }
                     }
                 }
             }
         }
-        else if (!usedPwMetadata && !string.IsNullOrEmpty(prevName) && moved.Count > 0 && _sys.Has("pactl"))
+        else if (!usedPwMetadata && moved.Count > 0)
         {
-            var sinksShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sinks");
-            var inputsShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sink-inputs");
-            if (sinksShort is null || inputsShort is null)
+            if (string.IsNullOrEmpty(prevName) || !_sys.Has("pactl"))
             {
                 streamsOk = false;
                 remainingMoved.AddRange(moved);
             }
             else
             {
-                var stillOnVirtual = new HashSet<int>(FilterSinkInputsOnSink(sinksShort, inputsShort, SinkNodeName));
-                foreach (var inputId in moved)
+                var sinksShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sinks");
+                var inputsShort = await _sys.RunAsync("pactl", CancellationToken.None, "list", "short", "sink-inputs");
+                if (sinksShort is null || inputsShort is null)
                 {
-                    if (!stillOnVirtual.Contains(inputId)) continue;
-                    if (await _sys.RunAsync("pactl", CancellationToken.None, "move-sink-input", inputId.ToString(), prevName) is null)
+                    streamsOk = false;
+                    remainingMoved.AddRange(moved);
+                }
+                else
+                {
+                    var stillOnVirtual = new HashSet<int>(FilterSinkInputsOnSink(sinksShort, inputsShort, SinkNodeName));
+                    foreach (var inputId in moved)
                     {
-                        streamsOk = false;
-                        remainingMoved.Add(inputId);
+                        if (!stillOnVirtual.Contains(inputId)) continue;
+                        if (await _sys.RunAsync("pactl", CancellationToken.None, "move-sink-input", inputId.ToString(), prevName) is null)
+                        {
+                            streamsOk = false;
+                            remainingMoved.Add(inputId);
+                        }
                     }
                 }
             }
@@ -522,12 +591,45 @@ internal sealed class LinuxSilenceSink : IDisposable
         // Keep recovery state on disk and update remaining streams so a later retry or next startup can finish restoring.
         moved.Clear();
         moved.AddRange(remainingMoved);
+        movedStreams.Clear();
+        movedStreams.AddRange(remainingStreams);
         if (deleteRecovery && pid is { } activePid)
         {
-            try { SaveRecovery(new RecoveryState(activePid, startTime, prevId, prevName, remainingMoved, usedPwMetadata)); }
+            try { SaveRecovery(new RecoveryState(activePid, startTime, prevId, prevName, remainingMoved, usedPwMetadata, remainingStreams)); }
             catch (Exception ex) { _log.LogDebug(ex, "failed to update silence sink recovery file"); }
         }
         _log.LogWarning("listen silence sink restoration incomplete (defaultOk={DefaultOk}, streamsOk={StreamsOk}); retaining recovery state", defaultOk, streamsOk);
+        return false;
+    }
+
+    private async Task<bool> WaitForPipeWireStreamsOffSinkAsync(int origSinkNodeId, IReadOnlyList<TrackedStream> candidates, CancellationToken ct)
+    {
+        for (var i = 0; i < 15 && !ct.IsCancellationRequested; i++)
+        {
+            var dump = await _sys.RunAsync("pw-dump", ct);
+            if (dump is not null)
+            {
+                var stillOnOrig = FilterPipeWireStreamsOnSink(dump, origSinkNodeId);
+                var anyStillOnOrig = false;
+                foreach (var c in candidates)
+                {
+                    if (stillOnOrig.Any(live => live.NodeId == c.NodeId && MatchesStreamIdentity(c, (live.Serial, live.NodeName))))
+                    {
+                        anyStillOnOrig = true;
+                        break;
+                    }
+                }
+                if (!anyStillOnOrig) return true;
+            }
+            await Task.Delay(_pollDelayMs, ct);
+        }
+        return false;
+    }
+
+    private static bool MatchesStreamIdentity(TrackedStream saved, (long? Serial, string? NodeName) live)
+    {
+        if (saved.Serial is { } savedSerial) return live.Serial == savedSerial;
+        if (!string.IsNullOrEmpty(saved.NodeName)) return string.Equals(live.NodeName, saved.NodeName, StringComparison.Ordinal);
         return false;
     }
 
@@ -685,7 +787,10 @@ internal sealed class LinuxSilenceSink : IDisposable
 
     internal static int? ParseSinkNodeId(string? pwDumpJson, string nodeName) => ParseSinkNode(pwDumpJson, nodeName)?.Id;
 
-    internal static (int Id, long Serial)? ParseSinkNode(string? pwDumpJson, string nodeName)
+    internal static (int Id, long Serial)? ParseAudioSinkNode(string? pwDumpJson, string nodeName) =>
+        ParseSinkNode(pwDumpJson, nodeName, requireAudioSink: true);
+
+    internal static (int Id, long Serial)? ParseSinkNode(string? pwDumpJson, string nodeName, bool requireAudioSink = false)
     {
         if (string.IsNullOrWhiteSpace(pwDumpJson) || string.IsNullOrWhiteSpace(nodeName)) return null;
         try
@@ -697,6 +802,8 @@ internal sealed class LinuxSilenceSink : IDisposable
                 if (!item.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.Number) continue;
                 if (!item.TryGetProperty("info", out var info) || info.ValueKind != JsonValueKind.Object) continue;
                 if (!info.TryGetProperty("props", out var props) || props.ValueKind != JsonValueKind.Object) continue;
+                if (requireAudioSink && (!props.TryGetProperty("media.class", out var cls) || cls.ValueKind != JsonValueKind.String
+                    || !string.Equals(cls.GetString(), "Audio/Sink", StringComparison.Ordinal))) continue;
                 if (!props.TryGetProperty("node.name", out var nameEl) || nameEl.ValueKind != JsonValueKind.String
                     || !string.Equals(nameEl.GetString(), nodeName, StringComparison.Ordinal)) continue;
                 var id = idEl.GetInt32();
@@ -713,18 +820,14 @@ internal sealed class LinuxSilenceSink : IDisposable
         return null;
     }
 
-    /// <summary>
-    /// Returns the PipeWire node IDs of active <c>Stream/Output/Audio</c> nodes currently linked to <paramref name="sinkNodeId"/>,
-    /// leaving streams routed to other outputs untouched.
-    /// </summary>
-    internal static IReadOnlyList<int> FilterPipeWireStreamsOnSink(string? pwDumpJson, int sinkNodeId)
+    private static Dictionary<int, (long? Serial, string? NodeName)> ParsePipeWireStreams(string? pwDumpJson)
     {
-        if (string.IsNullOrWhiteSpace(pwDumpJson) || sinkNodeId <= 0) return [];
+        var result = new Dictionary<int, (long? Serial, string? NodeName)>();
+        if (string.IsNullOrWhiteSpace(pwDumpJson)) return result;
         try
         {
             using var doc = JsonDocument.Parse(pwDumpJson);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
-            var streamNodes = new HashSet<int>();
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return result;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (!item.TryGetProperty("id", out var idEl) || idEl.ValueKind != JsonValueKind.Number) continue;
@@ -734,11 +837,27 @@ internal sealed class LinuxSilenceSink : IDisposable
                     || !string.Equals(cls.GetString(), "Stream/Output/Audio", StringComparison.Ordinal)) continue;
                 var name = props.TryGetProperty("node.name", out var nameEl) && nameEl.ValueKind == JsonValueKind.String ? nameEl.GetString() : null;
                 if (string.Equals(name, SinkNodeName, StringComparison.Ordinal)) continue;
-                streamNodes.Add(idEl.GetInt32());
+                long? serial = null;
+                if (props.TryGetProperty("object.serial", out var serialEl))
+                {
+                    if (serialEl.ValueKind == JsonValueKind.Number && serialEl.TryGetInt64(out var sNum) && sNum > 0) serial = sNum;
+                    else if (serialEl.ValueKind == JsonValueKind.String && long.TryParse(serialEl.GetString(), out var sStr) && sStr > 0) serial = sStr;
+                }
+                result[idEl.GetInt32()] = (serial, name);
             }
-            if (streamNodes.Count == 0) return [];
+        }
+        catch { }
+        return result;
+    }
 
-            var matched = new HashSet<int>();
+    private static Dictionary<int, HashSet<int>> ParsePipeWireStreamLinks(string? pwDumpJson)
+    {
+        var links = new Dictionary<int, HashSet<int>>();
+        if (string.IsNullOrWhiteSpace(pwDumpJson)) return links;
+        try
+        {
+            using var doc = JsonDocument.Parse(pwDumpJson);
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return links;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
                 if (!item.TryGetProperty("type", out var typeEl) || typeEl.ValueKind != JsonValueKind.String
@@ -747,55 +866,67 @@ internal sealed class LinuxSilenceSink : IDisposable
                 if (!info.TryGetProperty("output-node-id", out var outEl) || outEl.ValueKind != JsonValueKind.Number) continue;
                 if (!info.TryGetProperty("input-node-id", out var inEl) || inEl.ValueKind != JsonValueKind.Number) continue;
                 var outId = outEl.GetInt32();
-                if (inEl.GetInt32() == sinkNodeId && streamNodes.Contains(outId))
-                    matched.Add(outId);
+                if (!links.TryGetValue(outId, out var sinks)) links[outId] = sinks = [];
+                sinks.Add(inEl.GetInt32());
             }
-            var result = matched.ToList();
-            result.Sort();
-            return result;
         }
-        catch { return []; }
+        catch { }
+        return links;
     }
 
-    /// <summary>
-    /// Used during crash recovery when the orphaned virtual sink has already exited: returns only candidate stream IDs
-    /// that still exist as <c>Stream/Output/Audio</c> nodes and have no link to any other sink.
-    /// </summary>
-    internal static IReadOnlyList<int> FilterPipeWireUnlinkedStreams(string? pwDumpJson, IEnumerable<int> candidateIds)
+    private static Dictionary<int, (string Value, string? Type)> ParsePipeWireStreamTargets(string? pwDumpJson)
     {
-        if (string.IsNullOrWhiteSpace(pwDumpJson)) return [];
-        var wanted = new HashSet<int>(candidateIds);
-        if (wanted.Count == 0) return [];
+        var targets = new Dictionary<int, (string Value, string? Type)>();
+        if (string.IsNullOrWhiteSpace(pwDumpJson)) return targets;
         try
         {
             using var doc = JsonDocument.Parse(pwDumpJson);
-            if (doc.RootElement.ValueKind != JsonValueKind.Array) return [];
-            var alive = new HashSet<int>();
-            var linked = new HashSet<int>();
+            if (doc.RootElement.ValueKind != JsonValueKind.Array) return targets;
             foreach (var item in doc.RootElement.EnumerateArray())
             {
-                if (item.TryGetProperty("id", out var idEl) && idEl.ValueKind == JsonValueKind.Number
-                    && item.TryGetProperty("info", out var info) && info.ValueKind == JsonValueKind.Object
-                    && info.TryGetProperty("props", out var props) && props.ValueKind == JsonValueKind.Object
-                    && props.TryGetProperty("media.class", out var cls) && cls.ValueKind == JsonValueKind.String
-                    && string.Equals(cls.GetString(), "Stream/Output/Audio", StringComparison.Ordinal))
+                if (!item.TryGetProperty("type", out var typeEl) || typeEl.ValueKind != JsonValueKind.String
+                    || !string.Equals(typeEl.GetString(), "PipeWire:Interface:Metadata", StringComparison.Ordinal)) continue;
+                if (!item.TryGetProperty("props", out var props) || props.ValueKind != JsonValueKind.Object) continue;
+                if (!props.TryGetProperty("metadata.name", out var mn) || mn.ValueKind != JsonValueKind.String
+                    || !string.Equals(mn.GetString(), "default", StringComparison.Ordinal)) continue;
+                if (!item.TryGetProperty("metadata", out var entries) || entries.ValueKind != JsonValueKind.Array) continue;
+                foreach (var entry in entries.EnumerateArray())
                 {
-                    var id = idEl.GetInt32();
-                    if (wanted.Contains(id)) alive.Add(id);
-                }
-                if (item.TryGetProperty("type", out var typeEl) && typeEl.ValueKind == JsonValueKind.String
-                    && string.Equals(typeEl.GetString(), "PipeWire:Interface:Link", StringComparison.Ordinal)
-                    && item.TryGetProperty("info", out var linkInfo) && linkInfo.ValueKind == JsonValueKind.Object
-                    && linkInfo.TryGetProperty("output-node-id", out var outEl) && outEl.ValueKind == JsonValueKind.Number)
-                {
-                    linked.Add(outEl.GetInt32());
+                    if (!entry.TryGetProperty("subject", out var subjEl) || subjEl.ValueKind != JsonValueKind.Number) continue;
+                    if (!entry.TryGetProperty("key", out var keyEl) || keyEl.ValueKind != JsonValueKind.String
+                        || !string.Equals(keyEl.GetString(), "target.object", StringComparison.Ordinal)) continue;
+                    if (!entry.TryGetProperty("value", out var valEl) || valEl.ValueKind is JsonValueKind.Null or JsonValueKind.Undefined) continue;
+                    var val = valEl.ValueKind == JsonValueKind.String ? valEl.GetString() : valEl.GetRawText();
+                    if (string.IsNullOrWhiteSpace(val)) continue;
+                    var valType = entry.TryGetProperty("type", out var vt) && vt.ValueKind == JsonValueKind.String ? vt.GetString() : null;
+                    targets[subjEl.GetInt32()] = (val, string.IsNullOrWhiteSpace(valType) ? null : valType);
                 }
             }
-            var result = alive.Where(id => !linked.Contains(id)).ToList();
-            result.Sort();
-            return result;
         }
-        catch { return []; }
+        catch { }
+        return targets;
+    }
+
+    /// <summary>
+    /// Returns tracked <c>Stream/Output/Audio</c> nodes currently linked to <paramref name="sinkNodeId"/>, including their
+    /// identity (<c>object.serial</c> / <c>node.name</c>) and any existing <c>target.object</c> metadata value.
+    /// </summary>
+    internal static IReadOnlyList<TrackedStream> FilterPipeWireStreamsOnSink(string? pwDumpJson, int sinkNodeId)
+    {
+        if (string.IsNullOrWhiteSpace(pwDumpJson) || sinkNodeId <= 0) return [];
+        var streams = ParsePipeWireStreams(pwDumpJson);
+        if (streams.Count == 0) return [];
+        var links = ParsePipeWireStreamLinks(pwDumpJson);
+        var targets = ParsePipeWireStreamTargets(pwDumpJson);
+        var result = new List<TrackedStream>();
+        foreach (var (nodeId, (serial, nodeName)) in streams)
+        {
+            if (!links.TryGetValue(nodeId, out var sinks) || !sinks.Contains(sinkNodeId)) continue;
+            var hasTarget = targets.TryGetValue(nodeId, out var prev);
+            result.Add(new TrackedStream(nodeId, serial, nodeName, hasTarget ? prev.Value : null, hasTarget ? prev.Type : null));
+        }
+        result.Sort((a, b) => a.NodeId.CompareTo(b.NodeId));
+        return result;
     }
 
     /// <summary>Finds the first non-virtual Audio/Sink PipeWire node ID, used as a fallback if recovery state is missing.</summary>
@@ -868,7 +999,7 @@ internal sealed class LinuxSilenceSink : IDisposable
             if (_refCount > 0 || HasPendingRestoreState())
             {
                 _refCount = 0;
-                var restored = RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _usedPwMetadata, restoreDefault: true).GetAwaiter().GetResult();
+                var restored = RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _movedStreams, _usedPwMetadata, restoreDefault: true).GetAwaiter().GetResult();
                 if (restored) ClearInMemoryState();
             }
         }

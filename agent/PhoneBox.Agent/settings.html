@@ -8309,28 +8309,10 @@ async function loadInfo() {
     if (osName !== osBefore) {
       if ($('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
       if (selWidget >= 0) {
-        // Commit an uncommitted inspector edit and restore focus after the inspector is rebuilt.
-        const insp = $('inspector');
+        // Commit an uncommitted inspector edit before the inspector is rebuilt.
         const f = document.activeElement;
-        let restore = null;
-        if (f && insp?.contains(f)) {
-          const label = f.closest('.field, label')?.querySelector('label')?.textContent || f.closest('label')?.textContent || '';
-          let sel = null;
-          try { if (typeof f.selectionStart === 'number') sel = [f.selectionStart, f.selectionEnd]; } catch (_) {}
-          restore = { id: f.id, tag: f.tagName, type: f.type, label, sel };
-          f.blur();
-        }
+        if (f && $('inspector')?.contains(f)) f.blur();
         renderInspector(); // widget options such as silenceSpeakers are per system
-        if (restore && insp) {
-          const next = (restore.id && $(restore.id))
-            || [...insp.querySelectorAll(restore.tag)].find((el) =>
-              el.type === restore.type
-              && (el.closest('.field, label')?.querySelector('label')?.textContent || el.closest('label')?.textContent || '') === restore.label);
-          if (next) {
-            next.focus();
-            if (restore.sel) { try { next.setSelectionRange(restore.sel[0], restore.sel[1]); } catch (_) {} }
-          }
-        }
       }
     }
     $('codexMcp').hidden = i.os !== 'windows';
