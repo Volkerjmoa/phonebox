@@ -2,11 +2,21 @@
 
 ## Unreleased
 
+- **Windows: one key turns the screens off and back on (`builtin:screens`)**: a new built-in command for a shortcut key, under the Built-in presets in Settings › Shortcuts. A tap turns every monitor off and the next tap, or the computer's own keyboard or mouse, turns them back on; the key is lit while the screens are on. Each monitor that answers DDC/CI is switched off at the monitor (VCP 0xD6), so it stays connected: Windows' display off can make a DisplayPort monitor drop off the computer until its power button is pressed. A monitor without DDC/CI (a laptop panel, many TVs) is covered by a black window while the others are off, and when no monitor answers the key falls back to Windows' display off, as `builtin:monitor-off` does. Works with one monitor or any number of them. `builtin:monitor-off` is unchanged.
+
+- **Listen to PC audio on Linux: silence the computer speakers (#1727)**: a new option on the Now playing widget's Listen switch, off by default, that mutes the computer's speakers while the phone listens and restores them after. When the capture tools (`pactl`, `parec`) are missing, Listen answers with a clear error and leaves the speakers alone.
+
+- **AI quotas: the other accounts of API-key plans (#1711)**: Settings › AI quotas can hold several accounts per plan read with an API key (Z.ai, Ollama, MiniMax), each shown as its own quota. Keys are write-only, never move to another provider and never fall back to the environment for an extra account.
+
+- **AI quotas and CodexBar: a List layout (#1716)**: a `layout` option on the existing widgets, Cards (default) or List, for many accounts in a small space.
+
 - **Development servers: each server's state and only Start or Stop (#1807)**: every server in the widget shows its state with a coloured dot (not started, starting, running, stopping, stopped with its exit code, failed to start), and the only action offered is the one that state allows. A new **Layout** option picks Cards (the default, so saved widgets keep their look) or List, and cards can take custom running and stopped colours.
 
 - **Now playing: reorder the phone's media players (#1794)**: the bar of the phone's media players can be put in your own order by dragging, with a Reset order button; the order is kept on the panel and nothing is sent to the computer.
 
 - **Antigravity quota with the newer sign-in (#1799)**: newer `agy` versions keep their sign-in in Windows Credential Manager (or the Linux Secret Service) as `gemini:antigravity-unified`. The agent only looked for `gemini:antigravity`, so a signed-in `agy` was started the cautious way, without its keyring, and the card showed "Could not read local Antigravity quotas". Both names are checked now (presence only, the secret is never read), and the agent log says why a read gave no quota.
+
+- **Antigravity quota on Linux with a keyring named Default_5fkeyring (#1823)**: the sign-in check also accepts an unlocked item in the collection the Secret Service's `default` alias points at, not only one in `login`, so GNOME Keyring setups that name it differently no longer show "CLI gave no quota (not signed in?)".
 
 - **Metric tile: Show the model and more sensors (#1736)**: a new option on the CPU and GPU Metric tiles, off by default, so saved dashboards look as before. With it on, the label names the processor or the graphics card ("CPU · Ryzen 9 7950X", "GPU · RTX 4080"); the CPU tile's line shows the temperature and power, and the GPU tile shows temperature, power and fan with a second line for memory and clock (dropped on a one-row tile). Intel processor names are shortened to the model ("Core i7-12700K"). Translated into all 25 languages. Thanks @PatrickSantoZZ.
 
