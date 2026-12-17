@@ -278,7 +278,7 @@ public sealed class AgentConfig
         shortcuts = Shortcuts.Select(s =>
         {
             var pic = shortcutIcon?.Invoke(s);
-            return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, iconStyle = s.IconStyle, toggle = s.Toggle || s.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd, hold = s.LongPress is not null,
+            return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, iconStyle = s.IconStyle, toggle = s.Toggle || PhoneBox.Agent.Shortcuts.HasOwnState(s.Cmd), hold = s.LongPress is not null,
                 // the sub page the key opens, only while this phone has it: otherwise the key is an ordinary one
                 subPage = s.SubPage is not null && PagesFor(deviceId).Any(p => p.Id == s.SubPage && p.Enabled) ? s.SubPage : null, s.SubPageHold,
                 cycle = s.Cmd == "builtin:cycle" && s.Cycle is { Count: > 0 }, iconRev = pic?.Rev, iconUpload = pic?.Upload == true };
@@ -2464,8 +2464,8 @@ public sealed partial class ConfigStore(string path)
             // a cycle key runs the next key, not a command of its own: an on / off setting would bypass the cycle
             if (s.Cmd == "builtin:cycle") { s.Toggle = false; s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
         }
-        // the screens key reads its state from the computer: a state key or an off action left from another command would win
-        foreach (var s in c.Shortcuts.Where(s => s.Cmd == "builtin:screens")) { s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
+        // these keys read their state from the computer: a state key or an off action left from another command would win
+        foreach (var s in c.Shortcuts.Where(s => PhoneBox.Agent.Shortcuts.HasOwnState(s.Cmd))) { s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
         // a value goes only to a key that starts a program or opens an address, and never to an on / off key
         foreach (var s in c.Shortcuts) s.Value = ShortcutValues.Normalize(s);
         c.Phones = (c.Phones ?? []).Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).Take(20).ToList();

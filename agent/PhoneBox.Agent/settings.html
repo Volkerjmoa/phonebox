@@ -2154,6 +2154,8 @@ const PRESETS_MACOS = [
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
 ];
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
+// keys that read their on / off state from the computer (Shortcuts.HasOwnState)
+const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -7267,8 +7269,22 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => upd('cmd', e.target.value, false) });
-  const preset = h('select', { onchange: (e) => { if (e.target.value) { cmdIn.value = e.target.value; upd('cmd', e.target.value, false); cmdIn.focus(); } e.target.value = ''; } },
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  const setCmd = (cmd) => {
+    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    upd('cmd', cmd, false);
+  };
+  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const preset = h('select', { onchange: (e) => {
+    const cmd = e.target.value;
+    e.target.value = '';
+    if (!cmd) return;
+    setCmd(cmd);
+    // the on / off fields change with an own-state command
+    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
+    cmdIn.value = cmd;
+    cmdIn.focus();
+  } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
   ed.append(
@@ -7434,7 +7450,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
 
   const isMute = s.cmd === 'builtin:mute';
   // these keys read their state from the computer, so they are always on / off keys
-  const ownState = isMute || s.cmd === 'builtin:screens';
+  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
     h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
