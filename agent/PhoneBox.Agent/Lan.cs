@@ -119,7 +119,9 @@ public static class Lan
         foreach (var host in hosts ?? [])
         {
             if (host is null) continue;
-            if (!IPAddress.TryParse(host.Trim(), out var address) || !AcceptedExtraAddress(address)) continue;
+            var typed = host.Trim();
+            // TryParse also takes "192.168.1" (192.168.0.1) and "010" (octal 8), keep only what reads back the same
+            if (!IPAddress.TryParse(typed, out var address) || address.ToString() != typed || !AcceptedExtraAddress(address)) continue;
             var normalized = address.ToString();
             if (!result.Contains(normalized)) result.Add(normalized);
             if (result.Count == MaxExtraHosts) break;
