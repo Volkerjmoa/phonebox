@@ -907,7 +907,8 @@ turns it on for themselves, without sudo, and it then starts at every login:
 systemctl --user enable --now phonebox
 ```
 
-The settings are at http://127.0.0.1:8765. While the service runs, the PhoneBox launcher opens them too; with the
+The settings are at http://127.0.0.1:8765 (the default port; if you saved another one in Settings, use that). While the
+service runs, the PhoneBox launcher opens them too, at whatever port the agent uses; with the
 service off, the launcher starts the agent without opening anything. The phone app comes from the same release
 (see [Installation](SETUP.md)). Settings and data stay where `setup.sh` puts them, in `~/.config/PhoneBox` and
 `~/.local/share/PhoneBox`.
@@ -915,12 +916,13 @@ service off, the launcher starts the agent without opening anything. The phone a
 PhoneBox does not update an agent installed this way: when a new release is out, Settings › Updates says so in place of
 the update button. There is no package repository, so `apt upgrade` or `dnf upgrade` will not offer it: download the
 new release's package and install it the same way as above, then restart the agent, which otherwise keeps running the old
-version until your next login (`try-restart` leaves it off if you never turned the service on). PhoneBox still updates
-the phone app.
+version until your next login. PhoneBox still updates the phone app.
 
 ```sh
-systemctl --user try-restart phonebox
+systemctl --user try-restart phonebox   # the service, if it runs (it stays off if you never turned it on)
 ```
+
+If you started the agent from the launcher instead, quit it with `pkill -x phonebox-agent` (the name it runs under from the launcher) and open the launcher again.
 
 If you installed with `setup.sh` before, run the uninstall script first (without `--purge`, so your settings stay): its
 service in `~/.config/systemd/user` would otherwise start the old agent in place of the package's.
