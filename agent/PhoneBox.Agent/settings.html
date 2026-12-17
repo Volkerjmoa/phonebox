@@ -3861,7 +3861,8 @@ function optionField(w, o, onValChange, stack) {
       const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
       const fill = (disks) => {
         const names = (disks || []).map((d) => d.name);
-        select.replaceChildren(h('option', { value: '', selected: !selected }, t('s.drive.system')),
+        const system = (disks || []).find((d) => d.isSystem === true)?.name;
+        select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system})` : t('s.drive.system')),
           ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
           ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
       };

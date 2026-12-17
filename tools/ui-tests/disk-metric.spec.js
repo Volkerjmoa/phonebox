@@ -52,7 +52,16 @@ test('the Drive option picks the disk, and a drive that is gone shows no data in
   await expect(tile.locator('.t-label')).toHaveText('DISK');
 });
 
-test('on Linux and macOS the system drive is /, and the label stays plain', async ({ page }) => {
+test('the system drive is the one the agent marks, even when it is not C:', async ({ page }) => {
+  await show(page, [{ id: 'disk', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'disk' } }]);
+  await report(page, [{ name: 'C:', usedGb: 900, totalGb: 1000 }, { name: 'D:', usedGb: 250, totalGb: 500, isSystem: true }]);
+  const tile = page.locator('.w-stat');
+  await expect(tile.locator('.t-label')).toHaveText('DISK · D:');
+  await expect(tile.locator('.t-val')).toHaveText('50%');
+  await expect(tile.locator('.t-sub')).toHaveText('250 / 500 GB');
+});
+
+test('without the mark (an older agent), the system drive is /, and the label stays plain', async ({ page }) => {
   await show(page, [{ id: 'disk', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'disk' } }]);
   await report(page, [{ name: 'home', usedGb: 90, totalGb: 100 }, { name: '/', usedGb: 120, totalGb: 480 }]);
   const tile = page.locator('.w-stat');
@@ -81,7 +90,7 @@ test('the widget editor offers the Drive picker with the system drive and the li
   await expect(field('Drive')).toHaveCount(0);
   await field('Metric').selectOption('disk');
   const drive = field('Drive');
-  await expect(drive.locator('option')).toHaveText(['System drive', 'C:', 'D:', 'E:']);
+  await expect(drive.locator('option')).toHaveText(['System drive (C:)', 'C:', 'D:', 'E:']);
   await expect(drive).toHaveValue('');
   await drive.selectOption('D:');
   await expect.poll(() => page.evaluate(() => curPage().widgets[selWidget].options)).toMatchObject({ metric: 'disk', drive: 'D:' });

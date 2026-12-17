@@ -894,13 +894,14 @@ export const cpuSensors = (pc) => [pc?.cpuTemp != null ? `${Math.round(pc.cpuTem
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
 /**
- * The disk a widget's Drive option names, from pc.disks. Empty is the system drive: "/" on Linux and macOS, C: on
- * Windows, else the first one listed. A picked drive that is not listed now (unplugged) is null, not another drive.
+ * The disk a widget's Drive option names, from pc.disks. Empty is the system drive, the one the agent marks isSystem
+ * (Windows' own drive, whatever its letter; "/" elsewhere). An agent from before that mark: "/", else C:, else the
+ * first one listed. A picked drive that is not listed now (unplugged) is null, not another drive.
  */
 export function diskOf(s, drive) {
   const disks = Array.isArray(s?.pc?.disks) ? s.pc.disks.filter((d) => d && typeof d.name === 'string' && d.totalGb > 0) : [];
   if (typeof drive === 'string' && drive) return disks.find((d) => d.name === drive) || null;
-  return disks.find((d) => d.name === '/') || disks.find((d) => /^c:$/i.test(d.name)) || disks[0] || null;
+  return disks.find((d) => d.isSystem === true) || disks.find((d) => d.name === '/') || disks.find((d) => /^c:$/i.test(d.name)) || disks[0] || null;
 }
 const diskPct = (d) => (d && Number.isFinite(d.usedGb) ? Math.min(100, Math.max(0, (d.usedGb / d.totalGb) * 100)) : null);
 export const diskHistKey = (name) => 'disk:' + name;
