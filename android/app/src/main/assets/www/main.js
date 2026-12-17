@@ -4295,28 +4295,45 @@ pager.addEventListener('touchmove', (e) => {
 
 // The browser gives up a tap once the finger has moved past its own small slop, even though the held-back pan never
 // started, so a slipped tap would do nothing at all. It stays a tap: when no click follows a quick touch that only
-// slipped, the panel clicks where the finger came down. A real click that still comes later is dropped, so a tap
-// never counts twice.
-let slipTap = null;        // { at }: a slipped tap waiting to see whether the browser clicks by itself
-let slipClickAt = 0;       // when the panel last clicked for a slipped tap
+// slipped, and the finger lifted still within the hold distance, the panel clicks where the finger came down. A real
+// click on the same target that still comes later is dropped, so a tap never counts twice; a click anywhere else, or
+// after the next touch has started, is left alone.
+let slipTap = null;    // { target }: a slipped tap waiting to see whether the browser clicks by itself
+let slipClick = null;  // { at, target }: the panel's click for a slipped tap, until its late twin or the next touch
+/** Whether a click on el belongs to the tap that came down on target. */
+function sameTap(target, el) {
+  if (!(el instanceof Node)) return false;
+  return target === el || target.contains(el) || (el !== document.body && el !== document.documentElement && el.contains(target));
+}
 pager.addEventListener('touchend', (e) => {
   const h = swipeHold;
   swipeHold = null;
   if (!h || h.free || !h.moved || e.touches.length || Date.now() - h.at > 500) return;
-  const mine = slipTap = { at: Date.now() };
+  // the last touchmove can come well before the lift: a finger released far from where it came down is no tap
+  const end = e.changedTouches?.[0];
+  if (end) {
+    const dx = Math.abs(end.clientX - h.x), dy = Math.abs(end.clientY - h.y);
+    if (dx >= swipeHoldPx() || (dy > 10 && dy > dx)) return;
+  }
+  const mine = slipTap = { target: h.target };
   setTimeout(() => {
     if (slipTap !== mine) return;   // the browser clicked after all
     slipTap = null;
     if (!h.target.isConnected) return;
-    slipClickAt = Date.now();
+    slipClick = { at: Date.now(), target: h.target };
     h.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: h.x, clientY: h.y }));
   }, 80);
 }, { passive: true });
 pager.addEventListener('touchcancel', () => { swipeHold = null; }, { passive: true });
+window.addEventListener('touchstart', () => { slipClick = null; }, { capture: true, passive: true });
 window.addEventListener('click', (e) => {
   if (!e.isTrusted) return;
-  if (slipTap) slipTap = null;
-  else if (Date.now() - slipClickAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); }
+  if (slipTap && sameTap(slipTap.target, e.target)) { slipTap = null; return; }
+  const c = slipClick;
+  if (c && Date.now() - c.at < 400 && sameTap(c.target, e.target)) {
+    slipClick = null;
+    e.preventDefault(); e.stopImmediatePropagation();
+  }
 }, true);
 
 pager.addEventListener('touchstart', (e) => {

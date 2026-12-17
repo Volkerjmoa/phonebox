@@ -94,9 +94,57 @@ test("the browser's own click arriving after the panel's for a slipped tap is dr
   });
   await expect.poll(() => page.evaluate(() => window.__keyClicks)).toBe(1); // the panel's click
   const box = await key.boundingBox();
-  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); // a late trusted click on the same key
+  // a late trusted click on the same key, with no new touch in between: the browser's own click for the same tap
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
   await page.waitForTimeout(100);
   expect(await page.evaluate(() => window.__keyClicks)).toBe(1);
+});
+
+test('long: a slip whose finger lifts far from where it came down gets no click', async ({ page }) => {
+  await open(page, 'long');
+  // the last move is still within the 133 px hold, but the finger lifts 160 px away: no tap, so no key
+  const clicks = await page.locator(KEY).first().evaluate(async (node) => {
+    let n = 0;
+    node.addEventListener('click', () => { n++; });
+    const r = node.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const mk = (type, dx) => { const e = new Event(type, { bubbles: true, cancelable: true }); const t = { clientX: x + dx, clientY: y }; e.touches = type === 'touchend' ? [] : [t]; e.changedTouches = [t]; return e; };
+    node.dispatchEvent(mk('touchstart', 0)); node.dispatchEvent(mk('touchmove', -10)); node.dispatchEvent(mk('touchend', -160));
+    await new Promise((done) => setTimeout(done, 300));
+    return n;
+  });
+  expect(clicks).toBe(0);
+});
+
+/** Slips a tap on the key so the panel clicks it, and waits for that click. */
+async function slippedTap(page) {
+  await page.locator(KEY).first().evaluate((node) => {
+    window.__keyClicks = 0;
+    node.addEventListener('click', () => { window.__keyClicks++; });
+    const r = node.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const mk = (type, dx) => { const e = new Event(type, { bubbles: true, cancelable: true }); const t = { clientX: x + dx, clientY: y }; e.touches = type === 'touchend' ? [] : [t]; e.changedTouches = [t]; return e; };
+    node.dispatchEvent(mk('touchstart', 0)); node.dispatchEvent(mk('touchmove', -10)); node.dispatchEvent(mk('touchend', -10));
+  });
+  await expect.poll(() => page.evaluate(() => window.__keyClicks)).toBe(1);
+}
+
+test("right after the panel's click for a slipped tap, a click on something else still counts", async ({ page }) => {
+  await open(page, 'long');
+  await slippedTap(page);
+  const dot = page.locator('#dots i').first();
+  await dot.evaluate((d) => { window.__dotClicks = 0; d.addEventListener('click', () => { window.__dotClicks++; }); });
+  await dot.click();
+  expect(await page.evaluate(() => window.__dotClicks)).toBe(1);
+});
+
+test("after the panel's click for a slipped tap, a new touch on the same key counts again", async ({ page }) => {
+  await open(page, 'long');
+  await slippedTap(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('touchstart'))); // the next finger comes down
+  const box = await page.locator(KEY).first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+  expect(await page.evaluate(() => window.__keyClicks)).toBe(2);
 });
 
 test('long lets an up-and-down move go at once, so lists still scroll', async ({ page }) => {
