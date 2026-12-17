@@ -965,7 +965,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         && (name == "/" || name.StartsWith("/home") || name.StartsWith("/mnt/") || name.StartsWith("/media/")
             || name.StartsWith("/run/media/") || name == "/var/home" || name.StartsWith("/var/home/") || name == "/var/mnt" || name.StartsWith("/var/mnt/")
             || name.StartsWith("/Volumes/") || name.StartsWith("/data"))
-        && !name.Contains("/wsl") && !name.Contains("docker") && !name.StartsWith("/mnt/c");
+        && !name.Contains("/wsl") && !name.Contains("docker") && name != "/mnt/c" && !name.StartsWith("/mnt/c/");
 
     // A volume that goes away between the checks above and this read is left out of this sample; the others still report
     // (an exception here would end the sampling loop).
