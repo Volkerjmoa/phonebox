@@ -505,9 +505,10 @@ public sealed class GitHubCounterTests
         Assert.Equal(0, counters.ToReview.Team);
         Assert.True(counters.ToReview.Available);
         Assert.Equal(3, counters.MyPrs);
-        Assert.Equal(0, counters.NeedsMe.ChangesRequested);
+        // A missing alias means "unavailable" (null), never 0 (maintainer review point 2)
+        Assert.Null(counters.NeedsMe.ChangesRequested);
         Assert.Equal(0, counters.NeedsMe.UnansweredThreads);
-        Assert.Equal(0, counters.CiFailed);
+        Assert.Null(counters.CiFailed);
     }
 
     [Fact]
@@ -860,5 +861,142 @@ public sealed class GitHubCounterTests
         Assert.Contains("team-review-requested:org/team", query);
         Assert.DoesNotContain("bad team", query);
         Assert.DoesNotContain(";drop", query);
+    }
+
+    // --- Review fixes on PR #1890 (maintainer points) ---
+
+    [Fact]
+    public void HasTeamsErrorIgnoresNumericPathIndexes()
+    {
+        // GitHub error paths hold list positions as numbers: ["viewer","organizations","nodes",0,"teams"]
+        var json = """
+        {
+            "data": {},
+            "errors": [
+                {"path": ["viewer", "organizations", "nodes", 0, "teams"], "message": "FORBIDDEN"}
+            ]
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        Assert.True(GitHubMonitor.HasTeamsError(doc.RootElement)); // must not throw on the numeric 0
+    }
+
+    [Fact]
+    public void ParseCountersErroredAliasIsNullNotZero()
+    {
+        var json = """
+        {
+            "data": {
+                "toReviewMe": { "issueCount": 2 },
+                "myPrsCount": { "issueCount": 3 },
+                "ciFailed": null
+            },
+            "errors": [
+                {"path": ["ciFailed"], "message": "rate limited"}
+            ]
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        var counters = GitHubMonitor.ParseCounters(doc.RootElement.GetProperty("data"), doc.RootElement, hasTeamsError: false);
+        Assert.NotNull(counters);
+        Assert.Null(counters.CiFailed);          // errored alias → unavailable
+        Assert.Equal(2, counters.ToReview.Me);     // others intact
+        Assert.Equal(3, counters.MyPrs);
+    }
+
+    [Fact]
+    public void ToReviewUnavailableWhenTeamsUnknownOrCapped()
+    {
+        var json = """
+        {
+            "data": {
+                "toReviewMe": { "issueCount": 2 },
+                "toReviewTeam": { "issueCount": 1 }
+            }
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        var data = doc.RootElement.GetProperty("data");
+        Assert.False(GitHubMonitor.ParseCounters(data, doc.RootElement, hasTeamsError: false, teamsKnown: false).ToReview.Available);
+        Assert.False(GitHubMonitor.ParseCounters(data, doc.RootElement, hasTeamsError: false, teamsKnown: true, teamsCapped: true).ToReview.Available);
+        Assert.True(GitHubMonitor.ParseCounters(data, doc.RootElement, hasTeamsError: false, teamsKnown: true, teamsCapped: false).ToReview.Available);
+    }
+
+    [Fact]
+    public void BuildQueryMeCounterUsesUserReviewRequested()
+    {
+        var query = GitHubMonitor.BuildQuery([]);
+        // the "me" counter must not double-count team requests: user-review-requested excludes them
+        Assert.Contains("toReviewMe: search(query: \"is:pr is:open archived:false user-review-requested:@me\"", query);
+        // the displayed PR list keeps the wider review-requested:@me
+        Assert.Contains("search(query: \"is:pr is:open archived:false review-requested:@me\", type: ISSUE, first: 8)", query);
+    }
+
+    [Fact]
+    public void BuildQueryRestrictsTeamsToViewerMemberships()
+    {
+        Assert.Contains("teams(first: 100, userLogins: [\"octocat\"])", GitHubMonitor.BuildQuery([], "octocat"));
+        // an invalid login must never reach the query text
+        Assert.DoesNotContain("userLogins", GitHubMonitor.BuildQuery([], "bad login\";drop"));
+        Assert.Contains("teams(first: 100)", GitHubMonitor.BuildQuery([], null));
+    }
+
+    [Fact]
+    public void SnapshotSerializationOmitsCountersWhenNull()
+    {
+        var opts = new JsonSerializerOptions(JsonSerializerDefaults.Web);
+        var snap = new GhSnapshot("me", 3, [], [], 0, null); // Counters = null
+        var json = JsonSerializer.Serialize(snap, opts);
+        Assert.DoesNotContain("counters", json); // all-off payload is exactly today's
+        var withCounters = snap with { Counters = new GhCounters { MyPrs = 4 } };
+        var json2 = JsonSerializer.Serialize(withCounters, opts);
+        Assert.Contains("\"counters\"", json2);
+        Assert.Contains("\"myPrs\":4", json2);
+    }
+
+    [Fact]
+    public async Task FetchFallsBackToBaseQueryWhenExtendedQueryFails()
+    {
+        var baseResponse = """
+        {"data": {"viewer": {"login": "testuser", "pullRequests": {"nodes": []}}, "search": {"nodes": []}}}
+        """;
+        var queries = new List<string>();
+        var gh = new GitHubMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubMonitor>.Instance);
+        gh.GhRunner = (args, ct) =>
+        {
+            if (args[0] == "api" && args[1] == "graphql")
+            {
+                queries.Add(args[3].Substring("query=".Length));
+                if (queries.Count == 1) throw new GhProcessException("not json", "gh: boom"); // extended query: transport-level failure
+                return Task.FromResult(baseResponse); // base query
+            }
+            return Task.FromResult("[]"); // notifications
+        };
+        var snap = await gh.Fetch(withNotes: false, withCounters: true, CancellationToken.None);
+        Assert.Equal(2, queries.Count);                    // extended then fallback
+        Assert.Contains("issueCount", queries[0]);
+        Assert.DoesNotContain("issueCount", queries[1]);     // fallback is the plain base query
+        Assert.Null(snap.Counters);                         // never zeros after a fallback
+        Assert.Equal("testuser", snap.User);
+    }
+
+    [Fact]
+    public async Task FetchWithCountersOffUsesBaseQueryVerbatim()
+    {
+        var baseResponse = """
+        {"data": {"viewer": {"login": "testuser", "pullRequests": {"nodes": []}}, "search": {"nodes": []}}}
+        """;
+        string? captured = null;
+        var gh = new GitHubMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubMonitor>.Instance);
+        gh.GhRunner = (args, ct) =>
+        {
+            if (args[0] == "api" && args[1] == "graphql") captured = args[3].Substring("query=".Length);
+            return Task.FromResult(args[1] == "graphql" ? baseResponse : "[]");
+        };
+        var snap = await gh.Fetch(withNotes: false, withCounters: false, CancellationToken.None);
+        Assert.NotNull(captured);
+        Assert.DoesNotContain("issueCount", captured);    // counters off → query text unchanged
+        Assert.DoesNotContain("organizations", captured);
+        Assert.Null(snap.Counters);
     }
 }

@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
@@ -17,15 +18,16 @@ public sealed record GhNote(string Repo, string Title, string Type, string? Reas
 
 public sealed record GhToReview(int Me, int Team, bool Available);
 
-public sealed record GhNeedsMe(int ChangesRequested, int UnansweredThreads);
+public sealed record GhNeedsMe(int? ChangesRequested, int UnansweredThreads);
 
+/// <summary>Review-inbox counters. A null counter means "unavailable" (its data was missing or errored), never 0.</summary>
 public sealed record GhCounters
 {
     public GhToReview ToReview { get; init; } = new GhToReview(0, 0, true);
-    public int MyPrs { get; init; }
+    public int? MyPrs { get; init; }
     public GhNeedsMe NeedsMe { get; init; } = new GhNeedsMe(0, 0);
-    public int CiFailed { get; init; }
-    public int Mentions { get; init; }
+    public int? CiFailed { get; init; }
+    public int? Mentions { get; init; }
 }
 
 public sealed record GhSnapshot(string? User, int Notifications, IReadOnlyList<GhPr> ReviewRequests, IReadOnlyList<GhPr> MyPrs,
@@ -37,7 +39,8 @@ public sealed record GhSnapshot(string? User, int Notifications, IReadOnlyList<G
     /// </summary>
     public IReadOnlyList<GhNote> NotificationItems { get; init; } = [];
 
-    /// <summary>Counter values for the GitHub widget (null when no counter option is enabled).</summary>
+    /// <summary>Counter values for the GitHub widget. Null when no counter option is enabled — and not serialized at all then, so an all-off payload is exactly today's.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GhCounters? Counters { get; init; }
 }
 
@@ -65,7 +68,12 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         """;
 
     private volatile GhSnapshot? _snap;
-    private static volatile IReadOnlyList<string> _teams = [];
+    // Teams of the current gh viewer, discovered by the previous poll and reused to build the next team search
+    // (the search qualifiers must be known before the query is sent). Instance-bound: they belong to one agent run.
+    private volatile IReadOnlyList<string> _teams = [];
+    private string? _lastViewerLogin;
+    /// <summary>Injectable gh runner for tests; defaults to the real gh process.</summary>
+    internal Func<string[], CancellationToken, Task<string>>? GhRunner { get; set; }
 
     /// <summary>The last summary; without the notification titles while no widget asks for them, and without counters when no widget asks for them.</summary>
     public GhSnapshot? Snapshot()
@@ -110,15 +118,20 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
-    private static async Task<GhSnapshot> Fetch(bool withNotes, bool withCounters, CancellationToken ct)
+    internal async Task<GhSnapshot> Fetch(bool withNotes, bool withCounters, CancellationToken ct)
     {
-        var query = withCounters ? BuildQuery(_teams) : Query;
+        var allValidTeams = _teams.Where(t => ValidTeamSlugRegex.IsMatch(t)).ToList();
+        // GitHub search allows at most 5 OR operators (6 qualifiers): beyond that the team count would silently
+        // leave teams out, so it is reported unavailable instead of partial.
+        var teamsCapped = allValidTeams.Count > 6;
+        var teamsKnown = allValidTeams.Count > 0;
+        var query = withCounters ? BuildQuery(allValidTeams, _lastViewerLogin) : Query;
         string graphqlResponse;
         bool usedFallback = false;
 
         try
         {
-            graphqlResponse = await Gh(["api", "graphql", "-f", "query=" + query], ct);
+            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + query], ct);
         }
         catch (GhProcessException ghex) when (withCounters)
         {
@@ -133,21 +146,27 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                     var newTeams = ParseTeams(errorData);
                     if (newTeams != null) _teams = newTeams;
                     var errorHasTeamsError = HasTeamsError(errorRoot);
-                    return await BuildSnapshot(errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, ct);
+                    return await BuildSnapshot(errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, teamsKnown, teamsCapped, ct);
                 }
             }
             // No usable JSON body from the failed GraphQL call, fall back to base query
+            log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ghex.Message);
             usedFallback = true;
-            graphqlResponse = await Gh(["api", "graphql", "-f", "query=" + Query], ct);
+            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + Query], ct);
         }
         catch (GhProcessException) when (!withCounters)
         {
             throw;
         }
-        catch (Exception) when (withCounters)
+        catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
+            throw; // a stop is not a failure: never fall back on cancellation
+        }
+        catch (Exception ex) when (withCounters)
+        {
+            log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ex.Message);
             usedFallback = true;
-            graphqlResponse = await Gh(["api", "graphql", "-f", "query=" + Query], ct);
+            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + Query], ct);
         }
 
         using var gqlDoc = JsonDocument.Parse(graphqlResponse);
@@ -157,13 +176,22 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
         if (withCounters && !usedFallback)
         {
+            // The team cache is bound to the gh identity: if the active account changed, the old slugs are stale.
+            var viewerLogin = Str(viewer, "login");
+            if (viewerLogin != null && viewerLogin != _lastViewerLogin)
+            {
+                _lastViewerLogin = viewerLogin;
+                _teams = [];
+                teamsKnown = false;
+                teamsCapped = false;
+            }
             var newTeams = ParseTeams(data);
             if (newTeams != null) _teams = newTeams;
         }
 
         var hasTeamsError = withCounters && !usedFallback && HasTeamsError(root);
 
-        return await BuildSnapshot(data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, ct);
+        return await BuildSnapshot(data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, teamsKnown, teamsCapped, ct);
     }
 
     internal static bool TryParseJsonWithData(string json, out JsonDocument doc, out JsonElement root)
@@ -188,7 +216,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
-    private static async Task<GhSnapshot> BuildSnapshot(JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, CancellationToken ct)
+    private static async Task<GhSnapshot> BuildSnapshot(JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, bool teamsKnown, bool teamsCapped, CancellationToken ct)
     {
         var mine = viewer.GetProperty("pullRequests").GetProperty("nodes").EnumerateArray().Select(n =>
         {
@@ -206,7 +234,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
         var notifications = 0;
         IReadOnlyList<GhNote> notes = [];
-        var mentions = 0;
+        int? mentions = null; // null = the notifications read failed: unavailable, never a fake 0
         try
         {
             using var nd = JsonDocument.Parse(await Gh(["api", "notifications?per_page=50"], ct));
@@ -221,7 +249,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         GhCounters? counters = null;
         if (withCounters)
         {
-            var parsedCounters = ParseCounters(data, root, hasTeamsError);
+            var parsedCounters = ParseCounters(data, root, hasTeamsError, teamsKnown, teamsCapped);
             if (parsedCounters != null)
                 parsedCounters = parsedCounters with { Mentions = mentions };
             counters = parsedCounters;
@@ -259,9 +287,14 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         review, ci,
         DateTimeOffset.TryParse(Str(n, "updatedAt"), out var u) ? u.ToUnixTimeMilliseconds() : 0);
 
-    internal static string BuildQuery(IReadOnlyList<string> teams)
+    internal static string BuildQuery(IReadOnlyList<string> teams, string? viewerLogin = null)
     {
         var sb = new StringBuilder();
+        // Only the viewer's own teams count (teams of the org the viewer is not a member of are irrelevant
+        // for team-review-requested). The login is a GitHub login; validate it before putting it in the query.
+        var loginFilter = viewerLogin != null && Regex.IsMatch(viewerLogin, @"^[A-Za-z0-9-]+$")
+            ? $", userLogins: [\"{viewerLogin}\"]"
+            : "";
         sb.Append("""
             query {
               viewer {
@@ -274,9 +307,10 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                     reviewThreads(first: 10) { nodes { isResolved comments(last: 1) { nodes { viewerDidAuthor } } } }
                   }
                 }
-                organizations(first: 100) { nodes { login teams(first: 100) { nodes { slug } } } }
+                organizations(first: 100) { nodes { login teams(first: 100PLACEHOLDER) { nodes { slug } } } }
               }
-            """);
+            }
+            """.Replace("PLACEHOLDER", loginFilter));
 
         // GitHub search query allows at most 5 OR operators (6 qualifiers max)
         var validTeams = teams.Where(t => ValidTeamSlugRegex.IsMatch(t)).Take(6).ToList();
@@ -287,7 +321,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
 
         sb.Append("""
-              toReviewMe: search(query: "is:pr is:open archived:false review-requested:@me", type: ISSUE) { issueCount }
+              toReviewMe: search(query: "is:pr is:open archived:false user-review-requested:@me", type: ISSUE) { issueCount }
               myPrsCount: search(query: "is:pr is:open author:@me", type: ISSUE) { issueCount }
               needsMeChanges: search(query: "is:pr is:open author:@me review:changes-requested", type: ISSUE) { issueCount }
               ciFailed: search(query: "is:pr is:open author:@me status:failure", type: ISSUE) { issueCount }
@@ -333,13 +367,45 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         return result.Count > 0 ? result : [];
     }
 
-    internal static GhCounters? ParseCounters(JsonElement data, JsonElement root, bool hasTeamsError)
+    /// <summary>Top-level aliases whose search failed in this response (first string element of each error path).</summary>
+    internal static HashSet<string> ErroredAliases(JsonElement root)
     {
-        var toReviewMe = data.TryGetProperty("toReviewMe", out var tm) && tm.TryGetProperty("issueCount", out var tmc) && tmc.ValueKind == JsonValueKind.Number ? tmc.GetInt32() : 0;
-        var toReviewTeam = data.TryGetProperty("toReviewTeam", out var tt) && tt.TryGetProperty("issueCount", out var ttc) && ttc.ValueKind == JsonValueKind.Number ? ttc.GetInt32() : 0;
-        var myPrs = data.TryGetProperty("myPrsCount", out var mp) && mp.TryGetProperty("issueCount", out var mpv) && mpv.ValueKind == JsonValueKind.Number ? mpv.GetInt32() : 0;
-        var needsMeChanges = data.TryGetProperty("needsMeChanges", out var nm) && nm.TryGetProperty("issueCount", out var nmv) && nmv.ValueKind == JsonValueKind.Number ? nmv.GetInt32() : 0;
-        var ciFailed = data.TryGetProperty("ciFailed", out var cf) && cf.TryGetProperty("issueCount", out var cfv) && cfv.ValueKind == JsonValueKind.Number ? cfv.GetInt32() : 0;
+        var set = new HashSet<string>();
+        if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var err in errors.EnumerateArray())
+            {
+                if (err.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.Array)
+                {
+                    foreach (var p in path.EnumerateArray())
+                    {
+                        if (p.ValueKind == JsonValueKind.String) { set.Add(p.GetString()!); break; }
+                    }
+                }
+            }
+        }
+        return set;
+    }
+
+    internal static GhCounters? ParseCounters(JsonElement data, JsonElement root, bool hasTeamsError, bool teamsKnown = true, bool teamsCapped = false)
+    {
+        // A missing or errored alias means "unavailable" (null), never 0.
+        var errored = ErroredAliases(root);
+        int? Count(string alias) =>
+            !errored.Contains(alias)
+            && data.TryGetProperty(alias, out var el)
+            && el.ValueKind == JsonValueKind.Object
+            && el.TryGetProperty("issueCount", out var c)
+            && c.ValueKind == JsonValueKind.Number ? c.GetInt32() : null;
+
+        var toReviewMe = Count("toReviewMe");
+        var toReviewTeam = Count("toReviewTeam");
+        var myPrs = Count("myPrsCount");
+        var needsMeChanges = Count("needsMeChanges");
+        var ciFailed = Count("ciFailed");
+        // To review is available only when its "me" count parsed and the team side is known and not capped
+        // (a missing read:org scope, an empty team cache on the first poll, or >6 teams all mean unavailable).
+        var available = !hasTeamsError && teamsKnown && !teamsCapped && toReviewMe != null;
 
         var unansweredThreads = 0;
         if (data.TryGetProperty("viewer", out var viewer) && viewer.TryGetProperty("pullRequests", out var prs) && prs.TryGetProperty("nodes", out var prNodes))
@@ -374,16 +440,13 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             }
         }
 
-        var teamCount = hasTeamsError ? 0 : toReviewTeam;
-        var available = !hasTeamsError;
-
         return new GhCounters
         {
-            ToReview = new GhToReview(toReviewMe, teamCount, available),
+            ToReview = new GhToReview(toReviewMe ?? 0, available ? toReviewTeam ?? 0 : 0, available),
             MyPrs = myPrs,
             NeedsMe = new GhNeedsMe(needsMeChanges, unansweredThreads),
             CiFailed = ciFailed,
-            Mentions = 0
+            Mentions = null // set by BuildSnapshot from the notifications call; null when that read failed
         };
     }
 
@@ -430,7 +493,10 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         {
             if (err.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.Array)
             {
-                var pathList = path.EnumerateArray().Select(x => x.GetString()).ToList();
+                // A path can hold numeric list indexes (["viewer","organizations","nodes",0,"teams"]): compare only the string elements.
+                var pathList = path.EnumerateArray()
+                    .Select(x => x.ValueKind == JsonValueKind.String ? x.GetString() : null)
+                    .ToList();
                 if (pathList.Contains("viewer") && (pathList.Contains("organizations") || pathList.Contains("teams")))
                     return true;
             }

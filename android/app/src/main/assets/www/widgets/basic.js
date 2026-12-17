@@ -2082,10 +2082,17 @@ W.github = {
         
         // notifications get up to half the rows, and only rows the two pull request lists (one row each at least) leave
         // over: a short widget shows no notification rows rather than clipping its pull requests
-        const withNotes = Math.floor((box.clientHeight - 118) / 25);
+        // For counters+lists layout with counters shown, adjust available height
+        const counterRowHeight = counterRow.offsetHeight || 25;
+        const isCountersPlusListsWithCounters = effectiveLayout === 'counters+lists' && hasCounters && counterRow.style.display !== 'none';
+        const listAvailableHeight = isCountersPlusListsWithCounters ? box.clientHeight - counterRowHeight - 40 : null;
+        
+        const withNotes = listAvailableHeight !== null ? Math.floor(listAvailableHeight / 25) : Math.floor((box.clientHeight - 118) / 25);
         const nNotes = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotes / 2), withNotes - 2)) : 0;
         noteSec.style.display = notes.style.display = nNotes ? '' : 'none';
-        const rows = nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25));
+        const rows = listAvailableHeight !== null 
+          ? (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((listAvailableHeight - 20) / 25)))
+          : (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25)));
         nc.textContent = g.notifications >= 50 ? '50+' : g.notifications;
         notes.replaceChildren(...items.slice(0, nNotes).map(noteRow));
         user.textContent = g.user ? '@' + g.user : '';
@@ -2098,12 +2105,12 @@ W.github = {
         err.textContent = g.error ? 'GitHub: ' + g.error : '';
 
         // Handle counters
-        if (counters && hasCounters) {
+        if (hasCounters) {
           // To review counter: me / team
           if (o.countToReview === true) {
-            const tr = counters.toReview;
+            const tr = counters?.toReview;
             const trEl = toReviewCounter.querySelector('.gh-c-value');
-            if (tr && tr.available === false) {
+            if (tr === null || tr === undefined || tr.available === false) {
               trEl.textContent = t('w.gh.unavailable');
             } else if (tr && (tr.me > 0 || tr.team > 0)) {
               const parts = [];
@@ -2120,8 +2127,13 @@ W.github = {
 
           // My PRs counter
           if (o.countMyPrs === true) {
-            const mp = counters.myPrs;
-            myPrsCounter.querySelector('.gh-c-value').textContent = mp !== null && mp !== undefined ? (mp >= 50 ? '50+' : mp) : '0';
+            const mp = counters?.myPrs;
+            const mpEl = myPrsCounter.querySelector('.gh-c-value');
+            if (mp === null || mp === undefined) {
+              mpEl.textContent = t('w.gh.unavailable');
+            } else {
+              mpEl.textContent = mp >= 50 ? '50+' : mp;
+            }
             myPrsCounter.style.display = '';
           } else {
             myPrsCounter.style.display = 'none';
@@ -2129,13 +2141,15 @@ W.github = {
 
           // Needs me counter: sum of changesRequested + unansweredThreads
           if (o.countNeedsMe === true) {
-            const nm = counters.needsMe;
+            const nm = counters?.needsMe;
             const nmEl = needsMeCounter.querySelector('.gh-c-value');
-            if (nm) {
+            if (nm === null || nm === undefined) {
+              nmEl.textContent = t('w.gh.unavailable');
+            } else if (nm) {
               const sum = (nm.changesRequested || 0) + (nm.unansweredThreads || 0);
               nmEl.textContent = sum >= 50 ? '50+' : sum;
             } else {
-              nmEl.textContent = '0';
+              nmEl.textContent = t('w.gh.unavailable');
             }
             needsMeCounter.style.display = '';
           } else {
@@ -2144,8 +2158,13 @@ W.github = {
 
           // CI failed counter
           if (o.countCiFailed === true) {
-            const cf = counters.ciFailed;
-            ciFailedCounter.querySelector('.gh-c-value').textContent = cf !== null && cf !== undefined ? (cf >= 50 ? '50+' : cf) : '0';
+            const cf = counters?.ciFailed;
+            const cfEl = ciFailedCounter.querySelector('.gh-c-value');
+            if (cf === null || cf === undefined) {
+              cfEl.textContent = t('w.gh.unavailable');
+            } else {
+              cfEl.textContent = cf >= 50 ? '50+' : cf;
+            }
             ciFailedCounter.style.display = '';
           } else {
             ciFailedCounter.style.display = 'none';
@@ -2153,8 +2172,13 @@ W.github = {
 
           // Mentions counter
           if (o.countMentions === true) {
-            const mt = counters.mentions;
-            mentionsCounter.querySelector('.gh-c-value').textContent = mt !== null && mt !== undefined ? (mt >= 50 ? '50+' : mt) : '0';
+            const mt = counters?.mentions;
+            const mtEl = mentionsCounter.querySelector('.gh-c-value');
+            if (mt === null || mt === undefined) {
+              mtEl.textContent = t('w.gh.unavailable');
+            } else {
+              mtEl.textContent = mt >= 50 ? '50+' : mt;
+            }
             mentionsCounter.style.display = '';
           } else {
             mentionsCounter.style.display = 'none';
@@ -2172,17 +2196,6 @@ W.github = {
           listsContainer.style.display = 'none';
         } else if (effectiveLayout === 'counters+lists') {
           listsContainer.style.display = '';
-          // In counters+lists, ensure lists have at least 1 row each if space remains
-          const counterHeight = counterRow.offsetHeight || 25;
-          const availableHeight = box.clientHeight - counterHeight - 40; // header + padding
-          const listRows = Math.max(1, Math.floor(availableHeight / 25));
-          // Adjust the row calculation for lists
-          const withNotesLists = Math.floor(availableHeight / 25);
-          const nNotesLists = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotesLists / 2), withNotesLists - 2)) : 0;
-          const rowsLists = nNotesLists ? withNotesLists - nNotesLists : Math.max(1, Math.floor((availableHeight - 20) / 25));
-          const nRevLists = Math.min(g.reviewRequests.length || 1, Math.max(1, Math.floor(rowsLists / 2)));
-          rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRevLists).map((p) => prRow(p, false)) : [h('div', 'gh-pr', t('w.noReviews'))]));
-          mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rowsLists - nRevLists)).map((p) => prRow(p, true)) : [h('div', 'gh-pr', t('w.noPrs'))]));
         } else {
           listsContainer.style.display = '';
         }

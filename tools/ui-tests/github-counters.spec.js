@@ -85,51 +85,48 @@ test('with countToReview on, the To review counter shows me / team values', asyn
 });
 
 test('with countToReview on and unavailable, shows unavailable', async ({ page }) => {
-  // Use addInitScript with polling to catch demo.js's fetch override
-  await page.addInitScript(function() {
-    function wrapDemoFetch() {
-      var f = window.fetch;
-      if (!f || f.__gh_unav_wrapped) return;
-      
-      // Check if this is demo's fetch (has handle function reference)
-      var fStr = f.toString();
-      if (fStr.includes('handle(') || fStr.includes('/api/')) {
-        var orig = f;
-        window.fetch = function(input, init) {
-          var u = typeof input === 'string' ? input : (input.url || String(input));
-          if (String(u).includes('/api/work')) {
-            var resp = orig.call(this, input, init);
-            // For demo's internal responses, we need to transform the promise
-            return resp.then(function(r) {
-              return r.json().then(function(data) {
-                if (data.github && data.github.counters && data.github.counters.toReview) {
-                  data.github.counters.toReview = { 
-                    me: data.github.counters.toReview.me, 
-                    team: data.github.counters.toReview.team, 
-                    available: false 
-                  };
-                }
-                return new Response(JSON.stringify(data), {
-                  status: r.status,
-                  statusText: r.statusText,
-                  headers: r.headers
-                });
-              });
-            });
-          }
-          return orig.call(this, input, init);
-        };
-        window.fetch.__gh_unav_wrapped = true;
-      }
+  const testWork = {
+    user: 'octocat',
+    notifications: 7,
+    error: null,
+    updatedAt: Date.now() - 90000,
+    reviewRequests: [],
+    myPrs: [],
+    notificationItems: [],
+    counters: {
+      toReview: { me: 3, team: 2, available: false },
+      myPrs: 4,
+      needsMe: { changesRequested: 1, unansweredThreads: 1 },
+      ciFailed: 1,
+      mentions: 2
     }
-    
-    // Poll to catch when demo.js sets up fetch
-    setInterval(wrapDemoFetch, 10);
-    // Also try immediately
-    wrapDemoFetch();
-  });
-  
+  };
   await open(page, { countToReview: true });
+  // Use applyState to stub the panel state and override fetch
+  await page.evaluate(async (testWork) => {
+    const main = await import('/panel/main.js');
+    // Override fetch first to prevent demo from returning default data
+    const origFetch = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = typeof input === 'string' ? input : input.url;
+      if (typeof url === 'string' && url.includes('/api/work')) {
+        return new Response(JSON.stringify({ work: testWork }), {
+          headers: { 'Content-Type': 'application/json' }
+        });
+      }
+      return origFetch(input, init);
+    };
+    // Apply state
+    main.applyState({
+      ts: Date.now(),
+      evSeq: 0,
+      work: { github: testWork }
+    });
+    // Also set D.work directly
+    main.D.work = { github: testWork };
+    // Trigger an update
+    main.emit('work');
+  }, testWork);
   await expect(counterRow(page)).toBeVisible();
   const tr = toReviewCounter(page);
   await expect(tr).toBeVisible();
