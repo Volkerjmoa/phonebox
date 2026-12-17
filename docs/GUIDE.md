@@ -382,6 +382,7 @@ does not show the card. The key is write-only: the page never shows it again, an
 PhoneBox asks `opencode.ai/inference/go/v1/usage` every 3 minutes, only while an enabled page shows OpenCode Go quotas. The
 card shows the share of the rolling (5-hour), weekly and monthly windows already used, with the reset time. The key is
 never written to the log or sent to the phone.
+
 **Kimi for Coding quotas** are off by default. Paste the API key of your Kimi for Coding plan in **Kimi for Coding API key** below **Settings > General > AI quotas & CodexBar**, or set the `KIMI_CODE_API_KEY` environment variable (on Windows, `setx KIMI_CODE_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `KIMI_CODE_API_KEY` set; then restart it after changing or removing the key). Then tick **Kimi for Coding** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.kimi.com/coding/v1/usages` every 3 minutes, only while an enabled page shows Kimi quotas. The card shows the 5-hour, weekly and monthly windows already used, with the reset time. The key is never written to the log or sent to the phone.
 
 **Other accounts of a plan** keep more than one account of the plans that are read with an API key (Z.ai, Ollama Cloud,

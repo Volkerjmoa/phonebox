@@ -1598,11 +1598,6 @@ public sealed class MiniMaxConfig
 public sealed class OpenCodeGoConfig
 {
     /// <summary>The API key of the OpenCode Go plan.</summary>
-/// Kimi for Coding: the Kimi Code API key is write-only and stays on this computer (KIMI_CODE_API_KEY is used without
-/// one). The quota is read from api.kimi.com, the documented host of the Kimi Code usage endpoint.
-/// </summary>
-public sealed class KimiConfig
-{
     public string? ApiKey { get; set; }
 
     /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the other keys.</summary>
@@ -1619,6 +1614,21 @@ public sealed class KimiConfig
     {
         if (proposed?.OpenCodeGo is not { ApiKey: null } opencodeGo || stored.ApiKey is null) return false;
         opencodeGo.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
+/// <summary>
+/// Kimi for Coding: the Kimi Code API key is write-only and stays on this computer (KIMI_CODE_API_KEY is used without
+/// one). The quota is read from api.kimi.com, the documented host of the Kimi Code usage endpoint.
+/// </summary>
+public sealed class KimiConfig
+{
+    public string? ApiKey { get; set; }
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the other keys.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
         if (config["kimi"] is not System.Text.Json.Nodes.JsonObject kimi) return;
         var set = kimi["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
         kimi.Remove("apiKey");
