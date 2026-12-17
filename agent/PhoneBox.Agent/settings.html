@@ -501,7 +501,9 @@ dd { margin: 0; word-break: break-all; }
 .dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .dirty { display: none; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .is-dirty .dirty { display: inline-flex; animation: pb-in .18s var(--ease) backwards; }
-@media (max-width: 1000px) { .dirty span { display: none; } }
+/* the text stays on narrow windows too: a colour dot alone does not say there are unsaved changes */
+.hdr-field { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.hdr-sel { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12.5px; max-width: 160px; min-width: 0; }
 .split { position: relative; display: inline-flex; }
 .split #openPhonePick { padding-inline: 8px; margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
 .split:has(#openPhonePick:not([hidden])) #openPhone { border-start-end-radius: 0; border-end-end-radius: 0; }
@@ -690,10 +692,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 @media (max-width: 800px) {
   nav a { flex: none; min-height: 44px; display: flex; align-items: center; white-space: nowrap; }
   header { flex-wrap: wrap; padding: 10px 16px; gap: 10px; }
+  .hdr-field { flex: 1 1 140px; } /* the two pickers share a row; Open on phone, Revert and Save take the next */
+  .hdr-sel { flex: 1; width: 100%; max-width: none; }
   #openPhoneSplit { margin-left: auto; } /* wrapped to a new row, its menu would open past the left edge */
   input, select, textarea { font-size: 16px; } /* below 16px iOS zooms the page on focus */
 }
-@media (max-width: 600px) { header { position: static; } } /* a wrapped sticky header would eat a third of the screen */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .toast { transform: translate(-50%, 0); }
@@ -715,12 +718,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   <span class="pill" id="phone"><i></i><span data-i18n="s.phoneStatus">Phone…</span></span>
   <button class="btn sm upd-top" id="updTop" hidden></button>
   <div class="spacer"></div>
-  <select id="themeSel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px">
-    <option value="auto" data-i18n="lang.auto">Follow system</option>
-    <option value="light" data-i18n="s.colorScheme.light">Light</option>
-    <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
-  </select>
-  <select id="langSel" data-i18n-title="lang.label" title="Language" aria-label="Language" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px"></select>
+  <label class="hdr-field"><span data-i18n="s.display.theme">Theme</span>
+    <select id="themeSel" class="hdr-sel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme">
+      <option value="auto" data-i18n="lang.auto">Follow system</option>
+      <option value="light" data-i18n="s.colorScheme.light">Light</option>
+      <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
+    </select></label>
+  <label class="hdr-field"><span data-i18n="lang.label">Language</span>
+    <select id="langSel" class="hdr-sel" data-i18n-title="lang.label" data-i18n-aria="lang.label" title="Language" aria-label="Language"></select></label>
   <span class="dirty" role="status" data-i18n-title="s.unsavedChanges" title="Unsaved changes"><i class="dirty-dot"></i><span data-i18n="s.unsavedChanges">Unsaved changes</span></span>
   <button class="btn primary" id="restartBtn" hidden title="Wi-Fi settings change after a restart" data-i18n="s.restartApply" data-i18n-title="s.restartApplyTitle">Restart to apply</button>
   <span class="split" id="openPhoneSplit">
