@@ -4300,6 +4300,7 @@ pager.addEventListener('touchmove', (e) => {
 // after the next touch has started, is left alone.
 let slipTap = null;    // { target }: a slipped tap waiting to see whether the browser clicks by itself
 let slipClick = null;  // { at, target }: the panel's click for a slipped tap, until its late twin or the next touch
+let touchSeq = 0;      // bumped by every touch start, so a slipped tap can tell that a newer touch began
 /** Whether a click on el belongs to the tap that came down on target. */
 function sameTap(target, el) {
   if (!(el instanceof Node)) return false;
@@ -4315,17 +4316,18 @@ pager.addEventListener('touchend', (e) => {
     const dx = Math.abs(end.clientX - h.x), dy = Math.abs(end.clientY - h.y);
     if (dx >= swipeHoldPx() || (dy > 10 && dy > dx)) return;
   }
-  const mine = slipTap = { target: h.target };
+  const mine = slipTap = { target: h.target, seq: touchSeq };
   setTimeout(() => {
     if (slipTap !== mine) return;   // the browser clicked after all
     slipTap = null;
     if (!h.target.isConnected) return;
-    slipClick = { at: Date.now(), target: h.target };
+    // a touch that started since this one lifted owns its own click: only guard against the late twin if none did
+    if (mine.seq === touchSeq) slipClick = { at: Date.now(), target: h.target };
     h.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: h.x, clientY: h.y }));
   }, 80);
 }, { passive: true });
 pager.addEventListener('touchcancel', () => { swipeHold = null; }, { passive: true });
-window.addEventListener('touchstart', () => { slipClick = null; }, { capture: true, passive: true });
+window.addEventListener('touchstart', () => { slipClick = null; touchSeq++; }, { capture: true, passive: true });
 window.addEventListener('click', (e) => {
   if (!e.isTrusted) return;
   if (slipTap && sameTap(slipTap.target, e.target)) { slipTap = null; return; }

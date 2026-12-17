@@ -147,6 +147,25 @@ test("after the panel's click for a slipped tap, a new touch on the same key cou
   expect(await page.evaluate(() => window.__keyClicks)).toBe(2);
 });
 
+test('a second tap on the same key 40 ms after a slipped tap lifts counts too', async ({ page }) => {
+  await open(page, 'long');
+  const key = page.locator(KEY).first();
+  const box = await key.boundingBox();
+  await key.evaluate(async (node) => {
+    window.__keyClicks = 0;
+    node.addEventListener('click', () => { window.__keyClicks++; });
+    const r = node.getBoundingClientRect();
+    const x = r.left + r.width / 2, y = r.top + r.height / 2;
+    const mk = (type, dx) => { const e = new Event(type, { bubbles: true, cancelable: true }); const t = { clientX: x + dx, clientY: y }; e.touches = type === 'touchend' ? [] : [t]; e.changedTouches = [t]; return e; };
+    node.dispatchEvent(mk('touchstart', 0)); node.dispatchEvent(mk('touchmove', -10)); node.dispatchEvent(mk('touchend', -10));
+    await new Promise((done) => setTimeout(done, 40));
+    node.dispatchEvent(mk('touchstart', 0)); // the second tap comes down before the panel has clicked for the first
+  });
+  await expect.poll(() => page.evaluate(() => window.__keyClicks)).toBe(1); // the panel's click for the slipped tap
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);   // the second tap's own trusted click
+  expect(await page.evaluate(() => window.__keyClicks)).toBe(2);
+});
+
 test('long lets an up-and-down move go at once, so lists still scroll', async ({ page }) => {
   await open(page, 'long');
   expect((await slide(page, KEY, [[2, -4], [3, -30], [-60, -40]])).cancelled).toEqual([true, false, false]);
