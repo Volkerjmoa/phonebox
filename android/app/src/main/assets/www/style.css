@@ -47,8 +47,8 @@ body[data-theme="graphite"]::before { opacity: .45; }
 :root[data-font-style="rounded"] { --panel-font: "SF Pro Rounded", "sans-serif-rounded", Quicksand, Nunito, "Trebuchet MS", Roboto, system-ui, sans-serif; }
 :root[data-font-style="serif"] { --panel-font: "Noto Serif", Georgia, "Times New Roman", serif; }
 :root[data-font-style="mono"] { --panel-font: "Roboto Mono", "Droid Sans Mono", Menlo, Consolas, "Cascadia Mono", monospace; }
-body[data-theme="umber"] { --bg: #1b1815; --card-rgb: 255, 240, 220; --card-alpha: .05; --card-hi: rgba(255, 240, 220, 0.08); --line: rgba(255, 240, 220, 0.12); --text: #ece5dc; --muted: #ab9f92; --dim: #7f746a; }
-body[data-theme="slate"] { --bg: #151a21; --card-rgb: 190, 210, 235; --card-alpha: .055; --card-hi: rgba(190, 210, 235, 0.09); --line: rgba(190, 210, 235, 0.13); --text: #e2e8f0; --muted: #98a6b8; --dim: #66758a; }
+body[data-theme="umber"] { --bg: #1b1815; --card-rgb: 255, 240, 220; --card-alpha: .05; --card-hi: rgba(255, 240, 220, 0.08); --line: rgba(255, 240, 220, 0.12); --text: #ece5dc; --muted: #ab9f92; --dim: #a39789; }
+body[data-theme="slate"] { --bg: #151a21; --card-rgb: 190, 210, 235; --card-alpha: .055; --card-hi: rgba(190, 210, 235, 0.09); --line: rgba(190, 210, 235, 0.13); --text: #e2e8f0; --muted: #98a6b8; --dim: #8fa0b5; }
 body[data-theme="umber"]::before, body[data-theme="slate"]::before, body[data-palette="paper"]::before { display: none; }
 body[data-theme="umber"] .card, body[data-theme="slate"] .card, body[data-palette="paper"] .card { border-radius: 10px; }
 #dots i.on { background: color-mix(in srgb, var(--accent, #fff) 55%, white); }

@@ -5233,7 +5233,12 @@ function applyTheme() {
     el.dataset.theme = paper ? 'white' : name;
     if (paper) el.dataset.palette = 'paper'; else delete el.dataset.palette;
   }
-  document.documentElement.dataset.fontStyle = cfg.display?.fontStyle || 'system'; // on <html>: style.css maps it to --panel-font
+  // on <html>: style.css maps it to --panel-font. A widget that measured its text in the old font (Stocks) refits on the event.
+  const fontStyle = cfg.display?.fontStyle || 'system';
+  if (document.documentElement.dataset.fontStyle !== fontStyle) {
+    document.documentElement.dataset.fontStyle = fontStyle;
+    window.dispatchEvent(new Event('phonebox-fontstyle'));
+  }
   depthMotion(name === 'depth');
   return name;
 }

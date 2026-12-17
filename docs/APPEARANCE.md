@@ -185,6 +185,9 @@ is used. The order is: a widget whose Appearance font is set uses that font; a w
 uploaded file; any other widget uses the Font choice; with System, the panel keeps its usual font. It is saved as
 `display.fontStyle`.
 
+The Terminal and Instrument themes set their own font on some labels, figures and buttons. With System they keep it;
+with Serif, Rounded or Mono the Font choice replaces it there too, and a widget's own Appearance font still wins.
+
 ## Wallpaper
 
 **Settings › Display › Wallpaper** puts a picture of your own (JPEG, PNG or WEBP, up to 4 MB) behind every page.
