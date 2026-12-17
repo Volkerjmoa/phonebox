@@ -1850,6 +1850,7 @@ codex</pre>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
 <script src="../panel/locale-zz-agenda.js"></script>
@@ -2518,7 +2519,8 @@ function uprightSpot(page, ww, hh, minW, minH, at = (o) => gridLib.uprightPlace(
   const cols = EDITOR_SCREENS.upright.cols, rows = EDITOR_SCREENS.upright.rows, size = gridLib.portraitSize({ w: ww, h: hh }, cols);
   return freeSpot(page, size.w, size.h, minW, minH, cols, rows, at);
 }
-/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself. */
+/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself.
+ *  Editing a custom upright layout, a widget that fits there but not in landscape goes in upright only (#1939). */
 function newWidgetSpot(page, ww, hh, minW, minH) {
   let spot;
   if (!uprightOn()) spot = freeSpot(page, ww, hh, minW, minH);
@@ -2528,11 +2530,14 @@ function newWidgetSpot(page, ww, hh, minW, minH) {
     spot = freeSpot(page, ww, hh, minW, minH, cols, catalog.rows || 6, landscape)
       || (tabletRowsOn() ? freeSpot(page, ww, hh, minW, minH, cols, catalog.maxRows || 18, landscape) : null);
   }
-  if (spot && ownUpright(page)) {
-    const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (!ownUpright(page)) return spot;
+  const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (spot) {
     if (upright) spot.upright = upright;
+    return spot;
   }
-  return spot;
+  // Left off landscape; the landscape editor lists it to place once there is room.
+  return uprightOn() && upright ? { x: 0, y: 0, w: ww, h: hh, landscapeHidden: true, upright } : null;
 }
 
 // Widgets that arrive through Apply JSON or an imported page file can lack a grid position. Without one a drag
@@ -3349,6 +3354,7 @@ function addWidget(d, cell = null) {
   } else spot = newWidgetSpot(p, d.w, d.h, d.minW, d.minH);
   if (!spot) { toast(t('s.js.noFreeSpace'), true); return; }
   p.widgets.push({ id: '', type: d.type, ...spot, options: defaultOptions(d.type) });
+  if (spot.landscapeHidden) toast(t('s.js.addedUprightOnly'));
   tidyUpright(p);
   selWidget = p.widgets.length - 1;
   rememberWidget(d.type);
@@ -3401,7 +3407,7 @@ function renderInspector() {
           if (!spot) { toast(t('s.js.noFreeSpaceCopy'), true); return; }
           const copy = { ...JSON.parse(JSON.stringify(w)), id: '', ...spot };
           if (!spot.upright) delete copy.upright;
-          delete copy.landscapeHidden;
+          if (!spot.landscapeHidden) delete copy.landscapeHidden;
           p.widgets.push(copy); tidyUpright(p); selWidget = p.widgets.length - 1; changed(); renderCanvas(); renderInspector(); renderPalette();
         } }, t('s.js.dup')),
         h('button', { class: 'btn sm danger', onclick: () => {
