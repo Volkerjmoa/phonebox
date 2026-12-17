@@ -26,6 +26,7 @@ public sealed class ScreenPower
     private CancellationTokenSource? _watch;
     private volatile bool _off;
     private bool _dpms, _covered;
+    private string[] _switched = [];
 
     internal ScreenPower(IScreenNative? native, Func<double>? idleSeconds = null, TimeSpan? poll = null)
     {
@@ -50,34 +51,46 @@ public sealed class ScreenPower
         if (_native is null) throw new InvalidOperationException("builtin:screens works on Windows; use builtin:monitor-off here");
         lock (_gate)
         {
-            if (_off) TurnOn(_native, tapped: true);
-            else TurnOff(_native);
+            if (!_off) TurnOff(_native);
+            else if (TurnOn(_native, tapped: true) is { } dark)
+                throw new InvalidOperationException($"{string.Join(", ", dark)} did not turn back on; tap again");
         }
     }
 
     private void TurnOff(IScreenNative native)
     {
+        // the grace period counts from the tap, not from when the slow DDC/CI writes are done
+        var since = Stopwatch.GetTimestamp();
         var monitors = native.Power(false);
+        _switched = monitors.Where(m => m.Ddc).Select(m => m.Device).ToArray();
         var refused = monitors.Where(m => !m.Ddc).Select(m => m.Device).ToArray();
         // Windows' display off can unplug a DisplayPort monitor for good: last resort
         if (refused.Length == monitors.Count) { native.DisplayOff(); _dpms = true; }
         else if (refused.Length > 0) { native.Cover(refused); _covered = true; }
         _off = true;
-        var watch = _watch = new CancellationTokenSource();
-        var since = Stopwatch.GetTimestamp();
-        _ = Task.Run(() => WatchInput(native, watch, since));
+        Watch(native, since);
     }
 
-    private void TurnOn(IScreenNative native, bool tapped)
+    /// <summary>Null when all are back on, else the monitors still off.</summary>
+    private string[]? TurnOn(IScreenNative native, bool tapped)
     {
         _watch?.Cancel();
         _watch = null;
-        native.Power(true);
+        var dark = native.Power(true).Where(m => !m.Ddc && _switched.Contains(m.Device)).Select(m => m.Device).ToArray();
         if (_covered) native.Uncover();
         // input already woke what Windows turned off
         if (_dpms && tapped) native.DisplayOn();
         _covered = _dpms = false;
-        _off = false;
+        _switched = dark;
+        if (dark.Length == 0) { _off = false; return null; }
+        Watch(native, Stopwatch.GetTimestamp());
+        return dark;
+    }
+
+    private void Watch(IScreenNative native, long since)
+    {
+        var watch = _watch = new CancellationTokenSource();
+        _ = Task.Run(() => WatchInput(native, watch, since));
     }
 
     private async Task WatchInput(IScreenNative native, CancellationTokenSource watch, long since)

@@ -5,7 +5,9 @@ namespace PhoneBox.Agent;
 
 internal sealed class WindowsScreenNative : IScreenNative
 {
+    private readonly Lock _gate = new();
     private Form? _host;
+    private int _round;
 
     public IReadOnlyList<(string Device, bool Ddc)> Power(bool on) =>
         Screen.AllScreens.Select(s => (s.DeviceName, WindowsDeckNative.Power(s, on))).ToArray();
@@ -16,7 +18,9 @@ internal sealed class WindowsScreenNative : IScreenNative
         Uncover();
         var screens = Screen.AllScreens.Where(s => devices.Contains(s.DeviceName)).ToArray();
         if (screens.Length == 0) return;
-        using var ready = new ManualResetEventSlim();
+        int round;
+        lock (_gate) round = _round;
+        var ready = new ManualResetEventSlim();
         var thread = new Thread(() =>
         {
             var forms = screens.Select(s => new Form
@@ -24,8 +28,18 @@ internal sealed class WindowsScreenNative : IScreenNative
                 FormBorderStyle = FormBorderStyle.None, BackColor = Color.Black, TopMost = true, ShowInTaskbar = false,
                 StartPosition = FormStartPosition.Manual, Bounds = s.Bounds,
             }).ToArray();
-            foreach (var form in forms) form.Show();
-            _host = forms[0];
+            lock (_gate)
+            {
+                // an Uncover that came while the covers were being made, after Cover gave up waiting for them
+                if (round != _round)
+                {
+                    foreach (var form in forms) form.Dispose();
+                    ready.Set();
+                    return;
+                }
+                foreach (var form in forms) form.Show();
+                _host = forms[0];
+            }
             ready.Set();
             Application.Run();
             foreach (var form in forms) form.Dispose();
@@ -37,7 +51,13 @@ internal sealed class WindowsScreenNative : IScreenNative
 
     public void Uncover()
     {
-        if (Interlocked.Exchange(ref _host, null) is { } host)
+        Form? host;
+        lock (_gate)
+        {
+            _round++;
+            (host, _host) = (_host, null);
+        }
+        if (host is not null)
             try { host.BeginInvoke(Application.ExitThread); } catch (InvalidOperationException) { }
     }
 

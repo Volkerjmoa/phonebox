@@ -7,10 +7,15 @@ public sealed class ScreenPowerTests
     private sealed class Native(params bool[] ddc) : IScreenNative
     {
         public readonly List<string> Calls = [];
+        // 1-based monitors that refuse the next "on" writes
+        public readonly HashSet<int> StayDark = [];
         public IReadOnlyList<(string Device, bool Ddc)> Power(bool on)
         {
-            lock (Calls) Calls.Add(on ? "power on" : "power off");
-            return ddc.Select((ok, i) => ($@"\\.\DISPLAY{i + 1}", ok)).ToArray();
+            lock (Calls)
+            {
+                Calls.Add(on ? "power on" : "power off");
+                return ddc.Select((ok, i) => ($@"\\.\DISPLAY{i + 1}", ok && !(on && StayDark.Contains(i + 1)))).ToArray();
+            }
         }
         public void Cover(IReadOnlyList<string> devices) { lock (Calls) Calls.Add("cover " + string.Join(",", devices.Select(d => d[^1]))); }
         public void Uncover() { lock (Calls) Calls.Add("uncover"); }
@@ -129,6 +134,87 @@ public sealed class ScreenPowerTests
 
         Assert.False(screens.Off);
         Assert.Equal(["power off", "power on"], native.Seen());
+    }
+
+    [Fact]
+    public void AMonitorThatDoesNotWakeKeepsTheScreensOffForTheNextTap()
+    {
+        var native = new Native(true, true, false);
+        var screens = Screens(native);
+        screens.Toggle();
+        native.StayDark.Add(2);
+
+        var error = Assert.Throws<InvalidOperationException>(screens.Toggle).Message;
+        Assert.Contains("DISPLAY2", error);
+        Assert.DoesNotContain("DISPLAY3", error); // never switched by DDC/CI, so not expected to answer
+        Assert.True(screens.Off);
+
+        native.StayDark.Clear();
+        screens.Toggle();
+        Assert.False(screens.Off);
+        Assert.Equal(["power off", "cover 3", "power on", "uncover", "power on"], native.Seen());
+    }
+
+    [Fact]
+    public async Task AMonitorThatDoesNotWakeOnInputIsTriedAgainAtTheNextInput()
+    {
+        var native = new Native(true);
+        var idle = 3600.0;
+        var screens = Screens(native, () => Volatile.Read(ref idle));
+        screens.Toggle();
+        native.StayDark.Add(1);
+        await Task.Delay(1300);
+        Volatile.Write(ref idle, 0);
+        await Until(() => native.Seen().Length == 2);
+        Assert.True(screens.Off);
+
+        native.StayDark.Clear();
+        Volatile.Write(ref idle, 3600);
+        await Task.Delay(1300);
+        Volatile.Write(ref idle, 0);
+        await Until(() => !screens.Off);
+        Assert.Equal(["power off", "power on", "power on"], native.Seen());
+    }
+
+    [Fact]
+    public async Task TheGracePeriodCountsFromTheTapNotFromTheEndOfTheSlowWrites()
+    {
+        var tap = System.Diagnostics.Stopwatch.StartNew();
+        // the user comes back 1.2 s after the tap, while the writes take 1.5 s
+        double Idle() => tap.Elapsed.TotalSeconds > 1.2 ? tap.Elapsed.TotalSeconds - 1.2 : 3600;
+        var screens = new ScreenPower(new SlowNative(TimeSpan.FromMilliseconds(1500)), Idle, TimeSpan.FromMilliseconds(10));
+
+        screens.Toggle();
+        await Until(() => !screens.Off);
+    }
+
+    private sealed class SlowNative(TimeSpan delay) : IScreenNative
+    {
+        public IReadOnlyList<(string Device, bool Ddc)> Power(bool on)
+        {
+            if (!on) Thread.Sleep(delay);
+            return [(@"\\.\DISPLAY1", true)];
+        }
+        public void Cover(IReadOnlyList<string> devices) { }
+        public void Uncover() { }
+        public void DisplayOff() { }
+        public void DisplayOn() { }
+    }
+
+    [Fact]
+    public void SavingDropsAStateKeyOrOffActionLeftFromAnotherCommand()
+    {
+        var dir = Directory.CreateTempSubdirectory("pb-screens-").FullName;
+        try
+        {
+            var store = new ConfigStore(Path.Combine(dir, "config.json"));
+            Assert.Null(store.Save("""{ "shortcuts": [ { "id": "s", "label": "Screens", "cmd": "builtin:screens", "toggle": true, "stateKey": "lamp", "offCmd": "notepad.exe", "offArgs": "x" } ] }"""));
+            var key = store.Get().Shortcuts.Single();
+            Assert.Null(key.StateKey);
+            Assert.Null(key.OffCmd);
+            Assert.Null(key.OffArgs);
+        }
+        finally { Directory.Delete(dir, true); }
     }
 
     [Fact]
