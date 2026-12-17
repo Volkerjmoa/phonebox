@@ -2043,16 +2043,43 @@ W.github = {
       }
       return row;
     };
-    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),
+    // Counter row elements
+    const counterRow = h('div', 'gh-counters');
+    const toReviewCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.toReview')), h('span', 'gh-c-value'));
+    const myPrsCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.myPrs')), h('span', 'gh-c-value'));
+    const needsMeCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.needsMe')), h('span', 'gh-c-value'));
+    const ciFailedCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.ciFailed')), h('span', 'gh-c-value'));
+    const mentionsCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.mentions')), h('span', 'gh-c-value'));
+    counterRow.append(toReviewCounter, myPrsCounter, needsMeCounter, ciFailedCounter, mentionsCounter);
+    counterRow.style.display = 'none';
+
+    // Container for lists
+    const listsContainer = h('div', 'gh-lists');
+    listsContainer.append(
       noteSec, notes,
       h('div', 'gh-sec', h('span', null, tp('Review requests')), rc), rev,
-      h('div', 'gh-sec', h('span', null, tp('My pull requests')), mc), mine, err);
+      h('div', 'gh-sec', h('span', null, tp('My pull requests')), mc), mine
+    );
+
+    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),
+      counterRow, listsContainer, err);
     return {
       update() {
         const g = D.work?.github;
         if (!g) return;
         // the list is the widget's own option (off by default); the agent sends no titles while no widget asks for them
         const items = o?.notifications === true ? g.notificationItems || [] : [];
+        
+        // Check if any counter option is enabled
+        const hasCounters = o?.countToReview === true || o?.countMyPrs === true || o?.countNeedsMe === true || o?.countCiFailed === true || o?.countMentions === true;
+        const layout = o?.layout || 'lists';
+        
+        // If counters is null (all options off) render exactly today's card
+        const counters = g.counters;
+        
+        // Determine effective layout: if layout is 'counters' but no counter option is on, fall back to 'lists'
+        const effectiveLayout = layout === 'counters' && !hasCounters ? 'lists' : layout;
+        
         // notifications get up to half the rows, and only rows the two pull request lists (one row each at least) leave
         // over: a short widget shows no notification rows rather than clipping its pull requests
         const withNotes = Math.floor((box.clientHeight - 118) / 25);
@@ -2069,6 +2096,96 @@ W.github = {
         rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRev).map((p) => prRow(p, false)) : [h('div', 'gh-pr', t('w.noReviews'))]));
         mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rows - nRev)).map((p) => prRow(p, true)) : [h('div', 'gh-pr', t('w.noPrs'))]));
         err.textContent = g.error ? 'GitHub: ' + g.error : '';
+
+        // Handle counters
+        if (counters && hasCounters) {
+          // To review counter: me / team
+          if (o.countToReview === true) {
+            const tr = counters.toReview;
+            const trEl = toReviewCounter.querySelector('.gh-c-value');
+            if (tr && tr.available === false) {
+              trEl.textContent = t('w.gh.unavailable');
+            } else if (tr && (tr.me > 0 || tr.team > 0)) {
+              const parts = [];
+              if (tr.me > 0) parts.push(tr.me + ' ' + t('w.gh.me'));
+              if (tr.team > 0) parts.push(tr.team + ' ' + t('w.gh.team'));
+              trEl.textContent = parts.join(' / ');
+            } else {
+              trEl.textContent = '0';
+            }
+            toReviewCounter.style.display = '';
+          } else {
+            toReviewCounter.style.display = 'none';
+          }
+
+          // My PRs counter
+          if (o.countMyPrs === true) {
+            const mp = counters.myPrs;
+            myPrsCounter.querySelector('.gh-c-value').textContent = mp !== null && mp !== undefined ? (mp >= 50 ? '50+' : mp) : '0';
+            myPrsCounter.style.display = '';
+          } else {
+            myPrsCounter.style.display = 'none';
+          }
+
+          // Needs me counter: sum of changesRequested + unansweredThreads
+          if (o.countNeedsMe === true) {
+            const nm = counters.needsMe;
+            const nmEl = needsMeCounter.querySelector('.gh-c-value');
+            if (nm) {
+              const sum = (nm.changesRequested || 0) + (nm.unansweredThreads || 0);
+              nmEl.textContent = sum >= 50 ? '50+' : sum;
+            } else {
+              nmEl.textContent = '0';
+            }
+            needsMeCounter.style.display = '';
+          } else {
+            needsMeCounter.style.display = 'none';
+          }
+
+          // CI failed counter
+          if (o.countCiFailed === true) {
+            const cf = counters.ciFailed;
+            ciFailedCounter.querySelector('.gh-c-value').textContent = cf !== null && cf !== undefined ? (cf >= 50 ? '50+' : cf) : '0';
+            ciFailedCounter.style.display = '';
+          } else {
+            ciFailedCounter.style.display = 'none';
+          }
+
+          // Mentions counter
+          if (o.countMentions === true) {
+            const mt = counters.mentions;
+            mentionsCounter.querySelector('.gh-c-value').textContent = mt !== null && mt !== undefined ? (mt >= 50 ? '50+' : mt) : '0';
+            mentionsCounter.style.display = '';
+          } else {
+            mentionsCounter.style.display = 'none';
+          }
+
+          // Show counter row if any counter is visible
+          const visibleCounters = [...counterRow.children].filter(c => c.style.display !== 'none');
+          counterRow.style.display = visibleCounters.length > 0 ? '' : 'none';
+        } else {
+          counterRow.style.display = 'none';
+        }
+
+        // Handle layout
+        if (effectiveLayout === 'counters') {
+          listsContainer.style.display = 'none';
+        } else if (effectiveLayout === 'counters+lists') {
+          listsContainer.style.display = '';
+          // In counters+lists, ensure lists have at least 1 row each if space remains
+          const counterHeight = counterRow.offsetHeight || 25;
+          const availableHeight = box.clientHeight - counterHeight - 40; // header + padding
+          const listRows = Math.max(1, Math.floor(availableHeight / 25));
+          // Adjust the row calculation for lists
+          const withNotesLists = Math.floor(availableHeight / 25);
+          const nNotesLists = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotesLists / 2), withNotesLists - 2)) : 0;
+          const rowsLists = nNotesLists ? withNotesLists - nNotesLists : Math.max(1, Math.floor((availableHeight - 20) / 25));
+          const nRevLists = Math.min(g.reviewRequests.length || 1, Math.max(1, Math.floor(rowsLists / 2)));
+          rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRevLists).map((p) => prRow(p, false)) : [h('div', 'gh-pr', t('w.noReviews'))]));
+          mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rowsLists - nRevLists)).map((p) => prRow(p, true)) : [h('div', 'gh-pr', t('w.noPrs'))]));
+        } else {
+          listsContainer.style.display = '';
+        }
       },
     };
   },

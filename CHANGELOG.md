@@ -3,6 +3,9 @@
 ## Unreleased
 
 - **Application mixer: choose each app's output** ([#2006](https://github.com/ersinkoc/phonebox/issues/2006), [#2009](https://github.com/ersinkoc/phonebox/pull/2009), thanks @DannyShields): with the new option on (off by default), tap an app's output to send it to another device, on Windows (with SoundVolumeView set up) and Linux. The row shows the output the app really uses.
+- **GitHub widget: review-inbox counters (#1808)**: five new boolean options (all off by default) for To review (me / team), My PRs, Needs me, CI failed and Mentions counters, plus a Layout option: Lists (default) / Counters / Counters+lists. Counters are not tappable; PR list rows stay tappable. The mentions counter does not alter the bell (unread) count. If the GitHub login lacks the read scope to list the viewer's teams, the To review counter says "unavailable" instead of 0.
+
+- **Listen to PC audio on Linux: silence the computer speakers (#1727)**: a new option on the Now playing widget's Listen switch, off by default, that mutes the computer's speakers while the phone listens and restores them after. When the capture tools (`pactl`, `parec`) are missing, Listen answers with a clear error and leaves the speakers alone.
 
 - **Camera widget: control this computer from its screen** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), thanks @rminzao): a Camera widget showing this computer's screen gets a **control** option, off by default. With it on, in the phone app's enlarged view (not the browser panel), the phone's touches move and click the mouse, and it can type, paste and scroll, on Windows. Live video replaces the pictures where the phone can decode it. Over Wi-Fi it works only when the screen may be shown there, and a clipboard copy a password manager marks as private is never read.
 
