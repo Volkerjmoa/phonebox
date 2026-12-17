@@ -15350,6 +15350,38 @@
     Object.assign(CATALOG[lang], { 'Show media sources': showSources, 'Hide widget title': hideTitle });
   }
 
+  const AGENDA_COUNTDOWN_CATALOG = {
+    "en": "Show time until next event",
+    "tr": "Sonraki etkinliğe kalan süreyi göster",
+    "de": "Restzeit bis zum nächsten Termin anzeigen",
+    "fr": "Afficher le temps avant le prochain événement",
+    "es": "Mostrar el tiempo hasta el próximo evento",
+    "it": "Mostra il tempo fino al prossimo evento",
+    "pt": "Mostrar o tempo até ao próximo evento",
+    "pt-BR": "Mostrar o tempo até o próximo evento",
+    "ro": "Afișează timpul rămas până la următorul eveniment",
+    "nl": "Tijd tot de volgende afspraak tonen",
+    "pl": "Pokaż czas do następnego wydarzenia",
+    "ru": "Показывать время до следующего события",
+    "el": "Εμφάνιση χρόνου μέχρι το επόμενο συμβάν",
+    "vi": "Hiện thời gian còn lại đến sự kiện tiếp theo",
+    "zh": "显示距下一个日程的剩余时间",
+    "ja": "次の予定までの時間を表示",
+    "ko": "다음 일정까지 남은 시간 표시",
+    "id": "Tampilkan waktu hingga acara berikutnya",
+    "th": "แสดงเวลาที่เหลือก่อนถึงกิจกรรมถัดไป",
+    "uk": "Показувати час до наступної події",
+    "hi": "अगले इवेंट तक का समय दिखाएँ",
+    "cs": "Zobrazit čas do další události",
+    "ar": "عرض الوقت المتبقي حتى الحدث التالي",
+    "fa": "نمایش زمان باقی‌مانده تا رویداد بعدی",
+    "zh-Hant": "顯示距離下一個行程的剩餘時間"
+  };
+  for (const [lang, label] of Object.entries(AGENDA_COUNTDOWN_CATALOG)) {
+    if (!CATALOG[lang]) CATALOG[lang] = {};
+    CATALOG[lang]['Show time until next event'] = label;
+  }
+
   // Power controls: which buttons the widget shows (#1308)
   const POWER_BUTTONS = {
     "tr": ["Uyku düğmesini göster", "Yeniden başlatma düğmesini göster", "Kapatma düğmesini göster", "Hazırda beklet düğmesini göster", "Basılı tut: hazırda beklet", "Uyku, hazırda beklet, yeniden başlatma veya kapatmayı onaylamak için basılı tutun; masaüstünde etkinleştirme gerektirir."],
@@ -16795,34 +16827,34 @@
     if (strings['s.workbuddy.showProgress'] && !strings['s.workbuddy.shareSessionTitles'])
       strings['s.workbuddy.shareSessionTitles'] = WORKBUDDY_TITLES_LABEL[lang] || WORKBUDDY_TITLES_LABEL.en;
   }
-  // The usage switch: what WorkBuddy's model calls cost, drawn in a WorkBuddy chat's details panel. Written out per
-  // language beside the two switches above it.
+  // The usage switch: what this WorkBuddy task's own model calls cost, drawn in its details
+  // panel. Written out per language beside the two switches above it.
   const WORKBUDDY_USAGE_LABEL = {
-    en: 'Show token and credit totals in the session details (today, this month, busiest models)',
-    tr: 'Oturum ayrıntılarında token ve kredi toplamlarını göster (bugün, bu ay, en çok kullanılan modeller)',
-    de: 'Token- und Credit-Summen in den Sitzungsdetails zeigen (heute, diesen Monat, meistgenutzte Modelle)',
-    fr: 'Afficher les totaux de jetons et de crédits dans les détails de session (aujourd’hui, ce mois-ci, modèles les plus utilisés)',
-    es: 'Mostrar los totales de tokens y créditos en los detalles de la sesión (hoy, este mes, modelos más usados)',
-    it: 'Mostra i totali di token e crediti nei dettagli della sessione (oggi, questo mese, modelli più usati)',
-    pt: 'Mostrar os totais de tokens e créditos nos detalhes da sessão (hoje, este mês, modelos mais usados)',
-    'pt-BR': 'Mostrar os totais de tokens e créditos nos detalhes da sessão (hoje, este mês, modelos mais usados)',
-    ro: 'Arată totalurile de tokeni și credite în detaliile sesiunii (azi, luna aceasta, modelele cele mai folosite)',
-    nl: 'Token- en credittotalen tonen in de sessiedetails (vandaag, deze maand, meest gebruikte modellen)',
-    pl: 'Pokaż sumy tokenów i kredytów w szczegółach sesji (dziś, w tym miesiącu, najczęściej używane modele)',
-    ru: 'Показывать итоги токенов и кредитов в деталях сеанса (сегодня, в этом месяце, самые используемые модели)',
-    el: 'Εμφάνιση συνόλων token και πιστώσεων στις λεπτομέρειες συνεδρίας (σήμερα, αυτόν τον μήνα, πιο χρησιμοποιούμενα μοντέλα)',
-    vi: 'Hiện tổng token và tín dụng trong chi tiết phiên (hôm nay, tháng này, các mô hình dùng nhiều nhất)',
-    zh: '在会话详情中显示 token 和额度合计（今天、本月、最常用的模型）',
-    ja: 'セッション詳細にトークンとクレジットの合計を表示（今日、今月、よく使うモデル）',
-    ko: '세션 세부 정보에 토큰 및 크레딧 합계 표시 (오늘, 이번 달, 가장 많이 쓴 모델)',
-    id: 'Tampilkan total token dan kredit di detail sesi (hari ini, bulan ini, model paling sering dipakai)',
-    th: 'แสดงยอดรวมโทเค็นและเครดิตในรายละเอียดเซสชัน (วันนี้ เดือนนี้ โมเดลที่ใช้มากที่สุด)',
-    uk: 'Показувати підсумки токенів і кредитів у деталях сеансу (сьогодні, цього місяця, найуживаніші моделі)',
-    hi: 'सत्र विवरण में टोकन और क्रेडिट का योग दिखाएँ (आज, इस महीने, सबसे अधिक उपयोग किए गए मॉडल)',
-    cs: 'Zobrazit součty tokenů a kreditů v podrobnostech relace (dnes, tento měsíc, nejpoužívanější modely)',
-    ar: 'إظهار مجاميع الرموز والرصيد في تفاصيل الجلسة (اليوم، هذا الشهر، النماذج الأكثر استخدامًا)',
-    fa: 'نمایش مجموع توکن‌ها و اعتبار در جزئیات نشست (امروز، این ماه، پرکاربردترین مدل‌ها)',
-    'zh-Hant': '在工作階段詳細資料中顯示 token 與額度合計（今天、本月、最常用的模型）',
+    en: "Show this task's token and credit totals in its details (today, this month, models used)",
+    tr: 'Bu görevin token ve kredi toplamlarını ayrıntılarında göster (bugün, bu ay, kullanılan modeller)',
+    de: 'Token- und Credit-Summen dieser Aufgabe in ihren Details zeigen (heute, dieser Monat, verwendete Modelle)',
+    fr: 'Afficher les totaux de jetons et de crédits de cette tâche dans ses détails (aujourd’hui, ce mois-ci, modèles utilisés)',
+    es: 'Mostrar los totales de tokens y créditos de esta tarea en sus detalles (hoy, este mes, modelos usados)',
+    it: 'Mostra i totali di token e crediti di questa attività nei suoi dettagli (oggi, questo mese, modelli usati)',
+    pt: 'Mostrar os totais de tokens e créditos desta tarefa nos seus detalhes (hoje, este mês, modelos usados)',
+    'pt-BR': 'Mostrar os totais de tokens e créditos desta tarefa nos detalhes (hoje, este mês, modelos usados)',
+    ro: 'Arată totalurile de tokeni și credite ale acestei sarcini în detaliile ei (azi, luna aceasta, modelele folosite)',
+    nl: 'Token- en credittotalen van deze taak tonen in de details (vandaag, deze maand, gebruikte modellen)',
+    pl: 'Pokaż sumy tokenów i kredytów tego zadania w jego szczegółach (dziś, w tym miesiącu, używane modele)',
+    ru: 'Показывать итоги токенов и кредитов этой задачи в её деталях (сегодня, в этом месяце, использованные модели)',
+    el: 'Εμφάνιση συνόλων token και πιστώσεων αυτής της εργασίας στις λεπτομέρειές της (σήμερα, αυτόν τον μήνα, μοντέλα που χρησιμοποιήθηκαν)',
+    vi: 'Hiện tổng token và tín dụng của tác vụ này trong chi tiết của nó (hôm nay, tháng này, các mô hình đã dùng)',
+    zh: '在任务详情中显示此任务的 token 和额度合计（今天、本月、使用的模型）',
+    ja: 'このタスクのトークンとクレジットの合計を詳細に表示（今日、今月、使用したモデル）',
+    ko: '이 작업의 토큰 및 크레딧 합계를 세부 정보에 표시 (오늘, 이번 달, 사용된 모델)',
+    id: 'Tampilkan total token dan kredit tugas ini di detailnya (hari ini, bulan ini, model yang dipakai)',
+    th: 'แสดงยอดรวมโทเค็นและเครดิตของงานนี้ในรายละเอียด (วันนี้ เดือนนี้ โมเดลที่ใช้)',
+    uk: 'Показувати підсумки токенів і кредитів цього завдання в його деталях (сьогодні, цього місяця, використані моделі)',
+    hi: 'इस कार्य के टोकन और क्रेडिट का योग उसके विवरण में दिखाएँ (आज, इस महीने, उपयोग किए गए मॉडल)',
+    cs: 'Zobrazit součty tokenů a kreditů tohoto úkolu v jeho podrobnostech (dnes, tento měsíc, použité modely)',
+    ar: 'إظهار مجاميع الرموز والرصيد لهذه المهمة في تفاصيلها (اليوم، هذا الشهر، النماذج المستخدمة)',
+    fa: 'نمایش مجموع توکن‌ها و اعتبار این کار در جزئیات آن (امروز، این ماه، مدل‌های استفاده‌شده)',
+    'zh-Hant': '在工作詳情中顯示此工作的 token 與額度合計（今天、本月、使用的模型）',
   };
   for (const [lang, strings] of Object.entries(STRINGS)) {
     if (strings['s.workbuddy.showProgress'] && !strings['s.workbuddy.showUsage'])
@@ -16885,6 +16917,35 @@
   };
   for (const [lang, label] of Object.entries(VIBE_APPROVAL_LABEL)) {
     CATALOG[lang] = { ...CATALOG[lang], 'Allow Vibe approvals on the phone': label };
+  }
+  const WORKBUDDY_HISTORY_LABEL = {
+    "tr": "WorkBuddy geçmişi",
+    "de": "WorkBuddy-Verlauf",
+    "fr": "Historique WorkBuddy",
+    "es": "Historial de WorkBuddy",
+    "it": "Cronologia WorkBuddy",
+    "pt": "Histórico do WorkBuddy",
+    "pt-BR": "Histórico do WorkBuddy",
+    "ro": "Istoricul WorkBuddy",
+    "nl": "WorkBuddy-geschiedenis",
+    "pl": "Historia WorkBuddy",
+    "ru": "История WorkBuddy",
+    "el": "Ιστορικό WorkBuddy",
+    "vi": "Lịch sử WorkBuddy",
+    "zh": "WorkBuddy 历史",
+    "ja": "WorkBuddy 履歴",
+    "ko": "WorkBuddy 기록",
+    "id": "Riwayat WorkBuddy",
+    "th": "ประวัติ WorkBuddy",
+    "uk": "Історія WorkBuddy",
+    "hi": "WorkBuddy इतिहास",
+    "cs": "Historie WorkBuddy",
+    "ar": "سجل WorkBuddy",
+    "fa": "تاریخچه WorkBuddy",
+    "zh-Hant": "WorkBuddy 記錄"
+  };
+  for (const [lang, label] of Object.entries(WORKBUDDY_HISTORY_LABEL)) {
+    CATALOG[lang] = { ...CATALOG[lang], 'WorkBuddy history': label };
   }
   const GUBA_CATALOG = {
     "en": {
