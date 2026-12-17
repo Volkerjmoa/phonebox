@@ -3,6 +3,44 @@
 // the check waits (every 2 s, 40 s at most) and reports at once only when the page is complete and the panel is not up.
 const { test, expect } = require('@playwright/test');
 
+test('Android recovers a stalled first script using only packaged assets (#1919)', async ({ page }) => {
+  const origin = 'http://appassets.androidplatform.net';
+  const root = origin + '/assets/www/';
+  const reads = [];
+  await page.addInitScript(() => {
+    window.Android = {};
+    const fetch = window.fetch;
+    window.fetch = (url, opts) => {
+      if (String(url).startsWith('/agent/api/')) {
+        if (opts.method === 'GET') window.lastPanelRead = opts.keepalive;
+        return Promise.resolve(new Response('{}', { headers: { 'Content-Type': 'application/json' } }));
+      }
+      if (!opts.keepalive) throw new Error('ordinary fetch stalled');
+      return fetch(url, opts);
+    };
+  });
+  let release;
+  const stalled = new Promise(resolve => { release = resolve; });
+  await page.route('**/*', async route => {
+    const req = route.request();
+    if (!req.url().startsWith(root)) return route.abort();
+    if (req.resourceType() === 'script') {
+      await stalled;
+      return route.abort();
+    }
+    const file = req.url().slice(root.length);
+    if (req.resourceType() === 'fetch') reads.push(file);
+    return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www', file) });
+  });
+  try {
+    await page.goto(root + 'index.html', { waitUntil: 'commit' });
+    await page.waitForFunction(() => window.__pbUp && window.lastPanelRead, null, { timeout: 20000 });
+    expect(reads.filter(name => name === 'main.js')).toHaveLength(1);
+    expect(reads.filter(name => name === 'compat.js')).toHaveLength(1);
+    await expect(page.locator('#jsfail')).toBeHidden();
+  } finally { release(); }
+});
+
 const FAIL = /the panel did not finish booting/;
 
 // the page's clock stands still until the test moves it, so the 8 s and 40 s do not depend on how fast the page loads
