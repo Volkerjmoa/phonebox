@@ -70,6 +70,7 @@ internal static partial class LinuxDefaultShortcuts
         command.StartsWith("builtin:", StringComparison.Ordinal)
         || command.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
         || command.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
+        || command == "xdg-open" // opens whatever the desktop uses, so the Files key always stays
         || programExists(command)
         || Shortcuts.TerminalStandIns(command, terminalEnv).Any(programExists);
 

@@ -51,7 +51,7 @@ public class LinuxDefaultShortcutsTests
     {
         var keys = Keys(LinuxDefaultShortcuts.Filter(Defaults, _ => false));
 
-        Assert.Equal(new[] { "browser", "mute", "monitoroff", "lock" }, keys.Select(k => k.Id).ToArray());
+        Assert.Equal(new[] { "files", "browser", "mute", "monitoroff", "lock" }, keys.Select(k => k.Id).ToArray());
     }
 
     [Fact]
