@@ -3,9 +3,10 @@ start the agent from it and remove it again.
 
   python3 tools/test-linux-packages.py <out folder> <.deb> <.rpm> --version <x.y.z> [--install]
 
-Every file of out/ must be in both packages byte for byte: the .deb is read with dpkg-deb, and the .rpm's header lists
-each file's SHA-256. --install needs sudo and changes the system (release.yml runs it on a throwaway runner)."""
-import argparse, hashlib, io, json, os, pathlib, subprocess, sys, tarfile, tempfile, time, urllib.request
+Every file of out/ must be in both packages byte for byte, at its path and with its run bit: the .deb is read with
+dpkg-deb, the .rpm's own file list (path, mode, owner, SHA-256, link target) straight from its header.
+--install needs sudo and changes the system (release.yml runs it on a throwaway runner)."""
+import argparse, hashlib, io, json, os, pathlib, stat, struct, subprocess, sys, tarfile, tempfile, time, urllib.request
 
 p = argparse.ArgumentParser()
 p.add_argument('out'); p.add_argument('deb'); p.add_argument('rpm')
@@ -47,13 +48,48 @@ with tarfile.open(fileobj=io.BytesIO(tree)) as archive:
         if content is not None: assert archive.extractfile(members[name]).read() == content, name
     assert all(m.uid == 0 and m.gid == 0 for m in members.values())
 
-# ---- .rpm: its header lists the SHA-256 of every file it holds ----
-header = rpm.read_bytes()
+# ---- .rpm: the file list in its header (path, mode, owner, SHA-256, link target), read without an rpm tool ----
+def rpm_header(data):
+    """The main header's tags of an .rpm: after the 96-byte lead, the signature header (padded to 8 bytes), then it."""
+    def read(at):
+        assert data[at:at + 4] == b'\x8e\xad\xe8\x01', 'not an rpm header'
+        count, size = struct.unpack('>II', data[at + 8:at + 16])
+        store = at + 16 + 16 * count
+        tags = {}
+        for i in range(count):
+            tag, kind, offset, n = struct.unpack('>IIII', data[at + 16 + 16 * i:at + 32 + 16 * i])
+            pos = store + offset
+            if kind == 3: tags[tag] = list(struct.unpack(f'>{n}H', data[pos:pos + 2 * n]))
+            elif kind == 4: tags[tag] = list(struct.unpack(f'>{n}I', data[pos:pos + 4 * n]))
+            elif kind in (6, 8, 9):  # string, string array, i18n string
+                tags[tag] = data[pos:].split(b'\0', n)[:n if kind != 6 else 1]
+                tags[tag] = [x.decode() for x in tags[tag]]
+        return tags, store + size
+    _, end = read(96)
+    return read(end + (-end % 8))[0]
+
+tags = rpm_header(rpm.read_bytes())
+assert tags[1000] == ['phonebox'] and tags[1001] == [args.version] and tags[1002] == ['1'], (tags[1000], tags[1001], tags[1002])
+assert tags[1022] == [{'x86_64': 'x86_64', 'aarch64': 'aarch64'}[rpm.stem.rsplit('-', 1)[-1]]], tags[1022]
+assert tags.get(5011, [8]) == [8], 'the .rpm does not list SHA-256 digests'
+assert 'android-tools' in tags[1049], tags[1049]  # REQUIRENAME
+paths = [tags[1118][d].removeprefix('/') + b for d, b in zip(tags[1116], tags[1117])]
+entries = {path: {'mode': mode, 'digest': digest, 'link': link, 'owner': (user, group)}
+           for path, mode, digest, link, user, group in zip(paths, tags[1030], tags[1035], tags[1036], tags[1039], tags[1040])
+           if not stat.S_ISDIR(mode)}
+assert set(entries) == expected, sorted(set(entries) ^ expected)
 for name, path in agent_files.items():
-    assert sha(path.read_bytes()).encode() in header, f'{name} from out/ is not in the .rpm'
-for content in [b'rpm\n', *(c for c in extra.values() if c is not None)]:
-    assert sha(content).encode() in header, 'a packaged file is missing from the .rpm'
-print(f'PASS: {deb.name} and {rpm.name} hold the {len(agent_files)} files of {out}/ byte for byte, the rpm/deb marker, unit, launcher and icon')
+    e = entries[f'usr/lib/phonebox/{name}']
+    assert stat.S_ISREG(e['mode']) and e['digest'] == sha(path.read_bytes()), f'{name} differs from out/ in the .rpm'
+    assert (e['mode'] & 0o100) == (path.stat().st_mode & 0o100), f'{name} has another run bit in the .rpm'
+assert entries['usr/lib/phonebox/PhoneBoxAgent']['mode'] & 0o111 == 0o111
+assert entries['usr/lib/phonebox/packaged']['digest'] == sha(b'rpm\n')
+link = entries['usr/bin/phonebox-agent']
+assert stat.S_ISLNK(link['mode']) and link['link'] == '/usr/lib/phonebox/PhoneBoxAgent', link
+for name, content in extra.items():
+    if content is not None: assert entries[name]['digest'] == sha(content) and entries[name]['mode'] & 0o777 == 0o644, name
+assert all(e['owner'] == ('root', 'root') for e in entries.values())
+print(f'PASS: {deb.name} and {rpm.name} hold the {len(agent_files)} files of {out}/ byte for byte, the marker, the phonebox-agent link, unit, launcher and icon')
 
 if not args.install:
     sys.exit(0)
