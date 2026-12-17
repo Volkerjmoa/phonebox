@@ -128,6 +128,8 @@ button { font: inherit; color: inherit; background: none; border: 0; }
 }
 #pager::-webkit-scrollbar { display: none; }
 #pager { transition: opacity .32s ease, filter .32s ease; }
+/* Page turns by swiping off (#1875): the pager keeps only up-and-down pans, so a sideways slide never scrolls it */
+body.no-page-swipe #pager { touch-action: pan-y; }
 #pager.fade { opacity: 0; filter: blur(8px); }
 .page {
   flex: 0 0 100vw;

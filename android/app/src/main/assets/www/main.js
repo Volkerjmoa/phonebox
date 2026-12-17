@@ -3387,7 +3387,7 @@ export function noteFrameTouch() { lastTouch = lastFrameTouch = Date.now(); }
 export function frameSwipe(dir) {
   if (mainCount < 2 || curPage < 0) return;
   noteFrameTouch();
-  if (curPage >= mainCount) return; // a swipe on a sub page goes nowhere
+  if (curPage >= mainCount || !swipeCanTurn()) return; // a swipe on a sub page goes nowhere, nor any with swipes off
   const base = navBase() < mainCount ? navBase() : curPage;
   if (ringOn()) { ringCenter(); goPage((base + dir + mainCount) % mainCount, false, true); return; }   // raw: a swipe slides, it never fades
   const i = base + dir;
@@ -4250,13 +4250,81 @@ function swipeTurnsPage(el) {
   return true;
 }
 
+/** Whether a sideways move that starts on el belongs to el (a slider, the volume bar, a list, the station carousel), not to the pager. */
+function swipeOwnedByTarget(el) {
+  return !!el.closest?.('input, textarea, select, [contenteditable], .s-list, .vb, .radio-carousel-track, .ac-dial') || !swipeTurnsPage(el);
+}
+
+/**
+ * How far a finger must slide sideways before the pager starts to turn the page (#1875). "normal" is the browser's
+ * own pan, which starts after a few pixels, so a tap whose finger slips a little can be read as a quick swipe.
+ * "short" and "long" hold the pan back until the finger has slid that far sideways; "off" leaves page turns to the
+ * dots, the page bar and the volume keys.
+ */
+export function pageSwipe() {
+  const mode = cfg.display?.pageSwipe;
+  return mode === 'off' || mode === 'short' || mode === 'long' ? mode : 'normal';
+}
+/** The sideways travel (CSS px) the pan is held back for: none for "normal", about 3 mm or a sixth of the page. */
+function swipeHoldPx() {
+  const mode = pageSwipe();
+  return mode === 'short' ? Math.max(24, pageWidth() / 24) : mode === 'long' ? Math.max(64, pageWidth() / 6) : 0;
+}
+/** The travel a quick swipe needs to wrap at either end: today's 40 px, or further when the pan is held back further. */
+function swipeMinPx() { return Math.max(40, swipeHoldPx()); }
+function swipeCanTurn() { return pageSwipe() !== 'off'; }
+function applyPageSwipe() { document.body.classList.toggle('no-page-swipe', !swipeCanTurn()); }
+
+// The pan held back for "short" and "long": a finger that has not yet slid far enough sideways can't start the
+// native scroll, so a tap that slips stays on its page. Mostly up-and-down moves are let go at once, so lists scroll.
+let swipeHold = null; // { x, y, at, target, free, moved }
+pager.addEventListener('touchstart', (e) => {
+  // only where a sideways slide would turn the page: sliders, dials and text fields keep their own moves
+  swipeHold = swipeHoldPx() > 0 && e.touches.length === 1 && !swipeOwnedByTarget(e.target)
+    ? { x: e.touches[0].clientX, y: e.touches[0].clientY, at: Date.now(), target: e.target, free: false, moved: false } : null;
+}, { passive: true });
+pager.addEventListener('touchmove', (e) => {
+  if (!swipeHold || swipeHold.free) return;
+  if (e.touches.length !== 1 || !e.cancelable) { swipeHold.free = true; return; }
+  const dx = Math.abs(e.touches[0].clientX - swipeHold.x);
+  const dy = Math.abs(e.touches[0].clientY - swipeHold.y);
+  if ((dy > 10 && dy > dx) || dx >= swipeHoldPx()) { swipeHold.free = true; return; }
+  e.preventDefault();
+  swipeHold.moved = true;
+}, { passive: false });
+
+// The browser gives up a tap once the finger has moved past its own small slop, even though the held-back pan never
+// started, so a slipped tap would do nothing at all. It stays a tap: when no click follows a quick touch that only
+// slipped, the panel clicks where the finger came down. A real click that still comes later is dropped, so a tap
+// never counts twice.
+let slipTap = null;        // { at }: a slipped tap waiting to see whether the browser clicks by itself
+let slipClickAt = 0;       // when the panel last clicked for a slipped tap
+pager.addEventListener('touchend', (e) => {
+  const h = swipeHold;
+  swipeHold = null;
+  if (!h || h.free || !h.moved || e.touches.length || Date.now() - h.at > 500) return;
+  const mine = slipTap = { at: Date.now() };
+  setTimeout(() => {
+    if (slipTap !== mine) return;   // the browser clicked after all
+    slipTap = null;
+    if (!h.target.isConnected) return;
+    slipClickAt = Date.now();
+    h.target.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window, clientX: h.x, clientY: h.y }));
+  }, 80);
+}, { passive: true });
+pager.addEventListener('touchcancel', () => { swipeHold = null; }, { passive: true });
+window.addEventListener('click', (e) => {
+  if (!e.isTrusted) return;
+  if (slipTap) slipTap = null;
+  else if (Date.now() - slipClickAt < 400) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+
 pager.addEventListener('touchstart', (e) => {
   swipeTracking = false;
   if (e.touches.length !== 1 || mainCount < 2 || curPage >= mainCount) return;
   // Dragging a slider, the volume bar, a list or the station carousel must never flip (or wrap) the page.
   // The position bar and the volume's cover let a quick swipe through (#881); a held drag on them is caught below.
-  if (volDragging || e.target.closest?.('input, textarea, select, [contenteditable], .s-list, .vb, .radio-carousel-track, .ac-dial')
-    || !swipeTurnsPage(e.target)) return;
+  if (volDragging || swipeOwnedByTarget(e.target)) return;
   swipeStartX = e.touches[0].clientX;
   swipeStartY = e.touches[0].clientY;
   swipeStartSlot = slotOf(curPage);
@@ -4282,7 +4350,7 @@ function finishSwipe(x, y) {
   const dy = y - swipeStartY;
   const dt = Date.now() - swipeStartTime;
 
-  if (dt < 700 && Math.abs(dx) >= 40 && Math.abs(dx) > Math.abs(dy) * 1.3) {
+  if (swipeCanTurn() && dt < 700 && Math.abs(dx) >= swipeMinPx() && Math.abs(dx) > Math.abs(dy) * 1.3) {
     // at the row's real ends: in a ring the page is never there once the pager has settled, so this is the rare
     // swipe that came before the ring could turn
     const n = mainCount, slot = slotOf(curPage);
@@ -5140,6 +5208,7 @@ export function applyDisplay() {
   const fill = d.widgetFill ?? 100;
   document.body.style.setProperty('--global-tile-fill', String(Math.max(0, Math.min(100, fill)) / 100));
   document.body.classList.toggle('no-shadows', d.noShadows === true);
+  applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it
   setActive(); // and pages that just became (or stopped being) neighbours catch up

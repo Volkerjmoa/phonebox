@@ -683,6 +683,12 @@ public sealed class DisplayConfig
     // a hand-edited number or object reads as "slide" instead of stopping the whole file from loading
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string PageAnimation { get; set; } = "slide";
+    /// <summary>How far a finger slides sideways before the page starts to turn (#1875): "normal" (the browser's own pan,
+    /// a few pixels; the default), "short" (about 3 mm) or "long" (a sixth of the page), which keep a tap whose finger
+    /// slips a tap, or "off" (only the dots, the page bar and the volume keys turn the page). Anything else reads as
+    /// "normal".</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string PageSwipe { get; set; } = "normal";
     /// <summary>Pages in a ring: past the last page the first one comes in under the finger like any other page turn, and
     /// the other way round (#1666). Off by default; with reduced motion, e-ink or fewer than three pages the ends keep
     /// today's jump. A malformed value (null, a string) reads as off.</summary>
@@ -2242,6 +2248,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
         c.Display.PageAnimation = c.Display.PageAnimation is "fade" or "zoom" ? c.Display.PageAnimation : "slide";
+        c.Display.PageSwipe = c.Display.PageSwipe is "off" or "short" or "long" ? c.Display.PageSwipe : "normal";
         c.Display.ControlsSide = c.Display.ControlsSide is "left" or "right" ? c.Display.ControlsSide : "none";
         c.Display.IdleReturnSec = Math.Clamp(c.Display.IdleReturnSec, 0, 3600);
         c.Display.IdleDimMin = Math.Clamp(c.Display.IdleDimMin, 0, 1440);

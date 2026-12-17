@@ -1645,6 +1645,35 @@ public class PageAnimationConfigTests
     }
 }
 
+public class PageSwipeConfigTests
+{
+    [Theory]
+    [InlineData("{}", "normal")]
+    [InlineData("""{"display":{"pageSwipe":"off"}}""", "off")]
+    [InlineData("""{"display":{"pageSwipe":"short"}}""", "short")]
+    [InlineData("""{"display":{"pageSwipe":"normal"}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":"long"}}""", "long")]
+    [InlineData("""{"display":{"pageSwipe":"far"}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":null}}""", "normal")]
+    [InlineData("""{"display":{"pageSwipe":2}}""", "normal")]
+    public void APageSwipeThePanelDoesNotKnowIsSavedAsNormal(string inputJson, string swipe)
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"phonebox-pageswipe-{Guid.NewGuid():N}.json");
+        try
+        {
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save(inputJson));
+            Assert.Equal(swipe, store.Get().Display.PageSwipe);
+        }
+        finally
+        {
+            File.Delete(path);
+            File.Delete(path + ".bak");
+        }
+    }
+}
+
 public class DisplayThemeConfigTests
 {
     private static DisplayConfig SavedDisplay(string input)
