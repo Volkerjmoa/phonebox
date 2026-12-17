@@ -508,10 +508,12 @@ body.night #navCard, body.night #navChip { display: none; }
 @supports (font-size: 1cqh) {
   .clock { font-size: min(calc(var(--tf, .6) * 100cqh), var(--clock-cap, 30cqw)); }
   [dir="rtl"] .clock { --clock-cap: 25cqw; }
-  /* A Font choice, a widget's own font or a loaded custom font can have wider digits: the whole time, with its seconds and
-     AM/PM, must still fit the widget at the cap, so these use a smaller one (System keeps 30cqw). */
+  /* A Font choice can have wider digits than the clock's: the whole time, with its seconds and AM/PM, must still fit the
+     widget at the cap, so it uses a smaller one (System keeps 30cqw). The Terminal theme is the one where a widget's own
+     font or a custom font reaches the clock, so only there do those use it too. */
   :root[data-font-style="rounded"] .clock, :root[data-font-style="serif"] .clock, :root[data-font-style="mono"] .clock,
-  .w.has-widget-font .clock, html[data-custom-font] .w.has-custom-font .clock { --clock-cap: 24cqw; }
+  html[data-theme="terminal"] .w.has-widget-font .clock,
+  html[data-theme="terminal"][data-custom-font] .w.has-custom-font .clock { --clock-cap: 24cqw; }
 }
 .clock .colon { opacity: .55; margin: 0 .01em; }
 .clock .colon.dim { opacity: .2; }
