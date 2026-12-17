@@ -349,16 +349,137 @@ public sealed class LinuxSilenceSinkTests : IDisposable
 
 #if !WINDOWS
     [Fact]
-    public void PortableDeckNativeWithoutPulseToolsReportsUnavailableReason()
+    public async Task PortableDeckNativePrefersNativePipeWireAndUsesArgumentListFlags()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var sound = new byte[PortableDeckNative.ListenRate / 25 * 4];
+        for (var i = 0; i < sound.Length; i += 2) sound[i + 1] = 0x10;
+        var pwArgs = new List<string>();
+        var pulseArgs = new List<string>();
+        using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        using var native = new PortableDeckNative(
+            new AudioControl(), media, _ => null, pulse: null,
+            captureStarter: a => { pulseArgs.Add(string.Join(' ', a)); return null; },
+            pipeWireDefaultSink: () => "alsa_output.speakers",
+            pipeWireCaptureStarter: a => { pwArgs.AddRange(a); return new(new MemoryStream(sound), () => { }); });
+
+        Assert.Null(native.ListenUnavailableReason());
+        var packets = new List<DeckAudioPacket>();
+        await foreach (var p in native.Listen(CancellationToken.None)) packets.Add(p);
+
+        Assert.Single(packets);
+        Assert.Contains("--record", pwArgs);
+        Assert.Contains("--raw", pwArgs);
+        Assert.Contains("--target=alsa_output.speakers", pwArgs);
+        Assert.Contains(pwArgs, a => a.Contains("stream.capture.sink=true", StringComparison.Ordinal)
+            && a.Contains("node.dont-reconnect=true", StringComparison.Ordinal)
+            && a.Contains("node.dont-fallback=true", StringComparison.Ordinal));
+        Assert.Empty(pulseArgs);
+    }
+
+    [Fact]
+    public void PortableDeckNativeReportsUnavailableWhenNeitherPipeWireNorPulseToolsExist()
     {
         using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
-        using var native = new PortableDeckNative(new AudioControl(), media, _ => null, pulse: null);
+        using var native = new PortableDeckNative(
+            new AudioControl(), media, _ => null, pulse: null,
+            pipeWireDefaultSink: () => null,
+            pipeWireCaptureStarter: _ => null);
         var reason = native.ListenUnavailableReason();
         Assert.NotNull(reason);
         if (OperatingSystem.IsLinux())
+        {
+            Assert.Contains("PipeWire", reason);
             Assert.Contains("pulseaudio-utils", reason);
+        }
     }
 #endif
+
+    [Fact]
+    public void ParsesDefaultSinkNameFromWpctlAndRejectsMicrophones()
+    {
+        const string validSink = """
+            id 57, type PipeWire:Interface:Node
+              * media.class = "Audio/Sink"
+              * node.name = "alsa_output.pci-0000_00_1b.0.hdmi-stereo"
+              * object.serial = "57"
+            """;
+        Assert.Equal("alsa_output.pci-0000_00_1b.0.hdmi-stereo", LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(validSink));
+
+        const string microphone = """
+            id 58, type PipeWire:Interface:Node
+              * media.class = "Audio/Source"
+              * node.name = "alsa_input.usb-mic"
+            """;
+        Assert.Null(LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(microphone));
+        Assert.Null(LinuxSilenceSink.ParseDefaultSinkNameFromWpctl("id 57\n media.class = \"Audio/Sink\"\n node.name = \"--bad-flag\""));
+    }
+
+    [Fact]
+    public async Task NativePipeWireWithoutPactlMovesAndRestoresOnlyStreamsOnDefaultSink()
+    {
+        var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
+        fake.InputSinks[85] = 57; // second stream on speakers; 91 is on headphones (63)
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        var lease = await sink.AcquireAsync(CancellationToken.None);
+        Assert.Equal(72, fake.InputSinks[84]);
+        Assert.Equal(72, fake.InputSinks[85]);
+        Assert.Equal(63, fake.InputSinks[91]); // headphones untouched
+        Assert.Contains("pw-metadata 84 target.object 7200", fake.Commands);
+        Assert.Contains("pw-metadata 85 target.object 7200", fake.Commands);
+        Assert.DoesNotContain(fake.Commands, c => c.StartsWith("pactl", StringComparison.Ordinal));
+
+        // While listening, user explicitly routes stream 84 to headphones (63).
+        fake.InputSinks[84] = 63;
+
+        await lease.DisposeAsync();
+        Assert.Equal(63, fake.InputSinks[84]); // explicit user route preserved!
+        Assert.Equal(57, fake.InputSinks[85]); // restored via pw-metadata -d!
+        Assert.DoesNotContain("pw-metadata -d 84 target.object", fake.Commands);
+        Assert.Contains("pw-metadata -d 85 target.object", fake.Commands);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
+    public async Task RecoveryPersistsCandidateStreamsBeforeMoveRuns()
+    {
+        List<int>? persistedAtMoveTime = null;
+        var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
+        fake.OnMoveAttempt = _ =>
+        {
+            if (File.Exists(RecoveryFile))
+            {
+                var state = JsonSerializer.Deserialize<LinuxSilenceSink.RecoveryState>(File.ReadAllText(RecoveryFile));
+                persistedAtMoveTime = state?.MovedInputs;
+            }
+        };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await using var lease = await sink.AcquireAsync(CancellationToken.None);
+        Assert.NotNull(persistedAtMoveTime);
+        Assert.Contains(84, persistedAtMoveTime);
+    }
+
+    [Fact]
+    public async Task RestoreFallsBackToPipeWireNameLookupWhenSavedNumericIdIsStale()
+    {
+        var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        var lease = await sink.AcquireAsync(CancellationToken.None);
+
+        // Simulate PipeWire restarting / reassigning node IDs: old ID 57 now belongs to another sink,
+        // while alsa_output.speakers is now node 61.
+        fake.StaleNumericId57 = true;
+        fake.SpeakersNodeId = 61;
+
+        await lease.DisposeAsync();
+        Assert.Contains("wpctl set-default 57", fake.Commands);
+        Assert.Contains("wpctl set-default 61", fake.Commands);
+        Assert.Equal(61, fake.CurrentDefaultId);
+        Assert.False(File.Exists(RecoveryFile));
+    }
 
     private sealed class UnavailableListenNative : IDeckNative
     {
@@ -389,11 +510,17 @@ public sealed class LinuxSilenceSinkTests : IDisposable
     private sealed class FakeSystem : ISilenceSinkSystem
     {
         public bool IsLinux => true;
+        public bool HasPwMetadata { get; init; }
+        public bool HasPactl { get; init; } = true;
         public bool FailSetDefault { get; init; }
         public bool FailReadDefault { get; init; }
         public bool FailRestoreDefault { get; set; }
         public bool FailPactlListInputs { get; init; }
         public bool NeverSwitchPulseDefault { get; init; }
+        public bool StaleNumericId57 { get; set; }
+        public int SpeakersNodeId { get; set; } = 57;
+        public int CurrentDefaultId { get; private set; } = 57;
+        public Action<int>? OnMoveAttempt { get; set; }
         public HashSet<int> FailMoveInputs { get; } = [];
         public HashSet<int> VanishOnMoveInputs { get; } = [];
         public int StartCount { get; private set; }
@@ -401,9 +528,22 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         public HashSet<int> AlivePids { get; } = [];
         public List<string> Commands { get; } = [];
         public Dictionary<int, int> InputSinks { get; } = new() { [84] = 57, [91] = 63 };
-        private bool _defaultIsVirtual;
 
-        public bool Has(string tool) => true;
+        public bool Has(string tool) => tool switch
+        {
+            "pw-metadata" => HasPwMetadata,
+            "pactl" => HasPactl,
+            _ => true,
+        };
+
+        private string CurrentDefaultName() => CurrentDefaultId switch
+        {
+            72 => LinuxSilenceSink.SinkNodeName,
+            57 when StaleNumericId57 => "alsa_output.wrong_hdmi",
+            var id when id == SpeakersNodeId => "alsa_output.speakers",
+            63 => "alsa_output.headphones",
+            _ => "alsa_output.speakers",
+        };
 
         public Task<string?> RunAsync(string tool, CancellationToken ct, params string[] args)
         {
@@ -413,23 +553,42 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             if (tool == "wpctl" && args is ["inspect", "@DEFAULT_AUDIO_SINK@"])
             {
                 if (FailReadDefault) return Task.FromResult<string?>(null);
-                return Task.FromResult<string?>(_defaultIsVirtual
-                    ? "id 72, type PipeWire:Interface:Node\n    node.name = \"phonebox-phone-audio\""
-                    : "id 57, type PipeWire:Interface:Node\n    node.name = \"alsa_output.speakers\"");
+                return Task.FromResult<string?>(
+                    $"id {CurrentDefaultId}, type PipeWire:Interface:Node\n  * media.class = \"Audio/Sink\"\n  * node.name = \"{CurrentDefaultName()}\"");
             }
 
-            if (tool == "wpctl" && args is ["set-default", var target])
+            if (tool == "wpctl" && args is ["set-default", var target] && int.TryParse(target, out var targetId))
             {
-                if (target == "72" && FailSetDefault) return Task.FromResult<string?>(null);
-                if (target != "72" && FailRestoreDefault) return Task.FromResult<string?>(null);
-                _defaultIsVirtual = target == "72";
+                if (targetId == 72 && FailSetDefault) return Task.FromResult<string?>(null);
+                if (targetId != 72 && FailRestoreDefault) return Task.FromResult<string?>(null);
+                CurrentDefaultId = targetId;
+                return Task.FromResult<string?>("");
+            }
+
+            if (tool == "pw-metadata" && args is [var idStr, "target.object", var serialStr] && int.TryParse(idStr, out var pwStreamId))
+            {
+                OnMoveAttempt?.Invoke(pwStreamId);
+                if (VanishOnMoveInputs.Contains(pwStreamId))
+                {
+                    InputSinks.Remove(pwStreamId);
+                    return Task.FromResult<string?>(null);
+                }
+                if (FailMoveInputs.Contains(pwStreamId))
+                    return Task.FromResult<string?>(null);
+                if (serialStr == "7200") InputSinks[pwStreamId] = 72;
+                return Task.FromResult<string?>("");
+            }
+
+            if (tool == "pw-metadata" && args is ["-d", var delIdStr, "target.object"] && int.TryParse(delIdStr, out var restoreStreamId))
+            {
+                InputSinks[restoreStreamId] = CurrentDefaultId;
                 return Task.FromResult<string?>("");
             }
 
             if (tool == "pactl" && args is ["set-default-sink", var sinkName])
             {
                 if (FailRestoreDefault) return Task.FromResult<string?>(null);
-                _defaultIsVirtual = sinkName == LinuxSilenceSink.SinkNodeName;
+                CurrentDefaultId = sinkName == LinuxSilenceSink.SinkNodeName ? 72 : SpeakersNodeId;
                 return Task.FromResult<string?>("");
             }
 
@@ -437,6 +596,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             {
                 if (int.TryParse(inputStr, out var inputId))
                 {
+                    OnMoveAttempt?.Invoke(inputId);
                     if (destSink == LinuxSilenceSink.SinkNodeName && VanishOnMoveInputs.Contains(inputId))
                     {
                         InputSinks.Remove(inputId);
@@ -448,33 +608,49 @@ public sealed class LinuxSilenceSinkTests : IDisposable
                     InputSinks[inputId] = destSink switch
                     {
                         LinuxSilenceSink.SinkNodeName => 72,
-                        "alsa_output.speakers" => 57,
+                        "alsa_output.speakers" => SpeakersNodeId,
                         "alsa_output.headphones" => 63,
-                        _ => InputSinks.GetValueOrDefault(inputId, 57),
+                        _ => InputSinks.GetValueOrDefault(inputId, SpeakersNodeId),
                     };
                 }
                 return Task.FromResult<string?>("");
             }
 
             if (tool == "pw-dump")
-                return Task.FromResult<string?>("""
-                    [
-                      { "id": 57, "info": { "props": { "media.class": "Audio/Sink", "node.name": "alsa_output.speakers" } } },
-                      { "id": 72, "info": { "props": { "media.class": "Audio/Sink", "node.name": "phonebox-phone-audio" } } }
-                    ]
-                    """);
+            {
+                var nodes = new List<object>
+                {
+                    new { id = SpeakersNodeId, type = "PipeWire:Interface:Node", info = new { props = new Dictionary<string, object> { ["media.class"] = "Audio/Sink", ["node.name"] = "alsa_output.speakers", ["object.serial"] = SpeakersNodeId * 100 } } },
+                    new { id = 63, type = "PipeWire:Interface:Node", info = new { props = new Dictionary<string, object> { ["media.class"] = "Audio/Sink", ["node.name"] = "alsa_output.headphones", ["object.serial"] = 6300 } } },
+                };
+                if (StaleNumericId57)
+                    nodes.Add(new { id = 57, type = "PipeWire:Interface:Node", info = new { props = new Dictionary<string, object> { ["media.class"] = "Audio/Sink", ["node.name"] = "alsa_output.wrong_hdmi", ["object.serial"] = 5700 } } });
+                if (AlivePids.Count > 0)
+                    nodes.Add(new { id = 72, type = "PipeWire:Interface:Node", info = new { props = new Dictionary<string, object> { ["media.class"] = "Audio/Sink", ["node.name"] = LinuxSilenceSink.SinkNodeName, ["object.serial"] = 7200 } } });
+                foreach (var kv in InputSinks)
+                {
+                    nodes.Add(new { id = kv.Key, type = "PipeWire:Interface:Node", info = new { props = new Dictionary<string, object> { ["media.class"] = "Stream/Output/Audio", ["node.name"] = $"app-{kv.Key}" } } });
+                    nodes.Add(new Dictionary<string, object>
+                    {
+                        ["id"] = 900 + kv.Key,
+                        ["type"] = "PipeWire:Interface:Link",
+                        ["info"] = new Dictionary<string, object> { ["output-node-id"] = kv.Key, ["input-node-id"] = kv.Value },
+                    });
+                }
+                return Task.FromResult<string?>(JsonSerializer.Serialize(nodes));
+            }
 
             if (tool == "pactl" && args is ["info"])
             {
                 if (FailReadDefault) return Task.FromResult<string?>(null);
-                return Task.FromResult<string?>(_defaultIsVirtual && !NeverSwitchPulseDefault
+                return Task.FromResult<string?>(CurrentDefaultId == 72 && !NeverSwitchPulseDefault
                     ? "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: phonebox-phone-audio\n"
                     : "Server Name: PulseAudio (on PipeWire 1.0)\nDefault Sink: alsa_output.speakers\n");
             }
 
             if (tool == "pactl" && args is ["list", "short", "sinks"])
             {
-                var lines = "57\talsa_output.speakers\tPipeWire\n63\talsa_output.headphones\tPipeWire\n";
+                var lines = $"{SpeakersNodeId}\talsa_output.speakers\tPipeWire\n63\talsa_output.headphones\tPipeWire\n";
                 if (AlivePids.Count > 0) lines += "72\tphonebox-phone-audio\tPipeWire\n";
                 return Task.FromResult<string?>(lines);
             }

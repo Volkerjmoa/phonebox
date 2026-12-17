@@ -11,7 +11,9 @@ internal sealed class PortableDeckNative(
     Func<bool, (string Kind, string Path)?>? findPlayer = null,
     PulseDeckAudio? pulse = null,
     KdeBrightness? brightness = null,
-    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null) : IDeckNative
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null,
+    Func<string?>? pipeWireDefaultSink = null,
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? pipeWireCaptureStarter = null) : IDeckNative
 {
     private const long PlayerCacheTtlMs = 15_000;
     private readonly Lock _gate = new();
@@ -210,23 +212,29 @@ internal sealed class PortableDeckNative(
     {
         if (!OperatingSystem.IsLinux())
             return "Listen to PC audio is only available on Windows and Linux (PipeWire).";
-        if (pulse is null || (captureStarter is null && Sh.Which("parec") is null))
-            return "Listen to PC audio on Linux requires PipeWire with pulseaudio-utils (pactl and parec). Install pulseaudio-utils and try again.";
-        if (pulse.DefaultMonitor() is null)
-            return "Listen to PC audio on Linux could not find the default PipeWire output monitor (pactl). Install pulseaudio-utils and ensure PipeWire is running.";
-        return null;
+        if (TryPipeWireTarget() is not null)
+            return null;
+        if (pulse is not null && (captureStarter is not null || Sh.Which("parec") is not null) && pulse.DefaultMonitor() is not null)
+            return null;
+        return "Listen to PC audio on Linux requires PipeWire (pw-cat and wpctl) or pulseaudio-utils (pactl and parec).";
     }
 
     /// <summary>
-    /// Linux "Listen to PC audio": the default output's monitor through parec (PipeWire only, never moved or first
-    /// linked to a microphone), as 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet without data every
-    /// half second keeps the phone's player waiting, as on Windows. A slow phone gets the newest audio: as on Windows, a
-    /// small queue drops its oldest packet when full, so the delay can't build up. The capture is stopped as soon as the
-    /// phone leaves (the token), not when a read next returns. ControlDeck.Listen checks the opt-in and the widget first.
+    /// Linux "Listen to PC audio": prefers native PipeWire (pw-cat --record on the default output sink) when available,
+    /// falling back to parec on the default output's Pulse monitor (PipeWire only, never a microphone), as 16-bit stereo
+    /// PCM in 40 ms packets. Silence is not sent; a packet without data every half second keeps the phone's player
+    /// waiting, as on Windows. A slow phone gets the newest audio: a small queue drops its oldest packet when full, so
+    /// the delay can't build up. The capture is stopped as soon as the phone leaves (the token), not when a read next
+    /// returns. ControlDeck.Listen checks the opt-in and the widget first.
     /// </summary>
     public async IAsyncEnumerable<DeckAudioPacket> Listen([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        if (pulse?.DefaultMonitor() is not { } target || startCapture(ListenArgs(target.Monitor)) is not { } capture) yield break;
+        Capture? capture = null;
+        if (TryPipeWireTarget() is { } pwSink)
+            capture = startPipeWireCapture(PipeWireListenArgs(pwSink));
+        else if (pulse?.DefaultMonitor() is { } target)
+            capture = startCapture(ListenArgs(target.Monitor));
+        if (capture is null) yield break;
         var stopped = 0;
         void Stop() { if (Interlocked.Exchange(ref stopped, 1) == 0) capture.Stop(); }
         // parec is killed when the phone leaves, which also ends a read that does not honour cancellation
@@ -290,15 +298,45 @@ internal sealed class PortableDeckNative(
         "--property=node.dont-reconnect=true", "--property=node.dont-fallback=true", $"--device={monitor}",
     ];
 
+    internal static IReadOnlyList<string> PipeWireListenArgs(string sinkName) =>
+    [
+        "--record", "--raw", "--format=s16", $"--rate={ListenRate}", "--channels=2", "--latency=40ms",
+        $"--target={sinkName}",
+        "-P", "{ stream.capture.sink=true node.dont-reconnect=true node.dont-fallback=true application.name=\"PhoneBox\" node.description=\"PhoneBox listening\" }",
+        "-",
+    ];
+
     /// <summary>A running capture: its output and how to stop it.</summary>
     internal sealed record Capture(Stream Output, Action Stop);
 
     private readonly Func<IReadOnlyList<string>, Capture?> startCapture = captureStarter ?? StartParec;
+    private readonly Func<IReadOnlyList<string>, Capture?> startPipeWireCapture = pipeWireCaptureStarter ?? StartPwCat;
 
-    private static Capture? StartParec(IReadOnlyList<string> args)
+    private string? TryPipeWireTarget()
     {
-        if (Sh.Which("parec") is not { } parec) return null;
-        var psi = new ProcessStartInfo(parec) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppPaths.NeutralCwd };
+        // When a test injects only the Pulse captureStarter (LinuxListenTests), stay on the Pulse/parec path.
+        if (pipeWireDefaultSink is null && pipeWireCaptureStarter is null && captureStarter is not null)
+            return null;
+        if (pipeWireCaptureStarter is null && Sh.Which("pw-cat") is null)
+            return null;
+        if (pipeWireDefaultSink is not null)
+        {
+            var custom = pipeWireDefaultSink();
+            return !string.IsNullOrWhiteSpace(custom) && !custom.StartsWith('-') ? custom.Trim() : null;
+        }
+        if (Sh.Which("wpctl") is null) return null;
+        var inspect = Sh.Run("wpctl", "inspect", "@DEFAULT_AUDIO_SINK@");
+        return LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(inspect);
+    }
+
+    private static Capture? StartPwCat(IReadOnlyList<string> args) => StartCaptureProcess("pw-cat", args);
+
+    private static Capture? StartParec(IReadOnlyList<string> args) => StartCaptureProcess("parec", args);
+
+    private static Capture? StartCaptureProcess(string tool, IReadOnlyList<string> args)
+    {
+        if (Sh.Which(tool) is not { } path) return null;
+        var psi = new ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppPaths.NeutralCwd };
         foreach (var a in args) psi.ArgumentList.Add(a);
         Process? process;
         // parec removed since it was found, or not startable: no capture, and Listen ends its stream as when unavailable
