@@ -6,7 +6,9 @@ async function openHome(page) {
   await page.goto('/panel/style.css');
   await page.evaluate(() => localStorage.clear()); // no saved layout: the demo builds its pages from templates.json
   await page.goto('/panel/');
-  await expect.poll(async () => page.evaluate(async () => (await import('/panel/main.js')).pushVersion)).not.toBeNull();
+  // the settings (and the template they are built from) load apart from the push; wait for them, and for the page to draw
+  await expect.poll(async () => page.evaluate(async () => (await import('/panel/main.js')).cfgVersion)).not.toBeNull();
+  await expect(page.locator('#pager > .page[data-id="home"] .w-clock')).toBeVisible();
   // no poll and no late answer may put the demo's own data back while the spec sets its own
   await page.evaluate(async () => { window.onAppPause(true); await (await import('/panel/main.js')).loadWork(); });
 }
