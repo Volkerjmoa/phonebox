@@ -1245,11 +1245,23 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .pl-l { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .pl-v { color: var(--lc, var(--muted)); white-space: nowrap; font-weight: 600; }
 .w-inbox { padding: 9px 12px; display: flex; flex-direction: column; }
-.ib-i { padding: 5px 9px; border-radius: 9px; background: rgba(255, 255, 255, .035); border-inline-start: 3px solid var(--lc); }
+.inbox { overflow-x: hidden; }
+.ib-wrap { position: relative; touch-action: pan-y; transition: transform .2s ease-out, opacity .2s ease-out; }
+.ib-wrap.dragging { transition: none; user-select: none; -webkit-user-select: none; }
+.ib-i { position: relative; padding: 5px 30px 5px 9px; border-radius: 9px; background: rgba(255, 255, 255, .035); border-inline-start: 3px solid var(--lc); touch-action: pan-y; outline: none; }
+.ib-x { position: absolute; top: 50%; right: 4px; transform: translateY(-50%); width: 22px; height: 22px; padding: 0; border: none; border-radius: 50%; background: rgba(255, 255, 255, .08); color: var(--muted); font: inherit; font-size: 15px; line-height: 22px; text-align: center; cursor: pointer; opacity: 0; touch-action: pan-y; transition: opacity .15s ease-out; }
+.ib-wrap:hover .ib-x, .ib-wrap:focus-within .ib-x, .ib-x:focus-visible { opacity: 1; }
+.ib-x:focus-visible { outline: 2px solid var(--lc); outline-offset: 1px; }
+@media (hover: none) { .ib-x { opacity: .75; } }
+[dir="rtl"] .ib-x { right: auto; left: 4px; }
+[dir="rtl"] .ib-i { padding: 5px 9px 5px 30px; }
+.ib-i:focus-visible { outline: 2px solid var(--lc); outline-offset: 1px; }
 .ib-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
 .ib-h b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-h span { font-size: 10.5px; color: var(--dim); white-space: nowrap; }
-.ib-t { font-size: 11.5px; color: var(--muted); }
+.ib-t { font-size: 11.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.ib-i.open .ib-t { display: block; overflow: visible; }
+@media (prefers-reduced-motion: reduce) { .ib-wrap, .ib-x { transition: none; } }
 /* the small picture a computer notification came with (an app's icon or the sender's photo) */
 .n-pic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; vertical-align: -3px; margin-inline-end: 6px; }
 .n-pic.toast-pic { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
