@@ -54,6 +54,39 @@ test.describe('header on a 390px phone', () => {
     expect(save.y + save.height).toBeLessThanOrEqual(hdr.y + hdr.height);
   });
 
+  // the widest option of a picker, measured in its own font, plus room for the padding and the arrow
+  const pickerFits = (page, id) => page.evaluate((selId) => {
+    const el = document.getElementById(selId);
+    const cs = getComputedStyle(el);
+    const ctx = document.createElement('canvas').getContext('2d');
+    ctx.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+    const widest = Math.max(0, ...[...el.options].map((o) => ctx.measureText(o.textContent).width));
+    return { need: Math.ceil(widest + 36), have: Math.floor(el.getBoundingClientRect().width) };
+  }, id);
+
+  test('the theme and language pickers show their longest option in full', async ({ page }) => {
+    await page.goto('/settings/');
+    for (const id of ['themeSel', 'langSel']) {
+      const { need, have } = await pickerFits(page, id);
+      expect(have, id).toBeGreaterThanOrEqual(need);
+    }
+  });
+
+  for (const lang of ['de', 'ar']) {
+    test(`the header holds the ${lang} interface at 390px without clipping or a sideways scroll`, async ({ page }) => {
+      await page.goto('/settings/');
+      await page.locator('#langSel').selectOption(lang);
+      await expect(page.locator('#langSel')).toHaveValue(lang);
+      const widths = await page.evaluate(() => ({ scroll: document.documentElement.scrollWidth, client: document.documentElement.clientWidth }));
+      expect(widths.scroll).toBeLessThanOrEqual(widths.client);
+      const { need, have } = await pickerFits(page, 'langSel');
+      expect(have).toBeGreaterThanOrEqual(need);
+      await page.evaluate(() => window.scrollTo(0, 1500));
+      const save = await page.locator('#save').boundingBox();
+      expect(save.y).toBeGreaterThanOrEqual(0);
+    });
+  }
+
   test('a change says Unsaved changes in words, not only with a dot', async ({ page }) => {
     await openOled(page);
     await page.locator('[data-bind="display.pixelShift"]').check();

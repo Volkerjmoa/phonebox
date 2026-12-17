@@ -697,6 +697,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   #openPhoneSplit { margin-left: auto; } /* wrapped to a new row, its menu would open past the left edge */
   input, select, textarea { font-size: 16px; } /* below 16px iOS zooms the page on focus */
 }
+/* on a phone each picker takes a row of its own: two side by side clipped "Follow system" and longer languages */
+@media (max-width: 600px) { .hdr-field, .dirty { flex: 1 1 100%; } header .btn { padding-inline: var(--sp-2); } } /* the unsaved text gets a row when it shows, so Save keeps the buttons' row */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .toast { transform: translate(-50%, 0); }
