@@ -267,3 +267,43 @@ test('Font: a widget Appearance font beats the Font choice on the inner labels o
   // Terminal: an AI quota figure, styled by the theme itself
   expect(await innerFont('terminal', 'AI quotas', '.w.has-widget-font .q-pct')).toMatch(/^"?Roboto Mono"?/);
 });
+
+// The Terminal clock with seconds and AM/PM in a narrow widget: a Font choice or a widget's own font can have wider digits, and
+// the whole time must still sit inside the widget (the clock row does not wrap, and the widget hides what overflows).
+// "wider" adds letter spacing to the clock as a stand-in for a face with wider digits, to show the fit is not a measure of this machine's fonts.
+for (const [name, fontStyle, widgetFont, wider] of [
+  ['Terminal with the Mono Font choice', 'mono', null, false],
+  ['Terminal with a widget Mono font', 'system', 'mono', false],
+  ['Terminal with the Mono Font choice and wider digits', 'mono', null, true],
+]) {
+  test(`Font: the clock keeps its seconds and AM/PM inside a narrow widget (${name})`, async ({ page }) => {
+    await page.addInitScript(({ fontStyle, widgetFont }) => {
+      const cfg = {
+        display: { language: 'en', theme: 'terminal', fontStyle, hour12: true, showSeconds: true }, night: { enabled: false }, rules: [], shortcuts: [],
+        pages: [{ id: 'clock', title: 'Clock', widgets: [
+          { id: 'clk', type: 'clock', x: 0, y: 0, w: 2, h: 3, options: {}, appearance: widgetFont ? { font: widgetFont } : undefined },
+        ] }],
+      };
+      localStorage.setItem('cfg', JSON.stringify(cfg));
+      localStorage.setItem('pb-demo-config', JSON.stringify(cfg));
+    }, { fontStyle, widgetFont });
+    await page.goto('/panel/');
+    const clock = page.locator('.clock');
+    await expect(clock).toBeVisible();
+    if (wider) await page.addStyleTag({ content: '.clock { letter-spacing: .1em !important; }' });
+    const fit = await clock.evaluate((c) => {
+      const box = c.closest('.w').getBoundingClientRect();
+      const parts = [...c.children].filter((k) => k.textContent.trim() !== '');
+      return {
+        scroll: c.scrollWidth, client: c.clientWidth,
+        // every part of the time, the seconds and the AM/PM included, sits inside the widget
+        outside: parts.filter((k) => k.getBoundingClientRect().right > box.right + 0.5).map((k) => k.className),
+        ampm: c.querySelector('.ap').textContent.trim(), seconds: c.querySelector('.sec').textContent.trim(),
+      };
+    });
+    expect(fit.ampm).toMatch(/^(am|pm)$/);
+    expect(fit.seconds).toMatch(/^\d\d$/);
+    expect(fit.scroll).toBeLessThanOrEqual(fit.client);
+    expect(fit.outside).toEqual([]);
+  });
+}

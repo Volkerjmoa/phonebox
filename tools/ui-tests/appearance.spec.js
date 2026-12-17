@@ -280,8 +280,9 @@ test('global font and font scale affect widgets proportionally without compoundi
   const scaledSec=parseFloat(await css(page.locator('.w-clock .sec'),'fontSize'));
   const scaledDate=parseFloat(await css(page.locator('.w-clock .date'),'fontSize'));
   const scaledAudioTitle=parseFloat(await css(page.locator('.w-audio-mixer .w-title'),'fontSize'));
-  expect(scaledClock).toBeCloseTo(baseClock*1.5,0);
-  expect(scaledSec).toBeCloseTo(baseSec*1.5,0);
+  // a Mono font holds the clock to its fit cap (style.css: 24cqw, so the seconds and AM/PM stay in the widget): it grows, but not by 1.5
+  expect(scaledClock).toBeGreaterThan(baseClock);
+  expect(scaledSec).toBeGreaterThan(baseSec);
   expect(scaledDate).toBeCloseTo(baseDate*1.5,0);
   expect(scaledAudioTitle).toBeCloseTo(baseAudioTitle*1.5,0);
   expect(await css(page.locator('.w-note'),'fontFamily')).toMatch(/Mono|monospace/i);
