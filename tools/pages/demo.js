@@ -185,7 +185,8 @@
         ? Object.fromEntries(Object.entries(w.options || {}).filter(([k]) => ['control', 'language', 'offline', 'tts'].includes(k)))
         : w.options ?? null;
     return {
-      weather: c.weather, codexBar: c.codexBar, night: c.night, display: c.display,
+      // fontStyle: like AgentConfig's normalizer, an unknown value reads as "system"
+      weather: c.weather, codexBar: c.codexBar, night: c.night, display: c.display && { ...c.display, fontStyle: ['rounded', 'serif', 'mono'].includes(c.display.fontStyle) ? c.display.fontStyle : 'system' },
       // homePage: the agent sends a device's own home page (Settings › Phones); the demo has no devices, so a config
       // that sets it stands in for one (see device-panel.spec.js)
       homePage: c.homePage ?? null,

@@ -39,6 +39,18 @@ body[data-theme="midnight"] { --bg: #060a17; --card-rgb: 120, 150, 255; --card-a
 body[data-theme="warm"] { --bg: #0e0907; --card-rgb: 255, 196, 150; --card-alpha: .06; --card-hi: rgba(255, 196, 150, 0.1); --line: rgba(255, 196, 150, 0.1); --text: #f6ede5; --muted: #a8968a; --dim: #6f6259; }
 body[data-theme="graphite"] { --bg: #16181c; --card-alpha: .06; --card-hi: rgba(255, 255, 255, 0.09); --line: rgba(255, 255, 255, 0.1); }
 body[data-theme="graphite"]::before { opacity: .45; }
+/* quiet themes (#1897 E): flat surfaces, muted accents, no glow behind the pages, restrained corners. Paper is a light
+   palette: it is drawn as the White theme (data-theme="white", so every White rule applies) with its own colours on
+   body[data-palette="paper"], further down. Text stays at least 4.5:1 on the surfaces (tested in quiet-themes.spec.js). */
+/* Settings › Display › Font: the panel's typeface, set by main.js on <html>. Each stack is made of fonts the phone
+   already has; System keeps the stack above. An uploaded font (Custom font) still wins for a widget that chooses it. */
+:root[data-font-style="rounded"] { --panel-font: "SF Pro Rounded", "sans-serif-rounded", Quicksand, Nunito, "Trebuchet MS", Roboto, system-ui, sans-serif; }
+:root[data-font-style="serif"] { --panel-font: "Noto Serif", Georgia, "Times New Roman", serif; }
+:root[data-font-style="mono"] { --panel-font: "Roboto Mono", "Droid Sans Mono", Menlo, Consolas, "Cascadia Mono", monospace; }
+body[data-theme="umber"] { --bg: #1b1815; --card-rgb: 255, 240, 220; --card-alpha: .05; --card-hi: rgba(255, 240, 220, 0.08); --line: rgba(255, 240, 220, 0.12); --text: #ece5dc; --muted: #ab9f92; --dim: #7f746a; }
+body[data-theme="slate"] { --bg: #151a21; --card-rgb: 190, 210, 235; --card-alpha: .055; --card-hi: rgba(190, 210, 235, 0.09); --line: rgba(190, 210, 235, 0.13); --text: #e2e8f0; --muted: #98a6b8; --dim: #66758a; }
+body[data-theme="umber"]::before, body[data-theme="slate"]::before, body[data-palette="paper"]::before { display: none; }
+body[data-theme="umber"] .card, body[data-theme="slate"] .card, body[data-palette="paper"] .card { border-radius: 10px; }
 #dots i.on { background: color-mix(in srgb, var(--accent, #fff) 55%, white); }
 
 * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -50,7 +62,7 @@ html, body {
   overflow: hidden;
   background: var(--bg);
   color: var(--text);
-  font-family: Roboto, "Segoe UI", system-ui, sans-serif;
+  font-family: var(--panel-font, Roboto, "Segoe UI", system-ui, sans-serif);
   font-variant-numeric: tabular-nums;
   -webkit-user-select: none;
   user-select: none;
@@ -3053,6 +3065,11 @@ body[data-theme="white"] {
   --cpupower: #4a6810;
   color-scheme: light;
 }
+/* Paper: the White theme's light rules with a warm paper surface and a softer ink (see the quiet themes above) */
+body[data-palette="paper"] { --bg: #f3efe6; --card-rgb: 255, 253, 248; --card-alpha: 1; --card-hi: #ebe6da; --line: rgba(60, 50, 35, 0.22); --text: #26221c; --muted: #5a5349; --dim: #6f675b; --cpu: #0f6b63; --info: #1f5a8f; --up: #1f5a8f; }
+body[data-palette="paper"] * { text-shadow: none !important; }
+/* keys keep their colour as a flat tint, without the gradient the other themes draw */
+body[data-theme="umber"] .key, body[data-theme="slate"] .key, body[data-palette="paper"] .key { background: color-mix(in srgb, var(--k) 16%, var(--bg)); } /* the dark themes' glow on figures would look like a smudge on paper */
 body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, .ov-tile, #ptitle, #wake .note,
   #navCard, #navChip, .toast, .p-sheet, .ap-card, .session-panel, .session-panel-head, .ap-detail, .ap-custom input) {
   background: var(--bg);
