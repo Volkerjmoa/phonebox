@@ -282,3 +282,64 @@ test('the first resize respects the catalog minimum', async ({ page }) => {
   await drag(page, await corner(page, 'nt'), -c.x * 5, 0); // a Note is at least 2 wide
   await expect.poll(() => place(page, 'nt')).toEqual([0, 0, 2, 3]);
 });
+
+test('a rebuild in edit mode with a Home Assistant card on a WebView that moves frames does not freeze the panel', async ({ page, baseURL }) => {
+  const server = new URL(baseURL).origin;
+  const widgets = [
+    { id: 'dash', type: 'hadash', x: 0, y: 0, w: 6, h: 4, options: { dashboard: 'desk-panel/home' } },
+    { id: 'nt', type: 'note', x: 6, y: 0, w: 4, h: 3, options: { text: 'Hello' } },
+  ];
+  await setup(page, { widgets, display: {} });
+  await page.evaluate((url) => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.homeAssistant = { url, token: null };
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+  }, server);
+  await page.reload();
+  await expect(page.locator('.w-hadash iframe')).toHaveCount(1);
+  const moves = await page.evaluate(() => typeof Element.prototype.moveBefore === 'function');
+  test.info().annotations.push({ type: 'moveBefore', description: String(moves) });
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  // a layout rebuild: the dashboard card is destroyed (its frame is parked) and built again while the edit mode is on
+  for (const h of [3, 5]) {
+    await page.evaluate(async (h) => {
+      const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+      c.pages[0].widgets[0].h = h;
+      localStorage.setItem('pb-demo-config', JSON.stringify(c));
+      localStorage.setItem('pb-demo-version', String(10 + h));
+      await (await import('/panel/main.js')).loadConfig();
+    }, h);
+    // the page answers, and the frame is still there on the rebuilt card
+    expect(await Promise.race([page.evaluate(() => 1), new Promise((r) => setTimeout(() => r('frozen'), 5000))])).toBe(1);
+    await expect(page.locator('.w-hadash iframe')).toHaveCount(1);
+  }
+  // covers sit only on connected cards, one each
+  const covers = await page.evaluate(() => [...document.querySelectorAll('.ce-cover')].map((c) => c.isConnected && c.parentElement.matches('.grid > .w')));
+  expect(covers).toEqual([true, true]);
+  await page.locator('.ce-done').click();
+  await expect(page.locator('#cardEditBar')).toHaveCount(0);
+  expect(await Promise.race([page.evaluate(() => 1), new Promise((r) => setTimeout(() => r('frozen'), 5000))])).toBe(1);
+});
+
+test('a card that left the page does not keep its cover alive in a loop when it changes', async ({ page }) => {
+  await setup(page);
+  await longPress(page, '.w[data-wid="nt"]');
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+  // the cards are replaced by a rebuild, then a widget still touching its old box (a frame it moves out on cleanup)
+  const outcome = await page.evaluate(async () => {
+    const old = document.querySelector('.grid > .w[data-wid="nt"]');
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.pages[0].widgets[1].w = 3;
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    localStorage.setItem('pb-demo-version', '9');
+    await (await import('/panel/main.js')).loadConfig();
+    if (old.isConnected) return 'not rebuilt';
+    old.append(document.createElement('div'));
+    old.querySelector('div').remove();
+    return 'ok';
+  });
+  expect(outcome).toBe('ok');
+  expect(await Promise.race([page.evaluate(() => 1), new Promise((r) => setTimeout(() => r('frozen'), 5000))])).toBe(1);
+  await expect(page.locator('#cardEditBar')).toBeVisible();
+});
