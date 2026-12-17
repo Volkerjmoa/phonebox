@@ -372,3 +372,46 @@ test('the dismiss button has a visible focus outline, and its hover reveal is a 
   for (const s of hover) expect(s).not.toMatch(/focus-visible/);
   expect(selectors.some((s) => /\.ib-wrap:focus-within \.ib-x/.test(s) && !/focus-visible/.test(s))).toBe(true);
 });
+
+test('a title-only notification does not expand, even when its long title is cut off', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Long title '.repeat(30), text: '' }]);
+  const row = page.locator('.inbox .ib-i').first();
+  await expect(row).toHaveCount(1);
+  // the heading is ellipsized, but there is no text behind it: nothing to expand to
+  expect(await row.getAttribute('aria-expanded')).toBeNull();
+  await row.click();
+  await expect(row).not.toHaveClass(/open/);
+  await row.focus();
+  await page.keyboard.press('Enter');
+  await expect(row).not.toHaveClass(/open/);
+  await page.keyboard.press(' ');
+  await expect(row).not.toHaveClass(/open/);
+});
+
+test('a notification arriving while the mouse is held on an open row leaves its state as it was', async ({ page }) => {
+  await openPanel(page, [{ id: 'one', title: 'One', enabled: true, widgets: [inboxWidget({ h: 6 })] }]);
+  await send(page, [{ title: 'Expanded', text: LONG }]);
+  const rowNamed = (title) => page.locator('.inbox .ib-i').filter({ hasText: title }).first();
+  let row = rowNamed('Expanded');
+  await row.click();
+  await expect(row).toHaveClass(/open/);
+  // press on the open row, then a notification redraws the list under the held button
+  const b = await row.boundingBox();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await send(page, [{ title: 'Arrived', text: 'new' }]);
+  await expect(page.locator('.inbox .ib-i')).toHaveCount(2);
+  await page.mouse.up();
+  // the replacement row shows the stored state, and the release changed nothing
+  row = rowNamed('Expanded');
+  await expect(row).toHaveClass(/open/);
+  await expect(row).toHaveAttribute('aria-expanded', 'true');
+  // the next tap on the visible row toggles it exactly once
+  await row.click();
+  await expect(row).not.toHaveClass(/open/);
+  await page.waitForTimeout(300);
+  await expect(row).not.toHaveClass(/open/);
+  await row.click();
+  await expect(row).toHaveClass(/open/);
+});

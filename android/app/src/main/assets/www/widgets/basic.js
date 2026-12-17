@@ -3090,7 +3090,8 @@ W.inbox = {
       const b = e.querySelector('.ib-h b');
       return !!b && b.scrollWidth > b.clientWidth + 1;
     };
-    const canExpand = (e, n) => expanded.has(n) || cutOff(e);
+    // a note with no text has nothing to show in full, whatever its title does: only text can expand
+    const canExpand = (e, n) => expanded.has(n) || (!!n.text && cutOff(e));
     const row = (n) => {
       const pic = n.icon ? notePic(n.icon) : null;
       // with a title the text is in a line of its own; without one, the text is the heading
@@ -3160,6 +3161,9 @@ W.inbox = {
         const s = g;
         g = null;
         stopWatching();
+        // the list was drawn anew under the press (a notification arrived): this row is gone and its replacement
+        // already shows the stored state, so the release changes nothing
+        if (!e.isConnected) return;
         if (s.mode === 'wait') { if (!cancelled && canExpand(e, n)) expand(!expanded.has(n)); return; }
         if (s.mode !== 'drag') return;
         wrap.classList.remove('dragging');
