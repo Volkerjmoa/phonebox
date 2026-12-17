@@ -101,9 +101,14 @@ public static class AppPaths
         var text = LinuxDefaultShortcuts.Filter(new StreamReader(src).ReadToEnd(),
             programExists ?? (program => ShortcutValues.Program(program) is not null),
             Environment.GetEnvironmentVariable("TERMINAL"));
-        using var file = CreatePrivate(configPath);
-        using var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false));
-        writer.Write(text);
+        // create-if-absent: another start (the installer saving a port, say) may have written the file during the lookup,
+        // and its settings win
+        FileStream file;
+        try { file = CreateNewPrivate(configPath); }
+        catch (IOException) when (File.Exists(configPath)) { return; }
+        using (file)
+        using (var writer = new StreamWriter(file, new System.Text.UTF8Encoding(false)))
+            writer.Write(text);
     }
 
     private const UnixFileMode OwnerOnly = UnixFileMode.UserRead | UnixFileMode.UserWrite;

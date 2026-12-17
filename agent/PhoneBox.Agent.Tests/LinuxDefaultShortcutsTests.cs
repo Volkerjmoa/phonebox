@@ -159,4 +159,28 @@ public class LinuxDefaultShortcutsTests
             if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
         }
     }
+
+    [Fact]
+    public void A_file_written_during_the_lookup_is_kept()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var dir = Path.Combine(Path.GetTempPath(), "phonebox-test-" + Guid.NewGuid().ToString("N"));
+        var path = Path.Combine(dir, "config.json");
+        const string saved = "{ \"shortcuts\": [ { \"id\": \"mine\", \"cmd\": \"my-app\" } ] }";
+        try
+        {
+            AppPaths.EnsureConfig(path, _ =>
+            {
+                Directory.CreateDirectory(dir);
+                if (!File.Exists(path)) File.WriteAllText(path, saved); // another start finishes first
+                return false;
+            });
+
+            Assert.Equal(saved, File.ReadAllText(path));
+        }
+        finally
+        {
+            if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
+        }
+    }
 }
