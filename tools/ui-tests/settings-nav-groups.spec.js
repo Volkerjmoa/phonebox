@@ -126,6 +126,26 @@ test.describe('in-page jumps on a 390px phone', () => {
   });
 });
 
+test.describe('section links and new tabs', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  // a Ctrl, Shift or middle click asks the browser for a new tab or window: this tab must not change section
+  for (const [name, opts] of [['Ctrl+click', { modifiers: ['Control'] }], ['Shift+click', { modifiers: ['Shift'] }], ['middle click', { button: 'middle' }]]) {
+    test(`${name} on a section link leaves this tab on its section`, async ({ page }) => {
+      await page.goto('/settings/#pages');
+      const link = page.locator('#nav a[href="#shortcuts"]');
+      const [popup] = await Promise.all([
+        page.context().waitForEvent('page', { timeout: 3000 }).catch(() => null),
+        link.click(opts),
+      ]);
+      if (popup) await popup.close();
+      await expect(page).toHaveURL(/#pages$/);
+      await expect(page.locator('#pages')).toHaveClass(/\bon\b/);
+      await expect(page.locator('#shortcuts')).not.toHaveClass(/\bon\b/);
+    });
+  }
+});
+
 test.describe('section links keep Back working', () => {
   test('Back returns to the section that was open', async ({ page }) => {
     await page.goto('/settings/#pages');
