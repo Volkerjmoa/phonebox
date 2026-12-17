@@ -826,6 +826,7 @@ W.stat = {
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
     const floor = m.rate ? networkScaleFloor(o.netMinKBps) : 0;
+    if (o.metric === 'pcbattery') box.classList.add('pc-battery-metric');
     const ram = o.metric === 'ram';
     if (ram) box.classList.add('stat-ram');
     let c = color(m.color);
@@ -883,6 +884,7 @@ W.gauge = {
   needs: ['state'],
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
+    if (o.metric === 'pcbattery') box.classList.add('pc-battery-metric');
     box.style.setProperty('--q', color(m.color));
     const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', tp(m.label));
     box.append(dial, lbl, sub);
@@ -897,7 +899,7 @@ W.gauge = {
         if (!s) return;
         const raw = m.pct ? m.pct(s) : m.val(s);
         const p = raw == null ? 0 : (raw / (m.pct ? 100 : m.max(s))) * 100;
-        const warn = m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
+        const warn = m.highIsGood ? '' : m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is rebuilt only when it changes: a state frame arrives every second, and most leave it as it was
         const next = ringSvg(p);
@@ -924,6 +926,7 @@ W.chart = {
     const keys = requested.filter(known);
     const missing = [...new Set(requested.filter(k => typeof k === 'string' && !known(k)))].join(', ');
     if (!keys.length) keys.push('cpu');
+    if (keys.includes('pcbattery')) box.classList.add('pc-battery-metric');
     // the Drive option picks the disk for a "disk" series
     const metrics = Object.fromEntries(keys.map((k) => [k, metricOf(k, o)]));
     const single = keys.length === 1 ? metrics[keys[0]] : null;
@@ -977,7 +980,8 @@ W.chart = {
             }
             return e;
           }));
-          head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct }) : '';
+          head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct })
+            : metrics.pcbattery?.sub(s) || '';
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
