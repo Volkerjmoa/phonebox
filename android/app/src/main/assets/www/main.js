@@ -5615,7 +5615,9 @@ export async function poll() {
 // (every page is mounted, side by side, and a stack keeps its other cards in place at opacity 0, so being in the page is not enough), and the
 // tick above is skipped when the panel is not visible or the night screen is up.
 const PULSING = '.sess.busy, .sess.shell, .sess.waiting, .obs-pill.on, .w-onair.on, .dc-mic.on, .radio-card.is-playing, .ls-dot.on, .cam-live.on';
-const widgetShown = (el) => { if (el.closest('.stack-item:not(.active)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+// A sub page lies over the pager, hidden only by visibility, so its rects look on screen while it is closed.
+const HIDDEN_PAGE = '.stack-item:not(.active), .page.sub-page:not(.sub-on), #pager.sub-open > .page:not(.sub-on)';
+const widgetShown = (el) => { if (el.closest(HIDDEN_PAGE)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
 let pcBatteryPending = false;
 // Stream and polling state frames do not say which widgets are on screen.
 async function samplePcBattery() {

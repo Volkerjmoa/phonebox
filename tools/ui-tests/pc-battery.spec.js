@@ -70,12 +70,40 @@ test('only requests battery samples while the battery page is showing', async ({
   expect((await counts()).sample).toBe(away.sample);
 });
 
+test('a battery widget on a closed sub page requests no samples until the sub page opens', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => localStorage.setItem('pb-demo-config', JSON.stringify({
+    night: { enabled: false }, pages: [
+      { id: 'home', title: 'Home', widgets: [{ id: 'clock', type: 'clock', x: 0, y: 0, w: 4, h: 2 }] },
+      { id: 'battery', title: 'Battery', subPage: true,
+        widgets: [{ id: 'tile', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'pcbattery' } }] },
+    ],
+  })));
+  await page.goto('/panel/');
+  await expect(page.locator('.page.sub-page .pc-battery-metric')).toHaveCount(1);
+  await page.evaluate(() => {
+    window.batteryPolls = { sample: 0, state: 0 };
+    const fetch = window.fetch;
+    window.fetch = (url, opts) => {
+      if (String(url).includes('/state?pcBattery=true')) window.batteryPolls.sample++;
+      else if (/\/state(?:\?|$)/.test(url)) window.batteryPolls.state++;
+      return fetch(url, opts);
+    };
+  });
+  const counts = () => page.evaluate(() => window.batteryPolls);
+  await expect.poll(async () => (await counts()).state).toBeGreaterThanOrEqual(2);
+  expect((await counts()).sample).toBe(0);
+  await page.evaluate(async () => (await import('/panel/main.js')).openSubPage('battery'));
+  await expect.poll(async () => (await counts()).sample).toBeGreaterThan(0);
+});
+
 test('every language has the battery catalog, panel and status strings', async ({ page }) => {
   await page.goto('/panel/');
   expect(await page.evaluate(() => {
     const { LANGUAGES, CATALOG, PANEL, STRINGS } = window.PhoneBoxI18n;
+    // English reads the literal, as tp() returns it when PANEL has no English table.
     return LANGUAGES.filter(({ code }) => !CATALOG[code]?.['Computer battery (Windows)'] ||
-      !PANEL[code]?.['Computer battery'] ||
+      (code !== 'en' && !PANEL[code]?.['Computer battery']) ||
       ['charging', 'plugged', 'onBattery', 'empty'].some(key =>
         !STRINGS[code]?.[`w.pcBattery.${key}`]));
   })).toEqual([]);
