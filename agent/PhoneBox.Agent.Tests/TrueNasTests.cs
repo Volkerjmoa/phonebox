@@ -303,6 +303,14 @@ public sealed class TrueNasTests : IDisposable
         var stored = new TrueNasConfig();
         Assert.Equal("notLocal", (await TrueNasMonitor.TestTypedAsync(new TrueNasServer { Host = "8.8.8.8", Username = "u", ApiKey = "k" }, stored, CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestTypedAsync(new TrueNasServer { Host = "" }, stored, CancellationToken.None)).ErrorKind);
+        // the second Test of a saved server that had no pin: its saved key is not sent, and the page asks for it again
+        // instead of saying TrueNAS refused it
+        await using (var nas = await FakeTrueNas.StartAsync())
+        {
+            var saved = TrueNasConfig.Normalized(new TrueNasConfig { Servers = [new() { Name = "NAS", Host = "127.0.0.1", Port = nas.Port, Username = "phonebox", ApiKey = "1-good" }] });
+            var second = await TrueNasMonitor.TestTypedAsync(new TrueNasServer { Name = "NAS", Host = "127.0.0.1", Port = nas.Port, Username = "phonebox", Fingerprint = nas.Fingerprint }, saved, CancellationToken.None);
+            Assert.Equal("config", second.ErrorKind);
+        }
         // a name that resolves to an address on the internet: refused before anything is sent
         var r = await TrueNasMonitor.TestAsync(new TrueNasServer { Host = "nas.example", Port = 1, Username = "u", ApiKey = "k" }, CancellationToken.None,
             (_, _) => Task.FromResult(new[] { IPAddress.Parse("93.184.216.34") }));
@@ -352,7 +360,7 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal("role", (await TrueNasMonitor.TestAsync(S("1-good"), CancellationToken.None)).ErrorKind);
         var noKey = S("1-good");
         noKey.ApiKey = null;
-        Assert.Equal("auth", (await TrueNasMonitor.TestAsync(noKey, CancellationToken.None)).ErrorKind); // no key at all
+        Assert.Equal("config", (await TrueNasMonitor.TestAsync(noKey, CancellationToken.None)).ErrorKind); // no key at all: enter it
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(new TrueNasServer { Host = "127.0.0.1", Port = nas.Port, ApiKey = "1-good", Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(null, CancellationToken.None)).ErrorKind);
     }

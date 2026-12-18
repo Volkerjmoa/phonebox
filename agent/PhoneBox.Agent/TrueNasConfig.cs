@@ -31,7 +31,7 @@ public sealed class TrueNasServer
     public string? Fingerprint { get; set; }
 }
 
-/// <summary>TrueNAS servers (Settings › Connections › TrueNAS). Off by default.</summary>
+/// <summary>TrueNAS servers (Settings › General › TrueNAS servers). Off by default.</summary>
 public sealed class TrueNasConfig
 {
     /// <summary>A handful is plenty; every server shown is its own connection.</summary>

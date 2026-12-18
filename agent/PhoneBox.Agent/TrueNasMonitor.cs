@@ -352,7 +352,7 @@ internal sealed class TrueNasRpc : IAsyncDisposable
     private async Task ReadLoopAsync()
     {
         var buffer = new byte[64 * 1024];
-        using var message = new MemoryStream();
+        var message = new MemoryStream();
         try
         {
             while (_ws.State == WebSocketState.Open && !_stop.IsCancellationRequested)
@@ -363,12 +363,15 @@ internal sealed class TrueNasRpc : IAsyncDisposable
                 message.Write(buffer, 0, r.Count);
                 if (!r.EndOfMessage) continue;
                 Dispatch(message.GetBuffer().AsSpan(0, (int)message.Length));
-                message.SetLength(0);
+                // a big answer (a pool list, up to 8 MB) is not kept for the rest of the connection
+                if (message.Capacity > 1024 * 1024) { message.Dispose(); message = new MemoryStream(); }
+                else message.SetLength(0);
             }
         }
         catch (Exception) { /* the connection was lost or closed */ }
         finally
         {
+            message.Dispose();
             foreach (var (_, tcs) in _pending) tcs.TrySetException(new TrueNasFailure("other"));
         }
     }
@@ -413,12 +416,13 @@ internal sealed class TrueNasRpc : IAsyncDisposable
 
     public async ValueTask DisposeAsync()
     {
-        _stop.Cancel();
+        // say goodbye first: cancelling a pending receive aborts the WebSocket, and an aborted one sends no close frame
         if (_ws.State == WebSocketState.Open)
         {
             using var closing = new CancellationTokenSource(TimeSpan.FromSeconds(2));
             try { await _ws.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, closing.Token); } catch (Exception) { }
         }
+        _stop.Cancel();
         try { await _reading.WaitAsync(TimeSpan.FromSeconds(2)); } catch (Exception) { }
         _ws.Dispose();
         _invoker.Dispose();
@@ -682,8 +686,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 catch (SocketException) { return new(false, "dns", null, null, null); }
                 catch (MqttFailure f) { return new(false, f.Kind, null, null, null); }
             }
-            if (s.Username is null) return new(false, "config", null, null, null);
-            if (s.ApiKey is null) return new(false, "auth", null, null, null);
+            // no key to send (none typed, or a saved one that had no pin): the page asks for it, TrueNAS refused nothing
+            if (s.Username is null || s.ApiKey is null) return new(false, "config", null, null, null);
             var trust = new TrueNasRpc.Trust();
             try
             {

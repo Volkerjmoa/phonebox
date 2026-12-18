@@ -5753,6 +5753,9 @@ function renderTrueNas() {
       let text;
       try {
         const { apiKeySet, ...sent } = p; // a typed key goes along; otherwise the agent uses the stored one, with the stored pin only
+        // another row with the same name: Save keeps neither row's key, so the test does not take one either (it asks for the key)
+        const same = (x) => String(x.name ?? '').trim().toLowerCase() === String(p.name ?? '').trim().toLowerCase();
+        if (sent.apiKey == null && rows.some((x) => x !== p && same(x))) sent.apiKey = '';
         const r = await (await fetch('/api/truenas/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) })).json();
         // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
         if (run !== testRun || !row.isConnected) return;

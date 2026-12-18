@@ -94,6 +94,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Genel bakış",
       "Pools": "Havuzlar",
       "Server name (empty = the first server)": "Sunucu adı (boş = ilk sunucu)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "de": {
@@ -144,6 +148,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Übersicht",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Servername (leer = der erste Server)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "fr": {
@@ -194,6 +202,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Vue d'ensemble",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Nom du serveur (vide = le premier serveur)"
+    },
+    "panel": {
+      "KB": "Ko",
+      "TB": "To"
     }
   },
   "es": {
@@ -244,6 +256,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Resumen",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Nombre del servidor (vacío = el primer servidor)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "it": {
@@ -272,8 +288,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Disco singolo",
       "w.truenas.errors": "Errori: {n}",
       "w.truenas.scrubbed": "Ultimo scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub in corso {pct}%",
+      "w.truenas.resilvering": "Resilver in corso {pct}%",
       "w.truenas.boot": "Pool di avvio",
       "w.truenas.err.network": "Impossibile raggiungere il server. Controlla indirizzo IP, porta HTTPS e che sia acceso.",
       "w.truenas.err.notLocal": "Questo indirizzo non è nella tua rete locale. Inserisci l'indirizzo IP locale del server.",
@@ -294,6 +310,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Panoramica",
       "Pools": "Pool",
       "Server name (empty = the first server)": "Nome del server (vuoto = il primo server)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "pt": {
@@ -322,8 +342,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Disco único",
       "w.truenas.errors": "Erros: {n}",
       "w.truenas.scrubbed": "Último scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub em curso {pct}%",
+      "w.truenas.resilvering": "Resilver em curso {pct}%",
       "w.truenas.boot": "Pool de arranque",
       "w.truenas.err.network": "Não foi possível contactar o servidor. Verifique o endereço IP, a porta HTTPS e se está ligado.",
       "w.truenas.err.notLocal": "Este endereço não está na sua rede local. Introduza o endereço IP local do servidor.",
@@ -344,6 +364,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Visão geral",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "pt-BR": {
@@ -372,8 +396,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Disco único",
       "w.truenas.errors": "Erros: {n}",
       "w.truenas.scrubbed": "Último scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub em andamento {pct}%",
+      "w.truenas.resilvering": "Resilver em andamento {pct}%",
       "w.truenas.boot": "Pool de boot",
       "w.truenas.err.network": "Não foi possível alcançar o servidor. Verifique o endereço IP, a porta HTTPS e se ele está ligado.",
       "w.truenas.err.notLocal": "Este endereço não está na sua rede local. Digite o endereço IP local do servidor.",
@@ -394,6 +418,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Visão geral",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "ro": {
@@ -422,8 +450,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Un singur disc",
       "w.truenas.errors": "Erori: {n}",
       "w.truenas.scrubbed": "Ultimul scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub în curs {pct}%",
+      "w.truenas.resilvering": "Resilver în curs {pct}%",
       "w.truenas.boot": "Pool de pornire",
       "w.truenas.err.network": "Serverul nu poate fi contactat. Verificați adresa IP, portul HTTPS și dacă este pornit.",
       "w.truenas.err.notLocal": "Această adresă nu este în rețeaua dvs. locală. Introduceți adresa IP locală a serverului.",
@@ -444,6 +472,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Prezentare generală",
       "Pools": "Pool-uri",
       "Server name (empty = the first server)": "Numele serverului (gol = primul server)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "nl": {
@@ -472,8 +504,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Enkele schijf",
       "w.truenas.errors": "Fouten: {n}",
       "w.truenas.scrubbed": "Laatste scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub bezig {pct}%",
+      "w.truenas.resilvering": "Resilver bezig {pct}%",
       "w.truenas.boot": "Opstartpool",
       "w.truenas.err.network": "De server is niet bereikbaar. Controleer het IP-adres en de HTTPS-poort, en of hij aan staat.",
       "w.truenas.err.notLocal": "Dit adres ligt niet in je lokale netwerk. Vul het lokale IP-adres van de server in.",
@@ -494,6 +526,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Overzicht",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Servernaam (leeg = de eerste server)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "pl": {
@@ -522,8 +558,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.single": "Pojedynczy dysk",
       "w.truenas.errors": "Błędy: {n}",
       "w.truenas.scrubbed": "Ostatni scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbing": "Scrub w toku {pct}%",
+      "w.truenas.resilvering": "Resilver w toku {pct}%",
       "w.truenas.boot": "Pula rozruchowa",
       "w.truenas.err.network": "Nie można połączyć się z serwerem. Sprawdź adres IP, port HTTPS i czy jest włączony.",
       "w.truenas.err.notLocal": "Ten adres nie należy do sieci lokalnej. Wpisz lokalny adres IP serwera.",
@@ -544,6 +580,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Przegląd",
       "Pools": "Pule",
       "Server name (empty = the first server)": "Nazwa serwera (puste = pierwszy serwer)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "ru": {
@@ -571,9 +611,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}, дисков: {n}",
       "w.truenas.single": "Один диск",
       "w.truenas.errors": "Ошибки: {n}",
-      "w.truenas.scrubbed": "Последний scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "Последняя проверка {when}",
+      "w.truenas.scrubbing": "Проверка {pct}%",
+      "w.truenas.resilvering": "Восстановление {pct}%",
       "w.truenas.boot": "Загрузочный пул",
       "w.truenas.err.network": "Не удалось связаться с сервером. Проверьте IP-адрес, HTTPS-порт и что сервер включён.",
       "w.truenas.err.notLocal": "Этот адрес не в вашей локальной сети. Введите локальный IP-адрес сервера.",
@@ -594,6 +634,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Обзор",
       "Pools": "Пулы",
       "Server name (empty = the first server)": "Имя сервера (пусто = первый сервер)"
+    },
+    "panel": {
+      "KB": "КБ",
+      "TB": "ТБ"
     }
   },
   "el": {
@@ -621,9 +665,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}, {n} δίσκοι",
       "w.truenas.single": "Ένας δίσκος",
       "w.truenas.errors": "Σφάλματα: {n}",
-      "w.truenas.scrubbed": "Τελευταίο scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "Τελευταίος έλεγχος {when}",
+      "w.truenas.scrubbing": "Έλεγχος {pct}%",
+      "w.truenas.resilvering": "Ανασύνθεση {pct}%",
       "w.truenas.boot": "Pool εκκίνησης",
       "w.truenas.err.network": "Ο διακομιστής δεν είναι προσβάσιμος. Ελέγξτε τη διεύθυνση IP, τη θύρα HTTPS και ότι είναι αναμμένος.",
       "w.truenas.err.notLocal": "Αυτή η διεύθυνση δεν ανήκει στο τοπικό σας δίκτυο. Εισαγάγετε την τοπική διεύθυνση IP του διακομιστή.",
@@ -644,6 +688,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Επισκόπηση",
       "Pools": "Pools",
       "Server name (empty = the first server)": "Όνομα διακομιστή (κενό = ο πρώτος διακομιστής)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "vi": {
@@ -671,9 +719,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}, {n} ổ đĩa",
       "w.truenas.single": "Một ổ đĩa",
       "w.truenas.errors": "Lỗi: {n}",
-      "w.truenas.scrubbed": "Scrub gần nhất {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "Lần kiểm tra gần nhất {when}",
+      "w.truenas.scrubbing": "Đang kiểm tra {pct}%",
+      "w.truenas.resilvering": "Đang đồng bộ lại {pct}%",
       "w.truenas.boot": "Pool khởi động",
       "w.truenas.err.network": "Không kết nối được máy chủ. Kiểm tra địa chỉ IP, cổng HTTPS và máy chủ đã bật chưa.",
       "w.truenas.err.notLocal": "Địa chỉ này không thuộc mạng cục bộ của bạn. Nhập địa chỉ IP cục bộ của máy chủ.",
@@ -694,6 +742,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Tổng quan",
       "Pools": "Pool",
       "Server name (empty = the first server)": "Tên máy chủ (để trống = máy chủ đầu tiên)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "zh": {
@@ -721,9 +773,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}，{n} 块磁盘",
       "w.truenas.single": "单块磁盘",
       "w.truenas.errors": "错误：{n}",
-      "w.truenas.scrubbed": "上次 scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "上次校验 {when}",
+      "w.truenas.scrubbing": "校验中 {pct}%",
+      "w.truenas.resilvering": "重建中 {pct}%",
       "w.truenas.boot": "启动池",
       "w.truenas.err.network": "无法连接服务器。请检查其 IP 地址、HTTPS 端口以及是否已开机。",
       "w.truenas.err.notLocal": "此地址不在你的局域网中。请输入服务器的本地 IP 地址。",
@@ -744,6 +796,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "概览",
       "Pools": "存储池",
       "Server name (empty = the first server)": "服务器名称（留空 = 第一台服务器）"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "ja": {
@@ -794,6 +850,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "概要",
       "Pools": "プール",
       "Server name (empty = the first server)": "サーバー名（空欄 = 最初のサーバー）"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "ko": {
@@ -844,6 +904,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "개요",
       "Pools": "풀",
       "Server name (empty = the first server)": "서버 이름 (비우면 = 첫 번째 서버)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "id": {
@@ -871,9 +935,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}, {n} disk",
       "w.truenas.single": "Disk tunggal",
       "w.truenas.errors": "Kesalahan: {n}",
-      "w.truenas.scrubbed": "Scrub terakhir {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "Pemeriksaan terakhir {when}",
+      "w.truenas.scrubbing": "Pemeriksaan {pct}%",
+      "w.truenas.resilvering": "Pemulihan {pct}%",
       "w.truenas.boot": "Pool boot",
       "w.truenas.err.network": "Server tidak dapat dijangkau. Periksa alamat IP, port HTTPS, dan bahwa server menyala.",
       "w.truenas.err.notLocal": "Alamat ini tidak ada di jaringan lokal Anda. Masukkan alamat IP lokal server.",
@@ -894,6 +958,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Ikhtisar",
       "Pools": "Pool",
       "Server name (empty = the first server)": "Nama server (kosong = server pertama)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "th": {
@@ -944,6 +1012,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "ภาพรวม",
       "Pools": "พูล",
       "Server name (empty = the first server)": "ชื่อเซิร์ฟเวอร์ (ว่าง = เซิร์ฟเวอร์แรก)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "uk": {
@@ -971,9 +1043,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}, дисків: {n}",
       "w.truenas.single": "Один диск",
       "w.truenas.errors": "Помилки: {n}",
-      "w.truenas.scrubbed": "Останній scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "Остання перевірка {when}",
+      "w.truenas.scrubbing": "Перевірка {pct}%",
+      "w.truenas.resilvering": "Відновлення {pct}%",
       "w.truenas.boot": "Завантажувальний пул",
       "w.truenas.err.network": "Не вдалося зв'язатися із сервером. Перевірте IP-адресу, HTTPS-порт і чи він увімкнений.",
       "w.truenas.err.notLocal": "Ця адреса не в локальній мережі. Введіть локальну IP-адресу сервера.",
@@ -994,6 +1066,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Огляд",
       "Pools": "Пули",
       "Server name (empty = the first server)": "Назва сервера (порожньо = перший сервер)"
+    },
+    "panel": {
+      "KB": "КБ",
+      "TB": "ТБ"
     }
   },
   "hi": {
@@ -1044,6 +1120,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "अवलोकन",
       "Pools": "पूल",
       "Server name (empty = the first server)": "सर्वर का नाम (खाली = पहला सर्वर)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "cs": {
@@ -1094,6 +1174,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "Přehled",
       "Pools": "Pooly",
       "Server name (empty = the first server)": "Název serveru (prázdné = první server)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "ar": {
@@ -1121,9 +1205,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}، {n} أقراص",
       "w.truenas.single": "قرص واحد",
       "w.truenas.errors": "الأخطاء: {n}",
-      "w.truenas.scrubbed": "آخر scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "آخر فحص {when}",
+      "w.truenas.scrubbing": "فحص {pct}%",
+      "w.truenas.resilvering": "إعادة بناء {pct}%",
       "w.truenas.boot": "مجمّع الإقلاع",
       "w.truenas.err.network": "تعذّر الوصول إلى الخادم. تحقق من عنوان IP ومنفذ HTTPS ومن أنه يعمل.",
       "w.truenas.err.notLocal": "هذا العنوان ليس على شبكتك المحلية. أدخل عنوان IP المحلي للخادم.",
@@ -1144,6 +1228,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "نظرة عامة",
       "Pools": "المجمّعات",
       "Server name (empty = the first server)": "اسم الخادم (فارغ = الخادم الأول)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "zh-Hant": {
@@ -1171,9 +1259,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}，{n} 顆磁碟",
       "w.truenas.single": "單顆磁碟",
       "w.truenas.errors": "錯誤：{n}",
-      "w.truenas.scrubbed": "上次 scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "上次校驗 {when}",
+      "w.truenas.scrubbing": "校驗中 {pct}%",
+      "w.truenas.resilvering": "重建中 {pct}%",
       "w.truenas.boot": "開機池",
       "w.truenas.err.network": "無法連線到伺服器。請檢查其 IP 位址、HTTPS 連接埠，以及是否已開機。",
       "w.truenas.err.notLocal": "此位址不在你的區域網路中。請輸入伺服器的本機 IP 位址。",
@@ -1194,6 +1282,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "總覽",
       "Pools": "儲存池",
       "Server name (empty = the first server)": "伺服器名稱（空白 = 第一台伺服器）"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   },
   "fa": {
@@ -1221,9 +1313,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.disks": "{layout}، {n} دیسک",
       "w.truenas.single": "یک دیسک",
       "w.truenas.errors": "خطاها: {n}",
-      "w.truenas.scrubbed": "آخرین scrub {when}",
-      "w.truenas.scrubbing": "Scrub {pct}%",
-      "w.truenas.resilvering": "Resilver {pct}%",
+      "w.truenas.scrubbed": "آخرین بررسی {when}",
+      "w.truenas.scrubbing": "بررسی {pct}%",
+      "w.truenas.resilvering": "بازسازی {pct}%",
       "w.truenas.boot": "استخر راه‌اندازی",
       "w.truenas.err.network": "دسترسی به سرور ممکن نشد. نشانی IP، درگاه HTTPS و روشن بودن آن را بررسی کنید.",
       "w.truenas.err.notLocal": "این نشانی در شبکه محلی شما نیست. نشانی IP محلی سرور را وارد کنید.",
@@ -1244,6 +1336,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "Overview": "نمای کلی",
       "Pools": "استخرها",
       "Server name (empty = the first server)": "نام سرور (خالی = اولین سرور)"
+    },
+    "panel": {
+      "KB": "KB",
+      "TB": "TB"
     }
   }
 }));

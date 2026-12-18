@@ -22,7 +22,9 @@ function size(b) {
 const pct = (used, total) => (used != null && total > 0 ? Math.max(0, Math.min(100, Math.round(used / total * 100))) : null);
 /** A pool that needs a look: not ONLINE, unhealthy or warned about. */
 const trouble = (p) => p.healthy === false || p.warning === true || (p.status && p.status !== 'ONLINE');
-const tone = (p) => (!trouble(p) ? 'ok' : p.status === 'DEGRADED' || p.warning ? 'warn' : 'err');
+/** A pool the server said nothing about (no status, no health): neither healthy nor in trouble. */
+const unknown = (p) => !p.status && p.healthy == null && p.warning == null;
+const tone = (p) => (unknown(p) ? 'unk' : !trouble(p) ? 'ok' : p.status === 'DEGRADED' || p.warning ? 'warn' : 'err');
 
 /** A ring with the used share in its middle, built element by element. */
 function ring(value, cls) {
@@ -69,7 +71,8 @@ function overview(s) {
   if (s.state !== 'connected' && !s.info) return h('div', 'kp-card tn-card', ...rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   // the boot pool counts too: a degraded boot disk needs a look as much as a data pool, also on a server with no other
-  const pools = [...(s.pools || []), ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])];
+  // a pool whose state is unknown says nothing either way: it never makes the pill say healthy
+  const pools = [...(s.pools || []), ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])].filter((p) => !unknown(p));
   if (pools.length) {
     const bad = pools.filter(trouble);
     const pill = h('div', 'tn-health ' + (bad.length ? (bad.some((p) => tone(p) === 'err') ? 'err' : 'warn') : 'ok'), h('span', 'mq-dot'),
