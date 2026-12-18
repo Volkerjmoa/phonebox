@@ -28,10 +28,10 @@ public sealed class ScreenControlTests : IDisposable
         File.Delete(_path + ".bak");
     }
 
-    private ConfigStore Store(bool control = true, bool desktop = true, string camera = "screen0001")
+    private ConfigStore Store(bool control = true, bool desktop = true, string camera = "screen0001", bool wifi = true)
     {
         File.WriteAllText(_path, $$$"""
-            {"cameras":{"desktop":{{{(desktop ? "true" : "false")}}},"desktopOverWifi":true,
+            {"cameras":{"desktop":{{{(desktop ? "true" : "false")}}},"desktopOverWifi":{{{(wifi ? "true" : "false")}}},
               "sources":[{"id":"screen0001","kind":"desktop","name":""},{"id":"cam000001","name":"Door","url":"rtsp://10.0.0.3/a"}]},
              "pages":[{"id":"p","title":"P","widgets":[
                {"id":"s","type":"camera","x":0,"y":0,"w":4,"h":3,"options":{"camera":"{{{camera}}}","control":{{{(control ? "true" : "false")}}}}},
@@ -60,18 +60,6 @@ public sealed class ScreenControlTests : IDisposable
     }
 
     [Fact]
-    public void XrandrMonitorsAreRead()
-    {
-        var found = DisplayLayout.ParseXrandr("""
-            Monitors: 2
-             0: +HDMI-1 1920/527x1080/296+2560+0  HDMI-1
-             1: +*DP-1 2560/597x1440/336+0+0  DP-1
-            """);
-        Assert.Equal([new DisplayRect(0, 0, 2560, 1440), new DisplayRect(2560, 0, 1920, 1080)], found);
-        Assert.Empty(DisplayLayout.ParseXrandr("Monitors: 0\n"));
-    }
-
-    [Fact]
     public void ATouchPointsAtThatSpotOfTheDisplayShown()
     {
         TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, 0.25, 1));
@@ -88,25 +76,114 @@ public sealed class ScreenControlTests : IDisposable
     }
 
     [Fact]
-    public void NoMoveForADisplayThatIsGoneOrANumberThatIsNot()
+    public void ADisplayThatIsGoneIsReadOnTheWholeDesktopLikeItsPicture()
     {
         TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, 0.5, 3));
+        TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, 0.5, 0));
+        Assert.Equal(2, _calls.Count);
+        Assert.Equal(_calls[1], _calls[0]);
+    }
+
+    [Fact]
+    public void NoMoveForANumberThatIsNotOrWithNoDisplayLeft()
+    {
         TrackpadHandler.Execute(new TrackpadPayload("moveto", null, double.NaN, 0.5, 1));
         TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, null, 1));
         DisplayLayout.Fake = () => [];
         TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, 0.5, 0));
+        TrackpadHandler.Execute(new TrackpadPayload("moveto", null, 0.5, 0.5, 3));
         Assert.Empty(_calls);
     }
 
     [Fact]
     public void OnlyACameraOnTheDesktopWithItsSwitchControlsTheComputer()
     {
-        Assert.True(TrackpadHandler.IsAllowed(Store().Get()));
-        Assert.False(TrackpadHandler.IsAllowed(Store(control: false).Get()));
+        Assert.True(TrackpadHandler.IsAllowed(Store().Get(), CameraRoute.Usb));
+        Assert.False(TrackpadHandler.IsAllowed(Store(control: false).Get(), CameraRoute.Usb));
         // the screen switch off: nothing on show, nothing to control
-        Assert.False(TrackpadHandler.IsAllowed(Store(desktop: false).Get()));
+        Assert.False(TrackpadHandler.IsAllowed(Store(desktop: false).Get(), CameraRoute.Usb));
         // an IP camera is not this computer
-        Assert.False(TrackpadHandler.IsAllowed(Store(camera: "cam000001").Get()));
+        Assert.False(TrackpadHandler.IsAllowed(Store(camera: "cam000001").Get(), CameraRoute.Usb));
+    }
+
+    [Fact]
+    public async Task TheScreensWifiSwitchAppliesToControlToo()
+    {
+        var typing = Typing(Store(wifi: false));
+        typing.ReadClipboard = () => ("secret", false);
+        Assert.Equal(403, typing.CopyFromComputer(null, "p/s", CameraRoute.Wifi).Status);
+        Assert.Equal(403, (await typing.TypeAsync(null, "p/s", "x", default, CameraRoute.Wifi)).Status);
+        Assert.Equal(403, (await typing.PressAsync(null, "p/s", "enter", null, default, CameraRoute.Wifi)).Status);
+        Assert.Equal(403, (await typing.PasteAsync(null, "p/s", "x", default, CameraRoute.Wifi)).Status);
+        Assert.False(TrackpadHandler.IsAllowed(Store(wifi: false).Get(), CameraRoute.Wifi));
+        Assert.Empty(_typed);
+        // the cable still controls it
+        Assert.Equal(200, typing.CopyFromComputer(null, "p/s", CameraRoute.Usb).Status);
+        Assert.True(TrackpadHandler.IsAllowed(Store(wifi: false).Get(), CameraRoute.Usb));
+    }
+
+    [Fact]
+    public void APasswordManagersCopyStaysOnTheComputer()
+    {
+        var typing = Typing(Store());
+        typing.ReadClipboard = () => ("", true);
+        var (status, text, error) = typing.CopyFromComputer(null, "p/s", CameraRoute.Usb);
+        Assert.Equal(403, status);
+        Assert.Null(text);
+        Assert.Contains("private", error);
+    }
+
+    [Fact]
+    public void TheVideoNeedsTheControlOptionAndThePicturesRules()
+    {
+        // each store is written to the same file, so each is made only when its turn comes
+        foreach (var (make, route, status) in new (Func<ConfigStore>, CameraRoute, int)[] {
+            (() => Store(), CameraRoute.Usb, 200), (() => Store(control: false), CameraRoute.Usb, 403),
+            (() => Store(wifi: false), CameraRoute.Wifi, 403), (() => Store(desktop: false), CameraRoute.Usb, 403) })
+        {
+            var store = make();
+            using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+                () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+            Assert.Equal(status, new ScreenVideo(store, feeds, NullLogger<ScreenVideo>.Instance).Allowed(null, "p/s", route).Status);
+        }
+    }
+
+    [Fact]
+    public async Task AnEncoderProbeThatFoundNothingIsTriedAgainLater()
+    {
+        var store = Store();
+        using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+            () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        long now = 0;
+        var probes = 0;
+        var works = false;
+        var video = new ScreenVideo(store, feeds, NullLogger<ScreenVideo>.Instance)
+        {
+            Probe = (_, _) => { Interlocked.Increment(ref probes); return works; },
+            Now = () => now,
+        };
+        Assert.Null(await video.Encoder("ffmpeg"));
+        var tried = probes;
+        Assert.Null(await video.Encoder("ffmpeg")); // remembered for a while: no probe on every request
+        Assert.Equal(tried, probes);
+        works = true;
+        now += ScreenVideo.RetryProbeMs;
+        Assert.NotNull(await video.Encoder("ffmpeg"));
+        Assert.True(probes > tried);
+    }
+
+    [Fact]
+    public async Task NoCaptureStartsOnceTheScreenMayNoLongerBeShown()
+    {
+        var store = Store(desktop: false);
+        using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+            () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        var video = new ScreenVideo(store, feeds, NullLogger<ScreenVideo>.Instance);
+        var res = new Microsoft.AspNetCore.Http.DefaultHttpContext().Response;
+        // a program that does not exist: starting it would throw, so Refused means nothing was launched
+        var ran = await video.Run(Path.Combine(Path.GetTempPath(), "no-such-ffmpeg-" + Guid.NewGuid().ToString("N") + ".exe"),
+            [], res, null, "p/s", CameraRoute.Usb, default);
+        Assert.Equal(ScreenVideo.Ran.Refused, ran);
     }
 
     [Fact]
@@ -193,7 +270,7 @@ public sealed class ScreenControlTests : IDisposable
     {
         var clipboard = "from the computer";
         var typing = Typing(Store());
-        typing.ReadClipboard = () => clipboard;
+        typing.ReadClipboard = () => (clipboard, false);
         typing.WriteClipboard = text => clipboard = text;
         Assert.Equal((200, "from the computer", (string?)null), typing.CopyFromComputer(null, "p/s"));
         Assert.Equal((200, (string?)null), await typing.PasteAsync(null, "p/s", "from the phone\nline two", default));
@@ -248,5 +325,30 @@ public sealed class ScreenControlTests : IDisposable
         public string? LastError => null;
         public bool Disposed;
         public void Dispose() => Disposed = true;
+    }
+}
+
+[Collection("Macro recorders")] // Clipboard.TestBackend is static, like in ClipboardHistoryTests
+public sealed class ScreenClipboardTests
+{
+    private sealed class Recorder : Clipboard.IBackend
+    {
+        public bool? Sensitive;
+        public string? Get() => "";
+        public void Set(string text, bool sensitive) => Sensitive = sensitive;
+    }
+
+    [Fact]
+    public void ThePhonesTextIsPutOnTheClipboardAsSensitive()
+    {
+        var clip = new Recorder();
+        Clipboard.TestBackend = clip;
+        try
+        {
+            new Dictation(new ConfigStore(Path.Combine(Path.GetTempPath(), "pb-" + Guid.NewGuid().ToString("N") + ".json")),
+                NullLogger<Dictation>.Instance).WriteClipboard("a password");
+            Assert.True(clip.Sensitive);
+        }
+        finally { Clipboard.TestBackend = null; }
     }
 }

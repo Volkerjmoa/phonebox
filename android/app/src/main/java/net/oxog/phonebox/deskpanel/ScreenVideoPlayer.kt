@@ -39,12 +39,15 @@ internal class ScreenVideoPlayer(
 
     fun start() = thread.start()
 
-    /** Waits for the decoder to let go of the surface, which may be about to go away. */
+    /**
+     * Never blocks the caller (the main thread): closing a TLS stream can wait on the network, so it is closed on a thread
+     * of its own, and the decoder ends by itself. A surface that goes away before that only makes the decoder fail, which
+     * ends it the same way.
+     */
     fun stop() {
         stopped = true
-        try { input?.close() } catch (_: Exception) {}
         thread.interrupt()
-        if (Thread.currentThread() !== thread) try { thread.join(1500) } catch (_: InterruptedException) {}
+        Thread({ try { input?.close() } catch (_: Exception) {} }, "screen-video-stop").start()
     }
 
     private fun run() {

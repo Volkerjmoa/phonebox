@@ -13,9 +13,9 @@ public static class TrackpadHandler
     /// <summary>The multi-finger gestures the phone sends: <c>swipe3up</c>, <c>swipe4left</c>, <c>spread</c>, <c>pinch</c>.</summary>
     internal static readonly Regex GestureName = new("^(?:swipe(?<n>[34])(?<dir>up|down|left|right)|(?<pinch>spread|pinch))$", RegexOptions.Compiled);
 
-    /// <summary>A Trackpad widget with "control" on, or a Camera widget that controls this computer's screen.</summary>
-    public static bool IsAllowed(AgentConfig config) =>
-        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true) || CameraFeeds.AnyControls(config);
+    /// <summary>A Trackpad widget with "control" on, or a Camera widget that controls this computer's screen on this route.</summary>
+    public static bool IsAllowed(AgentConfig config, CameraRoute route) =>
+        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true) || CameraFeeds.AnyControls(config, route);
 
     private static volatile bool _executionErrorLogged;
 
@@ -27,10 +27,10 @@ public static class TrackpadHandler
         log?.LogWarning(ex, "Trackpad execution failed");
     }
 
-    public static void ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null)
+    public static void ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null, CameraRoute route = CameraRoute.Local)
     {
         var snapshot = config.Get();
-        if (!IsAllowed(snapshot))
+        if (!IsAllowed(snapshot, route))
         {
             log?.LogDebug("Trackpad payload ignored: widget not enabled with control=true");
             return;
@@ -78,7 +78,8 @@ public static class TrackpadHandler
                 // the spot touched on the Camera widget's picture of the screen: dx and dy from 0 to 1 across display delta
                 if (msg.Dx is not { } x || msg.Dy is not { } y || !double.IsFinite(x) || !double.IsFinite(y)) break;
                 var display = msg.Delta is { } d && double.IsFinite(d) ? (int)Math.Clamp(Math.Round(d), 0, 64) : 0;
-                if (DisplayLayout.Area(display) is not { } area) break;
+                // an unplugged display: the picture is then the whole desktop, so the spot is read on it too
+                if ((DisplayLayout.Area(display) ?? DisplayLayout.Area(0)) is not { } area) break;
                 var (px, py) = DisplayLayout.Point(area, x, y);
                 KeySender.MouseMoveTo(px, py);
                 break;
@@ -128,7 +129,7 @@ public static class TrackpadHandler
     private static volatile bool _leftButtonDown;
 
     public static async Task HandleWebSocketAsync(WebSocket ws, ConfigStore config, ILogger? log, CancellationToken ct,
-        Func<bool>? stillAuthorized = null)
+        Func<bool>? stillAuthorized = null, CameraRoute route = CameraRoute.Local)
     {
         if (stillAuthorized is not null && !stillAuthorized())
         {
@@ -198,7 +199,7 @@ public static class TrackpadHandler
                 {
                     try
                     {
-                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log);
+                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route);
                     }
                     catch (Exception ex)
                     {
@@ -229,13 +230,14 @@ public static class TrackpadHandler
 
     public static Task HandleEndpoint(HttpContext ctx) => HandleEndpoint(ctx, stillAuthorized: null, stopping: CancellationToken.None);
 
-    public static async Task HandleEndpoint(HttpContext ctx, Func<bool>? stillAuthorized, CancellationToken stopping = default)
+    public static async Task HandleEndpoint(HttpContext ctx, Func<bool>? stillAuthorized, CancellationToken stopping = default,
+        CameraRoute route = CameraRoute.Local)
     {
         var config = ctx.RequestServices?.GetService<ConfigStore>();
         var log = ctx.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("PhoneBox.Agent.Trackpad");
 
         // Fail closed: ConfigStore is required, the widget must be enabled with control=true, and the caller must still be authorized
-        if (config is null || !IsAllowed(config.Get()) || (stillAuthorized is not null && !stillAuthorized()))
+        if (config is null || !IsAllowed(config.Get(), route) || (stillAuthorized is not null && !stillAuthorized()))
         {
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -247,7 +249,7 @@ public static class TrackpadHandler
             {
                 using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, stopping);
-                await HandleWebSocketAsync(ws, config, log, linked.Token, stillAuthorized);
+                await HandleWebSocketAsync(ws, config, log, linked.Token, stillAuthorized, route);
             }
             catch (OperationCanceledException) { }
             catch (WebSocketException ex)
@@ -274,7 +276,7 @@ public static class TrackpadHandler
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
-                ProcessPayload(mem.ToArray(), config, log);
+                ProcessPayload(mem.ToArray(), config, log, route);
             }
             ctx.Response.StatusCode = StatusCodes.Status200OK;
             return;

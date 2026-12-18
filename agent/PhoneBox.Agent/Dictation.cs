@@ -21,8 +21,9 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     internal Func<string, CancellationToken, bool> TypeText { get; set; } = KeySender.TryTypeText;
     internal Func<List<string>, bool> SendCombo { get; set; } = KeySender.SendCombo;
     internal Func<FocusedApp?> Focused { get; set; } = AppConsole.FocusedNow;
-    internal Func<string> ReadClipboard { get; set; } = Clipboard.GetText;
-    internal Action<string> WriteClipboard { get; set; } = text => Clipboard.SetText(text);
+    internal Func<(string Text, bool Private)> ReadClipboard { get; set; } = Clipboard.GetShareableText;
+    // sensitive: the phone's text is pasted, not kept (Win+V history, the cloud clipboard and clipboard managers skip it)
+    internal Action<string> WriteClipboard { get; set; } = text => Clipboard.SetText(text, sensitive: true);
 
     /// <summary>The most text the clipboard carries either way: a long document, not a whole log.</summary>
     public const int MaxClipboard = 100_000;
@@ -73,16 +74,17 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     }
 
     // the dictation widget with its switch on, or a Camera widget that controls this computer's screen
-    private (WidgetConfig W, bool Screen)? Typer(string? deviceId, string? widget)
+    private (WidgetConfig W, bool Screen)? Typer(string? deviceId, string? widget, CameraRoute route)
     {
         var cfg = config.Get();
         if (PanelWidgets.Find(cfg, deviceId, widget, WidgetType) is { } d) return d.Bool("control") == true ? (d, false) : null;
-        return PanelWidgets.Find(cfg, deviceId, widget, CameraFeeds.WidgetType) is { } c && CameraFeeds.Controls(cfg, c) ? (c, true) : null;
+        return PanelWidgets.Find(cfg, deviceId, widget, CameraFeeds.WidgetType) is { } c && CameraFeeds.Controls(cfg, c, route) ? (c, true) : null;
     }
 
-    public async Task<(int Status, string? Error)> TypeAsync(string? deviceId, string? widget, string? text, CancellationToken ct)
+    public async Task<(int Status, string? Error)> TypeAsync(string? deviceId, string? widget, string? text, CancellationToken ct,
+        CameraRoute route = CameraRoute.Local)
     {
-        if (Typer(deviceId, widget) is not var (_, screen)) return Off;
+        if (Typer(deviceId, widget, route) is not var (_, screen)) return Off;
         if ((text ?? "").Length > MaxChars * 2) return (413, "the text is too long"); // the phone keeps to MaxChars
         var line = screen ? Raw(text) : Clean(text);
         if (line.Length == 0) return (400, "nothing to type");
@@ -92,7 +94,7 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
         try
         {
             // the switch can be turned off while this waited for the previous text: decide with the settings of now
-            if (Typer(deviceId, widget) is not var (w, nowScreen) || nowScreen != screen) return (403, "typing was turned off");
+            if (Typer(deviceId, widget, route) is not var (w, nowScreen) || nowScreen != screen) return (403, "typing was turned off");
             // and the app in front too: an administrator window may have come to the front meanwhile
             if (Refused() is { } refusedNow) return refusedNow;
             var enter = !screen && w.Bool("enter") == true;
@@ -116,16 +118,17 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     /// One key from the widget's key row, with the modifiers held for it, behind the same switch as the text. It waits
     /// for a text still being typed, so a Backspace or Enter right after Send lands after that text, not inside it.
     /// </summary>
-    public async Task<(int Status, string? Error)> PressAsync(string? deviceId, string? widget, string? key, string? mods, CancellationToken ct)
+    public async Task<(int Status, string? Error)> PressAsync(string? deviceId, string? widget, string? key, string? mods, CancellationToken ct,
+        CameraRoute route = CameraRoute.Local)
     {
-        if (Typer(deviceId, widget) is not var (_, screen)) return Off;
+        if (Typer(deviceId, widget, route) is not var (_, screen)) return Off;
         if (Combo(key, mods, screen) is not { } combo) return (400, "not a key the dictation widget can press");
         if (Refused() is { } refused) return refused;
 
         if (!await _typing.WaitAsync(TimeSpan.FromSeconds(2), ct)) return (429, "still typing the previous text");
         try
         {
-            if (Typer(deviceId, widget) is not var (_, nowScreen) || nowScreen != screen) return (403, "typing was turned off");
+            if (Typer(deviceId, widget, route) is not var (_, nowScreen) || nowScreen != screen) return (403, "typing was turned off");
             if (Refused() is { } refusedNow) return refusedNow;
             ct.ThrowIfCancellationRequested();
             return SendCombo(combo) ? (200, null) : (500, "the computer refused the key");
@@ -139,12 +142,14 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     }
 
     /// <summary>The computer's clipboard text, for the screen's own keyboard only: the dictation widget never reads it.</summary>
-    public (int Status, string? Text, string? Error) CopyFromComputer(string? deviceId, string? widget)
+    public (int Status, string? Text, string? Error) CopyFromComputer(string? deviceId, string? widget, CameraRoute route = CameraRoute.Local)
     {
-        if (Typer(deviceId, widget) is not (_, true)) return (403, null, ScreenOnly);
+        if (Typer(deviceId, widget, route) is not (_, true)) return (403, null, ScreenOnly);
         try
         {
-            var text = ReadClipboard();
+            var (text, hidden) = ReadClipboard();
+            // a password manager's copy stays on this computer, as clipboard history leaves it out
+            if (hidden) return (403, null, "the copied text is marked private (a password manager's), so it stays on the computer");
             return (200, text.Length > MaxClipboard ? text[..MaxClipboard] : text, null);
         }
         catch (Exception ex)
@@ -155,9 +160,10 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
     }
 
     /// <summary>The phone's text onto the computer's clipboard, then pasted where the computer's cursor is.</summary>
-    public async Task<(int Status, string? Error)> PasteAsync(string? deviceId, string? widget, string? text, CancellationToken ct)
+    public async Task<(int Status, string? Error)> PasteAsync(string? deviceId, string? widget, string? text, CancellationToken ct,
+        CameraRoute route = CameraRoute.Local)
     {
-        if (Typer(deviceId, widget) is not (_, true)) return (403, ScreenOnly);
+        if (Typer(deviceId, widget, route) is not (_, true)) return (403, ScreenOnly);
         if (string.IsNullOrEmpty(text)) return (400, "nothing to paste");
         if (text.Length > MaxClipboard) return (413, "the text is too long");
         if (Refused() is { } refused) return refused;
@@ -165,7 +171,7 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
         if (!await _typing.WaitAsync(TimeSpan.FromSeconds(2), ct)) return (429, "still typing the previous text");
         try
         {
-            if (Typer(deviceId, widget) is not (_, true)) return (403, "typing was turned off");
+            if (Typer(deviceId, widget, route) is not (_, true)) return (403, "typing was turned off");
             ct.ThrowIfCancellationRequested();
             WriteClipboard(text);
             // Cmd on a Mac: KeySender sends "win" as Cmd there

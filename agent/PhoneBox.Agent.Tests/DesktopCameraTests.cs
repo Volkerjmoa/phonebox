@@ -259,7 +259,7 @@ public sealed class DesktopCameraTests : IDisposable
         Assert.Equal(["-f", "gdigrab", "-framerate", "7"], args[(input - 4)..input]);
         Assert.DoesNotContain("rtsp://ignored/a", args);
         Assert.DoesNotContain("-rtsp_transport", args);
-        Assert.Contains("fps=7,scale='min(1920,iw)':-2", args);
+        Assert.Contains("fps=7,scale='min(1280,iw)':-2", args);
         Assert.Equal("pipe:1", args[^1]);
         // an RTSP camera keeps its own input, and rtsps stays on TCP
         var rtsp = CameraFeeds.Arguments(new CameraSource { Url = "rtsps://10.0.0.3/a", Transport = "udp", Fps = 30 });

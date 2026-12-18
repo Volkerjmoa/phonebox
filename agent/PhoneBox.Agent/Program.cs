@@ -416,6 +416,13 @@ app.UseWebSockets();
 app.UseRouting();
 app.Use(gate.InvokeAsync);
 
+// How a phone's request came: the screen's Wi-Fi switch applies to everything a Camera widget does with the screen
+CameraRoute RouteOf(HttpRequest req)
+{
+    var port = req.HttpContext.Connection.LocalPort;
+    return CameraFeeds.RouteOf(port, usb.Port, Port, port == usb.Port ? usb.SerialsOf(req.Headers.Authorization) : []);
+}
+
 app.Map("/api/trackpad", (HttpContext ctx, IHostApplicationLifetime life) =>
 {
     var (port, https, method, path, origin, auth, deviceId) = (
@@ -423,7 +430,7 @@ app.Map("/api/trackpad", (HttpContext ctx, IHostApplicationLifetime life) =>
         ctx.Request.Headers.Origin.ToString(), ctx.Request.Headers.Authorization.ToString(),
         ctx.Request.Headers["X-PhoneBox-Device"].ToString());
     bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, deviceId);
-    return TrackpadHandler.HandleEndpoint(ctx, StillAuthorized, life.ApplicationStopping);
+    return TrackpadHandler.HandleEndpoint(ctx, StillAuthorized, life.ApplicationStopping, RouteOf(ctx.Request));
 });
 
 // ---------------------------------------------------------------- Wi-Fi pairing (local / USB only)
@@ -994,12 +1001,13 @@ app.MapGet("/api/camera", (string? widget, string? fresh, string? screen, int? d
     return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
 });
 // The screen as live H.264 for the enlarged picture of a Camera widget that controls it, under the rules of /api/camera
-app.MapGet("/api/camera/video", async (string? widget, int? display, int? quality, HttpRequest req, HttpResponse res, ScreenVideo video, CancellationToken ct) =>
+app.MapGet("/api/camera/video", async (string? widget, string? screen, int? display, int? quality, HttpRequest req, HttpResponse res,
+    ScreenVideo video, CancellationToken ct) =>
 {
-    var port = req.HttpContext.Connection.LocalPort;
-    var route = CameraFeeds.RouteOf(port, usb.Port, Port, port == usb.Port ? usb.SerialsOf(req.Headers.Authorization) : []);
+    var route = RouteOf(req);
     var device = req.Headers["X-PhoneBox-Device"].ToString();
-    var (status, state) = video.Allowed(device, widget, route);
+    // like the pictures: only a panel that shows the Screen sign is sent the screen
+    var (status, state) = screen is "1" ? video.Allowed(device, widget, route) : (409, "screen-changed");
     if (status != 200) { res.StatusCode = status; await res.WriteAsJsonAsync(new { state }, ct); return; }
     await video.Stream(res, device, widget, route, Math.Max(display ?? 0, 0), Math.Clamp(quality ?? 0, 0, ScreenVideo.Levels.Length - 1), ct);
 });
@@ -1007,8 +1015,7 @@ app.MapGet("/api/camera/video", async (string? widget, int? display, int? qualit
 app.MapGet("/api/camera/displays", (string? widget, HttpRequest req, ConfigStore cfg) =>
 {
     var c = cfg.Get();
-    var w = PanelWidgets.Find(c, req.Headers["X-PhoneBox-Device"].ToString(), widget, CameraFeeds.WidgetType);
-    if (w is null || !c.Cameras.Desktop || c.Cameras.Sources.FirstOrDefault(s => s.Id == w.Str("camera")) is not { Kind: CameraFeeds.DesktopKind })
+    if (!CameraFeeds.Controls(c, PanelWidgets.Find(c, req.Headers["X-PhoneBox-Device"].ToString(), widget, CameraFeeds.WidgetType), RouteOf(req)))
         return Results.NotFound();
     return Results.Json(new { displays = DisplayLayout.All().Select(d => new { w = d.Width, h = d.Height }) });
 });
@@ -1195,19 +1202,19 @@ app.MapPost("/api/dictate", async (string? widget, string? text, string? key, st
 {
     var device = req.Headers["X-PhoneBox-Device"].ToString();
     var (status, error) = key is null
-        ? await dictation.TypeAsync(device, widget, text, ct)
-        : await dictation.PressAsync(device, widget, key, mods, ct);
+        ? await dictation.TypeAsync(device, widget, text, ct, RouteOf(req))
+        : await dictation.PressAsync(device, widget, key, mods, ct, RouteOf(req));
     return error is null ? Results.Ok(new { ok = true }) : Results.Json(new { error }, statusCode: status);
 });
 // A Camera widget that controls this computer's screen: the computer's clipboard text, or the phone's pasted here
 app.MapGet("/api/dictate/clipboard", (string? widget, HttpRequest req, Dictation dictation) =>
 {
-    var (status, text, error) = dictation.CopyFromComputer(req.Headers["X-PhoneBox-Device"].ToString(), widget);
+    var (status, text, error) = dictation.CopyFromComputer(req.Headers["X-PhoneBox-Device"].ToString(), widget, RouteOf(req));
     return error is null ? Results.Json(new { text }) : Results.Json(new { error }, statusCode: status);
 });
 app.MapPost("/api/dictate/clipboard", async (string? widget, ClipboardPaste body, HttpRequest req, Dictation dictation, CancellationToken ct) =>
 {
-    var (status, error) = await dictation.PasteAsync(req.Headers["X-PhoneBox-Device"].ToString(), widget, body.Text, ct);
+    var (status, error) = await dictation.PasteAsync(req.Headers["X-PhoneBox-Device"].ToString(), widget, body.Text, ct, RouteOf(req));
     return error is null ? Results.Ok(new { ok = true }) : Results.Json(new { error }, statusCode: status);
 });
 

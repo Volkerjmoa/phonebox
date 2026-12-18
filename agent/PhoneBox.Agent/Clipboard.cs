@@ -28,6 +28,19 @@ public static class Clipboard
     /// <summary>The text on the clipboard; empty when it holds something else (a picture, files) or nothing.</summary>
     public static string GetText() => (TestBackend is { } t ? t.Get() : Read()) ?? "";
 
+    /// <summary>The clipboard's text for sending off this computer: Private when the app that copied it (a password
+    /// manager) marked it to be kept out of clipboard history, as <see cref="ClipboardHistory"/> leaves it out.</summary>
+    public static (string Text, bool Private) GetShareableText()
+    {
+        if (TestBackend is { } t) return (t.Get() ?? "", false);
+#if WINDOWS
+        var (text, marked) = OnStaThread(ClipboardHistory.ReadUnmarked);
+        return (marked ? "" : text ?? "", marked);
+#else
+        return (GetText(), false);
+#endif
+    }
+
     /// <summary>
     /// Replaces what is on the clipboard with the text. Throws when no clipboard tool is available. With
     /// <paramref name="sensitive"/> (a token, an address typed by a paste: step) Windows is told to keep it out of its

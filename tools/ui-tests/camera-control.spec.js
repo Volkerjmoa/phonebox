@@ -22,6 +22,11 @@ async function control(page, { width = 780, height = 360 } = {}) {
       const g = (input, init) => {
         const url = typeof input === 'string' ? input : input.url;
         if (url.includes('/dictate/clipboard') && init?.method === 'POST') window.__pasted.push(JSON.parse(init.body).text);
+        else if (url.includes('/dictate?') && init?.method === 'POST') {
+          (window.__typed ||= []).push(decodeURIComponent(url.replace(/^.*\/dictate\?[^&]*&/, '')));
+          // a slow computer: the next text waits its turn
+          if (window.__slow) return new Promise((done) => setTimeout(done, window.__slow)).then(() => f(input, init));
+        }
         return f(input, init);
       };
       g.__ctl = true;
@@ -123,4 +128,60 @@ test('two fingers moving together scroll the computer\'s page smoothly, and keep
   await expect.poll(async () => (await page.evaluate(() => window.__pad)).filter((m) => m.type === 'scroll').length)
     .toBeGreaterThan(during.length);
   expect((await page.evaluate(() => window.__pad)).some((m) => m.type === 'hscroll' || m.type === 'click' || m.type === 'rightClick')).toBe(false);
+});
+
+// what the phone's keyboard leaves in the hidden field, as an input event
+async function keyboard(view, value) {
+  await view.locator('textarea.cam-type').evaluate((f, value) => {
+    f.value = value;
+    f.dispatchEvent(new Event('input', { bubbles: true }));
+  }, value);
+}
+
+test('a keyboard swapping one emoji for another sends one backspace and the new emoji', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  await keyboard(view, '  hi \u{1F600}');
+  await keyboard(view, '  hi \u{1F601}');
+  await expect.poll(() => page.evaluate(() => window.__typed)).toEqual(['text=hi \u{1F600}', 'key=backspace', 'text=\u{1F601}']);
+});
+
+test('text still waiting for the computer is dropped when the view closes', async ({ page }) => {
+  const view = await control(page);
+  await view.getByRole('button', { name: 'Keyboard' }).click();
+  await page.evaluate(() => { window.__slow = 400; });
+  await keyboard(view, '  a');
+  await keyboard(view, '  ab');
+  await keyboard(view, '  abc');
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.cam-big')).toHaveCount(0);
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => window.__typed)).toEqual(['text=a']);
+});
+
+test('without the app, a click waits for the move before it while the socket is still down', async ({ page }) => {
+  await page.goto('/panel/');
+  const seen = await page.evaluate(async () => {
+    const seen = [];
+    const f = window.fetch;
+    window.fetch = async (input, init) => {
+      if (String(input).endsWith('/api/trackpad')) {
+        const { type } = JSON.parse(init.body);
+        seen.push('start ' + type);
+        // a slow first POST: the click must not overtake it
+        await new Promise((done) => setTimeout(done, type === 'moveto' ? 300 : 0));
+        seen.push('end ' + type);
+        return new Response('{}');
+      }
+      return f(input, init);
+    };
+    const { trackpadLink } = await import('/panel/widgets/trackpad-link.js');
+    const link = trackpadLink();
+    link.send({ type: 'moveto', dx: 0.5, dy: 0.5, delta: 0 });
+    link.send({ type: 'click' });
+    await new Promise((done) => setTimeout(done, 800));
+    link.close();
+    return seen;
+  });
+  expect(seen).toEqual(['start moveto', 'end moveto', 'start click', 'end click']);
 });

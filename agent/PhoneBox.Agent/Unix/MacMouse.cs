@@ -36,7 +36,6 @@ internal static class MacMouse
     [DllImport(CoreGraphics)] private static extern void CGEventPost(uint tap, nint ev);
     [DllImport(CoreGraphics)] private static extern int CGGetActiveDisplayList(uint max, [Out] uint[] displays, out uint count);
     [DllImport(CoreGraphics)] private static extern CGRect CGDisplayBounds(uint display);
-    [DllImport(CoreGraphics)] private static extern uint CGMainDisplayID();
     [DllImport(CoreFoundation)] private static extern void CFRelease(nint value);
     [DllImport(ApplicationServices)] private static extern byte AXIsProcessTrusted();
 
@@ -62,35 +61,6 @@ internal static class MacMouse
                 CGEventSetIntegerValueField(e, FieldDeltaY, (long)Math.Round(ny - y));
             });
         }
-    }
-
-    /// <summary>Moves the pointer to a point of the desktop, or drags there while the button is held down.</summary>
-    public static void MoveTo(int x, int y)
-    {
-        lock (Gate)
-        {
-            Require();
-            var (ox, oy) = Location();
-            var (nx, ny) = Clamp(x, y, Displays());
-            var ev = CGEventCreateMouseEvent(0, _leftDown ? LeftDragged : Moved, new CGPoint { X = nx, Y = ny }, ButtonLeft);
-            Post(ev, e =>
-            {
-                CGEventSetIntegerValueField(e, FieldDeltaX, (long)Math.Round(nx - ox));
-                CGEventSetIntegerValueField(e, FieldDeltaY, (long)Math.Round(ny - oy));
-            });
-        }
-    }
-
-    public static List<DisplayRect> DisplayRects()
-    {
-        var ids = new uint[16];
-        if (CGGetActiveDisplayList((uint)ids.Length, ids, out var count) != 0) return [];
-        var main = CGMainDisplayID();
-        return DisplayLayout.Order(ids.Take((int)Math.Min(count, (uint)ids.Length)).Select(id =>
-        {
-            var r = CGDisplayBounds(id);
-            return (new DisplayRect((int)r.X, (int)r.Y, (int)r.Width, (int)r.Height), id == main);
-        }));
     }
 
     public static void Click()

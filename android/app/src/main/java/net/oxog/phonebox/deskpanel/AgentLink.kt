@@ -1,6 +1,5 @@
 package net.oxog.phonebox.deskpanel
 
-import kotlin.concurrent.withLock
 import android.content.Context
 import android.net.Uri
 import android.os.Build
@@ -1216,127 +1215,36 @@ class TrackpadSocket(private val link: AgentLink) {
     private val lock = Any()
     private val random = java.util.Random()
 
-    /**
-     * Queued for the connection's own writer, never written here: this runs on the panel's script thread, and a write
-     * into a stalled Wi-Fi link would hold the whole panel. False when there is no live connection (HTTP then).
-     */
     fun send(type: String, dx: Float, dy: Float, delta: Float): Boolean {
-        val c = conn
-        if (c == null || !c.alive()) {
-            if (c != null) drop(c)
-            ensureConnected()
-            return false
-        }
-        c.queue(type, dx, dy, delta)
-        return true
-    }
-
-    @Volatile private var conn: Conn? = null
-
-    private fun drop(c: Conn) {
-        synchronized(lock) { if (conn === c) { conn = null; socket = null; out = null } }
-        c.kill()
-    }
-
-    /**
-     * One connection: a writer thread with its queue (a newer point replaces an unsent one, moves and scrolls add up)
-     * and a ping a second, which the agent's WebSocket answers. A write stuck for a second and a half, or no answer for
-     * three and a half, counts as dead: a dropped Wi-Fi link leaves the socket open, taking writes that never arrive.
-     */
-    private inner class Conn(val s: java.net.Socket, val o: java.io.OutputStream) {
-        private val pending = java.util.ArrayDeque<FloatArray>()
-        private val types = java.util.ArrayDeque<String>()
-        private val gate = java.util.concurrent.locks.ReentrantLock()
-        private val ready = gate.newCondition()
-        @Volatile var heard = System.currentTimeMillis()
-        @Volatile private var writingSince = 0L
-        @Volatile private var dead = false
-
-        fun alive(): Boolean {
-            val now = System.currentTimeMillis()
-            val since = writingSince
-            return !dead && !s.isClosed && now - heard < SILENCE_MS && (since == 0L || now - since < STUCK_MS)
-        }
-
-        fun queue(type: String, dx: Float, dy: Float, delta: Float) = gate.withLock {
-            val last = pending.peekLast()
-            val lastType = types.peekLast()
-            when {
-                last != null && lastType == type && type == "moveto" -> { last[0] = dx; last[1] = dy; last[2] = delta }
-                last != null && lastType == type && (type == "move" || type == "scroll") -> { last[0] += dx; last[1] += dy; last[2] += delta }
-                pending.size >= MAX_PENDING -> {} // the link is far behind: the newest point will follow anyway
-                else -> { pending.addLast(floatArrayOf(dx, dy, delta)); types.addLast(type) }
-            }
-            ready.signal()
-        }
-
-        fun kill() {
-            dead = true
-            gate.withLock { ready.signal() }
-            // closing a TLS socket can wait on its stuck writer: never on the caller's thread
-            Thread({ try { s.close() } catch (_: Exception) {} }, "trackpad-ws-close").start()
-        }
-
-        fun start() {
-            Thread({
+        synchronized(lock) {
+            val s = socket
+            val o = out
+            if (s != null && o != null && !s.isClosed) {
                 try {
-                    val buf = ByteArray(64)
-                    while (s.getInputStream().read(buf) != -1) heard = System.currentTimeMillis()
-                } catch (_: Exception) {}
-                drop(this)
-            }, "trackpad-ws-in").start()
-            Thread({
-                var pinged = 0L
-                try {
-                    while (!dead) {
-                        var type: String? = null
-                        var values: FloatArray? = null
-                        gate.withLock {
-                            if (pending.isEmpty()) ready.await(PING_MS, java.util.concurrent.TimeUnit.MILLISECONDS)
-                            if (pending.isNotEmpty()) { values = pending.pollFirst(); type = types.pollFirst() }
-                        }
-                        if (dead) break
-                        val now = System.currentTimeMillis()
-                        // pinged while the stick is busy too: the answers are what tell the link is alive
-                        if (now - pinged >= PING_MS) { pinged = now; write(ping(), now) }
-                        val v = values ?: continue
-                        text("""{"type":"$type","dx":${v[0]},"dy":${v[1]},"delta":${v[2]}}""")?.let { write(it, now) }
+                    val json = """{"type":"$type","dx":$dx,"dy":$dy,"delta":$delta}"""
+                    val payload = json.toByteArray(Charsets.UTF_8)
+                    if (payload.size > 125) return false
+                    val mask = ByteArray(4).also { random.nextBytes(it) }
+                    val frame = ByteArray(6 + payload.size)
+                    frame[0] = 0x81.toByte()
+                    frame[1] = (0x80 or payload.size).toByte()
+                    frame[2] = mask[0]
+                    frame[3] = mask[1]
+                    frame[4] = mask[2]
+                    frame[5] = mask[3]
+                    for (i in payload.indices) {
+                        frame[6 + i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
                     }
-                } catch (_: Exception) {}
-                drop(this)
-            }, "trackpad-ws-out").start()
+                    o.write(frame)
+                    o.flush()
+                    return true
+                } catch (_: Exception) {
+                    close()
+                }
+            }
         }
-
-        private fun write(frame: ByteArray, now: Long) {
-            writingSince = now
-            o.write(frame)
-            o.flush()
-            writingSince = 0L
-        }
-
-        private fun text(json: String): ByteArray? {
-            val payload = json.toByteArray(Charsets.UTF_8)
-            return if (payload.size > 125) null else masked(0x81, payload)
-        }
-
-        private fun ping() = masked(0x89, ByteArray(0))
-
-        private fun masked(opcode: Int, payload: ByteArray): ByteArray {
-            val mask = ByteArray(4).also { random.nextBytes(it) }
-            val frame = ByteArray(6 + payload.size)
-            frame[0] = opcode.toByte()
-            frame[1] = (0x80 or payload.size).toByte()
-            for (i in 0 until 4) frame[2 + i] = mask[i]
-            for (i in payload.indices) frame[6 + i] = (payload[i].toInt() xor mask[i % 4].toInt()).toByte()
-            return frame
-        }
-    }
-
-    private companion object {
-        const val PING_MS = 1000L
-        const val SILENCE_MS = 3500L
-        const val STUCK_MS = 1500L
-        const val MAX_PENDING = 64
+        ensureConnected()
+        return false
     }
 
     @Volatile private var lastAttempt = 0L
@@ -1398,10 +1306,6 @@ class TrackpadSocket(private val link: AgentLink) {
             try {
                 raw = f.createSocket()
                 raw.tcpNoDelay = true
-                // low delay (DSCP EF): Wi-Fi sends it in its voice queue, ahead of the screen's video
-                try { raw.trafficClass = 0xB8 } catch (_: Exception) {}
-                // a small buffer, so a stalled link stops the writer within moments instead of swallowing seconds of moves
-                try { raw.sendBufferSize = 8 * 1024 } catch (_: Exception) {}
                 raw.connect(java.net.InetSocketAddress(host, port), 2000)
                 val s = raw as javax.net.ssl.SSLSocket
                 s.soTimeout = 3000
@@ -1438,7 +1342,6 @@ class TrackpadSocket(private val link: AgentLink) {
                 if (!hasAccept) throw java.io.IOException("Sec-WebSocket-Accept mismatch")
                 s.soTimeout = 0
 
-                val c = Conn(s, s.outputStream)
                 synchronized(lock) {
                     if (link.activePc()?.id != pin) {
                         try { s.close() } catch (_: Exception) {}
@@ -1446,9 +1349,15 @@ class TrackpadSocket(private val link: AgentLink) {
                     }
                     socket = s
                     out = s.outputStream
-                    conn = c
                 }
-                c.start()
+                Thread({
+                    try {
+                        val input = s.inputStream
+                        val buf = ByteArray(64)
+                        while (input.read(buf) != -1) { /* ignore incoming websocket frames */ }
+                    } catch (_: Exception) {}
+                    close(s)
+                }, "trackpad-ws-in").start()
                 return
             } catch (_: Exception) {
                 try { raw?.close() } catch (_: Exception) {}
@@ -1457,10 +1366,11 @@ class TrackpadSocket(private val link: AgentLink) {
     }
 
     fun close(target: java.net.Socket? = null) {
-        val c = conn
-        if (target == null || c?.s === target) {
-            if (c != null) drop(c)
-            else synchronized(lock) { val s = socket; socket = null; out = null; try { s?.close() } catch (_: Exception) {} }
+        val s = socket
+        if (target == null || s === target) {
+            socket = null
+            out = null
+            try { s?.close() } catch (_: Exception) {}
         }
     }
 }

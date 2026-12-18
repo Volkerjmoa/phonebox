@@ -11,7 +11,11 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
     /// <summary>The panel steps down this ladder while the picture arrives late, and back up when the link allows.</summary>
     internal static readonly (int Width, int Kbps, int Fps)[] Levels = [(1920, 8000, 30), (1600, 4000, 30), (1280, 2000, 30), (960, 1000, 20)];
     private int _streams;
-    private readonly ConcurrentDictionary<string, Lazy<string[]?>> _encoders = new();
+    // one probe per ffmpeg, off the request threads; a probe that found nothing is tried again after a while (a driver
+    // updated, a graphics card woken up) instead of turning video off until the agent restarts
+    private readonly Dictionary<string, (Task<string[]?> Probe, long At)> _encoders = new();
+    private readonly Lock _probing = new();
+    internal const int RetryProbeMs = 120_000, ProbeTimeoutMs = 5_000;
 
     // fastest first; each is tried once on a tiny picture, since a listed encoder may have no device behind it.
     // No QSV: on an Intel laptop it ran at 2 frames a second from a screen capture, where Media Foundation ran at 28
@@ -67,7 +71,23 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
 
     private static string N(int v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
-    private string[]? Encoder(string ffmpeg) => _encoders.GetOrAdd(ffmpeg, path => new Lazy<string[]?>(() =>
+    internal Task<string[]?> Encoder(string ffmpeg)
+    {
+        lock (_probing)
+        {
+            var now = Now();
+            if (_encoders.TryGetValue(ffmpeg, out var known)
+                && !(known.Probe.IsCompleted && known.Probe.Result is null && now - known.At >= RetryProbeMs)) return known.Probe;
+            var probe = Task.Run(() => FindEncoder(ffmpeg));
+            _encoders[ffmpeg] = (probe, now);
+            return probe;
+        }
+    }
+
+    internal Func<string, string[], bool> Probe { get; set; } = RunProbe;
+    internal Func<long> Now { get; set; } = () => Environment.TickCount64;
+
+    private string[]? FindEncoder(string path)
     {
         foreach (var e in Candidates(Fps * 2))
         {
@@ -77,9 +97,9 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         }
         log.LogWarning("screen video: this ffmpeg has no H.264 encoder that works here");
         return null;
-    })).Value;
+    }
 
-    private static bool Probe(string ffmpeg, string[] args)
+    private static bool RunProbe(string ffmpeg, string[] args)
     {
         try
         {
@@ -89,14 +109,21 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             if (p is null) return false;
             _ = p.StandardOutput.ReadToEndAsync();
             _ = p.StandardError.ReadToEndAsync();
-            if (!p.WaitForExit(15000)) { try { p.Kill(entireProcessTree: true); } catch { } return false; }
+            if (!p.WaitForExit(ProbeTimeoutMs)) { try { p.Kill(entireProcessTree: true); } catch { } return false; }
             return p.ExitCode == 0;
         }
         catch { return false; }
     }
 
-    public (int Status, string State) Allowed(string? deviceId, string? widgetKey, CameraRoute route) =>
-        cameras.DesktopAllowed(deviceId, widgetKey, route);
+    /// <summary>The picture's rules, and the widget's "control" option: the video is only the enlarged view's.</summary>
+    public (int Status, string State) Allowed(string? deviceId, string? widgetKey, CameraRoute route)
+    {
+        var shown = cameras.DesktopAllowed(deviceId, widgetKey, route);
+        if (shown.Status != 200) return shown;
+        var cfg = config.Get();
+        return CameraFeeds.Controls(cfg, PanelWidgets.Find(cfg, deviceId, widgetKey, CameraFeeds.WidgetType), route)
+            ? (200, "live") : (403, "no-control");
+    }
 
     /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it.</summary>
     public async Task Stream(HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route, int display, int level,
@@ -111,7 +138,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         }
         try
         {
-            if (CameraFeeds.FindFfmpeg(config.Get().Cameras.Ffmpeg) is not { } ffmpeg || Encoder(ffmpeg) is not { } encoder)
+            if (CameraFeeds.FindFfmpeg(config.Get().Cameras.Ffmpeg) is not { } ffmpeg || await Encoder(ffmpeg) is not { } encoder)
             {
                 res.StatusCode = 503;
                 await res.WriteAsJsonAsync(new { state = "no-video" }, ct);
@@ -124,22 +151,28 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             res.Headers.CacheControl = "no-store";
             res.Headers["X-Content-Type-Options"] = "nosniff";
             await res.StartAsync(ct);
-            // Desktop Duplication can refuse a display it does list (another graphics card, a secure desktop): GDI then
-            if (!await Run(ffmpeg, Arguments(area, output, encoder, level), res, deviceId, widgetKey, route, ct) && output is not null
-                && !ct.IsCancellationRequested)
+            // Desktop Duplication can refuse a display it does list (another graphics card, a secure desktop): GDI then,
+            // but never once the screen may no longer be shown
+            if (await Run(ffmpeg, Arguments(area, output, encoder, level), res, deviceId, widgetKey, route, ct) == Ran.Failed
+                && output is not null && !ct.IsCancellationRequested)
                 await Run(ffmpeg, Arguments(area, null, encoder, level), res, deviceId, widgetKey, route, ct);
         }
         finally { Interlocked.Decrement(ref _streams); }
     }
 
-    private async Task<bool> Run(string ffmpeg, string[] args, HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route,
+    internal enum Ran { Sent, Failed, Refused }
+
+    internal async Task<Ran> Run(string ffmpeg, string[] args, HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route,
         CancellationToken ct)
     {
+        // the encoder probe can take seconds: the switch may have been turned off since the request was let in
+        if (Allowed(deviceId, widgetKey, route).Status != 200) return Ran.Refused;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var refused = false;
         var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
         foreach (var a in args) psi.ArgumentList.Add(a);
         using var p = Process.Start(psi);
-        if (p is null) return false;
+        if (p is null) return Ran.Failed;
         if (OperatingSystem.IsWindows()) JobObject.Track(p);
         string? lastError = null;
         var errors = Task.Run(async () =>
@@ -155,7 +188,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
                 while (!stop.IsCancellationRequested)
                 {
                     await Task.Delay(1000, stop.Token);
-                    if (Allowed(deviceId, widgetKey, route).Status != 200) { stop.Cancel(); break; }
+                    if (Allowed(deviceId, widgetKey, route).Status != 200) { refused = true; stop.Cancel(); break; }
                 }
             }
             catch (OperationCanceledException) { }
@@ -180,7 +213,8 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             stop.Cancel();
             await Task.WhenAll(errors, watch).ConfigureAwait(false);
         }
+        if (refused) return Ran.Refused;
         if (!sent && lastError is not null) log.LogWarning("screen video: ffmpeg stopped: {Error}", lastError);
-        return sent;
+        return sent ? Ran.Sent : Ran.Failed;
     }
 }

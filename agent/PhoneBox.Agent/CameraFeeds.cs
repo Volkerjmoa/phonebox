@@ -70,12 +70,15 @@ public sealed partial class CameraFeeds : IDisposable
     /// switch), and the panel marks both with the "Screen" sign.</summary>
     public static bool ShowsComputer(string? kind) => kind is DesktopKind or TabKind;
 
-    /// <summary>A Camera widget on this computer's screen whose "control" option lets the phone use its mouse and keys.</summary>
-    public static bool Controls(AgentConfig cfg, WidgetConfig? w) =>
+    /// <summary>A Camera widget on this computer's screen whose "control" option lets the phone use its mouse and keys, under
+    /// the screen's own switches: over Wi-Fi only when the screen may be shown there.</summary>
+    public static bool Controls(AgentConfig cfg, WidgetConfig? w, CameraRoute route) =>
         w is { Type: WidgetType } && w.Bool("control") == true && cfg.Cameras.Desktop
+        && (route != CameraRoute.Wifi || cfg.Cameras.DesktopOverWifi)
         && cfg.Cameras.Sources.FirstOrDefault(s => s.Id == w.Str("camera")) is { Kind: DesktopKind };
 
-    public static bool AnyControls(AgentConfig cfg) => PanelWidgets.OnEnabledPages(cfg, WidgetType).Any(w => Controls(cfg, w));
+    public static bool AnyControls(AgentConfig cfg, CameraRoute route) =>
+        PanelWidgets.OnEnabledPages(cfg, WidgetType).Any(w => Controls(cfg, w, route));
     /// <summary>At most this many browser extensions may be listed in <see cref="CameraConfig.Extensions"/>.</summary>
     public const int MaxExtensions = 8;
     private const string ExtensionScheme = "chrome-extension://";
@@ -474,8 +477,8 @@ public sealed partial class CameraFeeds : IDisposable
     }
 
     /// <summary>
-    /// What ffmpeg is told: one JPEG after another on its output, at the camera's pictures a second, at most 1280 wide
-    /// (the screen 1920, so its text stays readable). The input is the camera's RTSP address, or for this computer's screen
+    /// What ffmpeg is told: one JPEG after another on its output, at the camera's pictures a second, at most 1280 wide.
+    /// The input is the camera's RTSP address, or for this computer's screen
     /// gdigrab's desktop, whole or one display of it: a fixed name and numbers, so nothing typed in the settings reaches
     /// ffmpeg as an input there.
     /// </summary>
@@ -491,7 +494,7 @@ public sealed partial class CameraFeeds : IDisposable
             // rtsps is TLS, which needs TCP
             : ["-rtsp_transport", source.Transport == "udp" && !source.Url.StartsWith("rtsps:", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp", "-i", source.Url];
         return ["-hide_banner", "-nostdin", "-loglevel", "error", .. input, "-an", "-sn", "-dn",
-            "-vf", $"fps={fps},scale='min({(desktop ? 1920 : 1280)},iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1"];
+            "-vf", $"fps={fps},scale='min(1280,iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1"];
     }
 
     /// <summary>Whether an address may be handed to ffmpeg: only RTSP, so a pasted file:, concat: or http: input is refused.</summary>

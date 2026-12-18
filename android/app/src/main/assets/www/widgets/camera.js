@@ -53,6 +53,7 @@ W.camera = {
     let displays = 0; // how many the computer has (0: not known yet)
     // the enlarged view's H.264 stream is up: no pictures are fetched meanwhile, and a display change restarts it
     let videoLive = false, onDisplay = null;
+    let displayGen = 0; // bumped on a display switch: a picture asked for before it is not shown
     let alive = true, running = false, inflight = null, front = 0;
     const urls = [null, null]; // the picture in each layer
     const screens = [false, false]; // whether that picture is the computer's screen
@@ -89,6 +90,7 @@ W.camera = {
     const one = async () => {
       const ctl = new AbortController();
       inflight = ctl;
+      const gen = displayGen;
       // aborting doesn't always settle a body that stalled half-way, so the read itself has a deadline that rejects
       let late;
       const deadline = new Promise((_, fail) => { late = setTimeout(() => { ctl.abort(); fail(new Error('timeout')); }, 8000); });
@@ -101,19 +103,22 @@ W.camera = {
         const screen = !!source()?.screen;
         const which = desktop() && display > 0 ? `&display=${display}` : '';
         const r = await Promise.race([fetch(`${API}/camera?${wq}${fresh}${screen ? '&screen=1' : ''}${which}`, { cache: 'no-store', headers: PANEL_HEADERS, signal: ctl.signal }), deadline]);
+        if (gen !== displayGen) return 0;
         if (r.status === 204) return every(); // the agent has nothing newer than what is shown
         if (r.ok) {
           const url = URL.createObjectURL(await Promise.race([r.blob(), deadline]));
+          if (gen !== displayGen) { URL.revokeObjectURL(url); return 0; }
           const back = 1 - front, next = layers[back];
           next.src = url;
           try { await Promise.race([decoded(next), deadline]); } catch (_) {
             URL.revokeObjectURL(url);
+            if (gen !== displayGen) return 0;
             clear();
             say(t('w.camera.noPicture'));
             return every();
           }
-          // out of sight while it loaded: drop it rather than change a hidden picture
-          if (!visible()) { next.removeAttribute('src'); URL.revokeObjectURL(url); return 0; }
+          // out of sight while it loaded, or of the display shown before a switch: drop it
+          if (!visible() || gen !== displayGen) { next.removeAttribute('src'); URL.revokeObjectURL(url); return 0; }
           if (urls[back]) URL.revokeObjectURL(urls[back]);
           urls[back] = url;
           screens[back] = screen;
@@ -125,6 +130,7 @@ W.camera = {
           return every();
         }
         const body = await Promise.race([r.json().catch(() => ({})), deadline]);
+        if (gen !== displayGen) return 0;
         // no fresh picture: never leave an old one up as if it were live
         clear();
         say(t(STATES[body.state] || 'w.camera.noPicture'));
@@ -132,10 +138,11 @@ W.camera = {
         if (body.state === 'screen-changed') { await loadConfig().catch(() => {}); return 1500; }
         return SETTLED.includes(body.state) ? 5000 : 1500;
       } catch (_) {
+        if (gen !== displayGen) return 0; // aborted by a display switch
         clear();
         say(t('w.offline'));
         return 3000;
-      } finally { clearTimeout(late); inflight = null; }
+      } finally { clearTimeout(late); if (inflight === ctl) inflight = null; }
     };
 
     const loop = async () => {
@@ -187,6 +194,8 @@ W.camera = {
 
     const showDisplay = (n) => {
       display = n;
+      displayGen++;
+      inflight?.abort();
       try { localStorage.setItem(displayKey, String(n)); } catch (_) {}
       // the other display's last picture must not stay up as if it were this one
       clear();
@@ -229,10 +238,10 @@ W.camera = {
         meter.hidden = !st;
         if (!st) return;
         const via = transport();
-        const parts = [`${st.fps} fps`];
+        const parts = [tpv('{fps} fps', { fps: st.fps })];
         if (!meterShort) {
           if (videoSize[1]) parts.push(`${videoSize[1]}p`);
-          parts.push(`${number(st.kbps / 1000, 1)} Mb/s`);
+          parts.push(tpv('{mbps} Mb/s', { mbps: number(st.kbps / 1000, 1) }));
           if (st.lagMs != null) parts.push(tpv('Delay {ms} ms', { ms: st.lagMs }));
           if (st.skipped) parts.push(`−${st.skipped}`);
           if (via === 'wifi') parts.push(t('status.wiFi')); else if (via === 'usb') parts.push(t('status.usb'));
@@ -255,7 +264,7 @@ W.camera = {
       const LEVELS = 4, LAGGY_MS = 250, LEVEL_KEY = 'pb-cam-level-' + (transport() || 'web');
       let level = 0, laggy = 0, calm = 0, settle = 2, upWait = 15, raisedAt = 0;
       try { level = Math.min(LEVELS - 1, Math.max(0, Math.trunc(+localStorage.getItem(LEVEL_KEY)) || 0)); } catch (_) {}
-      const videoPath = () => `/camera/video?${wq}${display > 0 ? `&display=${display}` : ''}&quality=${level}`;
+      const videoPath = () => `/camera/video?${wq}${source()?.screen ? '&screen=1' : ''}${display > 0 ? `&display=${display}` : ''}&quality=${level}`;
       const swap = () => {
         settle = 2;
         if (video?.restart?.('/api' + videoPath())) return;
@@ -278,7 +287,7 @@ W.camera = {
       };
       const startVideo = () => {
         native = canPlayNative() && nativeFails < 2;
-        if (over || (!native && !canPlayVideo()) || videoFails >= 3) return;
+        if (over || document.hidden || (!native && !canPlayVideo()) || videoFails >= 3) return;
         settle = 2;
         const handlers = {
           onLive: (w, h) => {
@@ -297,7 +306,7 @@ W.camera = {
             view?.classList.remove('cam-video-on');
             if (!wasLive && !restarting) { if (native) nativeFails++; else videoFails++; }
             restarting = false;
-            if (over) return;
+            if (over || document.hidden) return; // picked up again when the panel is back in sight
             if (showing && visible() && !quick) loop();
             videoRetry = setTimeout(startVideo, quick ? 0 : wasLive ? 500 : 2000);
           },
@@ -313,6 +322,14 @@ W.camera = {
         fit();
       };
       startVideo();
+      // nobody sees the panel: no screen frames are fetched until it is back
+      const onHidden = () => {
+        if (over) return;
+        clearTimeout(videoRetry);
+        if (document.hidden) { if (video) { restarting = true; video.stop(); } }
+        else if (!video) startVideo();
+      };
+      document.addEventListener('visibilitychange', onHidden);
       // where on the computer's display a finger is: x and y from 0 to 1 across the picture (contain leaves bars around it)
       const picture = () => {
         const img = videoLive ? movie : layers[front];
@@ -344,6 +361,7 @@ W.camera = {
       let chain = Promise.resolve();
       const post = (query) => {
         chain = chain.then(async () => {
+          if (over) return;
           try {
             const r = await fetch(`${API}/dictate?${wq}&${query}`, { method: 'POST', cache: 'no-store', headers: PANEL_HEADERS });
             if (!r.ok) { let error = 'HTTP ' + r.status; try { error = (await r.json()).error || error; } catch (_) {} toast(error); }
@@ -375,10 +393,13 @@ W.camera = {
       const reseed = () => { field.value = SEED; before = SEED; };
       const typed = () => {
         const now = field.value;
+        // compared by whole characters: an emoji is two UTF-16 units, and half of one cannot be sent
+        const was = [...before], is = [...now];
         let same = 0;
-        while (same < before.length && same < now.length && before[same] === now[same]) same++;
-        for (let i = same; i < before.length; i++) press('backspace');
-        if (now.length > same) type(now.slice(same));
+        while (same < was.length && same < is.length && was[same] === is[same]) same++;
+        const tail = is.slice(same).join(''), added = tail.toWellFormed?.() ?? tail;
+        for (let i = same; i < was.length; i++) press('backspace');
+        if (added) type(added);
         before = now;
         if (!composing && (now.length < SEED.length || now.length > 40 || now.includes('\n'))) reseed();
       };
@@ -396,9 +417,9 @@ W.camera = {
         b.addEventListener('click', (e) => { e.stopPropagation(); haptic(); act(b); field.focus(); });
         return b;
       };
-      for (const [label, key] of [['Esc', 'esc'], ['Tab', 'tab']]) keyRow.append(keyButton(label, () => press(key)));
+      for (const [label, key] of [['Esc', 'esc'], ['Tab', 'tab']]) keyRow.append(keyButton(tp(label), () => press(key)));
       for (const [label, mod] of [['Ctrl', 'ctrl'], ['Alt', 'alt'], ['Shift', 'shift'], ['Win', 'win']]) {
-        const b = keyButton(label, () => {
+        const b = keyButton(tp(label), () => {
           // Win twice is the Win key on its own (the Start menu)
           if (mod === 'win' && held.has('win') && held.size === 1) { release(); post('key=win'); return; }
           if (held.has(mod)) held.delete(mod); else held.add(mod);
@@ -408,7 +429,7 @@ W.camera = {
         keyRow.append(b);
       }
       for (const [label, key] of [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'], ['Del', 'delete'], ['Enter', 'enter']])
-        keyRow.append(keyButton(label, () => press(key)));
+        keyRow.append(keyButton(/^\w/.test(label) ? tp(label) : label, () => press(key)));
 
       const barButton = (name, label, act) => {
         const b = h('button', 'cam-btn', icon(name), label ? h('span', null, label) : null);
@@ -426,7 +447,9 @@ W.camera = {
       });
       displayButton.hidden = true;
       countDisplays().then((n) => {
-        if (n > 1 && view) { if (display > n) showDisplay(1); displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
+        // a display unplugged since it was picked: never leave taps aimed at one that is gone, however many are left
+        if (view && n > 0 && display > n) showDisplay(1);
+        if (n > 1 && view) { displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
       });
       let right = false;
       const rightButton = barButton('mouse', tp('Right click'), (b) => { right = !right; b.classList.toggle('on', right); });
@@ -533,8 +556,10 @@ W.camera = {
       const failed = async (r) => { let error = 'HTTP ' + r.status; try { error = (await r.json()).error || error; } catch (_) {} toast(error); };
       const pasteHere = () => {
         chain = chain.then(async () => {
+          if (over) return;
           let text = null;
           try { text = await phoneClipboard.read(); } catch (_) {}
+          if (over) return;
           if (text == null) { toast(tp("This phone doesn't let the panel read its clipboard")); return; }
           if (!text) { toast(tp('The clipboard is empty')); return; }
           if (text.length > 100000) { toast(tp('The text is too long to paste')); return; }
@@ -550,6 +575,7 @@ W.camera = {
           const r = await fetch(`${API}/dictate/clipboard?${wq}`, { cache: 'no-store', headers: PANEL_HEADERS });
           if (!r.ok) { await failed(r); return; }
           const { text } = await r.json();
+          if (over) return;
           if (!text) { toast(tp("The computer's clipboard has no text")); return; }
           let ok = false;
           try { ok = await phoneClipboard.write(text); } catch (_) {}
@@ -747,6 +773,7 @@ W.camera = {
         stop() {
           over = true;
           onDisplay = null;
+          document.removeEventListener('visibilitychange', onHidden);
           clearTimeout(videoRetry);
           video?.stop();
           videoLive = false;

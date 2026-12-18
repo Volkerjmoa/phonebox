@@ -629,7 +629,6 @@ public static class KeySender
         switch (xdotool)
         {
             case ["mousemove_relative", "--", var dx, var dy]: return ["mousemove", "--", dx, dy];
-            case ["mousemove", "--", var x, var y]: return ["mousemove", "--absolute", "-x", x, "-y", y];
             case ["click", "1"]: return ["click", "0xC0"];
             case ["click", "3"]: return ["click", "0xC1"];
             case ["mousedown", "1"]: return ["click", "0x40"];
@@ -728,11 +727,10 @@ public static class KeySender
         UnixAction("mouseup", "1");
     }
 
+    /// <summary>The screen is captured on Windows only: there is no picture to point at here yet.</summary>
     public static void MouseMoveTo(int x, int y)
     {
-        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("moveto", x, y, 0)); return; }
-        if (OperatingSystem.IsMacOS()) { MacMouse.MoveTo(x, y); return; }
-        UnixAction("mousemove", "--", x.ToString(System.Globalization.CultureInfo.InvariantCulture), y.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        if (TestMouseSink is not null) TestMouseSink(new MouseCall("moveto", x, y, 0));
     }
     /// <summary>
     /// A three- or four-finger swipe, or a spread or pinch, from the Trackpad widget. Only macOS has these gestures,

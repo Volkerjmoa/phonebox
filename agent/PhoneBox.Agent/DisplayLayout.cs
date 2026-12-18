@@ -1,5 +1,3 @@
-using System.Text.RegularExpressions;
-
 namespace PhoneBox.Agent;
 
 /// <summary>One display's place on the desktop, in the coordinates the pointer uses there.</summary>
@@ -42,21 +40,10 @@ public static partial class DisplayLayout
     internal static List<DisplayRect> Order(IEnumerable<(DisplayRect Rect, bool Main)> displays) =>
         [.. displays.OrderByDescending(d => d.Main).ThenBy(d => d.Rect.X).ThenBy(d => d.Rect.Y).Select(d => d.Rect)];
 
-    // xrandr --listmonitors: " 0: +*DP-1 2560/597x1440/336+0+0  DP-1"; the star marks the primary
-    internal static List<DisplayRect> ParseXrandr(string output) => Order(XrandrLine().Matches(output).Select(m => (
-        new DisplayRect(int.Parse(m.Groups["x"].Value), int.Parse(m.Groups["y"].Value), int.Parse(m.Groups["w"].Value), int.Parse(m.Groups["h"].Value)),
-        m.Groups["main"].Success)));
-
-    [GeneratedRegex(@"^\s*\d+:\s+\+?(?<main>\*)?\S+\s+(?<w>\d+)/\d+x(?<h>\d+)/\d+\+(?<x>-?\d+)\+(?<y>-?\d+)", RegexOptions.Multiline)]
-    private static partial Regex XrandrLine();
-
 #if !WINDOWS
+    // the screen is captured on Windows only, so there is no display to point at elsewhere yet
     internal static int? CaptureOutput(DisplayRect area) => null;
 
-    private static IReadOnlyList<DisplayRect> Native()
-    {
-        if (OperatingSystem.IsMacOS()) return MacMouse.DisplayRects();
-        return Sh.RunWithTimeout(3000, "xrandr", "--listmonitors") is { } output ? ParseXrandr(output) : [];
-    }
+    private static IReadOnlyList<DisplayRect> Native() => [];
 #endif
 }
