@@ -1,4 +1,4 @@
-import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
+import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, mediaRate, scrollBehavior, seekMedia, t } from '../main.js';
 import { W } from '../registry.js';
 import { emptyHider } from './helpers.js';
 import { LOOKS, createStage, paintColours } from './lyric-styles.js';
@@ -468,13 +468,15 @@ W.lyrics = {
           const start = l.ms + w.ws[n - 1].at * w.span;
           const end = n < w.ws.length ? l.ms + w.ws[n].at * w.span : l.ms + w.span;
           const dur = Math.max(150, Math.min(end, start + 1600) - start);
-          fill = { dur: Math.round(dur), el: Math.round(Math.max(0, Math.min(dur, pos - start))) };
+          // the fill runs on the wall clock, the lines on the song's: at twice the speed a word is sung in half the time
+          const rate = mediaRate(media);
+          fill = { dur: Math.round(dur / rate), el: Math.round(Math.max(0, Math.min(dur, pos - start)) / rate) };
         }
         if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
       }
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
-      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, nextAt - pos))); // wakes at the word, not a tick after it
+      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
     };
     const onVisible = () => { if (!document.hidden && stage && !tickTimer) schedule(0); };
     document.addEventListener('visibilitychange', onVisible);
