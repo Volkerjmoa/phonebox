@@ -1334,7 +1334,31 @@ W.sessions = {
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
-    box.append(head, list);
+    // Edition filter, between the headline and the list (Step 3). The agent names the editions
+    // it runs in D.work.workbuddy.editions; the bar shows only on a machine with both
+    // (a single-edition user sees no new UI, per #1979), judged per frame in update().
+    // "all" keeps the row order the feed already chose; "cn"/"global" filter by the id prefix
+    // the row itself carries (workbuddy: / workbuddy-ai:), so no extra state is read.
+    const wbFilter = h('div', 'wb-editions', [
+      ['all', tp('All')],
+      ['cn', tp('China Edition')],
+      ['global', tp('Global Edition')],
+    ].map(([id, label]) => {
+      const b = h('button', 'wb-edition', label);
+      b.type = 'button';
+      b.dataset.edition = id;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => { haptic(); edition = id; paintEditions(); update(); });
+      return b;
+    }));
+    wbFilter.hidden = true;
+    // the edition the filter shows; "all" until a button is tapped, reset when the frame stops carrying both
+    let edition = 'all';
+    const paintEditions = () => {
+      for (const b of wbFilter.children) b.setAttribute('aria-pressed', String(b.dataset.edition === edition));
+    };
+    paintEditions();
+    box.append(head, wbFilter, list);
     box.style.setProperty('--c', '#d97757');
 
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
@@ -1801,9 +1825,16 @@ W.sessions = {
         }
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
-        if (!sessions) { if (light) light.hidden = true; return; }
+        if (!sessions) { if (light) light.hidden = true; wbFilter.hidden = true; edition = 'all'; paintEditions(); return; }
         // no session at all is nothing to show (a finished or unknown one is still a session)
         hideWhenEmpty(sessions.length === 0);
+        // The edition filter exists only on a machine running both editions (#1979): the agent
+        // sends the ids of the folders it found, and anything short of both hides the bar and
+        // resets the view to all. An older agent sends no editions and nothing changes here.
+        const bothEditions = Array.isArray(D.work?.workbuddy?.editions)
+          && D.work.workbuddy.editions.includes('cn') && D.work.workbuddy.editions.includes('global');
+        wbFilter.hidden = !bothEditions;
+        if (!bothEditions && edition !== 'all') { edition = 'all'; paintEditions(); }
         // The light follows only WorkBuddy's rows and its own prompts (lightOf decides); the headline and the list below
         // keep describing every tool. Written only when the colour changes: the dot is meant to be ignored until it
         // moves, so nothing here may cause a repaint for its own sake. The count is taken here rather than passed in as
@@ -1840,7 +1871,16 @@ W.sessions = {
         // off here — the row stays as it was, and the steps keep living in the details panel.
         const detail = D.work?.workbuddy?.progressDetail === 'compact' ? 'compact'
           : D.work?.workbuddy?.progressDetail === 'full' ? 'full' : 'off';
-        const rows = sorted.length ? sorted.map((s) => {
+        // Which edition a row belongs to, read off the id's own prefix — no new field.
+        // A non-WorkBuddy row (Claude, Codex…) carries no edition at all: nothing
+        // badges it, so under a named edition it would read as that edition's
+        // chat — it answers only to All, the view that loses no row.
+        const editionOf = (s) => !bothEditions ? 'all'
+          : String(s.id || '').startsWith('workbuddy-ai:') ? 'global'
+          : s.tool === 'workbuddy' ? 'cn' : 'all';
+        const shown = edition === 'all' ? sorted
+          : sorted.filter((s) => editionOf(s) === edition);
+        const rows = shown.length ? shown.map((s) => {
           // a stale row is one the agent itself judged not recent (WorkBuddy's flag, judged on the
           // computer's clock — the phone never compares its own clock to the computer's): it dims
           // and gets the badge, because the dot it shows is only as fresh as the feed. Other tools
@@ -1876,6 +1916,11 @@ W.sessions = {
             ].filter(Boolean).join(' · ')), bar, list),
             h('span', 'ds', shortDur(Date.now() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);
+          // The edition badge rides where the stale badge sits, and only the Global chat
+          // wears one: its edition is the one this machine did not run before this work
+          // (a CN chat reads as the default and stays unbadged; Claude and friends carry
+          // no edition at all). The stale badge and this one can co-occur.
+          if (editionOf(s) === 'global') row.append(h('span', 'edition-badge', tp('Global Edition')));
           row.type = 'button';
           row.addEventListener('click', () => openDetails(s));
           return row;

@@ -909,6 +909,16 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .sess.stale .st { background: #9ca3af; box-shadow: none; }
 .sess.stale { opacity: .5; }
 .stale-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #9ca3af; color: #111418; font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+/* The edition badge (Step 3): names the Global edition's chat, drawn only while both editions
+   run beside each other. Same size and shape as the stale badge beside it. */
+.edition-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 9px; font-weight: 600; letter-spacing: .04em; }
+/* The edition filter between the headline and the session list: three small
+   toggles (all / China Edition / Global Edition), shown only where the agent
+   reports both editions installed (#1979). Reuses the row-dot palette. */
+.wb-editions { display: flex; gap: 4px; margin: -2px 0 6px; flex-wrap: wrap; }
+.wb-editions[hidden] { display: none; }
+.wb-edition { padding: 2px 8px; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 10px; cursor: pointer; white-space: nowrap; }
+.wb-edition[aria-pressed="true"] { background: rgba(255, 255, 255, .08); color: var(--text); border-color: transparent; font-weight: 600; }
 .wb-check { display: flex; flex-direction: column; gap: 2px; }
 .wb-check-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
 .wb-check-row span { color: var(--muted); }
