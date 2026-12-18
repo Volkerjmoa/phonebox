@@ -75,7 +75,8 @@ public sealed partial class ControlDeck : BackgroundService
 #if WINDOWS
         return new WindowsDeckNative(media, log);
 #else
-        return new PortableDeckNative(audio, media, pulse: PulseDeckAudio.TryCreate(), brightness: KdeBrightness.TryCreate());
+        return new PortableDeckNative(audio, media, pulse: PulseDeckAudio.TryCreate(), brightness: KdeBrightness.TryCreate(),
+            mac: MacDeckAudio.TryCreate());
 #endif
     }
     internal ControlDeck(ConfigStore config, IDeckNative native, ILogger<ControlDeck> log, Func<long>? now = null, PushStore? push = null, AudioControl? master = null, SpotifyControl? spotify = null, RadioLogoCache? logos = null, PlexControl? plex = null, IVirtualCamera? camera = null, LinuxSilenceSink? silenceSink = null)
@@ -621,7 +622,12 @@ public sealed partial class ControlDeck : BackgroundService
         try
         {
             var before = Audio();
-            foreach (var level in profile.Levels)
+            // a profile captured while only the system output was listed (macOS before Core Audio devices) saved it as
+            // "default": that level is the default output's now, as the device volume widget reads it
+            var defaultOutput = before.Devices.Any(d => d.Id == "default") ? null
+                : before.Devices.FirstOrDefault(d => d.Direction == "output" && d.Default)?.Id;
+            var levels = profile.Levels.Select(l => defaultOutput is not null && l.Kind == "device" && l.Id == "default" ? l with { Id = defaultOutput } : l).ToList();
+            foreach (var level in levels)
                 if (level.Kind is not ("device" or "session" or "application") || (level.Kind == "device" ? !before.Devices.Any(d => d.Id == level.Id && d.CanControl) : level.Kind == "session" && !before.Sessions.Any(s => s.Id == level.Id)) || level.Volume is < 0 or > 100)
                     return new(false, "A profile's audio target is unavailable; refresh the profile in desktop settings");
             if (profile.Output is { Length: > 0 } selectedOutput && !before.Devices.Any(d => d.Id == selectedOutput && d.Direction == "output")
@@ -630,7 +636,7 @@ public sealed partial class ControlDeck : BackgroundService
             foreach (var pair in profile.Defaults)
                 if (!audioRole(pair.Key, out _) || !before.Devices.Any(d => d.Id == pair.Value && pair.Key.StartsWith(d.Direction + ":", StringComparison.Ordinal)))
                     return new(false, "A profile's default device is unavailable");
-            foreach (var level in profile.Levels)
+            foreach (var level in levels)
             {
                 if (level.Kind == "application")
                 {

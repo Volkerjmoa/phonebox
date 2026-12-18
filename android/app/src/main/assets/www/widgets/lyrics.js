@@ -280,9 +280,14 @@ W.lyrics = {
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, stageFill = null, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let destroyed = false, lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
+    let destroyed = false, lastPos = -1, seekSeenAt = null, jumped = false, frozenFill = false, posLostAt = 0, coverTimer = 0, songNow = '', songAlbum = '', songDur = 0;
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
+    // the same recording: an album or length that was not known yet is filled in later, one that is known and differs is another recording (live, studio)
+    const sameRecording = (m) => {
+      const album = m.album || '', dur = Number(m.durMs) || 0;
+      return (!songAlbum || !album || songAlbum === album) && (!songDur || !dur || Math.abs(songDur - dur) < 3000);
+    };
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
     // a player that reports no timeline (no length) gives no position to follow
     const hasPosition = () => Number(media?.durMs) > 0;
@@ -450,7 +455,7 @@ W.lyrics = {
     const position = () => {
       let pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset) + STAGE_LEAD_MS;
       // a seek, from here or from another widget, is a jump: the hold on the position (below) must not keep the old line
-      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; }
+      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; jumped = true; }
       if (media.playing && pos < lastPos && lastPos - pos < 1500) pos = lastPos;
       lastPos = pos;
       return pos;
@@ -464,7 +469,7 @@ W.lyrics = {
       // is not the one on top. Its endless animations stop too (the rest class), as does the word that is filling while the song is paused.
       const seen = !idle() && !nightOn && pulseShown(box);
       box.classList.toggle('rest', !seen || !media.playing);
-      if (!seen) { if (media.playing && !idle() && !nightOn) schedule(1000); return; } // looked at again in a second, or at the next update
+      if (!seen) { if (stageFill && stageFill.playing) frozenFill = true; if (media.playing && !idle() && !nightOn) schedule(1000); return; } // looked at again in a second, or at the next update
       const pos = position();
       const at = lyricAt(lines, pos);
       let n = 0, fill = null, nextAt = lines[at + 1] ? lines[at + 1].ms : Infinity;
@@ -484,8 +489,9 @@ W.lyrics = {
       markSeekable();
       // the fill runs by itself once started: a seek or a change of speed inside the word that is filling has to start it again
       const now = performance.now();
-      const moved = !!(fill && stageFill && (fill.dur !== stageFill.dur
-        || Math.abs(fill.el - (stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS));
+      const moved = !!(fill && stageFill && (jumped || frozenFill || fill.dur !== stageFill.dur
+        || Math.abs(fill.el - Math.min(stageFill.dur, stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS)); // a fill that is done stays done
+      jumped = frozenFill = false; // (a seek is a jump, however small: the fill starts again at its new place; so is the first look after the fill was frozen off screen)
       let started = true;
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
@@ -546,8 +552,12 @@ W.lyrics = {
         const key = trackKey(media);
         if (key !== track) {
           // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
-          if (look !== 'list' && key && track && songKey(media) === songNow && result?.status === 'ok') { track = key; loadCover(); follow(); return; }
-          track = key; songNow = songKey(media);
+          if (look !== 'list' && key && track && songKey(media) === songNow && sameRecording(media) && result?.status === 'ok') {
+            track = key; songAlbum = songAlbum || media.album || ''; songDur = songDur || Number(media.durMs) || 0; loadCover();
+            if (timedShown !== true && hasPosition()) paint(); else follow(); // a position that came late turns the page into the timed look at once; one that is lost keeps the look
+            return;
+          }
+          track = key; songNow = songKey(media); songAlbum = media?.album || ''; songDur = Number(media?.durMs) || 0;
           resetCover();
           loadCover();
           if (key) fetchFor(key); else { result = null; lines = []; paint(); }

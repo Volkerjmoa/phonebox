@@ -224,15 +224,94 @@ test('a seek inside the word that is filling starts its fill again from the new 
     const e = document.querySelector('.w-lyrics .st .sw.now');
     return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
   });
+  // a place we know: a little into the third word of the first line (9 s in, "beneath"), where its fill has not finished
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === 'beneath' && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
   const first = await read();
-  expect(first).toBeTruthy();
   // inside the same word: towards the end of it when it has just begun, towards its start when it is nearly over
   const shift = Math.round(first.el < first.dur / 2 ? (first.dur - first.el) * 0.85 : -first.el * 0.85);
-  expect(Math.abs(shift)).toBeGreaterThan(400);
+  expect(Math.abs(shift)).toBeGreaterThan(360); // more than the widget lets a fill drift from the song
   await page.evaluate(async (shift) => {
     const m = await (await fetch('/agent/api/media')).json();
     await fetch('/agent/api/media/seek?ms=' + Math.round((m.posMs ?? m.media?.posMs) + shift), { method: 'POST' });
   }, shift);
   await expect.poll(async () => { const r = await read(); return r && r.word === first.word ? Math.abs(r.el - (first.el + shift)) < 200 : false; }, { timeout: 8000 }).toBe(true);
+});
+
+test('a fill that is done is not started again while the song goes on to the next line', async ({ page }) => {
+  await showLyrics(page, { style: 'thread' });
+  // the last word of a line is done long before the next line comes (the demo: "glow" is done by 10.8 s, the next line is at 14 s)
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=10900', { method: 'POST' }));
+  const word = page.locator('.w-lyrics .st .tw.now');
+  await expect(word).toHaveText('glow', { timeout: 8000 });
+  await page.waitForTimeout(400); // the seek is taken in (the player's answer comes a moment after it)
+  // a restart takes `now` off the word and puts it back; the line moving on (the word becomes past) is not one, whenever it comes
+  await page.evaluate(() => { window.__starts = 0; new MutationObserver((rs) => { for (const r of rs) {
+    if (r.target.textContent === 'glow' && / now\b/.test(' ' + r.oldValue) && /\bnow\b/.test(r.target.className)) window.__starts++;
+  } }).observe(document.querySelector('.w-lyrics .st'), { attributes: true, subtree: true, attributeFilter: ['class'], attributeOldValue: true }); });
+  await page.waitForTimeout(1000);
+  expect(await page.evaluate(() => window.__starts)).toBe(0);
+});
+
+test('a small seek inside the filling word starts its fill again too, even while the song is paused', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
+  });
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === 'beneath' && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
+  const first = await read();
+  // 150 ms on: less than the widget lets a fill drift, so only the seek itself says the fill has to move
+  await page.evaluate(async () => { const ms = 9150; (await import('/panel/main.js')).seekMedia(ms); await fetch('/agent/api/media/seek?ms=' + ms, { method: 'POST' }); });
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && Math.abs(r.el - (first.el + 150)) < 60; }, { timeout: 8000 }).toBe(true);
+});
+
+test('a live recording of the song is looked up again, an album that arrives late is not', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  await page.evaluate(() => {
+    window.__lookups = 0; window.__rec = null;
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = String(input.url || input);
+      if (url.includes('/api/lyrics')) window.__lookups++;
+      const res = await original(input, init);
+      if (!window.__rec || !/\/api\/state\b/.test(url)) return res;
+      const body = await res.clone().json();
+      if (body.media) Object.assign(body.media, window.__rec);
+      return new Response(JSON.stringify(body), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+    };
+  });
+  const lookups = () => page.evaluate(() => window.__lookups);
+  await page.waitForTimeout(1500);
+  const base = await lookups();
+  // the same song, its album and length not known yet (they come later): nothing is looked up again, the lyrics stay
+  await page.evaluate(() => { window.__rec = { album: '', durMs: 0 }; });
+  await page.waitForTimeout(2500);
+  expect(await lookups()).toBe(base);
+  await expect(page.locator('.w-lyrics')).toHaveClass(/\bstaged\b/);
+  // an album and a length that differ from the ones the song had: another recording of it (live, say), with its own lyrics
+  await page.evaluate(() => { window.__rec = { album: 'Live at the Harbour', durMs: 301000 }; });
+  await expect.poll(lookups, { timeout: 8000 }).toBeGreaterThan(base);
+});
+
+test('a fill that was frozen while the widget was out of sight goes on with the song, not behind it', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
+  });
+  // the song goes on from the start of the first line; a word of the line with plenty of its time left is the one to watch
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=7600', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.dur - r.el > 400; }, { timeout: 8000, intervals: [30] }).toBe(true); // a short window: look often
+  const first = await read();
+  await page.evaluate(() => window.onAppPause(true)); // out of sight: the fill is frozen
+  await page.waitForTimeout(160); // (the word is 0.7 s long: the song is still inside it when the app is back)
+  await page.evaluate(() => window.onAppPause(false));
+  // back inside the same word: its fill starts again where the song is now, not where it was frozen
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && r.el > first.el + 100; }, { timeout: 4000, intervals: [30] }).toBe(true);
 });
 
