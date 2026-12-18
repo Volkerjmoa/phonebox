@@ -147,6 +147,11 @@
   // Each printer: "name", "host" (its IP address), "port" (80 on OctoPi, 5000 for a hand install) and "apiKey" (an
   // application key; write-only in Settings). The agent only reads the job and the temperatures and never sends a command.
   "octoPrint": { "enabled": false, "printers": [] },
+  // TrueNAS servers (off by default; Settings › Connections › TrueNAS, see docs/TRUENAS.md). Each server: "name", "host"
+  // (a local address), "port" (the web interface's HTTPS port, 443 by default), "username" and "apiKey" (a key of a
+  // read-only user; write-only in Settings) and "fingerprint" (the pinned certificate, filled in by Test). The agent only
+  // calls methods that read, over TLS to the pinned certificate, and never one that touches a disk.
+  "trueNas": { "enabled": false, "servers": [] },
   // Website status (off by default; Settings › General › Website status, see docs/WEBSITES.md). Each site: "name", "url"
   // (http or https; it never reaches the phone), "expectStatus" (null = any 2xx or 3xx), "contains" (a word the page must
   // hold) and "fingerprint" (a self-signed site's certificate SHA-256). Checked every "everySec" (at least 30) seconds, only
