@@ -2042,9 +2042,9 @@ app.MapGet("/api/work", (SessionMonitor s, GitHubMonitor gh, ConfigStore cfg) =>
 
 app.MapGet("/api/proxy", (string? url, CancellationToken ct) => WidgetFeedProxy.FetchAsync(url, ct));
 
-app.MapGet("/api/procs", (ProcessMonitor procs, int? top) =>
+app.MapGet("/api/procs", (ProcessMonitor procs, int? top, string? group) =>
 {
-    var all = procs.Snapshot();
+    var all = procs.Snapshot(group == "app"); // ?group=app: one row per app (Group by app)
     var limit = Math.Clamp(top ?? 40, 1, 200);
     var groups = all.Count <= limit
         ? all
@@ -2055,7 +2055,7 @@ app.MapGet("/api/procs", (ProcessMonitor procs, int? top) =>
 app.MapGet("/api/procs/icon", (string name, ProcessMonitor procs) =>
     procs.Icon(name) is { } png ? Results.File(png, "image/png") : Results.NotFound());
 
-app.MapGet("/api/procs/detail", (string name, ProcessMonitor procs) => Results.Json(procs.Detail(name)));
+app.MapGet("/api/procs/detail", (string name, string? group, ProcessMonitor procs) => Results.Json(procs.Detail(name, group == "app")));
 
 // All apps widget: the installed applications, their icons, and opening one by id (never by path).
 app.MapGet("/api/apps", (AppCatalog apps) => Results.Json(new

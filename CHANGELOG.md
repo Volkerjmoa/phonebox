@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Processes: group by app** ([#1659](https://github.com/ersinkoc/phonebox/issues/1659)): a new, off-by-default *Group by app* option of the Processes widget puts every process of one app in a single row, with the summed CPU, memory and process count and the app's name and icon (Google Chrome and its helpers: one row). macOS groups by the outermost `.app` bundle, Windows by the program's product name or its folder under Program Files; Linux stays one row per program. Tapping an app lists its processes by their own names, and ending stays one process at a time. The agent only works out the apps while a widget with the option asks for them.
+
 - **Linux: shortcuts see the whole desktop session after a boot** ([#1995](https://github.com/ersinkoc/phonebox/issues/1995)): an agent started by systemd before the desktop took only the display variables from the session, so a shortcut missed the rest (on Hyprland / Omarchy: `HYPRLAND_INSTANCE_SIGNATURE`, `QT_QPA_PLATFORMTHEME`, `OMARCHY_PATH`, the session's `PATH`) until the agent was restarted. It now takes every variable it lacks, adds the session's `PATH` folders after its own, and keeps looking for a minute after the display appears, as session start scripts import more. Reported by @Arianshabaani.
 
 - **Linux packages: the launcher opens Settings when it starts the agent** (follow-up of [#1955](https://github.com/ersinkoc/phonebox/pull/1955)): with the service off, PhoneBox from the applications menu starts the agent and then opens its settings page, as it already did while the service runs. The guide says when a saved port takes over, and to wait for the old agent to close after `pkill` before opening the launcher again.

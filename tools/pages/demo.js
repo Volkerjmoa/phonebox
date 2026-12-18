@@ -574,13 +574,41 @@
   const DEMO_APPS = ['Calculator', 'Calendar', 'Figma', 'Finder', 'Mail', 'Maps', 'Music', 'Notes', 'OBS', 'Photos', 'Safari', 'Slack',
     'Spotify', 'System Settings', 'Terminal', 'Visual Studio Code', 'Xcode', 'Zoom']
     .map((name, i) => ({ id: 'demo-app-' + i, name, hue: (i * 47) % 360 }));
-  const procs = () => ({ total: 312, groupCount: 141, groups: PROCS.map(([name, title, count, cpu, memMb]) =>
-    ({ name, title, count, cpu: Math.round(cpu * rnd(0.8, 1.2) * 10) / 10, memMb, locked: name === 'explorer', hasIcon: false })) });
-  function procDetail(name) {
+  // Group by app (the agent's ?group=app, #1659): helper processes (name, count, CPU, MB) that belong to an app of the list
+  // above, and the app each program of the list belongs to; the rest stays one row per program
+  const PROC_HELPERS = { chrome: [['Google Chrome Helper (Renderer)', 11, 3.1, 1500], ['Google Chrome Helper (GPU)', 1, 0.9, 410]],
+    code: [['Code Helper (Renderer)', 6, 2.2, 900], ['Code Helper (Plugin)', 2, 0.4, 260]], slack: [['Slack Helper', 3, 0.3, 280]] };
+  const PROC_APP = { chrome: 'Google Chrome', code: 'Visual Studio Code', slack: 'Slack', claude: 'Claude' };
+  const appRows = () => {
+    const rows = new Map();
+    for (const [name, title, count, cpu, memMb] of PROCS) {
+      const own = PROC_APP[name], key = own ? 'app:' + own : name, row = rows.get(key) || { name: key, title: own || title, count: 0, cpu: 0, memMb: 0, locked: name === 'explorer', hasIcon: false };
+      row.count += count; row.cpu += cpu; row.memMb += memMb;
+      for (const [, n, c, m] of PROC_HELPERS[name] || []) { row.count += n; row.cpu += c; row.memMb += m; }
+      rows.set(key, row);
+    }
+    return [...rows.values()].map((r) => ({ ...r, cpu: Math.round(r.cpu * rnd(0.8, 1.2) * 10) / 10 })).sort((a, b) => b.cpu - a.cpu);
+  };
+  const procs = (byApp) => {
+    const groups = byApp ? appRows() : PROCS.map(([name, title, count, cpu, memMb]) =>
+      ({ name, title, count, cpu: Math.round(cpu * rnd(0.8, 1.2) * 10) / 10, memMb, locked: name === 'explorer', hasIcon: false }));
+    return { total: 312, groupCount: byApp ? groups.length : 141, groups };
+  };
+  function procDetail(name, byApp) {
+    const app = name.startsWith('app:') ? name.slice(4) : null;
+    // an app's processes: its programs from the list and their helpers, each with its own name
+    const members = app ? PROCS.filter((x) => PROC_APP[x[0]] === app).flatMap((x) => [[x[1], x[2], x[3], x[4], x[0]], ...(PROC_HELPERS[x[0]] || []).map(([n, c, u, m]) => [n, c, u, m, null])]) : [];
+    if (app) {
+      const instances = members.flatMap(([own, count, cpu, memMb]) => Array.from({ length: count }, (_, i) => ({
+        pid: 5000 + i * 11 + own.length * 100, cpu: Math.round((cpu / count) * 10) / 10, memMb: Math.round(memMb / count), startedAt: now() - (i + 1) * 900e3,
+        locked: false, session: null, window: null, args: i ? '--type=renderer' : null, name: own })));
+      return { name, title: app, locked: false, instances };
+    }
     const p = PROCS.find((x) => x[0] === name) || PROCS[0];
     return { name: p[0], title: p[1], locked: p[0] === 'explorer', instances: Array.from({ length: p[2] }, (_, i) => ({
       pid: 4100 + i * 37, cpu: Math.round((p[3] / p[2]) * 10) / 10, memMb: Math.round(p[4] / p[2]), startedAt: now() - (i + 1) * 1800e3,
-      locked: p[0] === 'explorer', session: p[0] === 'claude' && i < 3 ? ['api-gateway', 'docs-site', 'infra'][i] : null, window: null, args: i ? '--type=renderer' : null })) };
+      locked: p[0] === 'explorer', session: p[0] === 'claude' && i < 3 ? ['api-gateway', 'docs-site', 'infra'][i] : null, window: null, args: i ? '--type=renderer' : null,
+      ...(byApp ? { name: p[0] } : {}) })) };
   }
 
   const ART = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><defs>' +
@@ -1657,8 +1685,8 @@
       return json({ ok: true });
     }
     if (path === '/api/work') return json(work());
-    if (path === '/api/procs') return json(procs());
-    if (path === '/api/procs/detail') return json(procDetail(q.get('name')));
+    if (path === '/api/procs') return json(procs(q.get('group') === 'app'));
+    if (path === '/api/procs/detail') return json(procDetail(q.get('name'), q.get('group') === 'app'));
     if (path.startsWith('/api/widget/')) return json({ output: String(3 + Math.floor(Math.random() * 3)), at: now() - 8000, ok: true, running: false, durationMs: 412 });
     if (path === '/api/approvals' && method === 'GET') return json({ items: approvals.filter((a) => a.expiresAt > now()), now: Date.now() });
     if (path.startsWith('/api/approvals/') && method === 'POST') {

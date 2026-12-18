@@ -2074,6 +2074,7 @@ W.processes = {
   needs: ['procs', 'state'],
   create(box, { o }) {
     const canKill = o.allowKill !== false;
+    const byApp = o.groupByApp === true; // one row per app; the sheet lists its processes (#1659)
     let sort = currentProcessesSort();
     const sum = h('span', 'p-sum');
     const seg = h('div', 'seg', h('button', sort === 'cpu' ? 'on' : null, 'CPU'), h('button', sort === 'mem' ? 'on' : null, 'RAM'));
@@ -2088,12 +2089,12 @@ W.processes = {
       e.innerHTML = '<div class="p-ico"></div><div class="p-info"><div class="p-title"><span class="p-t"></span><span class="p-count"></span><span class="p-lock"></span></div>' +
         '<div class="p-bar"><i></i></div></div><div class="p-nums"><b></b><small></small></div>';
       fillIcon(e.querySelector('.p-ico'), g);
-      e.addEventListener('click', () => { haptic(); openSheet(e._g, canKill); });
+      e.addEventListener('click', () => { haptic(); openSheet(e._g, canKill, byApp); });
       els.set(g.name, e);
       return e;
     };
     const render = () => {
-      const data = D.procs;
+      const data = byApp ? D.procsApp : D.procs;
       if (!data) return;
       if (!data.groups.length) { sum.textContent = ''; grid.replaceChildren(h('div', 'empty', t('w.measuring'))); return; }
       const cols = box.clientWidth > 460 ? 2 : 1;
@@ -2137,7 +2138,8 @@ W.processes = {
       haptic();
       setSort(i === 0 ? 'cpu' : 'mem');
     }));
-    return { update: render };
+    // 'procsApp' tells loadProcs to fetch the per-app list too, also from inside a Smart Stack
+    return byApp ? { update: render, needs: ['procs', 'procsApp', 'state'] } : { update: render };
   },
 };
 
