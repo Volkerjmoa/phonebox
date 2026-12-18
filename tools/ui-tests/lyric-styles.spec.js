@@ -265,3 +265,20 @@ test('a live recording of the song is looked up again, an album that arrives lat
   await expect.poll(lookups, { timeout: 8000 }).toBeGreaterThan(base);
 });
 
+test('a fill that was frozen while the widget was out of sight goes on with the song, not behind it', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
+  });
+  // the song goes on from the start of the first line; a word of the line with plenty of its time left is the one to watch
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=7600', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.dur - r.el > 400; }, { timeout: 8000, intervals: [30] }).toBe(true); // a short window: look often
+  const first = await read();
+  await page.evaluate(() => window.onAppPause(true)); // out of sight: the fill is frozen
+  await page.waitForTimeout(160); // (the word is 0.7 s long: the song is still inside it when the app is back)
+  await page.evaluate(() => window.onAppPause(false));
+  // back inside the same word: its fill starts again where the song is now, not where it was frozen
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && r.el > first.el + 100; }, { timeout: 4000, intervals: [30] }).toBe(true);
+});
+
