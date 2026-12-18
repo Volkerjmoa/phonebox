@@ -2957,7 +2957,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
    come in once are left alone, so a line drawn while this holds is whole, not stopped at its first frame. `!important`: the
    fill rules set `animation` whole, which would start it again. */
 .w-lyrics.staged.rest .sw.now, .w-lyrics.staged.rest .cw.now, .w-lyrics.staged.rest .ly-dots i,
-.w-lyrics.staged.rest .nw.past, .w-lyrics.staged.rest .haze > i { animation-play-state: paused !important; }
+.w-lyrics.staged.rest .nw.past, .w-lyrics.staged.rest .haze > i, .w-lyrics.staged.rest .vy-disc { animation-play-state: paused !important; }
 /* the word being sung fills with light from left to right as it's sung */
 .w-lyrics.staged .sw.now, .w-lyrics.staged .cw.now {
   color: transparent; -webkit-background-clip: text; background-clip: text;
