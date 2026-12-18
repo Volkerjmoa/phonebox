@@ -1193,12 +1193,20 @@ W.quotas = {
       return card;
     };
 
+    // The cards are built off-screen and swapped in only when they differ: the 30 s tick and every quota poll draw the
+    // same cards most of the time, and replacing them anyway made the card flash (#1976, Safari on an iPad)
     const render = () => {
       if (!D.quotas) return;
+      const out = h('div');
+      build(out);
+      if (out.innerHTML === grid.innerHTML) return;
+      const top = isList ? grid.scrollTop : 0; // a list redraw keeps the place in it
+      grid.replaceChildren(...out.childNodes);
+      if (isList) grid.scrollTop = top;
+    };
+    const build = (grid) => {
       const want = getProviders();
       const list = getItems();
-      const top = isList ? grid.scrollTop : 0; // a list redraw (the tick every 30 s) keeps the place in it
-      grid.replaceChildren();
       if (!list.length) { grid.appendChild(h('div', 'empty', want.length ? tp('Quota data is unavailable for the selected providers') : tp('No quota providers enabled'))); return; }
 
       if (isList) {
@@ -1207,7 +1215,6 @@ W.quotas = {
           if (p.isOverview) grid.appendChild(renderOverviewCard(p.overview, '0 0 auto'));
           else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled() }));
         }
-        grid.scrollTop = top;
         return;
       }
 
