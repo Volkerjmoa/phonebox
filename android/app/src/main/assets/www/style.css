@@ -2255,9 +2255,11 @@ html.beat-4 .w-onair.on .oa-sign { box-shadow: 0 0 34px rgba(239, 68, 68, .9); }
 .w-onair.on .oa-sub { color: #fecaca; }
 .w-battery, .w-quotaring { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; gap: 1px; }
 .g-sub.hot, .qr-bar-reset.hot { color: #f87171; }
-.w-quotaring .g-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+/* Single keeps the ring and label it had before Dual and Bars (#1574): the sizing rules below name only those modes. */
+.w-quotaring.qr-dual-mode .g-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; }
 .qr-dual-dial { height: min(56cqh, 80cqw); }
-.qr-dual-dial :is(.bg, .fg) { stroke-width: 7; }
+/* plain selectors: Chromium 80 has no :is() and would drop the rule, leaving two 9-wide rings that overlap */
+.qr-dual-dial .bg, .qr-dual-dial .fg { stroke-width: 7; }
 .qr-dual-val { flex-direction: column; line-height: 1.05; font-size: initial; }
 .qr-v1 { font-size: min(11cqh, 16cqw); font-weight: 600; }
 .qr-v2 { font-size: min(8.5cqh, 12.5cqw); font-weight: 500; }
@@ -2296,14 +2298,13 @@ html.beat-4 .w-onair.on .oa-sign { box-shadow: 0 0 34px rgba(239, 68, 68, .9); }
 }
 @container (max-width: 165px) {
   .w-quotaring.qr-bars-mode { padding: 5px 7px; gap: 2px; }
-  .w-quotaring .g-dial { height: min(52cqh, 74cqw); }
-  .w-quotaring .qr-dual-dial { height: min(48cqh, 68cqw); }
-  .w-quotaring .g-label { font-size: clamp(8.5px, 7.2cqw, 11px); letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
-  .w-quotaring .g-sub { font-size: clamp(8.5px, 7cqw, 10.5px); white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
-  .qr-dual-sub.has-rst :is(.qr-lbl, .qr-sep) { display: none; }
+  .w-quotaring.qr-dual-mode .qr-dual-dial { height: min(48cqh, 68cqw); }
+  .w-quotaring.qr-dual-mode .g-label { font-size: clamp(8.5px, 7.2cqw, 11px); letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+  .w-quotaring.qr-dual-mode .g-sub { font-size: clamp(8.5px, 7cqw, 10.5px); white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+  .qr-dual-sub.has-rst .qr-lbl, .qr-dual-sub.has-rst .qr-sep { display: none; }
 }
 @container (max-height: 95px) {
-  .w-quotaring .g-sub, .w-quotaring .qr-dual-subs { display: none; }
+  .w-quotaring.qr-dual-mode .qr-dual-subs { display: none; }
 }
 
 /* ---------- top processes ---------- */
@@ -3516,13 +3517,14 @@ body[data-theme="white"] .q-dot:not(.active) { background: var(--line); }
 
 /* Gauge colours set by a widget can be too light against white, even in grayscale. */
 body[data-theme="white"] .w .q-card { background: var(--card); }
-body[data-theme="white"] :is(.q-logo, .q-plan, .g-label, .qr-logo, .qr-name) { color: var(--text); }
+body[data-theme="white"] :is(.q-logo, .q-plan, .g-label) { color: var(--text); }
+body[data-theme="white"] .qr-logo, body[data-theme="white"] .qr-name { color: var(--text); }
 body[data-theme="white"] .q-plan { background: var(--card-hi); }
 
 body[data-theme="white"] .q-pace.over { font-weight: 700; }
 body[data-theme="white"] .qr-bar-reset.hot { color: var(--err); }
 body[data-theme="white"] :is(.q-dial, .g-dial) .bg { stroke: var(--line); stroke-width: 6; }
-body[data-theme="white"] :is(.q-dial, .g-dial).qr-dual-dial .bg { stroke-width: 5; }
+body[data-theme="white"] .qr-dual-dial .bg { stroke-width: 5; }
 body[data-theme="white"] :is(.q-dial, .g-dial) .fg { filter: none; }
 body[data-theme="white"] .q-dial .pace-outline, body[data-theme="white"] .g-dial .pace-outline {
   display: inline;

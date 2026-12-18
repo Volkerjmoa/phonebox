@@ -2536,17 +2536,23 @@ const quotaLimitColor = (l, base = 'var(--q)') => (l.percent >= 95 || l.severity
     ? 'var(--warn)'
     : base);
 
-// Inner-ring tone of a #rrggbb brand colour: lightness 60 % when that is clearly different from the brand's own,
-// else 17 points darker on dark themes (22 lighter on white).
+// Inner-ring tone of the outer ring's colour: lightness 60 % when that is clearly different from the colour's own,
+// else 17 points darker on dark themes (22 lighter on white). A grey (Codex and Grok on White) has no hue to keep, so
+// only its lightness moves; without that both rings, numbers and dots would be drawn in the same colour.
 // Computed here so no CSS relative colour or color-mix is needed (Android WebView 87).
-function innerTone(hex, white) {
-  const m = /^#([0-9a-f]{6})$/i.exec(hex);
-  if (!m) return hex;
-  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
+function innerTone(colour, white) {
+  // `var(--muted)` and other theme colours are read from the theme; an rgb() value is taken as it is
+  const ref = /^var\((--[\w-]+)\)$/.exec(colour);
+  const v = ref ? cssVar(ref[1]) : colour;
+  const m = /^#([0-9a-f]{6})$/i.exec(v) || /^#([0-9a-f]{3})$/i.exec(v);
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(v);
+  // a colour that can't be read still needs a tone of its own: the theme's info colour stands in as its second one
+  if (!m && !rgb) return 'var(--info)';
+  const hex = m && (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]);
+  const [r, g, b] = hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : rgb.slice(1, 4).map((x) => Math.min(255, +x) / 255);
   const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
-  if (!d) return hex;
-  const s = d / (1 - Math.abs(2 * l - 1));
-  const hue = (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const hue = d ? (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0;
   const tl = Math.abs(l - .6) >= .2 ? .6 : white ? Math.min(l + .22, .7) : l - .17;
   const k = (n) => (n + hue / 30) % 12;
   const a = s * Math.min(tl, 1 - tl);
@@ -2651,10 +2657,16 @@ W.quotaring = {
         subs.appendChild(row);
       }
       box.replaceChildren(dial, label, subs);
-      // a limit name cut short gives way to the reset time; the dot already ties the line to its ring
-      for (const row of subs.children) {
+      fitDualNames();
+    };
+
+    // A limit name cut short gives way to the reset time; the dot already ties the line to its ring. Measured again
+    // on resize too, so a widget made wider gets its names back and one made narrower drops them.
+    const fitDualNames = () => {
+      for (const row of box.querySelectorAll('.qr-dual-sub.has-rst')) {
+        row.classList.remove('no-lbl');
         const name = row.querySelector('.qr-lbl');
-        if (row.classList.contains('has-rst') && name.scrollWidth > name.clientWidth + 1) row.classList.add('no-lbl');
+        if (name.scrollWidth > name.clientWidth + 1) row.classList.add('no-lbl');
       }
     };
 
@@ -2666,13 +2678,18 @@ W.quotaring = {
         box.replaceChildren(head, h('div', 'qr-empty', emptyMsg(p)));
         return;
       }
-      const list = h('div', 'qr-bars');
+      // Each new bar starts at the width its old one had and then moves to the new figure, so the width transition
+      // plays instead of the bar jumping (the rows are built anew, but only when a figure changed).
+      const was = [...box.querySelectorAll('.qr-bar-fill')].map((el) => el.style.width);
+      const list = h('div', 'qr-bars'), fills = [];
       list.dataset.n = String(items.length);
       for (const l of items) {
         const pace = paceInfo(l);
         const rst = resetTextOf(p, l);
         const fill = h('i', 'qr-bar-fill');
-        fill.style.width = `${Math.max(0, Math.min(100, l.percent))}%`;
+        const width = `${Math.max(0, Math.min(100, l.percent))}%`;
+        fill.style.width = was[fills.length] || width;
+        fills.push([fill, width]);
         fill.style.background = quotaLimitColor(l);
         const track = h('div', 'qr-bar-track', fill);
         if (pace?.elapsed != null) {
@@ -2687,7 +2704,21 @@ W.quotaring = {
           track));
       }
       box.replaceChildren(head, list);
+      if (fills.some(([fill, width]) => fill.style.width !== width)) {
+        void list.offsetWidth; // lay out the start widths first, or the browser skips straight to the end
+        for (const [fill, width] of fills) fill.style.width = width;
+      }
     };
+
+    // The figures last drawn. A push or 30 s tick that brings the same ones leaves the widget as it is (as the quota
+    // list does since #1976): nothing flashes, Dual does not measure its lines again, and the bars can animate.
+    let drawn = '';
+    const signature = (p, mode, limits) => JSON.stringify([mode, p?.name || prov, limits.length ? '' : emptyMsg(p),
+      limits.map((l) => {
+        const pace = paceInfo(l);
+        // the pace marker is drawn to a tenth of a per cent, so a smaller step changes nothing on screen
+        return [l.percent, quotaText(l.label), pace?.cls, pace ? Math.round(pace.elapsed * 1000) : null, resetTextOf(p, l), quotaLimitColor(l)];
+      })]);
 
     const render = () => {
       const p = quotaProviders().find((x) => x.id === prov);
@@ -2695,17 +2726,22 @@ W.quotaring = {
       resolvedCount = limits.length || indices.length;
       const mode = resolveMode(limits.length);
       lastAuto = mode;
+      const sig = signature(p, mode, limits);
+      if (sig === drawn) return;
+      drawn = sig;
       box.dataset.layout = mode;
       if (mode === 'bars') renderBars(p, limits);
       else if (mode === 'dual') renderDual(p, limits[0], limits[1]);
       else renderSingle(p, limits[0]);
     };
 
-    // Only re-render on resize when the auto-selected layout actually flips to avoid observer feedback loops.
-    const watch = layoutOpt === 'auto' && typeof ResizeObserver === 'function'
+    // On resize Auto draws again only when its layout flips (the mode is part of the signature), so the observer
+    // can't feed itself; Dual only measures its names again.
+    const watch = (layoutOpt === 'auto' || layoutOpt === 'dual') && typeof ResizeObserver === 'function'
       ? new ResizeObserver(() => {
           if (!box.isConnected) return;
-          if (resolveMode(resolvedCount) !== lastAuto) render();
+          if (layoutOpt === 'auto' && resolveMode(resolvedCount) !== lastAuto) render();
+          else if (box.classList.contains('qr-dual-mode')) fitDualNames();
         })
       : null;
     if (watch) watch.observe(box);

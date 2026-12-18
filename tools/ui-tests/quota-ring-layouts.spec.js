@@ -43,7 +43,7 @@ async function checkNoClipping(ring) {
   expect(issues).toEqual([]);
 }
 
-test('single layout keeps the existing ring behaviour and fits at 2x2', async ({ page }) => {
+test('single layout keeps the existing ring behaviour', async ({ page }) => {
   await openRing(page, [
     { id: 'r1', type: 'quotaring', x: 0, y: 0, w: 3, h: 3, options: { provider: 'claude', limit: '0' } },
     { id: 'r2', type: 'quotaring', x: 3, y: 0, w: 2, h: 2, options: { provider: 'claude', layout: 'single', limit: '0' } },
@@ -55,8 +55,33 @@ test('single layout keeps the existing ring behaviour and fits at 2x2', async ({
     await expect(ring.locator('.g-val')).toHaveText('34%');
     await expect(ring.locator('.g-label')).toContainText('5-hour session');
     await expect(ring.locator('.g-sub')).not.toBeEmpty();
-    await checkNoClipping(ring);
   }
+  await checkNoClipping(page.locator('.w-quotaring').nth(0));
+});
+
+test('single layout at 2x2 has the ring and label sizes it had before Dual and Bars', async ({ page }) => {
+  await openRing(page, [
+    { id: 'r2', type: 'quotaring', x: 0, y: 0, w: 2, h: 2, options: { provider: 'claude', layout: 'single', limit: '0' } },
+  ]);
+  const got = await page.locator('.w-quotaring').first().evaluate((box) => {
+    const cs = getComputedStyle(box);
+    // container units count the content box
+    const w = box.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const hh = box.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    const label = getComputedStyle(box.querySelector('.g-label'));
+    return {
+      w, hh,
+      dial: box.querySelector('.g-dial').getBoundingClientRect().height,
+      labelSize: parseFloat(label.fontSize), labelWrap: label.whiteSpace, labelSpacing: label.letterSpacing,
+      subShown: getComputedStyle(box.querySelector('.g-sub')).display !== 'none',
+    };
+  });
+  // the rules of main's style.css: .g-dial min(66cqh, 88cqw); .g-label clamp(9px, 6cqh, 13px), one line, .12em spacing
+  expect(got.dial).toBeCloseTo(Math.min(0.66 * got.hh, 0.88 * got.w), 0);
+  expect(got.labelSize).toBeCloseTo(Math.min(13, Math.max(9, 0.06 * got.hh)), 0);
+  expect(got.labelWrap).toBe('nowrap');
+  expect(got.labelSpacing).not.toBe('0px');
+  expect(got.subShown).toBe(true);
 });
 
 test('dual layout renders two concentric rings with pace markers and fits at 2x2', async ({ page }) => {
@@ -152,7 +177,7 @@ test('bars layout renders up to three horizontal bars with reset times and pace 
   await checkNoClipping(smallOne);
 });
 
-test('auto layout chooses bars for wide shapes and dual or single for square shapes without clipping', async ({ page }) => {
+test('auto layout chooses bars for wide shapes and dual or single for square shapes', async ({ page }) => {
   await openRing(page, [
     { id: 'a1', type: 'quotaring', x: 0, y: 0, w: 4, h: 2, options: { provider: 'claude', layout: 'auto', limit: '0', limit2: '1', limit3: '2' } },
     { id: 'a2', type: 'quotaring', x: 4, y: 0, w: 3, h: 3, options: { provider: 'claude', layout: 'auto', limit: '0', limit2: '1' } },
@@ -171,5 +196,78 @@ test('auto layout chooses bars for wide shapes and dual or single for square sha
   const squareSingle = page.locator('.w-quotaring').nth(2);
   await expect(squareSingle).toHaveAttribute('data-layout', 'single');
   await expect(squareSingle.locator('.g-dial svg circle.fg')).toHaveCount(1);
-  await checkNoClipping(squareSingle);
+  // Single is drawn as it is on main, long label included (see the 2x2 Single test), so no clipping check here
+});
+
+test('dual layout gives a grey brand colour an inner ring of its own on White', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 360 });
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [],
+      display: { language: 'en', idleReturnSec: 0, theme: 'white' },
+      pages: [{ id: 'q', title: 'Quotas', widgets: [
+        { id: 'c1', type: 'quotaring', x: 0, y: 0, w: 3, h: 3, options: { provider: 'codex', layout: 'dual', limit: '0', limit2: '1' } },
+        // not in the brand list: White draws it in var(--muted)
+        { id: 'c2', type: 'quotaring', x: 3, y: 0, w: 3, h: 3, options: { provider: 'copilot', layout: 'dual', limit: '0', limit2: '1' } },
+      ] }],
+    }));
+  });
+  await page.goto('/panel/');
+  await expect(page.locator('body')).toHaveAttribute('data-theme', 'white');
+  const ring = page.locator('.w-quotaring').first();
+  await expect(ring.locator('.qr-dual-dial svg circle.fg')).toHaveCount(2);
+  const tones = await ring.evaluate((box) => ({
+    outer: getComputedStyle(box.querySelector('circle.fg.qr-out')).stroke,
+    inner: getComputedStyle(box.querySelector('circle.fg.qr-in')).stroke,
+    v2: getComputedStyle(box.querySelector('.qr-v2')).color,
+    dot2: getComputedStyle(box.querySelectorAll('.qr-dot')[1]).backgroundColor,
+  }));
+  expect(tones.outer).toBe('rgb(22, 22, 22)');
+  expect(tones.inner).not.toBe(tones.outer);
+  expect(tones.v2).toBe(tones.inner);
+  expect(tones.dot2).toBe(tones.inner);
+  // a colour given as a theme variable is read from the theme and toned the same way
+  const muted = await page.evaluate(() => {
+    const box = document.querySelectorAll('.w-quotaring')[1];
+    return { q: box.style.getPropertyValue('--q'), q2: box.style.getPropertyValue('--q2') };
+  });
+  expect(muted.q).toBe('var(--muted)');
+  expect(muted.q2).toMatch(/^#[0-9a-f]{6}$/);
+});
+
+test('a quota update with the same figures leaves the ring as it is; a changed figure animates the bar (#1976)', async ({ page }) => {
+  // a fixed clock, so the reset times and pace markers can't move between the two updates
+  await page.clock.setFixedTime(new Date('2026-12-18T10:00:00Z'));
+  await openRing(page, [
+    { id: 'd1', type: 'quotaring', x: 0, y: 0, w: 3, h: 3, options: { provider: 'claude', layout: 'dual', limit: '0', limit2: '1' } },
+    { id: 'b1', type: 'quotaring', x: 3, y: 0, w: 6, h: 3, options: { provider: 'claude', layout: 'bars', limit: '0', limit2: '1', limit3: '2' } },
+  ]);
+  await expect(page.locator('.qr-dual-dial')).toHaveCount(1);
+  await expect(page.locator('.qr-bar-fill')).toHaveCount(3);
+  // marks on the elements themselves, not attributes
+  await page.evaluate(() => { window.__dial = document.querySelector('.qr-dual-dial'); window.__fill = document.querySelector('.qr-bar-fill'); });
+  const kept = () => page.evaluate(() => [window.__dial.isConnected, window.__fill.isConnected]);
+  const push = (pct) => page.evaluate(async (pct) => {
+    const { D, emit } = await import('/panel/main.js');
+    const next = JSON.parse(JSON.stringify(D.quotas));
+    if (pct != null) next.providers.find((p) => p.id === 'claude').limits[0].percent = pct;
+    D.quotas = next;
+    emit('quotas');
+  }, pct);
+
+  await push(null);
+  expect(await kept()).toEqual([true, true]);
+
+  await push(70);
+  await expect.poll(kept).toEqual([false, false]);
+  await expect(page.locator('.qr-v1')).toHaveText('70%');
+  // the new bar starts from the old width and moves to 70 %: its width transition runs
+  const moving = await page.locator('.qr-bar-fill').first().evaluate((el) => ({
+    target: el.style.width,
+    transitions: el.getAnimations().filter((a) => a.transitionProperty === 'width').length,
+  }));
+  expect(moving.target).toBe('70%');
+  expect(moving.transitions).toBe(1);
 });
