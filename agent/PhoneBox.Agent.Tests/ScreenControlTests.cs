@@ -303,6 +303,42 @@ public sealed class ScreenControlTests : IDisposable
     }
 
     [Fact]
+    public async Task APhoneThatOpensTheVideoAgainTakesThePlaceOfItsOwnBefore()
+    {
+        var ffmpeg = Path.GetTempFileName();
+        using var probing = new ManualResetEventSlim();
+        try
+        {
+            var store = Store();
+            using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+                () => 1_000_000, () => ffmpeg, timer: false, desktopSupported: true);
+            store.Get().Cameras.Ffmpeg = ffmpeg;
+            var video = Video(store, feeds);
+            video.Probe = (_, _) => { probing.Wait(); return false; };
+            (Task Ends, Microsoft.AspNetCore.Http.HttpResponse Answer) Watch(string phone)
+            {
+                var res = new Microsoft.AspNetCore.Http.DefaultHttpContext().Response;
+                return (video.Stream(res, phone, "p/s", CameraRoute.Usb, 1, 0, () => true, default), res);
+            }
+            var first = Watch("a");
+            var second = Watch("a");
+            await first.Ends.WaitAsync(TimeSpan.FromSeconds(10));
+            var other = Watch("b");
+            var third = Watch("a");
+            await second.Ends.WaitAsync(TimeSpan.FromSeconds(10));
+            // two phones hold both places: a third one is told so
+            var late = Watch("c");
+            await late.Ends.WaitAsync(TimeSpan.FromSeconds(10));
+            Assert.Equal(503, late.Answer.StatusCode);
+            Assert.False(other.Ends.IsCompleted);
+            Assert.False(third.Ends.IsCompleted);
+            probing.Set();
+            await Task.WhenAll(other.Ends, third.Ends).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally { probing.Set(); File.Delete(ffmpeg); }
+    }
+
+    [Fact]
     public async Task AViewerThatLeavesDuringTheEncoderProbeFreesItsPlace()
     {
         var ffmpeg = Path.GetTempFileName();

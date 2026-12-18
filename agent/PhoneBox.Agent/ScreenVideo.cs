@@ -10,7 +10,8 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
 
     /// <summary>The panel steps down this ladder while the picture arrives late, and back up when the link allows.</summary>
     internal static readonly (int Width, int Kbps, int Fps)[] Levels = [(1920, 8000, 30), (1600, 4000, 30), (1280, 2000, 30), (960, 1000, 20)];
-    private int _streams;
+    private sealed record Viewer(string? Device, string? Widget, CancellationTokenSource Stop);
+    private readonly List<Viewer> _viewers = []; // its own lock
     // one probe per ffmpeg, off the request threads; a probe that found nothing is tried again after a while (a driver
     // updated, a graphics card woken up) instead of turning video off until the agent restarts
     private readonly Dictionary<string, (Task<string[]?> Probe, long At)> _encoders = new();
@@ -131,15 +132,30 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
     /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it (<paramref name="stillAuthorized"/>:
     /// the phone itself was disconnected).</summary>
     public async Task Stream(HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route, int display, int level,
-        Func<bool> stillAuthorized, CancellationToken ct)
+        Func<bool> stillAuthorized, CancellationToken hungUp)
     {
-        if (Interlocked.Increment(ref _streams) > MaxStreams)
+        using var stop = CancellationTokenSource.CreateLinkedTokenSource(hungUp);
+        var viewer = new Viewer(deviceId, widgetKey, stop);
+        bool room;
+        lock (_viewers)
         {
-            Interlocked.Decrement(ref _streams);
+            // the same phone asking again has left the stream before, which can take seconds to show on its connection
+            if (!string.IsNullOrEmpty(deviceId))
+                foreach (var left in _viewers.Where(v => v.Device == deviceId && v.Widget == widgetKey).ToList())
+                {
+                    _viewers.Remove(left);
+                    left.Stop.Cancel();
+                }
+            room = _viewers.Count < MaxStreams;
+            if (room) _viewers.Add(viewer);
+        }
+        if (!room)
+        {
             res.StatusCode = 503;
-            await res.WriteAsJsonAsync(new { state = "busy" }, ct);
+            await res.WriteAsJsonAsync(new { state = "busy" }, hungUp);
             return;
         }
+        var ct = stop.Token;
         try
         {
             if (CameraFeeds.FindFfmpeg(config.Get().Cameras.Ffmpeg) is not { } ffmpeg || await Encoder(ffmpeg).WaitAsync(ct) is not { } encoder)
@@ -165,7 +181,11 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
                 && output is not null && !ct.IsCancellationRequested)
                 await Run(ffmpeg, Arguments(area, null, encoder, level), res, MayShow, ct);
         }
-        finally { Interlocked.Decrement(ref _streams); }
+        catch (OperationCanceledException) when (!hungUp.IsCancellationRequested)
+        {
+            if (!res.HasStarted) res.StatusCode = 503;
+        }
+        finally { lock (_viewers) _viewers.Remove(viewer); }
     }
 
     internal enum Ran { Sent, Failed, Refused }
