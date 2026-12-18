@@ -341,6 +341,7 @@
         cpu: Math.max(1, wave(37, 8, 46, 0, 6)), cpuName: 'AMD Ryzen 9 7950X 16-Core Processor', cpuTemp: wave(60, 52, 68), cpuPower: wave(41, 38, 96, 2, 4),
         ramUsedGb: wave(120, 21, 24), ramTotalGb: 64, swapUsedGb: wave(90, 1.2, 2.4), swapTotalGb: 8, netDownBps: Math.max(0, wave(23, 0.2e6, 9e6, 0, 1e6)), netUpBps: Math.max(0, wave(17, 40e3, 600e3, 1, 50e3)),
         uptimeSec: 3 * 86400 + 5 * 3600 + Math.floor((now() - START) / 1000), seq: Math.floor(now() / 1000),
+        battery: (window.__demoOs || 'windows') === 'windows' ? { percent: 72, status: 'battery', secondsRemaining: 8100 } : null,
         disks: [{ name: 'C:', usedGb: 612, totalGb: 1000, isSystem: true }, { name: 'D:', usedGb: 1450, totalGb: 2000 }, { name: 'E:', usedGb: 310, totalGb: 4000 }],
         ...(() => {
           const gpus = [
@@ -639,8 +640,12 @@
       { id: 'saver', name: 'Power saver', kind: 'power-plan', state: 'Available', available: true }], midi: [],
   };
   const actionState = {}; // what a configured control last did: "Running", "Finished", "Stopped"…
-  // the agent's audio backend: Windows Core Audio, or pactl on Linux (__demoPulse); otherwise the system output only
-  const basicDeckAudio = () => (window.__demoOs || 'windows') !== 'windows' && !window.__demoPulse;
+  // the agent's audio backend: Windows Core Audio, Core Audio on macOS (every device, no application streams, no
+  // per-channel volume), or pactl on Linux (__demoPulse); otherwise the system output only
+  const macDeckAudio = () => window.__demoOs === 'macos';
+  // a monitor's speakers on macOS: listed, can be the default output, but with no volume the Mac can set
+  const macDisplay = { id: 'display-audio', name: 'Desk display', direction: 'output', default: false, volume: 100, muted: false, peak: 0, channels: 1, canControl: false };
+  const basicDeckAudio = () => !['windows', 'macos'].includes(window.__demoOs || 'windows') && !window.__demoPulse;
   // AudioEqualizer: a ten-band equalizer on the computer's PipeWire; elsewhere the agent only says it is unavailable
   const eq = { enabled: !!window.__demoEqOn, freqs: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], gains: new Array(10).fill(0) };
   const equalizerState = () => (window.__demoOs || 'windows') === 'linux'
@@ -657,7 +662,10 @@
     const portable = basicDeckAudio();
     const deckAudio = window.__demoPulse === 'down' ? { available: false, error: 'The sound server did not answer (pactl)', devices: [], sessions: [] }
       : portable ? { ...deck.audio, sessions: [], devices: [{ id: 'default', name: 'System output', direction: 'output',
-        default: true, volume: audio.volume, muted: audio.muted, peak: 0, channels: 1, canControl: true }] } : deck.audio;
+        default: true, volume: audio.volume, muted: audio.muted, peak: 0, channels: 1, canControl: true }] }
+      : macDeckAudio() ? { ...deck.audio, sessions: [], devices: [...deck.audio.devices.map(d => ({ ...d, peak: 0, channels: 1, channelVolumes: null })),
+        { ...macDisplay }] }
+      : deck.audio;
     return { ...deck, platform: window.__demoOs || deck.platform, audio: deckAudio, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
       actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
@@ -756,6 +764,8 @@
       // device), with no sessions and no per-channel volume
       const portable = basicDeckAudio();
       const item = portable ? (kind === 'device' && id === 'default' && op !== 'left' && op !== 'right' ? deck.audio.devices[0] : null)
+        // MacDeckAudio: devices only, and no channel volumes
+        : macDeckAudio() ? (kind === 'device' && op !== 'left' && op !== 'right' ? deck.audio.devices.find(x => x.id === id && x.canControl) : null)
         : (kind === 'device' ? deck.audio.devices : deck.audio.sessions).find(x => x.id === id);
       if (!item) return { ok: false, error: 'Device unavailable' };
       if (value != null) {
@@ -765,10 +775,11 @@
       if (q.has('muted')) { item.muted = q.get('muted') === 'true'; if (kind === 'device') deckReopen.delete(item.id); }
       if (item === deck.audio.devices[0]) Object.assign(audio, { volume: item.volume, muted: item.muted });
     } else if (kind === 'default') {
-      const item = deck.audio.devices.find(d => d.id === id); if (!item) return { ok: false, error: 'Device unavailable' };
+      const devices = macDeckAudio() ? [...deck.audio.devices, macDisplay] : deck.audio.devices;
+      const item = devices.find(d => d.id === id); if (!item) return { ok: false, error: 'Device unavailable' };
       const roles=op==='media'?[1]:op==='communications'?[2]:op==='console'?[0]:[0,1,2];
       for(const role of roles)deck.audio.defaults[item.direction+':'+role]=id;
-      if(roles.includes(1))deck.audio.devices.filter(d => d.direction === item.direction).forEach(d => d.default = d.id === id);
+      if(roles.includes(1))devices.filter(d => d.direction === item.direction).forEach(d => d.default = d.id === id);
     } else if (kind === 'media') {
       const item = deck.media.find(m => m.id === id); if (!item) return { ok: false, error: 'Player unavailable' };
       if (item === deck.media[0]) { if (['playpause', 'next', 'prev', 'seek'].includes(op)) mediaAction(op, value); }

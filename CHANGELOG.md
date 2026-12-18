@@ -4,6 +4,16 @@
 
 - **Android: safe graphics keep the GPU**: after the graphics driver crashes the app, safe graphics now first turn off only the blur, glass and filter effects and keep drawing on the GPU; drawing in software comes only if the app still crashes twice within 15 minutes with the effects off (choosing a mode again starts over). On a Galaxy Tab S6 Lite the effects alone were the crash, and software drawing had made each frame of the panel take about 250 ms; with the GPU it takes about 10.
 
+- **Linux packages: the launcher opens Settings when it starts the agent** (follow-up of [#1955](https://github.com/ersinkoc/phonebox/pull/1955)): with the service off, PhoneBox from the applications menu starts the agent and then opens its settings page, as it already did while the service runs. The guide says when a saved port takes over, and to wait for the old agent to close after `pkill` before opening the launcher again.
+
+- **AI quotas and CodexBar: no flash every 30 seconds** ([#1976](https://github.com/ersinkoc/phonebox/issues/1976)): the cards are drawn again only when something on them changed, instead of on every quota poll and every 30 s tick. On Safari (an iPad on the Browser Panel) the redraw showed as a flash. Reported by @Wesleycoo007.
+
+- **Settings: News feeds move up and down** ([#1967](https://github.com/ersinkoc/phonebox/issues/1967)): each feed has ▲ and ▼ buttons, so a feed added later can sit next to the ones in its category. The widget still shows headlines newest first. Requested by @jeffinyorktown.
+
+- **Android: the panel leaves the phone's auto-rotate setting alone** ([#1966](https://github.com/ersinkoc/phonebox/issues/1966)): the panel asks for landscape, portrait or "follow the phone" in the form that respects the phone's rotation lock, so a phone with auto-rotate off keeps it off and the panel stays in its orientation instead of turning with the sensor. Reported by @s1len7.
+
+- **Panel: no night screen before the first settings arrive**: on a phone that has never had settings, the default night schedule (00:30 to 07:30) no longer blacks out the panel for its first second, and new settings that turn the night screen off take effect at once instead of at the next tick. It took the first touches after midnight, which also broke the notification tests in CI.
+
 - **Shortcuts: mute, screens and phone mic keys keep no hidden state key or off action**: these keys read their on / off state from the computer, so choosing one in the key editor now clears a state key, off command and off arguments left from another command (the editor hides them, but the agent still used them), and saving drops them the same way. On Windows, a screen cover asked to close before its window was made stays closed.
 
 ## 0.11.7 — 2026-12-17

@@ -23,7 +23,7 @@ public sealed class WorkBuddyDbTests : IDisposable
     private string CreateStore(params (string Name, string Cols)[] tables)
     {
         Directory.CreateDirectory(DbDir);
-        using var con = new SqliteConnection("Data Source=" + DbPath);
+        using var con = new SqliteConnection("Data Source=" + DbPath + ";Pooling=false");
         con.Open();
         foreach (var (name, cols) in tables)
         {
@@ -131,12 +131,15 @@ public sealed class WorkBuddyDbTests : IDisposable
         Assert.Contains(".workbuddy", first);
         Assert.DoesNotContain("| -", first);
 
-        // the store grew: the stamp must move so a cached reader re-queries
-        using (var con = new SqliteConnection("Data Source=" + DbPath))
+        // the store grew: the stamp must move so a cached reader re-queries. The row is longer than a page, so the file
+        // surely grows, and the connection is not pooled: a pooled one keeps the file open on Windows, where the new
+        // size and time could then not be seen yet (this failed once on win-arm64)
+        using (var con = new SqliteConnection("Data Source=" + DbPath + ";Pooling=false"))
         {
             con.Open();
             using var cmd = con.CreateCommand();
-            cmd.CommandText = "INSERT INTO sessions(id) VALUES('a-longer-row');";
+            cmd.CommandText = "INSERT INTO sessions(id) VALUES($id);";
+            cmd.Parameters.AddWithValue("$id", new string('a', 8192));
             cmd.ExecuteNonQuery();
         }
         Assert.NotEqual(first, WorkBuddyDb.Stamp(_home));

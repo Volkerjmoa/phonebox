@@ -95,6 +95,14 @@ public sealed class ControlDeckCommandTests
         Assert.False((await f.Act("profile","profile")).Ok);Assert.Empty(f.Native.Writes);
     }
     [Fact]
+    public async Task AProfileLevelSavedForTheSystemOutputSetsTheDefaultOutput()
+    {
+        // captured while only the system output was listed (macOS before its Core Audio devices): "default" is the default output now
+        using var f=new Fixture("""{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"default","volume":20,"muted":false}]}]}""");
+        Assert.True((await f.Act("profile","profile")).Ok);
+        Assert.Equal(["device:speaker"],f.Native.Writes);
+    }
+    [Fact]
     public async Task ExplicitProfileOutputOverridesCapturedRoleSelection()
     {
         using var f=new Fixture("""{"profiles":[{"id":"profile","output":"headset","defaults":{"output:1":"speaker"},"levels":[]}]}""");
