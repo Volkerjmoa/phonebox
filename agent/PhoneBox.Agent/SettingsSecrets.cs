@@ -90,13 +90,21 @@ internal static class SettingsSecrets
             foreach (var i in CamerasWithoutUrl(body))
                 // ids are compared as the settings store them (trimmed, lower case); a row with no id gets a new one later
                 if (i < cameras.Count && cameras[i] is { } cam && string.IsNullOrEmpty(cam.Url) && (cam.Id ?? "").Trim().ToLowerInvariant() is { Length: > 0 } id
-                    && oldCameras.FirstOrDefault(o => o.Id == id && string.Equals(o.Kind, cam.Kind, StringComparison.OrdinalIgnoreCase)) is { Url.Length: > 0 } old)
+                    && oldCameras.FirstOrDefault(o => o.Id == id && CameraKind(o.Kind) == CameraFeeds.RtspKind && CameraKind(cam.Kind) == CameraFeeds.RtspKind) is { Url.Length: > 0 } old)
                 {
                     cam.Url = old.Url;
                     kept = true;
                 }
         return kept;
     }
+
+    /// <summary>A camera's kind as the settings store it: only the screen and a tab are kinds of their own, anything else is an IP camera.</summary>
+    private static string CameraKind(string? kind) => kind?.Trim() switch
+    {
+        CameraFeeds.DesktopKind => CameraFeeds.DesktopKind,
+        CameraFeeds.TabKind => CameraFeeds.TabKind,
+        _ => CameraFeeds.RtspKind,
+    };
 
     /// <summary>The places in cameras.sources of the JSON whose rows give no address (none, or null), names in any letter case.</summary>
     private static List<int> CamerasWithoutUrl(string body)
