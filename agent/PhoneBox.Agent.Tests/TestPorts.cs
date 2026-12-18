@@ -54,7 +54,13 @@ static class TestPorts
                 HttpListenerException? last = null;
                 for (var attempt = 0; attempt < 32; attempt++)
                 {
-                    var port = Pick(held);
+                    int port;
+                    try { port = Pick(held); }
+                    // no fresh port left after a listener failed to start: that refusal says more than the count
+                    catch (IOException) when (last is not null)
+                    {
+                        throw new IOException("Could not find a distinct local port after an HTTP test listener failed to start", last);
+                    }
                     var listener = new HttpListener();
                     listener.Prefixes.Add($"http://127.0.0.1:{port}/");
                     try { listener.Start(); return listener; }
