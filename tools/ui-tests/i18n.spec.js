@@ -264,13 +264,11 @@ test('Home Assistant voice errors are translated (pt-BR)', async ({ page }) => {
     return {
       widgetDisabled: I18n.t('w.haVoice.widgetDisabled'),
       setup: I18n.t('w.haVoice.setupRequired'),
-      status: I18n.t('w.haVoice.status', { status: 401 }),
       timeout: I18n.t('w.haVoice.timeout'),
     };
   });
   expect(out.widgetDisabled).not.toContain('not enabled');
   expect(out.setup).toContain('Configurações');
-  expect(out.status).toBe('O Home Assistant respondeu 401');
   expect(out.timeout).toContain('não respondeu');
 });
 

@@ -897,7 +897,7 @@ W.gauge = {
         if (!s) return;
         const raw = m.pct ? m.pct(s) : m.val(s);
         const p = raw == null ? 0 : (raw / (m.pct ? 100 : m.max(s))) * 100;
-        const warn = m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
+        const warn = m.highIsGood ? '' : m.hot ? (raw > m.hot[1] ? 'var(--err)' : raw > m.hot[0] ? 'var(--warn)' : '') : (p >= 95 ? 'var(--err)' : p >= 85 ? 'var(--warn)' : '');
         dial.style.setProperty('--qc', warn || 'var(--q)');
         // the ring is rebuilt only when it changes: a state frame arrives every second, and most leave it as it was
         const next = ringSvg(p);
@@ -977,7 +977,8 @@ W.chart = {
             }
             return e;
           }));
-          head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct }) : '';
+          head.lastChild.textContent = isNet && s.ping ? tpv('Ping {ms} · loss {loss}%', { ms: s.ping.ms != null ? Math.round(s.ping.ms) + ' ' + tp('ms') : '—', loss: s.ping.lossPct })
+            : metrics.pcbattery?.sub(s) || '';
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
@@ -1193,12 +1194,24 @@ W.quotas = {
       return card;
     };
 
+    // The cards are built off-screen and swapped in only when they differ: the 30 s tick and every quota poll draw the
+    // same cards most of the time, and replacing them anyway made the card flash (#1976, Safari on an iPad). The
+    // comparison is with what was drawn last, not with the live grid: the cq-units.js fallback adds attributes there.
+    let lastHtml = null;
     const render = () => {
       if (!D.quotas) return;
+      const out = h('div');
+      build(out);
+      const html = out.innerHTML;
+      if (html === lastHtml && grid.childNodes.length) return;
+      lastHtml = html;
+      const top = isList ? grid.scrollTop : 0; // a list redraw keeps the place in it
+      grid.replaceChildren(...out.childNodes);
+      if (isList) grid.scrollTop = top;
+    };
+    const build = (grid) => {
       const want = getProviders();
       const list = getItems();
-      const top = isList ? grid.scrollTop : 0; // a list redraw (the tick every 30 s) keeps the place in it
-      grid.replaceChildren();
       if (!list.length) { grid.appendChild(h('div', 'empty', want.length ? tp('Quota data is unavailable for the selected providers') : tp('No quota providers enabled'))); return; }
 
       if (isList) {
@@ -1207,7 +1220,6 @@ W.quotas = {
           if (p.isOverview) grid.appendChild(renderOverviewCard(p.overview, '0 0 auto'));
           else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled() }));
         }
-        grid.scrollTop = top;
         return;
       }
 

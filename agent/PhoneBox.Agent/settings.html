@@ -201,7 +201,7 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .pal-chip { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 2px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; touch-action: manipulation; }
 .pal-chip:hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .pal-chip:disabled { opacity: .45; cursor: default; }
-.pal-chip[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.pal-chip[aria-pressed="true"], .pal-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .pal-chip-n { font-variant-numeric: tabular-nums; opacity: .75; }
 .pal-count { min-height: 16px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .pal-meta { display: block; margin-top: 1px; font-size: 11px; font-style: normal; color: var(--muted); }
@@ -1764,7 +1764,7 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="updates.auto"><span></span></label> <span data-i18n="s.updates.auto">Install new releases automatically</span></div>
         <p class="hint" style="margin:0 0 12px"><span data-i18n="s.upd.checksBefore">Checks</span> <span id="updRepo"></span> <span data-i18n="s.upd.checksAfter">on GitHub every 6 hours. The phone app is installed over USB without a prompt on the phone; the agent replaces its own files and restarts.</span></p>
         <dl id="updInfo"></dl>
-        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updState"></span></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updManaged" hidden></span><span class="hint" id="updState"></span></div>
       </div>
     </section>
 
@@ -1835,6 +1835,7 @@ codex</pre>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
 <script src="../panel/locale-zz-disk-metric.js"></script>
+<script src="../panel/locale-zz-pc-battery.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
 <script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
@@ -1852,6 +1853,7 @@ codex</pre>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
 <script src="../panel/locale-zz-agenda.js"></script>
@@ -1881,6 +1883,7 @@ codex</pre>
 <script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
+<script src="../panel/locale-zz-local-file-art.js"></script>
 <script src="../panel/locale-zz-discord-bar.js"></script>
 <script src="../panel/locale-zz-pet.js"></script>
 <script src="../panel/locale-zz-spotify.js"></script>
@@ -1923,6 +1926,8 @@ codex</pre>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
+<script src="../panel/locale-zz-screens-key.js"></script>
+<script src="../panel/locale-zz-packaged.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2155,6 +2160,8 @@ const PRESETS_MACOS = [
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
 ];
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
+// keys that read their on / off state from the computer (Shortcuts.HasOwnState)
+const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -2166,6 +2173,7 @@ const PRESETS = [
   ['taskmgr.exe', 'Task Manager'],
   ['builtin:mute', 'Built-in: toggle mute'],
   ['builtin:monitor-off', 'Built-in: turn monitors off'],
+  ['builtin:screens', 'Built-in: screens off / on (one key, each monitor)'],
   ['builtin:lock', 'Built-in: lock the PC'],
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
   ['builtin:phone-mic', 'Built-in: phone mic mute / unmute (args: mute or unmute to set it)'],
@@ -2521,7 +2529,8 @@ function uprightSpot(page, ww, hh, minW, minH, at = (o) => gridLib.uprightPlace(
   const cols = EDITOR_SCREENS.upright.cols, rows = EDITOR_SCREENS.upright.rows, size = gridLib.portraitSize({ w: ww, h: hh }, cols);
   return freeSpot(page, size.w, size.h, minW, minH, cols, rows, at);
 }
-/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself. */
+/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself.
+ *  Editing a custom upright layout, a widget that fits there but not in landscape goes in upright only (#1939). */
 function newWidgetSpot(page, ww, hh, minW, minH) {
   let spot;
   if (!uprightOn()) spot = freeSpot(page, ww, hh, minW, minH);
@@ -2531,11 +2540,14 @@ function newWidgetSpot(page, ww, hh, minW, minH) {
     spot = freeSpot(page, ww, hh, minW, minH, cols, catalog.rows || 6, landscape)
       || (tabletRowsOn() ? freeSpot(page, ww, hh, minW, minH, cols, catalog.maxRows || 18, landscape) : null);
   }
-  if (spot && ownUpright(page)) {
-    const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (!ownUpright(page)) return spot;
+  const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (spot) {
     if (upright) spot.upright = upright;
+    return spot;
   }
-  return spot;
+  // Left off landscape; the landscape editor lists it to place once there is room.
+  return uprightOn() && upright ? { x: 0, y: 0, w: ww, h: hh, landscapeHidden: true, upright } : null;
 }
 
 // Widgets that arrive through Apply JSON or an imported page file can lack a grid position. Without one a drag
@@ -3352,6 +3364,7 @@ function addWidget(d, cell = null) {
   } else spot = newWidgetSpot(p, d.w, d.h, d.minW, d.minH);
   if (!spot) { toast(t('s.js.noFreeSpace'), true); return; }
   p.widgets.push({ id: '', type: d.type, ...spot, options: defaultOptions(d.type) });
+  if (spot.landscapeHidden) toast(t('s.js.addedUprightOnly'));
   tidyUpright(p);
   selWidget = p.widgets.length - 1;
   rememberWidget(d.type);
@@ -3404,7 +3417,7 @@ function renderInspector() {
           if (!spot) { toast(t('s.js.noFreeSpaceCopy'), true); return; }
           const copy = { ...JSON.parse(JSON.stringify(w)), id: '', ...spot };
           if (!spot.upright) delete copy.upright;
-          delete copy.landscapeHidden;
+          if (!spot.landscapeHidden) delete copy.landscapeHidden;
           p.widgets.push(copy); tidyUpright(p); selWidget = p.widgets.length - 1; changed(); renderCanvas(); renderInspector(); renderPalette();
         } }, t('s.js.dup')),
         h('button', { class: 'btn sm danger', onclick: () => {
@@ -6276,17 +6289,36 @@ function openFeedImportModal() {
   $('modal').hidden = false;
 }
 
+// the agent keeps at most this many (Config.cs): past it, Add is off, so a moved feed can't push a saved one out
+const FEEDS_MAX = 30;
 function renderFeeds() {
   cfg.feeds ??= [];
+  $('feedAdd').disabled = cfg.feeds.length >= FEEDS_MAX;
   $('feedList').replaceChildren(...cfg.feeds.map((f, i) => h('div', { class: 'cal-row feed-row' },
     h('input', { type: 'text', value: f.category || '', maxlength: '40', placeholder: t('s.feeds.categoryPlaceholder'), title: t('s.feeds.categoryTitle'), oninput: (e) => { f.category = e.target.value; changed(); } }),
     h('input', { type: 'text', value: f.name || '', maxlength: '60', placeholder: t('s.feeds.namePlaceholder'), title: t('s.feeds.nameTitle'), oninput: (e) => { f.name = e.target.value; changed(); } }),
     h('input', { type: 'text', class: 'cal-url', value: f.url || '', placeholder: t('s.feeds.urlPlaceholder'), spellcheck: 'false', title: t('s.feeds.urlTitle'),
       oninput: (e) => { f.url = e.target.value.trim(); changed(); } }),
-    h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove')))));
+    // ▲ ▼ move a feed next to the ones it belongs with (#1967); the widget still shows headlines newest first
+    h('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+      h('button', { class: 'btn sm', title: t('s.ha.up'), 'aria-label': t('s.ha.up'), disabled: i === 0, onclick: () => moveFeed(i, -1) }, '▲'),
+      h('button', { class: 'btn sm', title: t('s.ha.down'), 'aria-label': t('s.ha.down'), disabled: i === cfg.feeds.length - 1, onclick: () => moveFeed(i, 1) }, '▼'),
+      h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove'))))));
+}
+function moveFeed(i, by) {
+  const j = i + by;
+  if (j < 0 || j >= cfg.feeds.length) return;
+  [cfg.feeds[i], cfg.feeds[j]] = [cfg.feeds[j], cfg.feeds[i]];
+  renderFeeds(); changed();
+  // keep the keyboard on the button that moved, now on the row it moved to; at either end that button is off, so the
+  // other direction's takes it
+  const [up, down] = $('feedList').children[j]?.querySelectorAll('button') || [];
+  const b = by < 0 ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up);
+  b?.focus();
 }
 $('feedAdd').onclick = () => {
   cfg.feeds ??= [];
+  if (cfg.feeds.length >= FEEDS_MAX) return;
   cfg.feeds.push({ name: '', url: '', category: '' });
   renderFeeds(); changed();
 };
@@ -7262,8 +7294,22 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => upd('cmd', e.target.value, false) });
-  const preset = h('select', { onchange: (e) => { if (e.target.value) { cmdIn.value = e.target.value; upd('cmd', e.target.value, false); cmdIn.focus(); } e.target.value = ''; } },
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  const setCmd = (cmd) => {
+    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    upd('cmd', cmd, false);
+  };
+  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const preset = h('select', { onchange: (e) => {
+    const cmd = e.target.value;
+    e.target.value = '';
+    if (!cmd) return;
+    setCmd(cmd);
+    // the on / off fields change with an own-state command
+    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
+    cmdIn.value = cmd;
+    cmdIn.focus();
+  } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
   ed.append(
@@ -7428,8 +7474,10 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
   const isMute = s.cmd === 'builtin:mute';
+  // these keys read their state from the computer, so they are always on / off keys
+  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isMute, disabled: isMute, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7446,7 +7494,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !isMute) {
+  if (s.toggle && !ownState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
@@ -8678,13 +8726,17 @@ function renderUpdate(u) {
   $('updRepo').textContent = cfg.updates?.repo || 'ersinkoc/phonebox';
   const line = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
   $('updInfo').replaceChildren(
-    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
+    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed || u.managedBy ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
     ...line(t('s.adv.phoneApp'), s.appVersion ? s.appVersion + (s.appUpdate ? ` → ${s.latest} ` + t('s.adv.needsUsb') : ' ' + t('s.adv.upToDate')) : t('s.adv.notSeenYet')),
     ...line(t('s.adv.latestRelease'), s.latest ? s.latest : '—'),
     ...line(t('s.adv.lastCheck'), s.lastCheck ? new Date(s.lastCheck).toLocaleString() : t('s.adv.notYet')));
   // a copy outside the installed folder never updates itself (the line above says so): no button that does nothing (#497)
   const agentUpdate = s.agentUpdate && u.installed;
   $('updApply').hidden = !(agentUpdate || s.appUpdate);
+  // a package manager updates a packaged agent (#1934): say so where the button would be
+  const managedUpdate = !!(s.agentUpdate && u.managedBy);
+  $('updManaged').hidden = !managedUpdate;
+  $('updManaged').textContent = managedUpdate ? t('s.upd.packaged', { v: s.latest }) : '';
   // the same update, in the header: it is the one thing on this page that changes the agent itself
   const top = $('updTop'), busy = !!s.state && s.state !== 'idle' && s.state !== 'checking';
   top.hidden = !(agentUpdate || s.appUpdate);
