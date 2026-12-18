@@ -929,8 +929,19 @@ const memText = (m) => `${r1(m.used)} / ${Math.round(m.total)} ${tp('GB')}`;
 export const gpuPower = (g) => (g?.power != null ? `${Math.round(g.power)} ${tp("W")}` : g?.powerPct != null ? tpv('{n}% power', { n: Math.round(g.powerPct) }) : null);
 /** The fan: its duty in percent when the card reports one, otherwise its speed. */
 export const gpuFan = (g) => (g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null);
+// The agent and the phone report sensor temperatures in °C. They follow the same unit setting as the weather (Settings ›
+// General › Weather › Temperature unit), converted only where the number is drawn: history, scales and warning
+// thresholds stay in °C, so a gauge fills and turns red at the same heat in either unit and a unit switch never leaves
+// a chart with two scales in it.
+const fahrenheit = () => cfg.weather?.unit === 'fahrenheit';
+/** A sensor temperature (°C) rounded in the configured unit. */
+export const pcDeg = (c) => Math.round(fahrenheit() ? c * 9 / 5 + 32 : c);
+/** The configured unit's symbol: °C or °F. */
+export const degUnit = () => (fahrenheit() ? '°F' : '°C');
+/** A sensor temperature (°C) as text in the configured unit, "72°F"; space puts a space before the unit, "72 °F". */
+export const degText = (c, space = false) => pcDeg(c) + (space ? ' ' : '') + degUnit();
 /** The CPU's temperature and power, as far as the computer reports them ("" without either). */
-export const cpuSensors = (pc) => [pc?.cpuTemp != null ? `${Math.round(pc.cpuTemp)}°C` : null,
+export const cpuSensors = (pc) => [pc?.cpuTemp != null ? degText(pc.cpuTemp) : null,
   pc?.cpuPower != null ? `${Math.round(pc.cpuPower)} ${tp('W')}` : null].filter(Boolean).join(' · ');
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
@@ -1004,14 +1015,14 @@ export const METRICS = {
   cpuclockcore: coreClock(1),
   cpu: { label: 'CPU', name: 'Processor', color: '--cpu', unit: '%', max: () => 100, val: (s) => s.pc?.cpu,
     sub: (s) => {
-      const parts = [s.pc?.cpuTemp != null ? `${Math.round(s.pc.cpuTemp)}°C` : null, s.pc?.cpuPower != null ? `${Math.round(s.pc.cpuPower)} ${tp("W")}` : null].filter(Boolean);
+      const parts = [s.pc?.cpuTemp != null ? degText(s.pc.cpuTemp) : null, s.pc?.cpuPower != null ? `${Math.round(s.pc.cpuPower)} ${tp("W")}` : null].filter(Boolean);
       return parts.length ? parts.join(' · ') : shortCpu(s.pc?.cpuName);
     }, title: (s) => s.pc?.cpuName },
   gpu: { label: 'GPU', name: 'Graphics', color: '--gpu', unit: '%', max: () => 100, val: (s) => gpuOf(s)?.util,
     sub: (s) => {
       const g = gpuOf(s);
       if (!g) return tp('No GPU data');
-      const parts = [g.temp != null ? `${Math.round(g.temp)}°C` : null, gpuPower(g)].filter(Boolean);
+      const parts = [g.temp != null ? degText(g.temp) : null, gpuPower(g)].filter(Boolean);
       if (parts.length) return parts.join(' · ');
       const mem = gpuMem(g);
       if (mem) return tpv('{mem} memory', { mem: memText(mem) }); // no sensors (Apple GPU)
@@ -1033,20 +1044,20 @@ export const METRICS = {
   up: { label: 'UPLOAD', name: 'Upload', color: '--up', rate: true, max: netMax, val: (s) => s.pc?.netUpBps },
   ping: { label: 'PING', name: 'Ping', color: '--ping', unit: 'ms', max: () => Math.max(50, ...hist.ping) * 1.2, val: (s) => s.ping?.ms,
     sub: (s) => (s.ping ? tpv('avg {avg} ms · loss {loss}%', { avg: s.ping.avgMs ?? '—', loss: s.ping.lossPct }) : '') },
-  gputemp: { label: 'GPU TEMP', name: 'GPU temperature', color: '--gputemp', unit: '°C', max: () => 100, hot: [75, 85], val: (s) => gpuOf(s)?.temp,
+  gputemp: { label: 'GPU TEMP', name: 'GPU temperature', color: '--gputemp', unit: degUnit, fmt: (v) => String(pcDeg(v)), max: () => 100, hot: [75, 85], val: (s) => gpuOf(s)?.temp,
     sub: (s) => {
       const g = gpuOf(s);
       if (!g) return tp('No GPU data');
-      const detail = [g.hotSpot != null ? tpv('Hot spot {n}°', { n: Math.round(g.hotSpot) }) : null,
+      const detail = [g.hotSpot != null ? tpv('Hot spot {n}°', { n: pcDeg(g.hotSpot) }) : null,
         gpuFan(g),
         g.clock != null ? `${Math.round(g.clock)} MHz` : null].filter(Boolean);
       return detail.length ? detail.join(' · ') : (g.temp != null ? tp('Temperature') : tp('No GPU data'));
     } },
-  hotspot: { label: 'HOT SPOT', name: 'GPU hot spot', color: '--hotspot', unit: '°C', max: () => 110, hot: [90, 100], val: (s) => gpuOf(s)?.hotSpot,
+  hotspot: { label: 'HOT SPOT', name: 'GPU hot spot', color: '--hotspot', unit: degUnit, fmt: (v) => String(pcDeg(v)), max: () => 110, hot: [90, 100], val: (s) => gpuOf(s)?.hotSpot,
     sub: (s) => {
       const g = gpuOf(s);
       if (g?.hotSpot == null) return tp('needs LibreHardwareMonitor');
-      return [g.temp != null ? tpv('Edge {n}°', { n: Math.round(g.temp) }) : null, g.memTemp != null ? tpv('Memory {n}°', { n: Math.round(g.memTemp) }) : null].filter(Boolean).join(' · ');
+      return [g.temp != null ? tpv('Edge {n}°', { n: pcDeg(g.temp) }) : null, g.memTemp != null ? tpv('Memory {n}°', { n: pcDeg(g.memTemp) }) : null].filter(Boolean).join(' · ');
     } },
   gpupower: { label: 'GPU POWER', name: 'GPU power', color: '--gpupower', unit: (s) => (gpuOf(s)?.power != null ? 'W' : '%'),
     max: (s) => { const g = gpuOf(s); return g?.power != null ? Math.max(g.powerLimit || 0, ...hist.gpupower, 50) : 100; },
@@ -1059,7 +1070,7 @@ export const METRICS = {
     } },
   gpuclock: { label: 'GPU CLOCK', name: 'GPU clock', color: '--gpuclock', unit: 'MHz', max: () => Math.max(1000, ...hist.gpuclock) * 1.1, val: (s) => gpuOf(s)?.clock,
     sub: (s) => { const g = gpuOf(s); return g?.memClock != null ? tpv('Memory {n} MHz', { n: Math.round(g.memClock) }) : g?.clock == null ? tp('No clock data') : ''; } },
-  cputemp: { label: 'CPU TEMP', name: 'CPU temperature', color: '--cputemp', unit: '°C', max: () => 100, hot: [75, 85], val: (s) => s.pc?.cpuTemp,
+  cputemp: { label: 'CPU TEMP', name: 'CPU temperature', color: '--cputemp', unit: degUnit, fmt: (v) => String(pcDeg(v)), max: () => 100, hot: [75, 85], val: (s) => s.pc?.cpuTemp,
     sub: (s) => (s.pc?.cpuTemp == null ? tp('needs LibreHardwareMonitor') : shortCpu(s.pc?.cpuName)) },
   cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: () => Math.max(...hist.cpupower, 50), val: (s) => s.pc?.cpuPower,
     sub: (s) => (s.pc?.cpuPower != null ? shortCpu(s.pc?.cpuName) : s.os === 'windows' ? tp('needs LibreHardwareMonitor') : tp('No power data')) },

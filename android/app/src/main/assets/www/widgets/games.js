@@ -1,4 +1,4 @@
-import { D, ago, gpusOf, h, haptic, r1, t } from '../main.js';
+import { D, ago, degText, gpusOf, h, haptic, r1, t } from '../main.js';
 import { W } from '../registry.js';
 import { gameInitials } from './steam-library.js';
 
@@ -178,7 +178,7 @@ W.games = {
       const gcol = h('div', 'gm-sys-group');
       gcol.append(h('div', 'gm-lbl', `GPU${gpu?.name ? ' · ' + gpu.name.replace(/NVIDIA |GeForce |Laptop GPU/g, '').trim() : ''}`));
       gcol.append(meter(t('w.games.load'), gpu?.util, 100, gpu?.util != null ? `${Math.round(gpu.util)}%` : null));
-      gcol.append(meter(t('w.games.temp'), gpu?.temp, gpu?.tempMax || 95, gpu?.temp != null ? `${Math.round(gpu.temp)} °C` : null,
+      gcol.append(meter(t('w.games.temp'), gpu?.temp, gpu?.tempMax || 95, gpu?.temp != null ? degText(gpu.temp, true) : null,
         gpu?.temp >= 85 ? '#f87171' : gpu?.temp >= 75 ? '#fbbf24' : '#4ade80'));
       gcol.append(meter('VRAM', gpu?.vramUsed, gpu?.vramTotal || 1, gpu?.vramUsed != null ? `${nf1.format(gpu.vramUsed)}/${gpu.vramTotal ? Math.round(gpu.vramTotal) : '?'} GB` : null));
       if (live?.gpu != null) gcol.append(meter(t('w.games.game'), live.gpu, 100, `${Math.round(live.gpu)}%`));
