@@ -40,6 +40,21 @@ public class ClaudeKeychainAccountTests
     }
 
     [Fact]
+    public void A_blank_own_item_falls_back_to_the_old_read()
+    {
+        var calls = new List<string[]>();
+        var read = QuotaMonitor.ReadKeychainItem(Service, "alice", args =>
+        {
+            calls.Add(args);
+            return args.Contains("-a") ? "\n" : SignIn;
+        });
+
+        Assert.Equal(SignIn, read);
+        Assert.Equal(2, calls.Count);
+        Assert.DoesNotContain("-a", calls[1]);
+    }
+
+    [Fact]
     public void Nothing_found_is_null()
     {
         Assert.Null(QuotaMonitor.ReadKeychainItem(Service, "alice", _ => null));

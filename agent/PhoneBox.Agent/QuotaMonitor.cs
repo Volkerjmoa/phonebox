@@ -150,7 +150,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal static string? ReadKeychainItem(string service, string user, Func<string[], string?> run)
     {
         var own = user.Length > 0 ? run(["find-generic-password", "-s", service, "-a", user, "-w"]) : null;
-        return (own ?? run(["find-generic-password", "-s", service, "-w"]))?.Trim();
+        // `security -w` prints an empty line for an item without a password: that counts as no item, too
+        return (string.IsNullOrWhiteSpace(own) ? run(["find-generic-password", "-s", service, "-w"]) : own)?.Trim();
     }
 
     /// <summary>The expiry of a Claude Code sign-in with an access token (0 when it has none), or null without one.</summary>
