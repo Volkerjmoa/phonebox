@@ -166,3 +166,16 @@ test('a lyrics widget on a sub page rests while the page is closed, and plays wh
   await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
 });
 
+test('a line drawn while the song is paused is whole, not stopped at the start of its entrance', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  await page.evaluate(() => { window.__oldStage = document.querySelector('.w-lyrics .st'); });
+  // two songs on, and round to the first one again (the demo has three): the stage is made again while the widget rests
+  for (let i = 0; i < 3; i++) { await page.evaluate(() => fetch('/agent/api/media/next', { method: 'POST' })); await page.waitForTimeout(1200); }
+  await expect.poll(() => page.evaluate(() => { const s = document.querySelector('.w-lyrics .st'); return !!s && s !== window.__oldStage; }), { timeout: 8000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.querySelector('.w-lyrics .st')).opacity)), { timeout: 3000 }).toBe(1);
+  await expect(box).toHaveClass(/\brest\b/);
+});
+
