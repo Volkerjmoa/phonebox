@@ -114,6 +114,10 @@ people who proposed or prototyped something are credited in the [changelog](../C
   notes. Panel only.
 
 - **Follow-ups of the 2026-12-18 merges:**
+  - Key editor ([#1958](https://github.com/ersinkoc/phonebox/pull/1958)): update the on / off controls in place when the command enters or leaves the own-state set, so the command field keeps its undo history.
+  - Custom HTML spectrum ([#1992](https://github.com/ersinkoc/phonebox/pull/1992)): `SpectrumAnalyzer.IsWebAddress` uses the panel's whitespace set (U+0085), so both sides agree on which addresses are web pages.
+  - Settings save ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): the stored secrets a save keeps are read before the commit lock, so two unversioned saves at once are last-writer-wins; read them under the lock.
+  - Plain settings reads ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): website, calendar and feed addresses (a private calendar address is a secret in itself) are still returned to callers other than the settings page. Give those rows stable ids first, then redact the addresses and keep them on a save like camera addresses.
   - macOS audio devices ([#1959](https://github.com/ersinkoc/phonebox/pull/1959)): record "has a volume" apart from "can be controlled", so a microphone with mute but no volume shows no slider at 100 and a profile neither saves nor writes a level for it; the *Unavailable* label in `controls.js` is said for every platform; the profile remap in `ControlDeck.cs` now also helps Linux (say so); try/catch around `MacDeckAudio` writes. Also: mark a listing incomplete when a device read fails, so the microphone restore records are kept; limit the `default` remap to the macOS system-output alias (a Pulse sink can be named `default`).
   - Safe graphics ([#1960](https://github.com/ersinkoc/phonebox/pull/1960)): a toast text of its own for the software step; `max(modeSetAtMs, trippedAtMs)` as the boundary for installs that Automatic switched before the update; the log line counts since the right point.
   - PipeWire listen ([#1938](https://github.com/ersinkoc/phonebox/pull/1938)): tests for a failed acquire clearing the target cache and for the probe running out of attempts; when the probe budget runs out, capture goes to parec (503 without it), which the notes should say.
@@ -125,10 +129,10 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 - **TrueNAS widget** ([#1869](https://github.com/ersinkoc/phonebox/issues/1869), part 1 in [#1968](https://github.com/ersinkoc/phonebox/pull/1968), changes asked): overview and pools first, alerts, disks and a page template in part 2.
 - **Kilo as an opt-in CodexBar provider** ([#1964](https://github.com/ersinkoc/phonebox/issues/1964), claimed by its reporter): in the provider lists next to Nous, off by default.
-- **VGN mouse batteries** ([#1986](https://github.com/ersinkoc/phonebox/issues/1986), claimed by its reporter): a read-only kc2 reader in Device Batteries (`B3 06` request, `B4 06` reply, level in byte 20), behind its own switch, off by default.
+- **VGN mouse batteries** ([#1986](https://github.com/ersinkoc/phonebox/issues/1986), in [#1999](https://github.com/ersinkoc/phonebox/pull/1999), changes asked): a read-only kc2 reader in Device Batteries (`B3 06` request, `B4 06` reply, level in byte 20), behind its own switch, off by default.
 - **GitHub Copilot sessions** ([#1984](https://github.com/ersinkoc/phonebox/pull/1984), changes asked): an issue first; the quota comes from [#1926](https://github.com/ersinkoc/phonebox/pull/1926), and reading another app's credentials is not part of it.
 - **Control this computer from the Camera widget** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), changes asked): the screen's Wi-Fi switch for every control path, the password-manager markers for the clipboard read, the video route's checks; the Trackpad socket rewrite and the 1920 px screen pictures in pull requests of their own.
-- **WorkBuddy China and Global editions** ([#1979](https://github.com/ersinkoc/phonebox/issues/1979), step 1 in [#1970](https://github.com/ersinkoc/phonebox/pull/1970), changes asked): (1) one small edition type and the readers taking the edition's data root, no behaviour change; (2) reading both editions where they exist, with each edition's `workbuddy.db` deciding who owns a transcript in a shared `projects` folder ([#1981](https://github.com/ersinkoc/phonebox/issues/1981)); (3) the badge and filter, only when both are present. The live-status reader ([#1980](https://github.com/ersinkoc/phonebox/issues/1980)) waits until WorkBuddy's own source for it is known.
+- **WorkBuddy China and Global editions** ([#1979](https://github.com/ersinkoc/phonebox/issues/1979), step 1 shipped in [#1970](https://github.com/ersinkoc/phonebox/pull/1970), step 2 in [#2004](https://github.com/ersinkoc/phonebox/pull/2004), changes asked): (1) one small edition type and the readers taking the edition's data root, no behaviour change; (2) reading both editions where they exist, with each edition's `workbuddy.db` deciding who owns a transcript in a shared `projects` folder ([#1981](https://github.com/ersinkoc/phonebox/issues/1981)); (3) the badge and filter, only when both are present. The live-status reader ([#1980](https://github.com/ersinkoc/phonebox/issues/1980)) waits until WorkBuddy's own source for it is known.
 - **Synced lyrics: lyric styles** ([#1945](https://github.com/ersinkoc/phonebox/issues/1945)): the engine and four looks (Thread, Sing, Neon, Scroll) shipped in [#1971](https://github.com/ersinkoc/phonebox/pull/1971). Next, once those have been seen on real phones: more looks ([#1974](https://github.com/ersinkoc/phonebox/pull/1974), a draft until then), an edge light and a mini player. System fonts only; the LRCLIB credit stays visible; the list is shown without hardware acceleration, with reduced motion, the e-ink theme or *Graphics: Safe*. An audio-reactive edge light is a separate issue later.
 - **More AI tools on the sessions and quota widgets:** Cline sessions and balance ([#1544](https://github.com/ersinkoc/phonebox/issues/1544) [#1545](https://github.com/ersinkoc/phonebox/pull/1545),
   [#1546](https://github.com/ersinkoc/phonebox/issues/1546) [#1547](https://github.com/ersinkoc/phonebox/pull/1547)), Command Code sessions and quota ([#1538](https://github.com/ersinkoc/phonebox/issues/1538) [#1539](https://github.com/ersinkoc/phonebox/pull/1539), [#1513](https://github.com/ersinkoc/phonebox/issues/1513) [#1514](https://github.com/ersinkoc/phonebox/pull/1514)), zcode and
@@ -338,10 +342,12 @@ people who proposed or prototyped something are credited in the [changelog](../C
   shortcut pictures restored after a reconnect ([#1442](https://github.com/ersinkoc/phonebox/issues/1442), [#1461](https://github.com/ersinkoc/phonebox/pull/1461)); uptime that counts sleep on macOS and Linux
   ([#1450](https://github.com/ersinkoc/phonebox/issues/1450), [#1451](https://github.com/ersinkoc/phonebox/pull/1451)); large Mute and Deafen buttons on the Discord bar ([#1438](https://github.com/ersinkoc/phonebox/issues/1438), [#1445](https://github.com/ersinkoc/phonebox/pull/1445));
   and the rest of the macOS idle CPU series ([#1428](https://github.com/ersinkoc/phonebox/issues/1428)): [#1437](https://github.com/ersinkoc/phonebox/pull/1437), [#1440](https://github.com/ersinkoc/phonebox/pull/1440), [#1441](https://github.com/ersinkoc/phonebox/pull/1441).
-- **NOX9GO panels in Community add-ons** ([#1460](https://github.com/ersinkoc/phonebox/issues/1460)): a README-only
-  pull request with the row, checked against the add-on's repository when it arrives.
+- **NOX9GO panels in Community add-ons** ([#1460](https://github.com/ersinkoc/phonebox/issues/1460)): a pull request
+  with its row in [COMMUNITY-ADDONS.md](COMMUNITY-ADDONS.md), checked against the add-on's repository when it arrives.
 
 ## Open for a contributor
+
+- **Choose each app's output device from the Application mixer** ([#2006](https://github.com/ersinkoc/phonebox/issues/2006), claimed by its reporter): a picker on the mixer rows that goes through the existing *Route application audio* code (`RouteAudio`: SoundVolumeView on Windows, pactl on Linux) with its checks; an `audio-mixer` option, off by default, that the agent requires; the output an app actually uses shown apart from the request's result.
 
 Agreed in principle, not being built in-house. Say so on the issue before starting.
 
@@ -349,8 +355,7 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
 - **Small follow-ups of 2026-12-17/18:** a feed date with any non-ASCII digit (only the seconds, say) gets no date instead of a wrong one (#1951).
 - **A phone left plugged in is not found after a PC cold start** ([#1925](https://github.com/ersinkoc/phonebox/issues/1925), follow-up of [#1825](https://github.com/ersinkoc/phonebox/issues/1825), claimed by its reporter): an opt-in switch in Settings › Phone connection, off by default. The agent ships the reporter's script (versioned, not downloaded), pushes and starts it over adb while the switch is on, and stops it and removes the script, pid file and log from `/data/local/tmp` when it is turned off. Partial wake lock only while it decides or tries; it gives the role back if the other side takes it. Agent tests for start, replace and stop, and a shell test of the state machine. Tested on one phone (Pixel 6); the hint says so.
 - **Full screen for embedded video** ([#1930](https://github.com/ersinkoc/phonebox/issues/1930)): `onShowCustomView`/`onHideCustomView` in `MainActivity`; full screen only after a gesture in the page, system bars hidden while it is up, Back leaves full screen first, and page change, pause or the player's own button restore the previous view and orientation. No bridge method, no setting.
-- **Page edges: use the cutout strip** ([#1940](https://github.com/ersinkoc/phonebox/issues/1940)): one switch in Settings › Display next to Page edge padding, off by default. When on, `.page` drops the `max(14px / 10px / 17px, env(safe-area-inset-*))` floors and uses the page edge padding alone, so pages reach all four edges; the window already draws under the cutout. Widgets keep their own inner padding; a UI test checks the padding with a simulated inset.
-- **Approval card text size** ([#1924](https://github.com/ersinkoc/phonebox/issues/1924)): one option in Settings › Display (100–200 %), a CSS variable on `#approval` scaling its font sizes, paddings and button heights only; the card's fixed `px` sizes move to that scale.
+- **Approval card text size** ([#1924](https://github.com/ersinkoc/phonebox/issues/1924), in [#1998](https://github.com/ersinkoc/phonebox/pull/1998)): one option in Settings › Display (100–200 %), a CSS variable on `#approval` scaling its font sizes, paddings and button heights only; the card's fixed `px` sizes move to that scale.
 - **Answer an MCP client's question on the phone (Codex)** ([#1684](https://github.com/ersinkoc/phonebox/issues/1684)): an optional local `ask_on_phone` MCP tool on the agent's loopback port that shows the existing question card (up to six choices; typed answers behind their own second switch), for Codex and any other local MCP client. Both switches off by default, the card labelled "Local MCP" and never a permission, nothing logged or kept, loopback only with a Host/Origin check and a per-install secret, and "ask in the chat" on timeout or with no phone. Registering it with `codex mcp add` is a follow-up pull request. Follows #874.
 - **Linux: follow the computer lock and monitor power-off** ([#1824](https://github.com/ersinkoc/phonebox/issues/1824)): the opt-in *Follow the computer lock* of the USB panel (sleep on lock, wake on unlock, the chosen USB phone only, nothing when unplugged) for Linux, in the same Settings section as the Windows and macOS options, not a new one. The lock state comes from `org.freedesktop.login1` (`LockedHint`); monitor power-off (DPMS) is a second, optional source where the compositor reports it (for example `hyprctl monitors -j`). Reads local state only; no network.
 - **Now playing: choose which apps count and size the buttons** ([#1826](https://github.com/ersinkoc/phonebox/issues/1826)): options on the existing Now playing widget, not a new widget: a list of apps to follow or ignore next to *Source*, and a *Button size* next to *Skip buttons* (the Media remote widget already is the standalone previous / play-pause / next control, and the Volume widget the standalone volume).
@@ -383,25 +388,16 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
 - **Home template with the widgets that hide** ([#1894](https://github.com/ersinkoc/phonebox/issues/1894), claimed by its reporter; the Weather template of #1899 shipped in #1907): Home gains Synced lyrics beside Now playing and Notifications in the bottom row, both hiding when empty. Home stays free of widgets that need an account or a provider (no AI quotas: Notifications gives its space to a widget every computer has). Only new pages change.
 - **GitLab as a source of the Gitea widget** ([#1903](https://github.com/ersinkoc/phonebox/issues/1903)): a read-only GitLab reader (API v4, a `read_api` token stored write-only, GitLab.com and self-hosted including subfolder installs, the Gitea cadence and backoff, read only while a widget shows it, stopping after a refused token until the token or address changes). No new widget: the Gitea widget gets a *Source* option (Gitea / GitLab, default Gitea), the same rows with the to-do count in place of unread notifications; GitLab gets its own connection card in Connections. A PRIVACY.md row, tests with recorded answers; the `review-requested` / `ci-failed` rule conditions in a second pull request.
 - **Settings and panel look, in small steps** ([#1897](https://github.com/ersinkoc/phonebox/issues/1897), claimed by its reporter): one pull request each, nothing a setting does changes. Shipped: the design tokens (#1908), three quiet themes and a font choice (E, #1910), the labelled header (C, #1917). Next: navigation groups that remember their open state; the widget icons (B), whose mock-up ([#1921](https://github.com/ersinkoc/phonebox/issues/1921)) is accepted: Lucide names only for the 20 emoji-only widgets and Game library (`gamepad-2`), brand widgets keep their emoji, both icon maps change together, and the shared-icon clean-up comes as a separate proposal. The Pages editor (D), the previews (F) and an overview that Settings opens on for a new visitor ([#1914](https://github.com/ersinkoc/phonebox/issues/1914)) wait until the settings page split planned in-house, so the two do not collide.
-- **Processes: group by app** ([#1659](https://github.com/ersinkoc/phonebox/issues/1659)): an off-by-default widget option that puts every process of one app in a single row (summed CPU and memory, the process count, the app's icon); macOS by the outermost `.app` bundle, Windows by the program folder or product name, Linux unchanged at first. Ending processes stays per process from the detail sheet.
+- **Processes: group by app** ([#1659](https://github.com/ersinkoc/phonebox/issues/1659), in [#2005](https://github.com/ersinkoc/phonebox/pull/2005), changes asked): an off-by-default widget option that puts every process of one app in a single row (summed CPU and memory, the process count, the app's icon); macOS by the outermost `.app` bundle, Windows by the program folder or product name, Linux unchanged at first. Ending processes stays per process from the detail sheet.
 - **CI: flaky tests** ([#1653](https://github.com/ersinkoc/phonebox/issues/1653)): the browser-test shards and the quieter web demo logs shipped; `ClaudeQuotaScheduleTests` no longer depends on the wall clock (#1766); the computer-notifications test waits for the worker's round, and the chatty MQTT topic, slow Discord pass and WorkBuddy store stamp tests wait for what they check (#1983). Left: the other timing-bound tests as they fail (a Home Assistant voice-deadline test failed once on macOS; `UpdateBundleTests.ADiskImageWithoutTheAppIsRefused` once on osx-arm64; `BrowserPanelTests.AClaimFromAnotherOriginIsRefusedAndKeepsTheCode` with a socket error once on win-x64 in the 0.11.6 release run; `ConfigStoreCacheTests.ConcurrentPostSaveGetsObserveThePublishedConfig` once on osx-arm64, 5 s waits for 16 readers on a slow runner; `LlamaSwapMonitorTests` "An address with a path keeps the path under the api endpoints" once on win-x64 on 2026-12-17, in a docs-only pull request), and external rate limits (a 429 from a public API fails any test that asserts no console errors).
 - **Lazy-load the language packs** (from [#1652](https://github.com/ersinkoc/phonebox/issues/1652)): the panel parses about 8.7 MB of JavaScript and 70 locale scripts at every cold start; loading only the active language would shorten a slow phone's boot.
 - **Disk temperature and read/write speed as metrics** ([#1630](https://github.com/ersinkoc/phonebox/issues/1630)): from
   LibreHardwareMonitor on Windows and `/proc/diskstats` plus hwmon (`nvme`, `drivetemp`) on Linux, offered to the
   Metric tile, Gauge and Chart like the other metrics, with the *Drive* option the Disk used metric already has (#1891).
-- **The computer's battery as a metric** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): a `pcbattery`
-  metric id for the Metric tile, Gauge and Chart: charge %, with *Charging*, *Plugged in* or *On battery* (and the time
-  left when the OS reports it) as the sub-line, and an empty state on a computer without a battery. Windows
-  `GetSystemPowerStatus`, Linux `/sys/class/power_supply/BAT*`, macOS `pmset -g batt`; read only while a widget shows
-  it. Not a new widget family; feeding the `battery-low` rule condition is a later step.
-- **GitHub Copilot in AI quotas** ([#1886](https://github.com/ersinkoc/phonebox/issues/1886)): a `copilot` provider
-  (`QuotaMonitor.Copilot.cs`) with premium requests used % and the reset date, plus chat and completions where the
-  plan limits them, from `GET api.github.com/copilot_internal/user`. Off by default with its own switch in the AI
-  quotas card; polled at most every 5 minutes and only while a quota widget shows it. The token comes from the GitHub
-  CLI (`gh auth token`, the way the update check already uses it) or a token field stored like the other provider
-  secrets; it is sent only to `api.github.com` and never reaches the phone (`ToPublic()`). The endpoint is not a
-  public API, so a changed or refused answer shows an error card and never retries in a loop; a row in PRIVACY.md.
-  On macOS, CodexBar's `copilot` reading keeps working and wins when fresh, as for the other providers.
+- **The computer's battery as a metric, Linux and macOS** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): the
+  `pcbattery` metric shipped for Windows in [#1927](https://github.com/ersinkoc/phonebox/pull/1927). Left: Linux
+  (`/sys/class/power_supply/BAT*`) and macOS (`pmset -g batt`), read only while a widget shows it, and later feeding the
+  `battery-low` rule condition.
 - **Output Selection: an icon per output** ([#1622](https://github.com/ersinkoc/phonebox/issues/1622)): an optional icon for each output, from the built-in icon set
   or an uploaded picture (the key pictures' upload, limits and storage), set in the widget's options, with today's
   text as the fallback; strings in every language and a browser test.
@@ -414,7 +410,7 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   `POST /api/camera/tab` and `GET /api/camera/tabs`, through the existing same-origin check; the `/cast` rules for
   pictures; clearing the list or turning the camera off stops it at once; a Settings row, every language, a PRIVACY.md
   line and tests. The author builds it; the add-on row ([#1503](https://github.com/ersinkoc/phonebox/pull/1503)) follows the release.
-- **Quota ring: two or three limits in one widget** ([#1574](https://github.com/ersinkoc/phonebox/issues/1574)): a layout option (single ring by default, dual ring,
+- **Quota ring: two or three limits in one widget** ([#1574](https://github.com/ersinkoc/phonebox/issues/1574), in [#1991](https://github.com/ersinkoc/phonebox/pull/1991), changes asked): a layout option (single ring by default, dual ring,
   horizontal bars, perhaps Auto by shape), up to three limits per widget with reset times and pace markers, nothing
   clipped at the smallest size, every language and a browser test per layout.
 
@@ -513,9 +509,6 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
 - **Claude Code subagents in AI sessions** ([#928](https://github.com/ersinkoc/phonebox/issues/928)): under their
   session, from the subagent transcripts Claude Code writes next to it: type, elapsed time and state (running, just
   finished, or unknown after a long time); the task description only while session titles are shown. A widget option.
-- **The audio spectrum for Custom HTML widgets** ([#917](https://github.com/ersinkoc/phonebox/issues/917)): band levels
-  only, about 15 a second, through `window.phonebox`, for a widget with "Receive the audio spectrum" on (off by
-  default); it counts toward the capture like Spectrum bars, only while on screen.
 - **Discord bar: reach the buttons a small bar hides** ([#890](https://github.com/ersinkoc/phonebox/issues/890)): a
   narrow current-channel bar drops Deafen, then Chat and Screen, to keep Mute and Leave; a `⋯` button in their place
   that shows the hidden ones.
@@ -563,10 +556,6 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   message box in the tray's language, macOS/Linux: stderr and a notification) instead of exiting silently; the
   background services' cancellations during that shutdown stay out of the log.
 
-- **Tool lookup in the system monitor** ([#1770](https://github.com/ersinkoc/phonebox/issues/1770)): the GitHub widget and
-  the other tools started through `ToolProcess` now find a bare name such as `gh` in Homebrew's folders; `SystemMonitor`
-  still starts `nvidia-smi` directly with `Process.Start`, so on a Linux user service with a short PATH it can still be
-  missed. Resolve it with `ToolProcess.Find` the same way.
 - **Panel standby over Wi-Fi, loose ends** ([#1690](https://github.com/ersinkoc/phonebox/issues/1690)): the comment on
   `markHostAnswer` in `MainActivity.kt` still describes the USB-only behaviour, and the guide should say in one line that
   a panel whose last answer came over USB keeps its hold until Wi-Fi answers.
@@ -663,11 +652,6 @@ Agreed in principle, not being built in-house. Say so on the issue before starti
   the reply isn't recognized. The reply's key names and value types (no values) decide whether there are limits to
   show or the card should say that the plan reports none.
 
-- **Where Claude Code 2.1.x keeps a claude.ai sign-in on macOS** ([#994](https://github.com/ersinkoc/phonebox/issues/994)):
-  the plain Keychain item had no `claudeAiOauth` (the card now says so instead of disappearing). Its top-level key
-  names, the `Claude Code-credentials…` service names, `CLAUDE_CONFIG_DIR` / `CLAUDE_SECURESTORAGE_CONFIG_DIR`, and
-  whether Claude Desktop's Code tab runs tell whether it is a suffixed item (then a Keychain read for the matching
-  folder under Other accounts, with a PRIVACY.md change) or Desktop's rewrite (nothing for PhoneBox to read).
 
 - **Screen blackouts with an NVIDIA card while the agent runs** ([#902](https://github.com/ersinkoc/phonebox/issues/902),
   [#924](https://github.com/ersinkoc/phonebox/issues/924), after [#716](https://github.com/ersinkoc/phonebox/issues/716)): rarer with nvidia-smi off, gone with the agent closed.

@@ -2,6 +2,36 @@
 
 ## Unreleased
 
+- **Settings: a plain read no longer returns IP camera addresses** ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): a camera's RTSP address usually holds its password, and `GET /api/settings` gave it to every local caller. Now only the settings page in your browser gets it, like the other keys; a script or add-on that saves the settings back without it keeps the stored address of the same camera.
+
+- **Custom HTML: Receive the audio spectrum** ([#917](https://github.com/ersinkoc/phonebox/issues/917), [#1992](https://github.com/ersinkoc/phonebox/pull/1992), thanks @mehmetnadir): a widget option, off by default. With it on, `phonebox.on('spectrum', fn)` gets the 48 band levels Spectrum bars draws, about 15 times a second and only while the widget is on screen, so a page can draw its own visualizer. Band levels only, never audio.
+
+- **Settings › Display: Use the cutout strip** ([#1940](https://github.com/ersinkoc/phonebox/issues/1940), [#1990](https://github.com/ersinkoc/phonebox/pull/1990), thanks @mehmetnadir): a switch next to Page edge padding, off by default, that lets pages reach into the camera cutout and rounded-corner strip.
+
+- **Metric tile, Gauge and Chart: the computer's battery** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885), [#1927](https://github.com/ersinkoc/phonebox/pull/1927), thanks @clever-ro-oliveira): on Windows, a **Computer battery** metric with the charge, Charging, Plugged in or On battery, and the time left when Windows reports it.
+
+- **AI quotas: GitHub Copilot** ([#1886](https://github.com/ersinkoc/phonebox/issues/1886), [#1926](https://github.com/ersinkoc/phonebox/pull/1926), thanks @clever-ro-oliveira): premium requests used and the reset date, plus chat and completions when the plan limits them. Off by default; it reads the GitHub CLI's sign-in (`gh auth login`) and asks `api.github.com` at most every 5 minutes, only while a widget shows it.
+
+- **macOS: Audio devices, Audio outputs, Device volume and push-to-talk control the Mac's devices** ([#1956](https://github.com/ersinkoc/phonebox/issues/1956), [#1959](https://github.com/ersinkoc/phonebox/pull/1959), thanks @Daniel-Wata): pick the default output or input, set a volume, mute, as on Windows. A saved widget keeps pointing at the same device after a restart or a replug.
+
+- **Mac: the cover of a local file Spotify plays** ([#1756](https://github.com/ersinkoc/phonebox/pull/1756), thanks @LorenzoAccettabile): a song from Spotify's Local Files now shows the picture embedded in the file (ID3, FLAC and MP4), found with Spotlight in your home folder.
+
+- **Linux: Listen to PC audio with PipeWire alone** ([#1938](https://github.com/ersinkoc/phonebox/pull/1938), thanks @guelfi): capture through `pw-cat` without `pulseaudio-utils`, falling back to `parec`; silencing the speakers routes streams with `pw-metadata` or `pactl`, and puts them back after a crash.
+
+- **Synced lyrics: a Lyric style option** ([#1945](https://github.com/ersinkoc/phonebox/issues/1945), [#1971](https://github.com/ersinkoc/phonebox/pull/1971), thanks @sammyyakk): Thread, Sing, Neon and Scroll, with words split the right way for each script. The list stays the default.
+
+- **Android: the panel recovers when the WebView stalls loading its scripts** ([#1919](https://github.com/ersinkoc/phonebox/issues/1919), [#1920](https://github.com/ersinkoc/phonebox/pull/1920), thanks @kozlovaa1): on phones where Chromium stops answering script requests at start, the panel loads its packaged scripts another way once, instead of staying on the loading screen.
+
+- **Claude quota on macOS: the right Keychain item** ([#994](https://github.com/ersinkoc/phonebox/issues/994), [#1989](https://github.com/ersinkoc/phonebox/pull/1989), thanks @mehmetnadir): when a stale `Claude Code-credentials` item sits next to the current sign-in, the card reads the one under your account name first and shows the quota again.
+
+- **System monitor: NVIDIA cards found on a Linux user service** ([#1770](https://github.com/ersinkoc/phonebox/issues/1770), [#1997](https://github.com/ersinkoc/phonebox/pull/1997), thanks @mehmetnadir): `nvidia-smi` is looked up in the same folders as the other tools, so a short `PATH` no longer hides the GPU.
+
+- **News feeds: no wrong time from non-ASCII digits** ([#1985](https://github.com/ersinkoc/phonebox/pull/1985), thanks @d0ukan): a date with such a digit in its seconds or offset now gets no date instead of a time read as UTC.
+
+- **Turkish: about 60 strings corrected** ([#1994](https://github.com/ersinkoc/phonebox/pull/1994), thanks @mehmetnadir): labels left in English, wrong senses and stale translations in the panel, Settings, the Android app and the Turkish README.
+
+- **Docs: community add-ons on a page of their own** ([#2000](https://github.com/ersinkoc/phonebox/pull/2000)): [docs/COMMUNITY-ADDONS.md](docs/COMMUNITY-ADDONS.md), with what an add-on needs to be listed; the README's documentation table now lists every guide.
+
 - **Linux: shortcuts see the whole desktop session after a boot** ([#1995](https://github.com/ersinkoc/phonebox/issues/1995)): an agent started by systemd before the desktop took only the display variables from the session, so a shortcut missed the rest (on Hyprland / Omarchy: `HYPRLAND_INSTANCE_SIGNATURE`, `QT_QPA_PLATFORMTHEME`, `OMARCHY_PATH`, the session's `PATH`) until the agent was restarted. It now takes every variable it lacks, adds the session's `PATH` folders after its own, and keeps looking for a minute after the display appears, as session start scripts import more. Reported by @Arianshabaani.
 
 - **Linux packages: the launcher opens Settings when it starts the agent** (follow-up of [#1955](https://github.com/ersinkoc/phonebox/pull/1955)): with the service off, PhoneBox from the applications menu starts the agent and then opens its settings page, as it already did while the service runs. The guide says when a saved port takes over, and to wait for the old agent to close after `pkill` before opening the launcher again.
