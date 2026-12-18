@@ -505,4 +505,129 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
         Assert.False(mgr.IsAvailable(WorkBuddyEdition.Cn));
         Assert.False(mgr.IsAvailable(WorkBuddyEdition.Ai));
     }
+
+    // ── Shared projects folder: DB registry decides transcript ownership ──
+
+    /// <summary>A resolver that keeps its edition's own DB/sessions paths but shares one physical projects
+    /// folder with the other edition — the symlink layout found on the user's machine that caused CN chats to
+    /// be claimed by the AI edition (and vice versa).</summary>
+    private sealed class SharedProjectsResolver : IConfigPathResolver
+    {
+        private readonly IConfigPathResolver _inner;
+        private readonly string _projects;
+        public SharedProjectsResolver(IConfigPathResolver inner, string projects) { _inner = inner; _projects = projects; }
+        public WorkBuddyEdition Edition => _inner.Edition;
+        public string DataRoot => _inner.DataRoot;
+        public string SettingsPath => _inner.SettingsPath;
+        public string DbPath => _inner.DbPath;
+        public string SessionsRoot => _inner.SessionsRoot;
+        public string TasksRoot => _inner.TasksRoot;
+        public string TeamsRoot => _inner.TeamsRoot;
+        public string ProjectsRoot => _projects;
+        public string ChangesIndexRoot => _inner.ChangesIndexRoot;
+        public string AlwaysAllowPath => _inner.AlwaysAllowPath;
+        public string WorkspaceNamesPath => _inner.WorkspaceNamesPath;
+        public string WbipcEndpointPath => _inner.WbipcEndpointPath;
+        public string LoginInfoPath => _inner.LoginInfoPath;
+        public string ModelUsagePath => _inner.ModelUsagePath;
+        public string SidebarSnapshotPath(string uuidDir) => _inner.SidebarSnapshotPath(uuidDir);
+    }
+
+    private static void WriteSessionIds(string dbPath, params string[] ids)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(dbPath)!);
+        using var con = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbPath);
+        con.Open();
+        using (var create = con.CreateCommand())
+        {
+            create.CommandText = "CREATE TABLE sessions (id TEXT);";
+            create.ExecuteNonQuery();
+        }
+        foreach (var id in ids)
+        {
+            using var ins = con.CreateCommand();
+            ins.CommandText = "INSERT INTO sessions (id) VALUES ($id);";
+            ins.Parameters.AddWithValue("$id", id);
+            ins.ExecuteNonQuery();
+        }
+    }
+
+    private static void WriteTranscript(string sharedProjects, string sessionId, long writtenAt)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(sharedProjects, "shared-workspace"));
+        var path = Path.Combine(dir.FullName, sessionId + ".jsonl");
+        File.WriteAllText(path, "{\"type\":\"message\",\"sessionId\":\"x\",\"cwd\":\"D:/work/shared\",\"timestamp\":1}\n");
+        File.SetLastWriteTimeUtc(path, DateTimeOffset.FromUnixTimeMilliseconds(writtenAt).UtcDateTime);
+    }
+
+    [Fact]
+    public void SharedProjectsTranscriptsAreClaimedOnlyByTheirEditionsDb()
+    {
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        WorkBuddyLiveStatus.Forget();
+        const long now = 1_800_000_000_000;
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-projects")).FullName;
+
+        var cn = new SharedProjectsResolver(new CnConfigPathResolver(_home), shared);
+        var ai = new SharedProjectsResolver(new AiConfigPathResolver(_home), shared);
+        const string cnId = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        const string aiId = "e4c6ecb8-1234-5678-9abc-def012345678";
+
+        // Each DB registers only its own session; both transcripts live in the one shared folder.
+        WriteSessionIds(cn.DbPath, cnId);
+        WriteSessionIds(ai.DbPath, aiId);
+        WriteTranscript(shared, cnId, now - 30_000);
+        WriteTranscript(shared, aiId, now - 30_000);
+
+        var cnRows = SessionMonitor.ReadWorkBuddy(cn, _ => false, nowMs: now).ToList();
+        var aiRows = SessionMonitor.ReadWorkBuddy(ai, _ => false, nowMs: now).ToList();
+
+        var cnRow = Assert.Single(cnRows);
+        Assert.Equal("workbuddy:" + cnId, cnRow.Id);
+        var aiRow = Assert.Single(aiRows);
+        Assert.Equal("workbuddy-ai:" + aiId, aiRow.Id);
+        Assert.DoesNotContain(cnRows, r => r.Id.Contains(aiId));
+        Assert.DoesNotContain(aiRows, r => r.Id.Contains(cnId));
+    }
+
+    [Fact]
+    public void SharedProjectsTranscriptRegisteredOnlyInCnIsNotClaimedByAi()
+    {
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        WorkBuddyLiveStatus.Forget();
+        const long now = 1_800_000_000_000;
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-projects-cn")).FullName;
+        var cn = new SharedProjectsResolver(new CnConfigPathResolver(_home), shared);
+        var ai = new SharedProjectsResolver(new AiConfigPathResolver(_home), shared);
+        const string cnId = "7af230f7-1234-5678-9abc-def012345678";
+
+        WriteSessionIds(cn.DbPath, cnId); // CN's "实现双版本方案" chat
+        // The AI DB exists but does not register cnId.
+        WriteSessionIds(ai.DbPath, "e4c6ecb8-0000-0000-0000-000000000000");
+        WriteTranscript(shared, cnId, now - 30_000);
+
+        Assert.Single(SessionMonitor.ReadWorkBuddy(cn, _ => false, nowMs: now));
+        Assert.Empty(SessionMonitor.ReadWorkBuddy(ai, _ => false, nowMs: now));
+    }
+
+    [Fact]
+    public void NoDbFallsBackToUnfilteredTranscripts()
+    {
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        WorkBuddyLiveStatus.Forget();
+        const long now = 1_800_000_000_000;
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-projects-nodb")).FullName;
+        var cn = new SharedProjectsResolver(new CnConfigPathResolver(_home), shared);
+        var ai = new SharedProjectsResolver(new AiConfigPathResolver(_home), shared);
+        const string id = "85d02184-1234-5678-9abc-def012345678";
+
+        // No workbuddy.db for either edition: the DB registry is unavailable, so the old behaviour stands
+        // and the transcript is still read rather than every chat disappearing.
+        WriteTranscript(shared, id, now - 30_000);
+
+        var cnRow = Assert.Single(SessionMonitor.ReadWorkBuddy(cn, _ => false, nowMs: now));
+        Assert.Equal("workbuddy:" + id, cnRow.Id);
+        var aiRow = Assert.Single(SessionMonitor.ReadWorkBuddy(ai, _ => false, nowMs: now));
+        Assert.Equal("workbuddy-ai:" + id, aiRow.Id);
+    }
 }

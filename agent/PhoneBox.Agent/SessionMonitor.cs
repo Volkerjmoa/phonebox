@@ -360,7 +360,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     /// <summary>
     /// Reads WorkBuddy's live chats, from its status files and, when none of those answer for a chat, from the
-    /// transcript the chat keeps writing. Neither a database nor the chat's own text is opened.
+    /// transcript the chat keeps writing. The edition's own workbuddy.db is read (read-only) only to decide which
+    /// sessions belong to it when both editions share one projects folder; the chat's own text is never opened.
     /// The status files (as of WorkBuddy 2.176) carry: pid, lastHeartbeat, sessionId, cwd,
     /// startedAt, kind, processIdentity, updatedAt — and nothing about what the chat
     /// is doing: no waitingFor, no outcome, no approval flag (checked against real
@@ -376,8 +377,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     /// <summary>
     /// Reads WorkBuddy's live chats for an edition resolver, from its status files and, when none of those
-    /// answer for a chat, from the transcript the chat keeps writing. Neither a database nor the chat's own
-    /// text is opened.
+    /// answer for a chat, from the transcript the chat keeps writing. The resolver's own workbuddy.db is read
+    /// (read-only) to claim transcript sessions for this edition, so a shared projects folder cannot make one
+    /// edition answer for the other's chats; the chat's own text is never opened.
     /// </summary>
     internal static IEnumerable<AgentSession> ReadWorkBuddy(IConfigPathResolver resolver, Func<int, bool>? isAlive = null, long? nowMs = null, bool titles = false)
     {
@@ -387,13 +389,17 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         // Both sources answer for the same chat — the status file's sessionId is the transcript's own name — so
         // a machine that has both (a CLI run on 5.11, the app on 5.12) gets one row and not two. The status file
         // is read first and wins: it carries a pid this computer can check, which the transcript cannot.
+        // The status folder is edition-isolated, so its rows need no DB check. The transcript folder may be
+        // shared (both editions symlink their projects to one physical folder), so only ids registered in this
+        // edition's DB are claimed below; ownedIds is null when that DB cannot be read, meaning "do not filter".
+        var ownedIds = RegisteredWorkBuddyIds(resolver);
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (var session in ReadWorkBuddyStatusFiles(resolver, alive, now, titles, prefix))
         {
             seen.Add(session.Id[prefix.Length..]);
             yield return session;
         }
-        foreach (var session in ReadWorkBuddyTranscripts(resolver, now, seen, titles, prefix))
+        foreach (var session in ReadWorkBuddyTranscripts(resolver, now, seen, titles, prefix, ownedIds))
             yield return session;
     }
 
@@ -518,6 +524,57 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     private const int WorkBuddyDiscoveryMs = 30_000;
     // keyed by the projects root: two homes in one process (a test, or a WSL home) never share a listing
     private static readonly ConcurrentDictionary<string, (long Next, string[] Files)> WorkBuddyDiscovery = new(StringComparer.Ordinal);
+    // A transcript alone cannot say which edition owns it: CN and AI can point their projects roots at the same
+    // physical folder (a symlink), and both readers would then claim the same chat. Each edition's own
+    // workbuddy.db `sessions` table is the registry that settles ownership. Cached per DataRoot against the
+    // store's stamp so a two-second frame does not reopen the DB. A null Id set means "no registry" — the store
+    // is missing/locked/older, or the read failed — and tells the transcript reader not to filter, so an
+    // unavailable DB never empties the phone (the pre-fix behaviour stands in that case).
+    private sealed record WorkBuddyOwnedIds(string Stamp, HashSet<string>? Ids);
+    private static readonly ConcurrentDictionary<string, WorkBuddyOwnedIds> WorkBuddyOwnedIdsCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The session ids registered in this edition's own workbuddy.db, or null when the registry cannot be read.
+    /// Only the id column is used — no cwd, title, prompt or bookkeeping time leaves the store. The read is
+    /// cached against <see cref="WorkBuddyDb.Stamp"/> (keyed by DataRoot, so CN and AI never share an answer)
+    /// and retried whenever WorkBuddy writes. A store that is missing, locked or fails part way returns null:
+    /// that is "do not filter" rather than "owns nothing", so a broken DB cannot hide every transcript.
+    /// </summary>
+    private static HashSet<string>? RegisteredWorkBuddyIds(IConfigPathResolver resolver)
+    {
+        var root = resolver.DataRoot;
+        var stamp = WorkBuddyDb.Stamp(resolver);
+        if (WorkBuddyOwnedIdsCache.TryGetValue(root, out var cached) && cached.Stamp == stamp)
+            return cached.Ids;
+
+        HashSet<string>? ids = null;
+        try
+        {
+            using var con = WorkBuddyDb.Open(resolver, 2, out _);
+            if (con is not null)
+            {
+                ids = new HashSet<string>(StringComparer.Ordinal);
+                using var cmd = con.CreateCommand();
+                cmd.CommandText = "SELECT id FROM sessions";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    if (reader.IsDBNull(0)) continue;
+                    var id = reader.GetString(0);
+                    if (!string.IsNullOrEmpty(id)) ids.Add(id);
+                }
+            }
+        }
+        catch
+        {
+            // An unreadable store, or a read that failed part way through, is not a whole registry.
+            // Drop whatever was collected so the caller falls back to the unfiltered behaviour.
+            ids = null;
+        }
+        WorkBuddyOwnedIdsCache[root] = new(stamp, ids);
+        return ids;
+    }
+
     // A quiet transcript answers the same tail every frame it is asked about, so the tail's product — the cwd and
     // whether the last record outran the budget — is cached by the file's own stamp (its length and write time, both
     // in hand from the stat the row build already does): a quiet chat costs a stat a frame instead of a read, decode
@@ -538,6 +595,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// carries it) and is used only to name the chat: the folders themselves already say which workspace it belongs
     /// to, and a chat whose last record outruns the tail cap is still named by its workspace folder.
     /// </para>
+    /// <para>
+    /// <paramref name="ownedIds"/> is this edition's DB registry: a transcript whose id is not in it belongs to the
+    /// other edition and is skipped, even though both editions may read the same physical projects folder. A null
+    /// registry means the DB could not be read and the reader falls back to claiming every transcript.
+    /// </para>
     /// A transcript says nothing about the process, so the row carries no <see cref="AgentSession.Pid"/>.
     /// The turn's own state comes from its end: an <c>acp-terminal-state</c> reads completed with
     /// that record's time as the finish, an assistant <c>message</c> marked incomplete (a turn that
@@ -545,7 +607,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// else — a tool call still open, a user message awaiting its reply, a transcript written within
     /// the last 90 s — reads busy. Nothing in the file is sent except what a row already carries.
     /// </summary>
-    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(IConfigPathResolver resolver, long now, HashSet<string> skip, bool titles, string prefix)
+    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(IConfigPathResolver resolver, long now, HashSet<string> skip, bool titles, string prefix, HashSet<string>? ownedIds)
     {
         var root = resolver.ProjectsRoot;
         if (!Directory.Exists(root)) yield break;
@@ -564,6 +626,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // the id becomes the key the phone already holds this chat under and a path segment under tasks/:
                 // an id this agent would refuse there is refused here too, rather than shown as a chat with no steps
                 if (!WorkBuddyIds.Usable(id) || skip.Contains(id)) continue;
+                // Both editions may read this same physical folder (a symlinked projects dir). A transcript is
+                // claimed only by the edition whose own DB registers the id; a null registry (DB unavailable)
+                // means the old behaviour stands and every transcript is still considered.
+                if (ownedIds is not null && !ownedIds.Contains(id)) continue;
                 // a path from the cached listing can be gone between the listing and the read
                 if (!file.Exists) continue;
                 var written = new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds();
@@ -726,12 +792,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         return listed;
     }
 
-    /// <summary>Forgets the cached transcript listing and the cached transcript tails, so a test that writes a
-    /// transcript after a read sees it at once. The half minute it otherwise waits is what a real run accepts.</summary>
+    /// <summary>Forgets the cached transcript listing, the cached transcript tails and the cached edition
+    /// session-id registry, so a test that writes a transcript or a DB after a read sees it at once. The half
+    /// minute the listing otherwise waits is what a real run accepts.</summary>
     internal static void ForgetWorkBuddyDiscovery()
     {
         WorkBuddyDiscovery.Clear();
         WorkBuddyTailCache.Clear();
+        WorkBuddyOwnedIdsCache.Clear();
     }
 
     /// <summary>
