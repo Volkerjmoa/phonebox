@@ -13,9 +13,9 @@ public static class TrackpadHandler
     /// <summary>The multi-finger gestures the phone sends: <c>swipe3up</c>, <c>swipe4left</c>, <c>spread</c>, <c>pinch</c>.</summary>
     internal static readonly Regex GestureName = new("^(?:swipe(?<n>[34])(?<dir>up|down|left|right)|(?<pinch>spread|pinch))$", RegexOptions.Compiled);
 
-    /// <summary>A Trackpad widget with "control" on, or a Camera widget that controls this computer's screen on this route.</summary>
-    public static bool IsAllowed(AgentConfig config, CameraRoute route) =>
-        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true) || CameraFeeds.AnyControls(config, route);
+    /// <summary>A Trackpad widget with "control" on, or a Camera widget on this phone's pages that controls this computer's screen on this route.</summary>
+    public static bool IsAllowed(AgentConfig config, CameraRoute route, string? deviceId = null) =>
+        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true) || CameraFeeds.AnyControls(config, route, deviceId);
 
     private static volatile bool _executionErrorLogged;
 
@@ -27,18 +27,19 @@ public static class TrackpadHandler
         log?.LogWarning(ex, "Trackpad execution failed");
     }
 
-    public static void ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null, CameraRoute route = CameraRoute.Local)
+    public static void ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null, CameraRoute route = CameraRoute.Local,
+        string? deviceId = null)
     {
-        var snapshot = config.Get();
-        if (!IsAllowed(snapshot, route))
-        {
-            log?.LogDebug("Trackpad payload ignored: widget not enabled with control=true");
-            return;
-        }
-
         try
         {
             var msg = JsonSerializer.Deserialize<TrackpadPayload>(utf8, JsonOpts);
+            // a drag under way when the switch went off may still let go of the button
+            var letsGo = _leftButtonDown && (msg?.Type ?? msg?.Action)?.ToLowerInvariant() is "mouseup" or "up";
+            if (!letsGo && !IsAllowed(config.Get(), route, deviceId))
+            {
+                log?.LogDebug("Trackpad payload ignored: widget not enabled with control=true");
+                return;
+            }
             if (msg is not null)
             {
                 try
@@ -129,7 +130,7 @@ public static class TrackpadHandler
     private static volatile bool _leftButtonDown;
 
     public static async Task HandleWebSocketAsync(WebSocket ws, ConfigStore config, ILogger? log, CancellationToken ct,
-        Func<bool>? stillAuthorized = null, CameraRoute route = CameraRoute.Local)
+        Func<bool>? stillAuthorized = null, CameraRoute route = CameraRoute.Local, string? deviceId = null)
     {
         if (stillAuthorized is not null && !stillAuthorized())
         {
@@ -199,7 +200,7 @@ public static class TrackpadHandler
                 {
                     try
                     {
-                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route);
+                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route, deviceId);
                     }
                     catch (Exception ex)
                     {
@@ -236,8 +237,10 @@ public static class TrackpadHandler
         var config = ctx.RequestServices?.GetService<ConfigStore>();
         var log = ctx.RequestServices?.GetService<ILoggerFactory>()?.CreateLogger("PhoneBox.Agent.Trackpad");
 
+        var deviceId = ctx.Request.Headers["X-PhoneBox-Device"].ToString();
+
         // Fail closed: ConfigStore is required, the widget must be enabled with control=true, and the caller must still be authorized
-        if (config is null || !IsAllowed(config.Get(), route) || (stillAuthorized is not null && !stillAuthorized()))
+        if (config is null || !IsAllowed(config.Get(), route, deviceId) || (stillAuthorized is not null && !stillAuthorized()))
         {
             ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
             return;
@@ -249,7 +252,7 @@ public static class TrackpadHandler
             {
                 using var ws = await ctx.WebSockets.AcceptWebSocketAsync();
                 using var linked = CancellationTokenSource.CreateLinkedTokenSource(ctx.RequestAborted, stopping);
-                await HandleWebSocketAsync(ws, config, log, linked.Token, stillAuthorized, route);
+                await HandleWebSocketAsync(ws, config, log, linked.Token, stillAuthorized, route, deviceId);
             }
             catch (OperationCanceledException) { }
             catch (WebSocketException ex)
@@ -276,7 +279,7 @@ public static class TrackpadHandler
                     ctx.Response.StatusCode = StatusCodes.Status403Forbidden;
                     return;
                 }
-                ProcessPayload(mem.ToArray(), config, log, route);
+                ProcessPayload(mem.ToArray(), config, log, route, deviceId);
             }
             ctx.Response.StatusCode = StatusCodes.Status200OK;
             return;

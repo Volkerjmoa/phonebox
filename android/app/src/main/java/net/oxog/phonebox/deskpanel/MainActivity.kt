@@ -1269,6 +1269,7 @@ class MainActivity : Activity(), SensorEventListener {
     private var screenPath: String? = null
     private var screenBox = FloatArray(4) // the picture's box in the panel, CSS px
     private var screenSize: Pair<Int, Int>? = null
+    private var screenLast: ScreenVideoPlayer? = null // the one stopped before, perhaps still letting go of the surface
     private var screenRun = 0 // a player's late events are dropped once another started or the panel stopped it
 
     private fun startScreenVideo(path: String, box: FloatArray) {
@@ -1339,13 +1340,15 @@ class MainActivity : Activity(), SensorEventListener {
                     screenVideoEvent("""{"state":"stats","fps":${st.fps},"skipped":${st.skipped},"kbps":${st.kbps},"decodeMs":${st.decodeMs},"lagMs":${st.lagMs}}""")
                 }
             },
+            before = screenLast,
         ).also { it.start() }
+        screenLast = null
     }
 
     /** Stops the decoding but keeps the picture's place: a surface that comes back (the app resumed) starts it again. */
     private fun endScreenPlayer() {
         screenRun++
-        screenPlayer?.stop()
+        screenPlayer?.let { it.stop(); screenLast = it }
         screenPlayer = null
         try { screenWifi?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
     }
@@ -1564,6 +1567,22 @@ class MainActivity : Activity(), SensorEventListener {
             if (!ok(key) || text.isEmpty() || text.length > 100_000) return false
             val clipboard = getSystemService(CLIPBOARD_SERVICE) as? android.content.ClipboardManager ?: return false
             return try { clipboard.setPrimaryClip(android.content.ClipData.newPlainText("PhoneBox", text)); true } catch (_: Exception) { false }
+        }
+
+        /** The phone's text onto the computer's clipboard, pasted there; the agent's answer comes back by request id. */
+        @JavascriptInterface
+        fun postClipboard(key: String, requestId: Int, pathAndQuery: String, text: String): Boolean {
+            if (!ok(key) || destroyed || !ClipboardPaste.accepted(requestId, pathAndQuery, text)) return false
+            Thread({
+                val (status, body) = try {
+                    val reply = link.request("POST", pathAndQuery, ClipboardPaste.requestBody(text), "application/json", 10_000)
+                    reply.code to reply.body.bufferedReader(Charsets.UTF_8).use { it.readText().take(4096) }
+                } catch (_: Exception) { 502 to "" }
+                runOnUiThread {
+                    if (!destroyed && hasWeb) web.evaluateJavascript(ClipboardPaste.resultScript(requestId, status, body), null)
+                }
+            }, "screen-paste").start()
+            return true
         }
 
         // The WebView receives the saved agent preference. Remember it for pairing dialogs before the next connection.

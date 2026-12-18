@@ -14,6 +14,11 @@ async function control(page, { width = 780, height = 360 } = {}) {
       trackpad: (key, type, dx, dy, delta) => { window.__pad.push({ type, dx, dy, delta }); },
       clipboardText: () => 'from the phone',
       setClipboardText: (key, text) => { window.__copied = text; return true; },
+      postClipboard: (key, id, path, text) => {
+        window.__pasted.push({ path, text });
+        setTimeout(() => window.onClipboardPosted(id, 200, '{"ok":true}'));
+        return true;
+      },
       haptic() {},
     };
     const wrap = () => {
@@ -21,7 +26,8 @@ async function control(page, { width = 780, height = 360 } = {}) {
       if (!f || f.__ctl) return;
       const g = (input, init) => {
         const url = typeof input === 'string' ? input : input.url;
-        if (url.includes('/dictate/clipboard') && init?.method === 'POST') window.__pasted.push(JSON.parse(init.body).text);
+        // the app's WebView keeps a request's body to itself, so a paste sent this way would arrive empty
+        if (url.includes('/dictate/clipboard') && init?.method === 'POST') window.__pasted.push('no body');
         else if (url.includes('/dictate?') && init?.method === 'POST') {
           (window.__typed ||= []).push(decodeURIComponent(url.replace(/^.*\/dictate\?[^&]*&/, '')));
           // a slow computer: the next text waits its turn
@@ -88,7 +94,8 @@ test('the clipboard: the phone\'s text is pasted on the computer, the computer\'
   await view.getByRole('button', { name: 'Clipboard' }).click();
   await expect(view).toHaveClass(/cam-clip-open/);
   await view.getByRole('button', { name: 'Paste on the computer' }).click();
-  await expect.poll(() => page.evaluate(() => window.__pasted)).toEqual(['from the phone']);
+  await expect.poll(() => page.evaluate(() => window.__pasted)).toEqual([{ path: '/api/dictate/clipboard?widget=cams%2Fcam', text: 'from the phone' }]);
+  await expect(page.locator('#toast, .toast').filter({ hasText: 'Pasted on the computer' })).toBeVisible();
   await view.getByRole('button', { name: 'Copy from the computer' }).click();
   await expect.poll(() => page.evaluate(() => window.__copied)).toBe('Copied on the demo computer');
   // the keyboard's row and the clipboard's take turns
@@ -184,4 +191,53 @@ test('without the app, a click waits for the move before it while the socket is 
     return seen;
   });
   expect(seen).toEqual(['start moveto', 'end moveto', 'start click', 'end click']);
+});
+
+test('without the app, what still waits when the view closes is not clicked, but a held button is let go', async ({ page }) => {
+  await page.goto('/panel/');
+  const sent = await page.evaluate(async () => {
+    const run = async (before, after) => {
+      const sent = [];
+      const f = window.fetch;
+      window.fetch = async (input, init) => {
+        if (!String(input).endsWith('/api/trackpad')) return f(input, init);
+        sent.push(JSON.parse(init.body).type);
+        await new Promise((done) => setTimeout(done, 150));
+        return new Response('{}');
+      };
+      const { trackpadLink } = await import('/panel/widgets/trackpad-link.js');
+      const link = trackpadLink();
+      for (const type of before) { link.send({ type }); await new Promise((done) => setTimeout(done, 400)); }
+      for (const type of after) link.send({ type });
+      link.close();
+      link.send({ type: 'click' });
+      await new Promise((done) => setTimeout(done, 800));
+      window.fetch = f;
+      return sent;
+    };
+    return [await run([], ['moveto', 'click']), await run([], ['moveto', 'mousedown', 'mouseup']), await run(['mousedown'], ['moveto', 'click', 'mouseup'])];
+  });
+  // the first one was already on its way
+  expect(sent).toEqual([['moveto'], ['moveto'], ['mousedown', 'moveto', 'mouseup']]);
+});
+
+test('two fingers taken away by the phone do not right-click', async ({ page }) => {
+  const view = await control(page);
+  const clicks = async () => (await page.evaluate(() => window.__pad)).filter((m) => m.type === 'rightClick').length;
+  await touch(view, [['pointerdown', 1, 300, 150], ['pointerdown', 2, 400, 150], ['pointercancel', 1, 300, 150], ['pointerup', 2, 400, 150]]);
+  expect(await clicks()).toBe(0);
+  await touch(view, [['pointerdown', 1, 300, 150], ['pointerdown', 2, 400, 150], ['pointerup', 1, 300, 150], ['pointerup', 2, 400, 150]]);
+  expect(await clicks()).toBe(1);
+});
+
+test('a finger down while the display changes neither clicks nor drags on the new one', async ({ page }) => {
+  const view = await control(page);
+  const button = view.getByRole('button', { name: /^Display 1 of/ });
+  await expect(button).toBeVisible();
+  await touch(view, [['pointerdown', 1, 300, 150], ['pointermove', 1, 340, 150]]);
+  await button.evaluate((b) => b.click());
+  await page.evaluate(() => { window.__before = window.__pad.length; });
+  expect((await page.evaluate(() => window.__pad)).at(-1).type).toBe('mouseup');
+  await touch(view, [['pointermove', 1, 380, 150], ['pointerup', 1, 380, 150]]);
+  expect(await page.evaluate(() => window.__pad.slice(window.__before))).toEqual([]);
 });

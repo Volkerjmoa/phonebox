@@ -172,7 +172,7 @@ drag) and right-click. Two fingers spread zoom in (**Fit** zooms back out) and m
 keeps going. The bar shows the frame rate, size and delay, and the quality steps down by itself when the delay grows
 (a slow Wi-Fi link) and back up once it is calm. **Keyboard** sends keys and text, **Clipboard** pastes the phone's
 copied text on the computer or copies the computer's to the phone, and with several monitors the display button picks
-one or all of them.
+one or all of them. The **browser panel** only shows the screen: mouse, keys and clipboard stay with the phone app.
 
 To show **one browser tab** instead of the whole screen (a video playing behind other windows, for example), press
 **Add a browser tab** in the same card, save, and pick it in the widget. Then press **Share a tab…** on its row: a

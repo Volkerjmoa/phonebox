@@ -174,6 +174,8 @@ public sealed class Dictation(ConfigStore config, ILogger<Dictation> log)
             if (Typer(deviceId, widget, route) is not (_, true)) return (403, "typing was turned off");
             ct.ThrowIfCancellationRequested();
             WriteClipboard(text);
+            // the write can take seconds: a request given up meanwhile must not paste
+            ct.ThrowIfCancellationRequested();
             // Cmd on a Mac: KeySender sends "win" as Cmd there
             return SendCombo([OperatingSystem.IsMacOS() ? "win" : "ctrl", "v"]) ? (200, null) : (500, "the computer refused the paste");
         }

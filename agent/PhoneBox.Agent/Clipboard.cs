@@ -60,7 +60,17 @@ public static class Clipboard
     private static string? Read() => OnStaThread(() =>
         System.Windows.Forms.Clipboard.ContainsText(TextDataFormat.UnicodeText) ? System.Windows.Forms.Clipboard.GetText(TextDataFormat.UnicodeText) : "");
 
-    private static void Write(string text, bool sensitive) => OnStaThread<object?>(() =>
+    private static readonly Lock Writing = new();
+
+    // one write at a time, and none after its caller gave up: a late one would replace a newer text
+    private static void Write(string text, bool sensitive)
+    {
+        var late = false;
+        try { OnStaThread<object?>(() => { lock (Writing) return Volatile.Read(ref late) ? null : Put(text, sensitive); }); }
+        catch (TimeoutException) { Volatile.Write(ref late, true); throw; }
+    }
+
+    private static object? Put(string text, bool sensitive)
     {
         // empty text empties the clipboard: DataObject.SetText refuses an empty string. This is how a paste: step whose
         // clipboard held a picture or files (no text to put back) removes its own text afterwards.
@@ -79,7 +89,7 @@ public static class Clipboard
         // copy: true keeps the text after this process exits; another program may hold the clipboard for a moment
         System.Windows.Forms.Clipboard.SetDataObject(data, copy: true, retryTimes: 10, retryDelay: 50);
         return null;
-    });
+    }
 
     /// <summary>The Windows Forms clipboard needs a single-threaded apartment, which the agent's own threads are not.</summary>
     private static T OnStaThread<T>(Func<T> work)

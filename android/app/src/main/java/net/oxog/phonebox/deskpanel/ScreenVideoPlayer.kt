@@ -7,6 +7,8 @@ import android.view.Surface
 import java.io.DataInputStream
 import java.io.InputStream
 import java.nio.ByteBuffer
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
@@ -22,6 +24,7 @@ internal class ScreenVideoPlayer(
     private val onLive: (width: Int, height: Int) -> Unit,
     private val onEnd: (wasLive: Boolean) -> Unit,
     private val onStats: (Stats) -> Unit = {},
+    before: ScreenVideoPlayer? = null,
 ) {
     /**
      * One second of the stream: frames shown and skipped, data received, how long the decoder took per frame, and how
@@ -36,6 +39,9 @@ internal class ScreenVideoPlayer(
     @Volatile private var input: InputStream? = null
     @Volatile private var live = false
     private val thread = Thread({ run() }, "screen-video")
+    private val released = CountDownLatch(1)
+    // the player that had this surface: a surface takes one decoder at a time
+    private var before: ScreenVideoPlayer? = before
 
     fun start() = thread.start()
 
@@ -76,6 +82,8 @@ internal class ScreenVideoPlayer(
                         size = avc.width to avc.height
                         lengthSize = avc.lengthSize
                         timescale = avc.timescale
+                        awaitBefore()
+                        if (stopped) return
                         codec = decoder(avc)
                         val c = codec
                         drain = Thread({ drain(c, size) }, "screen-video-out").also { it.start() }
@@ -97,8 +105,20 @@ internal class ScreenVideoPlayer(
             drain?.interrupt()
             try { drain?.join(1000) } catch (_: InterruptedException) {}
             codec?.let { c -> try { c.stop() } catch (_: Exception) {}; try { c.release() } catch (_: Exception) {} }
+            awaitBefore() // stopped before its turn came: the next one waits for that player too
+            released.countDown()
             try { input?.close() } catch (_: Exception) {}
             onEnd(live)
+        }
+    }
+
+    private fun awaitBefore() {
+        val player = before ?: return
+        before = null
+        val until = System.nanoTime() + 2_000_000_000L
+        while (true) {
+            try { player.released.await(until - System.nanoTime(), TimeUnit.NANOSECONDS); return }
+            catch (_: InterruptedException) {} // stop(): the surface still has to be free for the next player
         }
     }
 
@@ -116,10 +136,15 @@ internal class ScreenVideoPlayer(
                 setInteger("vendor.qti-ext-dec-low-latency.enable", 1)
             }
         }
-        try { codec.configure(format(true), surface, null, 0) }
-        catch (_: Exception) { codec.reset(); codec.configure(format(false), surface, null, 0) }
-        codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
-        codec.start()
+        try {
+            try { codec.configure(format(true), surface, null, 0) }
+            catch (_: Exception) { codec.reset(); codec.configure(format(false), surface, null, 0) }
+            codec.setVideoScalingMode(MediaCodec.VIDEO_SCALING_MODE_SCALE_TO_FIT)
+            codec.start()
+        } catch (e: Exception) {
+            codec.release() // nobody else has it yet
+            throw e
+        }
         return codec
     }
 

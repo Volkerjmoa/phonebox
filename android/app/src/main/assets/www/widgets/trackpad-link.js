@@ -45,6 +45,7 @@ export function trackpadLink() {
   };
   return {
     send(msg) {
+      if (closed) return;
       if (bridge && typeof bridge.trackpad === 'function') {
         bridge.trackpad(msg.type || '', msg.dx || 0, msg.dy || 0, msg.delta ?? msg.dy ?? 0);
         return;
@@ -58,6 +59,11 @@ export function trackpadLink() {
     },
     close() {
       closed = true;
+      // what was still waiting must not click on a computer nobody is looking at any more; only a button already
+      // pressed there is still let go of
+      let down = false;
+      const letGo = queue.filter(({ type }) => { if (type === 'mousedown') down = true; if (type !== 'mouseup') return false; const held = !down; down = false; return held; });
+      queue.splice(0, queue.length, ...letGo);
       if (retry) clearTimeout(retry);
       if (ws) { try { ws.close(); } catch (_) {} ws = null; }
     },

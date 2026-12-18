@@ -71,14 +71,18 @@ public sealed partial class CameraFeeds : IDisposable
     public static bool ShowsComputer(string? kind) => kind is DesktopKind or TabKind;
 
     /// <summary>A Camera widget on this computer's screen whose "control" option lets the phone use its mouse and keys, under
-    /// the screen's own switches: over Wi-Fi only when the screen may be shown there.</summary>
+    /// the screen's own switches: over Wi-Fi only when the screen may be shown there, and only where it can be shown.</summary>
     public static bool Controls(AgentConfig cfg, WidgetConfig? w, CameraRoute route) =>
-        w is { Type: WidgetType } && w.Bool("control") == true && cfg.Cameras.Desktop
+        ControlSupported && w is { Type: WidgetType } && w.Bool("control") == true && cfg.Cameras.Desktop
         && (route != CameraRoute.Wifi || cfg.Cameras.DesktopOverWifi)
         && cfg.Cameras.Sources.FirstOrDefault(s => s.Id == w.Str("camera")) is { Kind: DesktopKind };
 
-    public static bool AnyControls(AgentConfig cfg, CameraRoute route) =>
-        PanelWidgets.OnEnabledPages(cfg, WidgetType).Any(w => Controls(cfg, w, route));
+    // the screen is captured on Windows only, and so is the password managers' clipboard mark read; tests turn it on elsewhere
+    internal static bool ControlSupported { get; set; } = OperatingSystem.IsWindows();
+
+    /// <summary>Whether a Camera widget on this phone's own pages controls the screen.</summary>
+    public static bool AnyControls(AgentConfig cfg, CameraRoute route, string? deviceId) =>
+        PanelWidgets.OnPagesOf(cfg, deviceId, WidgetType).Any(w => Controls(cfg, w, route));
     /// <summary>At most this many browser extensions may be listed in <see cref="CameraConfig.Extensions"/>.</summary>
     public const int MaxExtensions = 8;
     private const string ExtensionScheme = "chrome-extension://";

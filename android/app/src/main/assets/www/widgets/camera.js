@@ -1,4 +1,4 @@
-import { API, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, loadConfig, pages, t, toast, tp, tpv, transport } from '../main.js';
+import { API, BROWSER, PANEL_HEADERS, bridge, cfg, curPage, h, haptic, icon, loadConfig, pages, t, toast, tp, tpv, transport } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
 import { canPlayNative, canPlayVideo, nativeScreenVideo, screenVideo } from './screen-video.js';
@@ -29,6 +29,17 @@ const STATES = {
 // states that only a change in the settings ends: asked again less often
 const SETTLED = ['pick', 'unknown', 'screen-off', 'screen-wifi'];
 let enlarged = null; // the Camera widget shown over the whole page, if any
+// The app answers a paste through window.onClipboardPosted, by the number it was given
+const pastes = new Map();
+let lastPaste = 0;
+const nativePaste = (path, text) => new Promise((done, fail) => {
+  const id = ++lastPaste;
+  const late = setTimeout(() => { pastes.delete(id); fail(new Error('timeout')); }, 15000);
+  pastes.set(id, (answer) => { clearTimeout(late); pastes.delete(id); done(answer); });
+  window.onClipboardPosted = (n, status, body) =>
+    pastes.get(n)?.({ ok: status >= 200 && status < 300, status, json: async () => JSON.parse(body) });
+  if (bridge.postClipboard(id, path, text) !== true) { clearTimeout(late); pastes.delete(id); fail(new Error('refused')); }
+});
 const resumes = new Set(); // each Camera widget's way to start asking again once no camera is enlarged
 
 W.camera = {
@@ -46,7 +57,8 @@ W.camera = {
 
     const wq = 'widget=' + encodeURIComponent(`${page.id}/${w.id}`);
     const desktop = () => !!source()?.desktop;
-    const control = () => o.control === true && desktop();
+    // a browser's panel only looks: the agent keeps mouse, keys and clipboard from it (BrowserPanel.AllowedForBrowser)
+    const control = () => o.control === true && desktop() && !BROWSER;
     // the display this widget shows, kept on this phone; with control one display is easier to work on than all of them
     const displayKey = `pb-cam-display:${page.id}/${w.id}`;
     let display = (() => { const v = localStorage.getItem(displayKey); return v === null ? (o.control === true ? 1 : 0) : Math.max(0, +v || 0); })();
@@ -63,7 +75,7 @@ W.camera = {
     // the screen's sign follows the picture on show: up while a picture of the screen is, gone with it. Each picture
     // carries what its source was when it was asked for, so a change of camera mid-download can't mislabel it
     const mark = () => {
-      const on = !!(screens[front] && urls[front]);
+      const on = videoLive || !!(screens[front] && urls[front]);
       live.hidden = !on;
       live.classList.toggle('on', on);
     };
@@ -206,9 +218,9 @@ W.camera = {
     const countDisplays = async () => {
       try {
         const r = await fetch(`${API}/camera/displays?${wq}`, { cache: 'no-store', headers: PANEL_HEADERS });
-        if (r.ok) displays = ((await r.json()).displays || []).length;
+        if (r.ok) return ((await r.json()).displays || []).length;
       } catch (_) {}
-      return displays;
+      return 0;
     };
 
     // The enlarged picture as the computer's mouse and keyboard
@@ -216,7 +228,7 @@ W.camera = {
       const link = trackpadLink();
       view.classList.add('cam-ctl');
       // where this panel last put the pointer, drawn here at once: the picture comes back too late to steer by
-      let aim = null, fit = () => {}, follow = () => {};
+      let aim = null, fit = () => {}, follow = () => {}, dropGesture = () => {};
       const aimDot = h('div', 'cam-aim');
       aimDot.hidden = true;
 
@@ -258,6 +270,7 @@ W.camera = {
       });
       view.append(meter);
       let video = null, videoFails = 0, videoRetry = 0, restarting = false, switching = false, over = false, videoSize = [0, 0];
+      let stale = false; // the video still shows the display picked before: nothing on it may be pointed at
       let nativeFails = 0, native = false; // the app's own decoder first; the WebView's player if it keeps failing
       // The link sets the picture: frames coming in later and later step down a level (ScreenVideo.Levels: smaller,
       // fewer bits), and a calm while tries the level above again, waiting twice as long after each try that failed
@@ -291,7 +304,7 @@ W.camera = {
         settle = 2;
         const handlers = {
           onLive: (w, h) => {
-            videoFails = 0; nativeFails = 0; videoSize = [w, h]; videoLive = true;
+            videoFails = 0; nativeFails = 0; videoSize = [w, h]; videoLive = true; stale = false; mark();
             movie.classList.add('on'); view.classList.add('cam-video-on'); say('');
           },
           onStats: (st) => { showStats(st); adapt(st); },
@@ -301,7 +314,8 @@ W.camera = {
             const quick = switching;
             switching = false;
             const showing = videoLive;
-            videoLive = false;
+            videoLive = false; stale = false;
+            mark();
             movie.classList.remove('on');
             view?.classList.remove('cam-video-on');
             if (!wasLive && !restarting) { if (native) nativeFails++; else videoFails++; }
@@ -317,6 +331,8 @@ W.camera = {
       onDisplay = () => {
         clearTimeout(videoRetry);
         videoFails = 0;
+        dropGesture();
+        stale = videoLive;
         if (video) swap(); else startVideo();
         aim = null;
         fit();
@@ -332,6 +348,7 @@ W.camera = {
       document.addEventListener('visibilitychange', onHidden);
       // where on the computer's display a finger is: x and y from 0 to 1 across the picture (contain leaves bars around it)
       const picture = () => {
+        if (stale) return null;
         const img = videoLive ? movie : layers[front];
         const iw = videoLive ? videoSize[0] : img.naturalWidth, ih = videoLive ? videoSize[1] : img.naturalHeight;
         if ((!videoLive && !urls[front]) || !iw || !ih) return null;
@@ -447,9 +464,11 @@ W.camera = {
       });
       displayButton.hidden = true;
       countDisplays().then((n) => {
+        if (over || !n) return;
+        displays = n;
         // a display unplugged since it was picked: never leave taps aimed at one that is gone, however many are left
-        if (view && n > 0 && display > n) showDisplay(1);
-        if (n > 1 && view) { displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
+        if (display > n) showDisplay(1);
+        if (n > 1) { displayButton.hidden = false; displayButton.lastChild.textContent = displayLabel(); displayButton.setAttribute('aria-label', displayLabel()); }
       });
       let right = false;
       const rightButton = barButton('mouse', tp('Right click'), (b) => { right = !right; b.classList.toggle('on', right); });
@@ -554,6 +573,10 @@ W.camera = {
         },
       };
       const failed = async (r) => { let error = 'HTTP ' + r.status; try { error = (await r.json()).error || error; } catch (_) {} toast(error); };
+      // the app's WebView doesn't hand a request's body to the app, so there the text goes through the bridge
+      const sendText = (text) => bridge?.postClipboard ? nativePaste(`/api/dictate/clipboard?${wq}`, text)
+        : fetch(`${API}/dictate/clipboard?${wq}`, { method: 'POST', cache: 'no-store',
+          headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
       const pasteHere = () => {
         chain = chain.then(async () => {
           if (over) return;
@@ -564,8 +587,7 @@ W.camera = {
           if (!text) { toast(tp('The clipboard is empty')); return; }
           if (text.length > 100000) { toast(tp('The text is too long to paste')); return; }
           try {
-            const r = await fetch(`${API}/dictate/clipboard?${wq}`, { method: 'POST', cache: 'no-store',
-              headers: { ...PANEL_HEADERS, 'Content-Type': 'application/json' }, body: JSON.stringify({ text }) });
+            const r = await sendText(text);
             if (r.ok) toast(tp('Pasted on the computer')); else await failed(r);
           } catch (_) { toast(t('w.offline')); }
         });
@@ -620,8 +642,7 @@ W.camera = {
         const r = movie.getBoundingClientRect();
         return { left: r.left - zoom.x, top: r.top - zoom.y, w: r.width / zoom.s, h: r.height / zoom.s };
       };
-      const applyZoom = () => {
-        const b = spotRect();
+      const applyZoom = (b = spotRect()) => {
         zoom.x = Math.min(0, Math.max(b.w - b.w * zoom.s, zoom.x));
         zoom.y = Math.min(0, Math.max(b.h - b.h * zoom.s, zoom.y));
         const transform = zoom.s === 1 ? '' : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
@@ -637,7 +658,7 @@ W.camera = {
         zoom.s = s < 1.04 ? 1 : s;
         zoom.x = zoom.s === 1 ? 0 : to.x - b.left - s * u;
         zoom.y = zoom.s === 1 ? 0 : to.y - b.top - s * v;
-        applyZoom();
+        applyZoom(b); // measured before the scale changed
       };
       fit = () => { zoom.s = 1; zoom.x = 0; zoom.y = 0; applyZoom(); };
       // the joystick's pointer leaving the zoomed part: the picture slides to keep it in sight
@@ -684,13 +705,20 @@ W.camera = {
 
       // Fingers on the picture
       const fingers = new Map(); // pointerId -> { x, y } where it is now
-      let start = null, moved = false, dragging = false, pair = false, travel = 0, holdTimer = 0, pending = null, frame = 0;
+      let start = null, moved = false, dragging = false, pair = false, cancelled = false, travel = 0, holdTimer = 0, pending = null, frame = 0;
       let gesture = null, axis = 'y', spread = 0, shift = { x: 0, y: 0 };
       const SLOP = 10, HOLD_MS = 550;
       const flush = () => { frame = 0; if (pending) { moveTo(pending); pending = null; } };
       const queue = (p) => { pending = p; if (!frame) frame = requestAnimationFrame(flush); };
       const click = (p, rightClick) => { moveTo(p); link.send({ type: rightClick ? 'rightClick' : 'click' }); };
       const stopHold = () => { clearTimeout(holdTimer); holdTimer = 0; };
+      // another display: a finger still down was on the one before, so it neither clicks nor drags here
+      dropGesture = () => {
+        stopHold();
+        start = null; pending = null;
+        if (frame) { cancelAnimationFrame(frame); frame = 0; }
+        if (dragging) { dragging = false; link.send({ type: 'mouseup' }); }
+      };
       // the field keeps the phone's keyboard up while the picture is used; a touch elsewhere would close it
       view.addEventListener('touchstart', (e) => { if (!e.target.closest('.cam-tools, .cam-pad, .cam-meter')) e.preventDefault(); }, { passive: false });
       view.addEventListener('pointerdown', (e) => {
@@ -700,7 +728,7 @@ W.camera = {
         try { view.setPointerCapture(e.pointerId); } catch (_) {}
         if (fingers.size === 1) {
           start = { x: e.clientX, y: e.clientY, at: spot(e) };
-          moved = false; dragging = false; pair = false;
+          moved = false; dragging = false; pair = false; cancelled = false;
           stopHold();
           // held still: a right click there
           holdTimer = setTimeout(() => {
@@ -752,6 +780,7 @@ W.camera = {
       });
       const lift = (e) => {
         if (!fingers.delete(e.pointerId)) return;
+        if (e.type === 'pointercancel') cancelled = true;
         if (pair && gesture === 'scroll' && fingers.size === 1) { gesture = 'done'; fling(axis); }
         if (fingers.size > 0) return;
         stopHold();
@@ -762,8 +791,8 @@ W.camera = {
           if (p) moveTo(p);
           link.send({ type: 'mouseup' });
           dragging = false;
-        } else if (pair && !moved && start?.at) click(start.at, true);
-        else if (!pair && start?.at && !moved && e.type === 'pointerup') { click(start.at, right); if (right) { right = false; rightButton.classList.remove('on'); } }
+        } else if (pair && !moved && !cancelled && start?.at) click(start.at, true);
+        else if (!pair && start?.at && !moved && !cancelled) { click(start.at, right); if (right) { right = false; rightButton.classList.remove('on'); } }
         start = null; pair = false;
       };
       view.addEventListener('pointerup', lift);
@@ -777,6 +806,7 @@ W.camera = {
           clearTimeout(videoRetry);
           video?.stop();
           videoLive = false;
+          mark();
           movie.remove();
           meter.remove();
           aimDot.remove();

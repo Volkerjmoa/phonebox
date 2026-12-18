@@ -1009,7 +1009,14 @@ app.MapGet("/api/camera/video", async (string? widget, string? screen, int? disp
     // like the pictures: only a panel that shows the Screen sign is sent the screen
     var (status, state) = screen is "1" ? video.Allowed(device, widget, route) : (409, "screen-changed");
     if (status != 200) { res.StatusCode = status; await res.WriteAsJsonAsync(new { state }, ct); return; }
-    await video.Stream(res, device, widget, route, Math.Max(display ?? 0, 0), Math.Clamp(quality ?? 0, 0, ScreenVideo.Levels.Length - 1), ct);
+    // asked again while it plays, like the live stream: a revoked browser or a disconnected phone gets no further frame
+    var (port, https, method, path, origin, auth) = (req.HttpContext.Connection.LocalPort, req.IsHttps, req.Method, req.Path,
+        req.Headers.Origin.ToString(), req.Headers.Authorization.ToString());
+    var browser = BrowserPanel.Request.From(req);
+    bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, device)
+        || gate.BrowserAllowed(port, https, browser);
+    await video.Stream(res, device, widget, route, Math.Max(display ?? 0, 0), Math.Clamp(quality ?? 0, 0, ScreenVideo.Levels.Length - 1),
+        StillAuthorized, ct);
 });
 // How many displays a Camera widget on this computer's screen can switch between, and their sizes
 app.MapGet("/api/camera/displays", (string? widget, HttpRequest req, ConfigStore cfg) =>

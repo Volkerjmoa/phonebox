@@ -6,7 +6,7 @@ namespace PhoneBox.Agent;
 /// <summary>The screen as live H.264 in fragmented MP4 for a Camera widget's enlarged picture.</summary>
 public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger<ScreenVideo> log)
 {
-    public const int Fps = 30, MaxStreams = 2, MaxWidth = 1920;
+    public const int Fps = 30, MaxStreams = 2;
 
     /// <summary>The panel steps down this ladder while the picture arrives late, and back up when the link allows.</summary>
     internal static readonly (int Width, int Kbps, int Fps)[] Levels = [(1920, 8000, 30), (1600, 4000, 30), (1280, 2000, 30), (960, 1000, 20)];
@@ -54,7 +54,10 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         encoder = ForLevel(encoder, level);
         string[] input;
         // fast_bilinear: the default scaler held a 4K display to about 32 frames a second
-        var filter = $"scale='min({width},iw)':-2:flags=fast_bilinear,format=nv12";
+        // the level's 16:9 box, on its side for an upright display, and never larger than the display itself
+        var (longSide, shortSide) = (N(width), N(width * 9 / 16));
+        var filter = $"scale=w='min(iw,if(gte(iw,ih),{longSide},{shortSide}))':h='min(ih,if(gte(iw,ih),{shortSide},{longSide}))'"
+            + ":force_original_aspect_ratio=decrease:force_divisible_by=2:flags=fast_bilinear,format=nv12";
         if (output is { } o)
         {
             // Desktop Duplication: several times faster than GDI on a large display
@@ -125,9 +128,10 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             ? (200, "live") : (403, "no-control");
     }
 
-    /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it.</summary>
+    /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it (<paramref name="stillAuthorized"/>:
+    /// the phone or browser itself was disconnected).</summary>
     public async Task Stream(HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route, int display, int level,
-        CancellationToken ct)
+        Func<bool> stillAuthorized, CancellationToken ct)
     {
         if (Interlocked.Increment(ref _streams) > MaxStreams)
         {
@@ -145,28 +149,34 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
                 return;
             }
             // an unplugged display shows the whole desktop, like the pictures do
-            var area = display > 0 ? DisplayLayout.Area(display) : null;
+            var shown = DisplayLayout.Area(display);
+            var area = display > 0 ? shown : null;
             var output = area is { } a ? DisplayLayout.CaptureOutput(a) : null;
+            // a display moved or unplugged ends the stream too: taps are read on the layout of now, the next stream shows it
+            bool MayShow() => Allowed(deviceId, widgetKey, route).Status == 200 && stillAuthorized() && DisplayLayout.Area(display) == shown;
             res.ContentType = "video/mp4";
             res.Headers.CacheControl = "no-store";
             res.Headers["X-Content-Type-Options"] = "nosniff";
             await res.StartAsync(ct);
             // Desktop Duplication can refuse a display it does list (another graphics card, a secure desktop): GDI then,
             // but never once the screen may no longer be shown
-            if (await Run(ffmpeg, Arguments(area, output, encoder, level), res, deviceId, widgetKey, route, ct) == Ran.Failed
+            if (await Run(ffmpeg, Arguments(area, output, encoder, level), res, MayShow, ct) == Ran.Failed
                 && output is not null && !ct.IsCancellationRequested)
-                await Run(ffmpeg, Arguments(area, null, encoder, level), res, deviceId, widgetKey, route, ct);
+                await Run(ffmpeg, Arguments(area, null, encoder, level), res, MayShow, ct);
         }
         finally { Interlocked.Decrement(ref _streams); }
     }
 
     internal enum Ran { Sent, Failed, Refused }
 
-    internal async Task<Ran> Run(string ffmpeg, string[] args, HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route,
-        CancellationToken ct)
+    // ffmpeg writes every frame as it is encoded, so a few seconds without one means it hangs; starting takes longer
+    internal int StartMs { get; set; } = 10_000;
+    internal int IdleMs { get; set; } = 5_000;
+
+    internal async Task<Ran> Run(string ffmpeg, string[] args, HttpResponse res, Func<bool> mayShow, CancellationToken ct)
     {
         // the encoder probe can take seconds: the switch may have been turned off since the request was let in
-        if (Allowed(deviceId, widgetKey, route).Status != 200) return Ran.Refused;
+        if (!mayShow()) return Ran.Refused;
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var refused = false;
         var psi = new ProcessStartInfo(ffmpeg) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
@@ -180,7 +190,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             try { while (await p.StandardError.ReadLineAsync() is { } line) if (line.Length > 0) lastError = line.Length > 500 ? line[..500] : line; }
             catch { }
         });
-        // turning the screen switch (or Wi-Fi sharing) off ends the stream within a second
+        // turning the screen switch (or Wi-Fi sharing) off, or disconnecting the phone or browser, ends the stream within a second
         var watch = Task.Run(async () =>
         {
             try
@@ -188,7 +198,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
                 while (!stop.IsCancellationRequested)
                 {
                     await Task.Delay(1000, stop.Token);
-                    if (Allowed(deviceId, widgetKey, route).Status != 200) { refused = true; stop.Cancel(); break; }
+                    if (!mayShow()) { refused = true; stop.Cancel(); break; }
                 }
             }
             catch (OperationCanceledException) { }
@@ -197,9 +207,18 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         try
         {
             var buf = new byte[64 * 1024];
-            int n;
-            while ((n = await p.StandardOutput.BaseStream.ReadAsync(buf, stop.Token)) > 0)
+            while (true)
             {
+                using var idle = CancellationTokenSource.CreateLinkedTokenSource(stop.Token);
+                idle.CancelAfter(sent ? IdleMs : StartMs);
+                int n;
+                try { n = await p.StandardOutput.BaseStream.ReadAsync(buf, idle.Token); }
+                catch (OperationCanceledException) when (!stop.IsCancellationRequested)
+                {
+                    lastError ??= "no picture for " + N((sent ? IdleMs : StartMs) / 1000) + " s";
+                    break;
+                }
+                if (n == 0) break;
                 await res.Body.WriteAsync(buf.AsMemory(0, n), stop.Token);
                 await res.Body.FlushAsync(stop.Token);
                 sent = true;

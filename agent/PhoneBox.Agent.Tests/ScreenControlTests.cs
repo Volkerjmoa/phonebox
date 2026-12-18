@@ -18,12 +18,14 @@ public sealed class ScreenControlTests : IDisposable
     {
         KeySender.TestMouseSink = call => _calls.Add(call);
         DisplayLayout.Fake = () => [Main, Left];
+        CameraFeeds.ControlSupported = true; // these run on every system
     }
 
     public void Dispose()
     {
         KeySender.TestMouseSink = null;
         DisplayLayout.Fake = null;
+        CameraFeeds.ControlSupported = OperatingSystem.IsWindows();
         File.Delete(_path);
         File.Delete(_path + ".bak");
     }
@@ -123,6 +125,45 @@ public sealed class ScreenControlTests : IDisposable
     }
 
     [Fact]
+    public void OnlyAPhoneThatShowsTheCameraMovesThePointer()
+    {
+        var cfg = Store().Get();
+        cfg.Pages.Add(new PageConfig { Id = "other", Title = "Other" });
+        cfg.Phones = [new PhoneConfig { Id = "with", Pages = ["p"] }, new PhoneConfig { Id = "without", Pages = ["other"] }];
+        Assert.True(TrackpadHandler.IsAllowed(cfg, CameraRoute.Usb, "with"));
+        Assert.False(TrackpadHandler.IsAllowed(cfg, CameraRoute.Usb, "without"));
+    }
+
+    [Fact]
+    public async Task NothingIsControlledWhereTheScreenCannotBeShown()
+    {
+        // a config edited by hand on macOS or Linux
+        CameraFeeds.ControlSupported = false;
+        var store = Store();
+        var typing = Typing(store);
+        typing.ReadClipboard = () => throw new InvalidOperationException("read");
+        Assert.Equal(403, typing.CopyFromComputer(null, "p/s").Status);
+        Assert.Equal(403, (await typing.PasteAsync(null, "p/s", "x", default)).Status);
+        Assert.Equal(403, (await typing.PressAsync(null, "p/s", "enter", null, default)).Status);
+        Assert.Equal(403, (await typing.TypeAsync(null, "p/s", "x", default)).Status);
+        Assert.False(TrackpadHandler.IsAllowed(store.Get(), CameraRoute.Usb));
+        Assert.Empty(_keys);
+        Assert.Empty(_typed);
+    }
+
+    [Fact]
+    public void AButtonHeldWhenTheSwitchGoesOffIsStillLetGo()
+    {
+        var store = Store();
+        TrackpadHandler.ProcessPayload("{\"type\":\"mousedown\"}"u8, store);
+        CameraFeeds.ControlSupported = false;
+        TrackpadHandler.ProcessPayload("{\"type\":\"click\"}"u8, store);
+        TrackpadHandler.ProcessPayload("{\"type\":\"mouseup\"}"u8, store);
+        TrackpadHandler.ProcessPayload("{\"type\":\"mouseup\"}"u8, store); // nothing held any more
+        Assert.Equal(["mouseDown", "mouseUp"], _calls.Select(c => c.Action));
+    }
+
+    [Fact]
     public void APasswordManagersCopyStaysOnTheComputer()
     {
         var typing = Typing(Store());
@@ -182,8 +223,38 @@ public sealed class ScreenControlTests : IDisposable
         var res = new Microsoft.AspNetCore.Http.DefaultHttpContext().Response;
         // a program that does not exist: starting it would throw, so Refused means nothing was launched
         var ran = await video.Run(Path.Combine(Path.GetTempPath(), "no-such-ffmpeg-" + Guid.NewGuid().ToString("N") + ".exe"),
-            [], res, null, "p/s", CameraRoute.Usb, default);
+            [], res, () => video.Allowed(null, "p/s", CameraRoute.Usb).Status == 200, default);
         Assert.Equal(ScreenVideo.Ran.Refused, ran);
+    }
+
+    // a program that keeps running and writes nothing, like an ffmpeg that hangs
+    private static readonly (string File, string[] Args) Silent = OperatingSystem.IsWindows()
+        ? ("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep 60"]) : ("sleep", ["60"]);
+
+    private static ScreenVideo Video(ConfigStore store, CameraFeeds feeds) =>
+        new(store, feeds, NullLogger<ScreenVideo>.Instance) { StartMs = 500, IdleMs = 500 };
+
+    [Fact]
+    public async Task ACaptureThatStopsWritingIsEnded()
+    {
+        var store = Store();
+        using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+            () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        var ran = Video(store, feeds).Run(Silent.File, Silent.Args, new Microsoft.AspNetCore.Http.DefaultHttpContext().Response, () => true, default);
+        Assert.Equal(ScreenVideo.Ran.Failed, await ran.WaitAsync(TimeSpan.FromSeconds(20)));
+    }
+
+    [Fact]
+    public async Task ADisconnectedPhoneOrAMovedDisplayEndsTheStream()
+    {
+        var store = Store();
+        using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+            () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        var video = Video(store, feeds);
+        video.StartMs = 60_000;
+        var asked = 0;
+        var ran = video.Run(Silent.File, Silent.Args, new Microsoft.AspNetCore.Http.DefaultHttpContext().Response, () => asked++ == 0, default);
+        Assert.Equal(ScreenVideo.Ran.Refused, await ran.WaitAsync(TimeSpan.FromSeconds(20)));
     }
 
     [Fact]
@@ -282,10 +353,23 @@ public sealed class ScreenControlTests : IDisposable
     }
 
     [Fact]
+    public async Task APasteGivenUpWhileTheClipboardWasWrittenPressesNothing()
+    {
+        using var cts = new CancellationTokenSource();
+        var typing = Typing(Store());
+        typing.WriteClipboard = _ => cts.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => typing.PasteAsync(null, "p/s", "x", cts.Token));
+        Assert.Empty(_keys);
+    }
+
+    [Fact]
     public async Task NoClipboardForTheDictationWidgetOrWithoutControl()
     {
-        foreach (var (typing, widget) in new[] { (Typing(Store()), "p/d"), (Typing(Store(control: false)), "p/s"), (Typing(Store(camera: "cam000001")), "p/s") })
+        // each store is written to the same file, so each is made only when its turn comes
+        foreach (var (make, widget) in new (Func<ConfigStore>, string)[] { (() => Store(), "p/d"), (() => Store(control: false), "p/s"),
+            (() => Store(camera: "cam000001"), "p/s") })
         {
+            var typing = Typing(make());
             typing.ReadClipboard = () => throw new InvalidOperationException("read");
             typing.WriteClipboard = _ => throw new InvalidOperationException("written");
             Assert.Equal(403, typing.CopyFromComputer(null, widget).Status);
@@ -299,11 +383,12 @@ public sealed class ScreenControlTests : IDisposable
     {
         string[] mf = ["-c:v", "h264_mf", "-hw_encoding", "1", "-scenario", "display_remoting", "-b:v", "8M", "-g", "60"];
         var top = ScreenVideo.Arguments(null, 0, mf, 0);
-        Assert.Contains("scale='min(1920,iw)':-2", string.Join(' ', top));
+        // held to 1920x1080, or 1080x1920 for an upright display
+        Assert.Contains("scale=w='min(iw,if(gte(iw,ih),1920,1080))':h='min(ih,if(gte(iw,ih),1080,1920))'", string.Join(' ', top));
         Assert.Equal("8000k", top[Array.IndexOf(top, "-b:v") + 1]);
         var last = ScreenVideo.Arguments(null, 0, mf, ScreenVideo.Levels.Length - 1);
         var joined = string.Join(' ', last);
-        Assert.Contains("scale='min(960,iw)':-2", joined);
+        Assert.Contains("if(gte(iw,ih),960,540)", joined);
         Assert.Contains("framerate=20", joined);
         Assert.Equal("1000k", last[Array.IndexOf(last, "-b:v") + 1]);
         Assert.Equal("1000k", last[Array.IndexOf(last, "-maxrate") + 1]);
