@@ -55,3 +55,28 @@ test('quota card and ring show the GitHub reset date even west of UTC, then show
   await expect(card.locator('.q-err')).toHaveText(error);
   await expect(ring.locator('.g-sub')).toHaveText(error);
 });
+
+test('only the fixed Copilot errors are translated on the quota card', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.setItem('pb-lang', 'de');
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      display: { language: 'de', idleReturnSec: 0 }, night: { enabled: false }, shortcuts: [], rules: [],
+      codexBar: { providers: ['copilot', 'claude'], rotate: false, pageSize: 0 },
+      pages: [{ id: 'p', title: 'P', widgets: [{ id: 'q', type: 'quotas', x: 0, y: 0, w: 12, h: 6, options: {} }] }],
+    }));
+  });
+  await page.goto('/panel/');
+  await expect(page.locator('.w-quotas')).toHaveCount(1);
+  await page.evaluate(async () => {
+    const { D, emit } = await import('/panel/main.js');
+    D.quotas = { providers: [
+      { id: 'copilot', name: 'Copilot', source: 'local', limits: [], error: 'GitHub refused the Copilot quota request.' },
+      // a panel literal with a German translation: another provider's error text must still come through as sent
+      { id: 'claude', name: 'Claude', limits: [], error: 'No data' },
+    ] };
+    emit('quotas');
+  });
+  const errors = page.locator('.w-quotas .q-err');
+  await expect(errors).toHaveText(['GitHub hat die Copilot-Kontingentabfrage abgelehnt.', 'No data']);
+});

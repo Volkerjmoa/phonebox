@@ -1059,6 +1059,14 @@ W.meters = {
 // A token count, short: 1.2M, 3.4k.
 const quotaTokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
 
+// The agent's fixed Copilot errors (QuotaMonitor.Copilot.cs); other providers' errors are shown as they come.
+const COPILOT_ERRORS = new Set([
+  'Run gh auth login to sign in to GitHub.',
+  'GitHub did not report usable Copilot quotas.',
+  'GitHub refused the Copilot quota request.',
+  'Could not reach GitHub for Copilot quotas.',
+]);
+
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
 function quotaCard(p, { flex, sessionDetails }) {
@@ -1093,7 +1101,7 @@ function quotaCard(p, { flex, sessionDetails }) {
     if (c.lastInput != null && c.contextWindow) details.append(h('div', 'q-detail q-breakdown', tpv('Last input {n} / {max} context window', { n: quotaTokens(c.lastInput), max: quotaTokens(c.contextWindow) })));
     if (details.childNodes.length) card.append(details);
   }
-  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', tp(p.error)) : h('span')));
+  card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', p.id === 'copilot' && COPILOT_ERRORS.has(p.error) ? tp(p.error) : p.error) : h('span')));
   return card;
 }
 
