@@ -2143,13 +2143,11 @@ W.github = {
           if (o.countNeedsMe === true) {
             const nm = counters?.needsMe;
             const nmEl = needsMeCounter.querySelector('.gh-c-value');
-            if (nm === null || nm === undefined) {
+            if (nm === null || nm === undefined || nm.changesRequested == null) {
               nmEl.textContent = t('w.gh.unavailable');
-            } else if (nm) {
-              const sum = (nm.changesRequested || 0) + (nm.unansweredThreads || 0);
-              nmEl.textContent = sum >= 50 ? '50+' : sum;
             } else {
-              nmEl.textContent = t('w.gh.unavailable');
+              const sum = nm.changesRequested + (nm.unansweredThreads || 0);
+              nmEl.textContent = sum >= 50 ? '50+' : sum;
             }
             needsMeCounter.style.display = '';
           } else {

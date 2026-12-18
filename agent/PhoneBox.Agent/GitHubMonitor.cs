@@ -72,6 +72,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     // (the search qualifiers must be known before the query is sent). Instance-bound: they belong to one agent run.
     private volatile IReadOnlyList<string> _teams = [];
     private string? _lastViewerLogin;
+    private bool _teamsKnown;
     /// <summary>Injectable gh runner for tests; defaults to the real gh process.</summary>
     internal Func<string[], CancellationToken, Task<string>>? GhRunner { get; set; }
 
@@ -124,7 +125,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         // GitHub search allows at most 5 OR operators (6 qualifiers): beyond that the team count would silently
         // leave teams out, so it is reported unavailable instead of partial.
         var teamsCapped = allValidTeams.Count > 6;
-        var teamsKnown = allValidTeams.Count > 0;
+        var loginKnown = _lastViewerLogin != null; // the query carries userLogins only when the login is known
         var query = withCounters ? BuildQuery(allValidTeams, _lastViewerLogin) : Query;
         string graphqlResponse;
         bool usedFallback = false;
@@ -143,10 +144,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 {
                     var errorData = errorRoot.GetProperty("data");
                     var errorViewer = errorData.GetProperty("viewer");
-                    var newTeams = ParseTeams(errorData);
-                    if (newTeams != null) _teams = newTeams;
+                    CacheTeams(errorData, Str(errorViewer, "login"), loginKnown);
                     var errorHasTeamsError = HasTeamsError(errorRoot);
-                    return await BuildSnapshot(errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, teamsKnown, teamsCapped, ct);
+                    return await BuildSnapshot(errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, _teamsKnown, teamsCapped, GhRunner ?? Gh, ct);
                 }
             }
             // No usable JSON body from the failed GraphQL call, fall back to base query
@@ -175,23 +175,34 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         var viewer = data.GetProperty("viewer");
 
         if (withCounters && !usedFallback)
-        {
-            // The team cache is bound to the gh identity: if the active account changed, the old slugs are stale.
-            var viewerLogin = Str(viewer, "login");
-            if (viewerLogin != null && viewerLogin != _lastViewerLogin)
-            {
-                _lastViewerLogin = viewerLogin;
-                _teams = [];
-                teamsKnown = false;
-                teamsCapped = false;
-            }
-            var newTeams = ParseTeams(data);
-            if (newTeams != null) _teams = newTeams;
-        }
+            CacheTeams(data, Str(viewer, "login"), loginKnown);
 
         var hasTeamsError = withCounters && !usedFallback && HasTeamsError(root);
 
-        return await BuildSnapshot(data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, teamsKnown, teamsCapped, ct);
+        return await BuildSnapshot(data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, _teamsKnown, teamsCapped, GhRunner ?? Gh, ct);
+    }
+
+    /// <summary>
+    /// Cache the viewer's teams, bound to the gh identity. Only teams fetched WITH the userLogins filter are cached:
+    /// on the first poll the login is not known yet, so that unfiltered result is discarded and the login is learned
+    /// from the response for the next poll. An empty team list is a known answer (zero teams), not "unknown".
+    /// </summary>
+    internal void CacheTeams(JsonElement data, string? viewerLogin, bool loginKnown)
+    {
+        if (viewerLogin != null && viewerLogin != _lastViewerLogin)
+        {
+            // the active gh account changed: the cached slugs belong to the previous identity
+            _lastViewerLogin = viewerLogin;
+            _teams = [];
+            _teamsKnown = false;
+            return;
+        }
+        var newTeams = ParseTeams(data);
+        if (newTeams != null && loginKnown)
+        {
+            _teams = newTeams;
+            _teamsKnown = true;
+        }
     }
 
     internal static bool TryParseJsonWithData(string json, out JsonDocument doc, out JsonElement root)
@@ -216,7 +227,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
-    private static async Task<GhSnapshot> BuildSnapshot(JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, bool teamsKnown, bool teamsCapped, CancellationToken ct)
+    private static async Task<GhSnapshot> BuildSnapshot(JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, bool teamsKnown, bool teamsCapped, Func<string[], CancellationToken, Task<string>> gh, CancellationToken ct)
     {
         var mine = viewer.GetProperty("pullRequests").GetProperty("nodes").EnumerateArray().Select(n =>
         {
@@ -237,7 +248,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         int? mentions = null; // null = the notifications read failed: unavailable, never a fake 0
         try
         {
-            using var nd = JsonDocument.Parse(await Gh(["api", "notifications?per_page=50"], ct));
+            using var nd = JsonDocument.Parse(await gh(["api", "notifications?per_page=50"], ct));
             var notifs = nd.RootElement;
             notifications = notifs.GetArrayLength();
             if (withNotes) notes = ParseNotifications(notifs, 12);

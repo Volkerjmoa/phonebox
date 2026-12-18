@@ -923,6 +923,63 @@ public sealed class GitHubCounterTests
     }
 
     [Fact]
+    public void ZeroTeamsIsAKnownAnswerNotUnknown()
+    {
+        // organizations present but empty + teamsKnown=true → To review available with team 0 (review point 2)
+        var json = """
+        {
+            "data": {
+                "viewer": { "login": "u", "organizations": { "nodes": [] }, "pullRequests": { "nodes": [] } },
+                "toReviewMe": { "issueCount": 2 }
+            }
+        }
+        """;
+        using var doc = JsonDocument.Parse(json);
+        var c = GitHubMonitor.ParseCounters(doc.RootElement.GetProperty("data"), doc.RootElement, hasTeamsError: false, teamsKnown: true);
+        Assert.NotNull(c);
+        Assert.True(c.ToReview.Available);
+        Assert.Equal(2, c.ToReview.Me);
+        Assert.Equal(0, c.ToReview.Team);
+    }
+
+    [Fact]
+    public void CacheTeamsDiscardsUnfilteredFirstPollAndLearnsLogin()
+    {
+        var gh = new GitHubMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubMonitor>.Instance);
+        var teamsJson = """
+        {"viewer": {"login": "octocat", "organizations": {"nodes": [{"login": "org1", "teams": {"nodes": [{"slug": "team1"}]}}]}}}
+        """;
+        using var doc = JsonDocument.Parse(teamsJson);
+        var data = doc.RootElement; // ParseTeams accepts the viewer element directly
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        var teamsField = typeof(GitHubMonitor).GetField("_teams", flags)!;
+        var knownField = typeof(GitHubMonitor).GetField("_teamsKnown", flags)!;
+        var loginField = typeof(GitHubMonitor).GetField("_lastViewerLogin", flags)!;
+        // first poll: login unknown → the unfiltered team result must NOT be cached, but the login is learned
+        gh.CacheTeams(data, "octocat", loginKnown: false);
+        Assert.Equal("octocat", loginField.GetValue(gh));
+        Assert.False((bool)knownField.GetValue(gh)!);
+        Assert.Empty((IReadOnlyList<string>)teamsField.GetValue(gh)!);
+        // second poll: login known → filtered result is cached
+        gh.CacheTeams(data, "octocat", loginKnown: true);
+        Assert.True((bool)knownField.GetValue(gh)!);
+        Assert.Equal(new[] { "org1/team1" }, (IReadOnlyList<string>)teamsField.GetValue(gh)!);
+    }
+
+    [Fact]
+    public void CacheTeamsEmptyOrgListIsAKnownAnswer()
+    {
+        var gh = new GitHubMonitor(Microsoft.Extensions.Logging.Abstractions.NullLogger<GitHubMonitor>.Instance);
+        var json = """{"viewer": {"login": "octocat", "organizations": {"nodes": []}}}""";
+        using var doc = JsonDocument.Parse(json);
+        gh.CacheTeams(doc.RootElement, "octocat", loginKnown: false); // learns the login
+        gh.CacheTeams(doc.RootElement, "octocat", loginKnown: true);  // zero teams = known
+        var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+        Assert.True((bool)typeof(GitHubMonitor).GetField("_teamsKnown", flags)!.GetValue(gh)!);
+        Assert.Empty((IReadOnlyList<string>)typeof(GitHubMonitor).GetField("_teams", flags)!.GetValue(gh)!);
+    }
+
+    [Fact]
     public void BuildQueryKeepsSearchesInsideTheOperation()
     {
         // Regression: the first raw string must NOT close `query {` — the search aliases are appended after it
