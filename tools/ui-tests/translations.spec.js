@@ -25,6 +25,40 @@ test('the report opened by its own link draws its list without an error', async 
   expect(errors).toEqual([]);
 });
 
+test('the report follows the page language until another one is picked', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/settings/#s/system/translations');
+  await expect(page.locator('.tr-row').first()).toBeVisible();
+  // as when the saved language arrives with the settings, or the user changes the page's language
+  await page.evaluate(() => applyLanguageUi('vi'));
+  await expect(page.locator('#trLang')).toHaveValue('vi');
+  await page.locator('#trLang').selectOption('de');
+  await page.evaluate(() => applyLanguageUi('fr'));
+  await expect(page.locator('#trLang')).toHaveValue('de');
+});
+
+test('an entry the language does not translate is not counted as one of its translations', async ({ page }) => {
+  await openReport(page);
+  // an English text that French translates in one entry and leaves in English in another
+  const pair = await page.evaluate(() => {
+    const by = new Map();
+    for (const k of trKeys()) (by.get(trEnglish(k)) || by.set(trEnglish(k), []).get(trEnglish(k))).push(k);
+    for (const keys of by.values()) {
+      const shipped = keys.filter((k) => trShippedOwn('fr', k) !== undefined);
+      const missing = keys.filter((k) => trShippedOwn('fr', k) === undefined && !trNames().has(k));
+      if (shipped.length === 1 && missing.length) return { shipped: shipped[0], missing: missing[0] };
+    }
+    return null;
+  });
+  expect(pair).not.toBeNull();
+  const info = (key) => page.evaluate((key) => { const x = trInfo(key, trVariants()); return { missing: x.missing, inconsistent: x.inconsistent }; }, key);
+  expect(await info(pair.shipped)).toEqual({ missing: false, inconsistent: false });
+  expect(await info(pair.missing)).toEqual({ missing: true, inconsistent: false });
+  await page.locator('#trSearch').fill(pair.missing);
+  await expect(row(page, pair.missing)).toContainText('Not translated yet');
+  await expect(row(page, pair.missing).locator('.tr-incon')).toHaveCount(0);
+});
+
 test('names are not counted as strings left in English, and a translation that reads like the English one is', async ({ page }) => {
   await openReport(page);
   const info = (key) => page.evaluate((key) => { const x = trInfo(key, trVariants()); return { missing: x.missing, same: x.same }; }, key);

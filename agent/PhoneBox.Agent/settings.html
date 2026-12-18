@@ -8872,7 +8872,8 @@ async function doSave() {
 // key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
 // "tp:<English>". Nothing here is saved.
 const TR_PAGE = 40;
-const tr = { lang: '', q: '', filter: 'all', area: '', shown: TR_PAGE };
+// picked: the user chose the report's language; until then it follows the page's
+const tr = { lang: '', picked: false, q: '', filter: 'all', area: '', shown: TR_PAGE };
 let trUi = null, trKeysCache = null, trNamesCache = null, trSeen = false, trObserver = null;
 const trMissingCache = new Map();
 const TR_TOKEN = /(\{\w+\}|<\/?[A-Za-z][^<>]*>)/;
@@ -8940,31 +8941,32 @@ function trPlural(key) {
   const m = key.match(/^(.*)(One|Many)$/);
   return m && trI18n().STRINGS.en[m[1] + (m[2] === 'One' ? 'Many' : 'One')] !== undefined ? m[2] : '';
 }
-// the translations of each English text in the language shown
+// the translations each English text has in the language shown: an entry the language ships none of has no translation
+// to compare (its English fallback is not one), and is listed as not translated yet instead
 function trVariants() {
   const by = new Map();
   for (const k of trKeys()) {
-    const en = trEnglish(k);
-    (by.get(en) || by.set(en, []).get(en)).push(trShipped(tr.lang, k));
+    const own = trShippedOwn(tr.lang, k);
+    if (own !== undefined) { const en = trEnglish(k); (by.get(en) || by.set(en, []).get(en)).push(own); }
   }
   return by;
 }
 function trInfo(key, groups) {
-  const en = trEnglish(key), text = trShipped(tr.lang, key);
+  const own = trShippedOwn(tr.lang, key), en = trEnglish(key), text = own ?? en;
   const count = (list) => list.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map());
   // the other ways the same English text is translated: either may be right (Clear a list, a clear sky)
-  const others = [...count(groups.get(en) || [])].filter(([v]) => v !== text);
+  const others = own === undefined ? [] : [...count(groups.get(en) || [])].filter(([v]) => v !== text);
   // in English although it is no name: either nothing is shipped for this language, or a translation that reads the same
   // ("Message" in French), which may be right
   const english = text === en && !trNames().has(key);
-  const missing = english && trShippedOwn(tr.lang, key) === undefined;
+  const missing = english && own === undefined;
   return { key, en, text, missing, same: english && !missing, others, inconsistent: others.length > 0, area: trArea(key), plural: trPlural(key) };
 }
 const trAll = () => { const g = trVariants(); return trKeys().map((k) => trInfo(k, g)); };
 
 function trBuild() {
   const I18n = trI18n();
-  const langSel = h('select', { id: 'trLang', onchange: (e) => { tr.lang = e.target.value; tr.shown = TR_PAGE; trDrawList(); } },
+  const langSel = h('select', { id: 'trLang', onchange: (e) => { tr.lang = e.target.value; tr.picked = true; tr.shown = TR_PAGE; trDrawList(); } },
     I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => h('option', { value: l.code, lang: l.code === 'zh' ? 'zh-Hans' : l.code }, l.nativeName)));
   const areaSel = h('select', { id: 'trArea', onchange: (e) => { tr.area = e.target.value; tr.shown = TR_PAGE; trDrawList(); } });
   // built again with the page's language: the search that still filters the list stays in its field
@@ -8993,8 +8995,10 @@ function renderTranslations() {
   const I18n = trI18n();
   if (!$('trApp') || !I18n) return;
   const langs = I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => l.code);
-  // the page's language, or the first one when the page is in English
-  if (!langs.includes(tr.lang)) tr.lang = langs.includes(I18n.getLang()) ? I18n.getLang() : langs[0];
+  // the page's language, which the saved one replaces once the settings are loaded, until the user picks another; the
+  // first one while the page is in English
+  if (!tr.picked && langs.includes(I18n.getLang())) tr.lang = I18n.getLang();
+  else if (!langs.includes(tr.lang)) tr.lang = langs[0];
   trBuild(); // again on every call: the page's language may have changed
   // the list (thousands of strings) is drawn once the setting is on screen, not with the rest of the page
   if (trSeen) { trDrawList(); return; }
