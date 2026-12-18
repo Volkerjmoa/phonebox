@@ -46,6 +46,37 @@ for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
 
 const FAIL = /the panel did not finish booting/;
 
+test('a failed recovery read is reported only if normal startup has not succeeded', async ({ page }) => {
+  const root = 'http://appassets.androidplatform.net/assets/www/';
+  await page.addInitScript(() => {
+    window.Android = {};
+    window.fetch = () => new Promise((_, reject) => {
+      window.failRead = () => reject(new Error('asset unavailable'));
+    });
+  });
+  await page.route('**/*', route => {
+    if (route.request().url() === root + 'index.html') {
+      return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www/index.html') });
+    }
+    if (route.request().resourceType() === 'script') return new Promise(() => {});
+    return route.fulfill({ body: '' });
+  });
+  await frozenClock(page);
+  for (const up of [false, true]) {
+    await page.goto(root + 'index.html', { waitUntil: 'commit' });
+    await started(page);
+    await page.clock.runFor(8500);
+    await page.evaluate(ready => {
+      window.__pbUp = ready;
+      window.failRead();
+    }, up);
+    await page.clock.runFor(1);
+    const warning = page.locator('#jsfail');
+    if (up) await expect(warning).toBeHidden();
+    else await expect(warning).toContainText('Panel recovery: asset unavailable');
+  }
+});
+
 // the page's clock stands still until the test moves it, so the 8 s and 40 s do not depend on how fast the page loads
 async function frozenClock(page) {
   await page.clock.install({ time: 0 });

@@ -248,7 +248,9 @@
         location.href === 'http://appassets.androidplatform.net/assets/www/index.html' &&
         document.readyState === 'interactive' && HTMLScriptElement.supports?.('importmap')) {
       triedRecovery = true;
-      recoverPanel().catch(err => window.__pbFail('Panel recovery: ' + err.message));
+      recoverPanel().catch(err => {
+        if (!window.__pbUp) window.__pbFail('Panel recovery: ' + err.message);
+      });
     }
     // stop() marks the document complete before the replacement module graph finishes.
     if (document.hidden || ((document.readyState !== 'complete' || window.__pbRecovered) && bootSeen < 40000)) {
