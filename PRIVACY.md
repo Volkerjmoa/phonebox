@@ -655,10 +655,12 @@ the phone** in WorkBuddy's settings section, disable the widget's approval optio
 When **Show WorkBuddy sessions** is on, the session-history reader also opens WorkBuddy's own SQLite store at
 `~/.workbuddy/workbuddy.db`, together with its `workbuddy.db-wal` write-ahead log when one is present (committed
 writes may live there). The agent opens it read-only with `query_only` set — it never writes, migrates or
-checkpoints the store. Only the `sessions` table's own fields are used: status, timestamps and identifiers to
-list past sessions, and the chat's title only while chat-title sharing is on. The live-status reader does not
-open this database; it uses status files and transcripts to tell whether a chat is still running. No prompt
-text or chat content is read from the database, and nothing from it is written to disk by PhoneBox.
+checkpoints the store. From the `sessions` table the session-history reader uses status, timestamps and identifiers
+to list past sessions, and the chat's title only while chat-title sharing is on; it does not read prompt text or
+chat content from the database. The live-status reader also opens this store but reads only the `sessions` table's
+`id` and `status` fields, to tell whether a chat is still running; it does not read timestamps, titles, prompt text
+or chat content from the database. Past sessions and their titles still come from the session JSON, transcript or
+sidebar snapshot, not from this database. Nothing from the database is written to disk by PhoneBox.
 
 WorkBuddy's **Always allow** is off by default (Settings › General › WorkBuddy › *Offer Always allow on the phone for
 requests that only read files on this computer*). With it on, the card of a request that only reads files here

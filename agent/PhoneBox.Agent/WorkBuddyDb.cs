@@ -33,21 +33,24 @@ internal static class WorkBuddyDb
     }
 
     /// <summary>The absolute path of WorkBuddy's store for a home, or null when there is no home to look in.</summary>
-    internal static string? Path(string? homeDir)
-    {
-        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : System.IO.Path.Combine(home, ".workbuddy", "workbuddy.db");
-    }
+    internal static string? Path(string? homeDir) => Path(Resolver(homeDir));
+
+    /// <summary>The absolute path of WorkBuddy's store for an edition resolver, or null when there is no root.</summary>
+    internal static string? Path(IConfigPathResolver resolver) =>
+        resolver.DataRoot.Length == 0 ? null : System.IO.Path.Combine(resolver.DataRoot, "workbuddy.db");
 
     /// <summary>
     /// Open a read-only handle with query_only set, following the repository's Hermes pattern. The caller
     /// owns and disposes the connection. A missing or unopenable store answers null with the reason; the
     /// reason code is deliberately a small set so no exception text travels with it.
     /// </summary>
-    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason)
+    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason) =>
+        Open(Resolver(homeDir), timeoutSeconds, out reason);
+
+    internal static SqliteConnection? Open(IConfigPathResolver resolver, int timeoutSeconds, out Unavailable reason)
     {
         reason = Unavailable.None;
-        var path = Path(homeDir);
+        var path = Path(resolver);
         if (path is null || !File.Exists(path)) { reason = Unavailable.Missing; return null; }
         SqliteConnection? connection = null;
         try
@@ -141,9 +144,11 @@ internal static class WorkBuddyDb
     /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
     /// the WAL.
     /// </summary>
-    internal static string Stamp(string? homeDir)
+    internal static string Stamp(string? homeDir) => Stamp(Resolver(homeDir));
+
+    internal static string Stamp(IConfigPathResolver resolver)
     {
-        var path = Path(homeDir);
+        var path = Path(resolver);
         if (path is null) return "-";
         try
         {
@@ -158,4 +163,8 @@ internal static class WorkBuddyDb
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "-"; }
     }
+
+    /// <summary>Creates a CnConfigPathResolver from a homeDir, for backward compatibility.</summary>
+    internal static IConfigPathResolver Resolver(string? homeDir) =>
+        new CnConfigPathResolver(homeDir);
 }

@@ -22,13 +22,21 @@ function pbWorkBuddyMerge(prev, extra) {
 }
 window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
+    "panel": {
+      "All editions": "All editions",
+      "China edition": "China",
+      "International edition": "Global"
+    },
     "strings": {
       "s.workbuddy.alwaysAllow": "Offer Always allow on the phone for requests that only read files on this computer (reading, listing and searching them). The workspace and tool are remembered on this computer, and later requests that match are allowed without a card.",
       "s.workbuddy.alwaysList": "Allowed always (workspace and tool)",
       "s.workbuddy.alwaysNone": "Nothing is remembered.",
       "s.workbuddy.alwaysForget": "Forget",
       "s.workbuddy.alwaysForgetAll": "Forget all",
-      "s.workbuddy.alwaysError": "Could not read or change the list of what is allowed always"
+      "s.workbuddy.alwaysError": "Could not read or change the list of what is allowed always",
+      "s.workbuddy.detectedEditions": "Detected editions",
+      "s.workbuddy.chinaEdition": "China Edition",
+      "s.workbuddy.internationalEdition": "Global Edition"
     }
   },
   "tr": {
@@ -37,8 +45,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy geçmişi kapalı. Ayarlar'dan WorkBuddy oturumlarını açın.",
       "WorkBuddy history is not available on this computer.": "Bu bilgisayarda WorkBuddy geçmişi kullanılamıyor.",
       "Load more": "Daha fazla yükle",
-      "Not marked ended": "Sonlandırılmamış",
-      "Retry": "Yeniden dene",
       "No history yet": "Henüz geçmiş yok",
       "Untitled session": "Adsız oturum",
       "All clear": "Her şey yolunda",
@@ -54,7 +60,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Bu görevde kullanılan modeller",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} kredi",
-      "{n} calls": "{n} çağrı"
+      "{n} calls": "{n} çağrı",
+      "All editions": "Tüm sürümler",
+      "China edition": "Çin",
+      "International edition": "Küresel"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Yalnızca bu bilgisayardaki dosyaları okuyan istekler için (okuma, listeleme ve arama) telefonda Her zaman izin ver seçeneğini sun. Çalışma alanı ve araç bu bilgisayarda hatırlanır; eşleşen sonraki istekler kart gösterilmeden onaylanır.",
@@ -63,7 +72,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Unut",
       "s.workbuddy.alwaysForgetAll": "Tümünü unut",
       "s.workbuddy.alwaysError": "Her zaman izin verilenler listesi okunamadı veya değiştirilemedi"
-    }
+,
+      "s.workbuddy.detectedEditions": "Algılanan sürümler",
+      "s.workbuddy.chinaEdition": "Çin sürümü",
+      "s.workbuddy.internationalEdition": "Küresel sürüm"    }
   },
   "de": {
     "panel": {
@@ -71,8 +83,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-Verlauf ist aus. Aktiviere WorkBuddy-Sitzungen in den Einstellungen.",
       "WorkBuddy history is not available on this computer.": "WorkBuddy-Verlauf ist auf diesem Computer nicht verfügbar.",
       "Load more": "Mehr laden",
-      "Not marked ended": "Nicht beendet",
-      "Retry": "Wiederholen",
       "No history yet": "Noch kein Verlauf",
       "Untitled session": "Unbenannte Sitzung",
       "All clear": "Alles in Ordnung",
@@ -88,7 +98,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "In dieser Aufgabe verwendete Modelle",
       "{n} tokens": "{n} Tokens",
       "{n} credits": "{n} Credits",
-      "{n} calls": "{n} Aufrufe"
+      "{n} calls": "{n} Aufrufe",
+      "All editions": "Alle Editionen",
+      "China edition": "China",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "„Immer erlauben“ auf dem Telefon für Anfragen anbieten, die nur Dateien auf diesem Computer lesen (lesen, auflisten und durchsuchen). Arbeitsbereich und Werkzeug werden auf diesem Computer gemerkt, und spätere passende Anfragen werden ohne Karte erlaubt.",
@@ -97,7 +110,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Vergessen",
       "s.workbuddy.alwaysForgetAll": "Alle vergessen",
       "s.workbuddy.alwaysError": "Die Liste der immer erlaubten Anfragen konnte nicht gelesen oder geändert werden"
-    }
+,
+      "s.workbuddy.detectedEditions": "Erkannte Editionen",
+      "s.workbuddy.chinaEdition": "China-Edition",
+      "s.workbuddy.internationalEdition": "Globale Edition"    }
   },
   "fr": {
     "panel": {
@@ -105,8 +121,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "L'historique WorkBuddy est désactivé. Activez les sessions WorkBuddy dans les paramètres.",
       "WorkBuddy history is not available on this computer.": "L'historique WorkBuddy n'est pas disponible sur cet ordinateur.",
       "Load more": "Charger plus",
-      "Not marked ended": "Non terminé",
-      "Retry": "Réessayer",
       "No history yet": "Aucun historique",
       "Untitled session": "Session sans titre",
       "All clear": "Tout va bien",
@@ -122,7 +136,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modèles utilisés dans cette tâche",
       "{n} tokens": "{n} jetons",
       "{n} credits": "{n} crédits",
-      "{n} calls": "{n} appels"
+      "{n} calls": "{n} appels",
+      "All editions": "Toutes les éditions",
+      "China edition": "Chine",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Proposer « Toujours autoriser » sur le téléphone pour les requêtes qui ne font que lire des fichiers de cet ordinateur (les lire, les lister, y chercher). L'espace de travail et l'outil sont mémorisés sur cet ordinateur, et les requêtes suivantes qui correspondent sont autorisées sans carte.",
@@ -131,7 +148,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Oublier",
       "s.workbuddy.alwaysForgetAll": "Tout oublier",
       "s.workbuddy.alwaysError": "Impossible de lire ou de modifier la liste des autorisations permanentes"
-    }
+,
+      "s.workbuddy.detectedEditions": "Éditions détectées",
+      "s.workbuddy.chinaEdition": "Édition Chine",
+      "s.workbuddy.internationalEdition": "Édition globale"    }
   },
   "es": {
     "panel": {
@@ -139,8 +159,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "El historial de WorkBuddy está desactivado. Activa las sesiones de WorkBuddy en Ajustes.",
       "WorkBuddy history is not available on this computer.": "El historial de WorkBuddy no está disponible en este equipo.",
       "Load more": "Cargar más",
-      "Not marked ended": "No finalizado",
-      "Retry": "Reintentar",
       "No history yet": "Aún no hay historial",
       "Untitled session": "Sesión sin título",
       "All clear": "Todo en orden",
@@ -156,7 +174,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modelos usados en esta tarea",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
-      "{n} calls": "{n} llamadas"
+      "{n} calls": "{n} llamadas",
+      "All editions": "Todas las ediciones",
+      "China edition": "China",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Ofrecer «Permitir siempre» en el teléfono para las solicitudes que solo leen archivos de este ordenador (leerlos, listarlos y buscar en ellos). El espacio de trabajo y la herramienta se recuerdan en este ordenador, y las solicitudes posteriores que coincidan se permiten sin tarjeta.",
@@ -165,7 +186,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Olvidar",
       "s.workbuddy.alwaysForgetAll": "Olvidar todo",
       "s.workbuddy.alwaysError": "No se pudo leer ni cambiar la lista de lo permitido siempre"
-    }
+,
+      "s.workbuddy.detectedEditions": "Ediciones detectadas",
+      "s.workbuddy.chinaEdition": "Edición China",
+      "s.workbuddy.internationalEdition": "Edición Global"    }
   },
   "it": {
     "panel": {
@@ -173,8 +197,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "La cronologia WorkBuddy è disattivata. Attiva le sessioni WorkBuddy nelle impostazioni.",
       "WorkBuddy history is not available on this computer.": "La cronologia WorkBuddy non è disponibile su questo computer.",
       "Load more": "Carica altro",
-      "Not marked ended": "Non terminato",
-      "Retry": "Riprova",
       "No history yet": "Nessuna cronologia",
       "Untitled session": "Sessione senza titolo",
       "All clear": "Tutto a posto",
@@ -190,7 +212,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modelli usati in questa attività",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} crediti",
-      "{n} calls": "{n} chiamate"
+      "{n} calls": "{n} chiamate",
+      "All editions": "Tutte le edizioni",
+      "China edition": "Cina",
+      "International edition": "Globale"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Offri «Consenti sempre» sul telefono per le richieste che leggono solo file di questo computer (leggerli, elencarli e cercarvi). Lo spazio di lavoro e lo strumento vengono ricordati su questo computer, e le richieste successive che corrispondono sono consentite senza scheda.",
@@ -199,7 +224,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Dimentica",
       "s.workbuddy.alwaysForgetAll": "Dimentica tutto",
       "s.workbuddy.alwaysError": "Impossibile leggere o modificare l'elenco di ciò che è consentito sempre"
-    }
+,
+      "s.workbuddy.detectedEditions": "Edizioni rilevate",
+      "s.workbuddy.chinaEdition": "Edizione Cina",
+      "s.workbuddy.internationalEdition": "Edizione Globale"    }
   },
   "pt": {
     "panel": {
@@ -207,8 +235,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas definições.",
       "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
       "Load more": "Carregar mais",
-      "Not marked ended": "Não terminado",
-      "Retry": "Tentar novamente",
       "No history yet": "Ainda sem histórico",
       "Untitled session": "Sessão sem título",
       "All clear": "Tudo em ordem",
@@ -224,7 +250,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modelos usados nesta tarefa",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
-      "{n} calls": "{n} chamadas"
+      "{n} calls": "{n} chamadas",
+      "All editions": "Todas as edições",
+      "China edition": "China",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferecer «Permitir sempre» no telemóvel para pedidos que só leem ficheiros deste computador (ler, listar e procurar). A área de trabalho e a ferramenta ficam memorizadas neste computador, e os pedidos seguintes que correspondam são permitidos sem cartão.",
@@ -233,7 +262,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Esquecer",
       "s.workbuddy.alwaysForgetAll": "Esquecer tudo",
       "s.workbuddy.alwaysError": "Não foi possível ler ou alterar a lista do que é permitido sempre"
-    }
+,
+      "s.workbuddy.detectedEditions": "Edições detetadas",
+      "s.workbuddy.chinaEdition": "Edição China",
+      "s.workbuddy.internationalEdition": "Edição Global"    }
   },
   "pt-BR": {
     "panel": {
@@ -241,8 +273,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "O histórico do WorkBuddy está desativado. Ative as sessões do WorkBuddy nas configurações.",
       "WorkBuddy history is not available on this computer.": "O histórico do WorkBuddy não está disponível neste computador.",
       "Load more": "Carregar mais",
-      "Not marked ended": "Não finalizado",
-      "Retry": "Tentar novamente",
       "No history yet": "Ainda sem histórico",
       "Untitled session": "Sessão sem título",
       "All clear": "Tudo certo",
@@ -258,7 +288,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modelos usados nesta tarefa",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} créditos",
-      "{n} calls": "{n} chamadas"
+      "{n} calls": "{n} chamadas",
+      "All editions": "Todas as edições",
+      "China edition": "China",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferecer \"Permitir sempre\" no celular para pedidos que só leem arquivos deste computador (ler, listar e pesquisar). O espaço de trabalho e a ferramenta ficam lembrados neste computador, e os pedidos seguintes que correspondam são permitidos sem cartão.",
@@ -267,7 +300,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Esquecer",
       "s.workbuddy.alwaysForgetAll": "Esquecer tudo",
       "s.workbuddy.alwaysError": "Não foi possível ler ou alterar a lista do que é permitido sempre"
-    }
+,
+      "s.workbuddy.detectedEditions": "Edições detectadas",
+      "s.workbuddy.chinaEdition": "Edição China",
+      "s.workbuddy.internationalEdition": "Edição Global"    }
   },
   "ro": {
     "panel": {
@@ -275,8 +311,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Istoricul WorkBuddy este dezactivat. Activează sesiunile WorkBuddy în Setări.",
       "WorkBuddy history is not available on this computer.": "Istoricul WorkBuddy nu este disponibil pe acest computer.",
       "Load more": "Încarcă mai mult",
-      "Not marked ended": "Neîncheiat",
-      "Retry": "Reîncearcă",
       "No history yet": "Niciun istoric",
       "Untitled session": "Sesiune fără titlu",
       "All clear": "Totul e în regulă",
@@ -292,7 +326,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modele folosite în această sarcină",
       "{n} tokens": "{n} tokeni",
       "{n} credits": "{n} credite",
-      "{n} calls": "{n} apeluri"
+      "{n} calls": "{n} apeluri",
+      "All editions": "Toate edițiile",
+      "China edition": "China",
+      "International edition": "Globală"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferă „Permite mereu” pe telefon pentru cererile care doar citesc fișiere de pe acest computer (citire, listare și căutare). Spațiul de lucru și instrumentul sunt reținute pe acest computer, iar cererile următoare care se potrivesc sunt permise fără card.",
@@ -301,7 +338,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Uită",
       "s.workbuddy.alwaysForgetAll": "Uită tot",
       "s.workbuddy.alwaysError": "Lista celor permise mereu nu a putut fi citită sau modificată"
-    }
+,
+      "s.workbuddy.detectedEditions": "Ediții detectate",
+      "s.workbuddy.chinaEdition": "Ediția China",
+      "s.workbuddy.internationalEdition": "Ediția Globală"    }
   },
   "nl": {
     "panel": {
@@ -309,8 +349,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy-geschiedenis staat uit. Zet WorkBuddy-sessies aan in Instellingen.",
       "WorkBuddy history is not available on this computer.": "WorkBuddy-geschiedenis is niet beschikbaar op deze computer.",
       "Load more": "Meer laden",
-      "Not marked ended": "Niet beëindigd",
-      "Retry": "Opnieuw",
       "No history yet": "Nog geen geschiedenis",
       "Untitled session": "Sessie zonder titel",
       "All clear": "Alles in orde",
@@ -326,7 +364,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modellen gebruikt in deze taak",
       "{n} tokens": "{n} tokens",
       "{n} credits": "{n} credits",
-      "{n} calls": "{n} aanroepen"
+      "{n} calls": "{n} aanroepen",
+      "All editions": "Alle edities",
+      "China edition": "China",
+      "International edition": "Globaal"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "\"Altijd toestaan\" op de telefoon aanbieden voor verzoeken die alleen bestanden op deze computer lezen (lezen, opsommen en doorzoeken). De werkruimte en het hulpmiddel worden op deze computer onthouden, en latere verzoeken die overeenkomen worden zonder kaart toegestaan.",
@@ -335,7 +376,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Vergeten",
       "s.workbuddy.alwaysForgetAll": "Alles vergeten",
       "s.workbuddy.alwaysError": "De lijst van wat altijd is toegestaan kon niet worden gelezen of gewijzigd"
-    }
+,
+      "s.workbuddy.detectedEditions": "Gedetecteerde edities",
+      "s.workbuddy.chinaEdition": "China-editie",
+      "s.workbuddy.internationalEdition": "Globale editie"    }
   },
   "pl": {
     "panel": {
@@ -343,8 +387,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historia WorkBuddy jest wyłączona. Włącz sesje WorkBuddy w Ustawieniach.",
       "WorkBuddy history is not available on this computer.": "Historia WorkBuddy nie jest dostępna na tym komputerze.",
       "Load more": "Wczytaj więcej",
-      "Not marked ended": "Nie zakończono",
-      "Retry": "Ponów",
       "No history yet": "Brak historii",
       "Untitled session": "Sesja bez tytułu",
       "All clear": "Wszystko w porządku",
@@ -360,7 +402,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modele użyte w tym zadaniu",
       "{n} tokens": "tokeny: {n}",
       "{n} credits": "kredyty: {n}",
-      "{n} calls": "wywołania: {n}"
+      "{n} calls": "wywołania: {n}",
+      "All editions": "Wszystkie edycje",
+      "China edition": "Chiny",
+      "International edition": "Globalna"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferuj „Zawsze zezwalaj” na telefonie dla żądań, które tylko czytają pliki na tym komputerze (czytanie, wyświetlanie listy i przeszukiwanie). Obszar roboczy i narzędzie są zapamiętywane na tym komputerze, a kolejne pasujące żądania są dozwolone bez karty.",
@@ -369,7 +414,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Zapomnij",
       "s.workbuddy.alwaysForgetAll": "Zapomnij wszystko",
       "s.workbuddy.alwaysError": "Nie udało się odczytać ani zmienić listy tego, co jest zawsze dozwolone"
-    }
+,
+      "s.workbuddy.detectedEditions": "Wykryte edycje",
+      "s.workbuddy.chinaEdition": "Edycja chińska",
+      "s.workbuddy.internationalEdition": "Edycja globalna"    }
   },
   "ru": {
     "panel": {
@@ -377,8 +425,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "История WorkBuddy отключена. Включите сеансы WorkBuddy в настройках.",
       "WorkBuddy history is not available on this computer.": "История WorkBuddy недоступна на этом компьютере.",
       "Load more": "Загрузить ещё",
-      "Not marked ended": "Не завершено",
-      "Retry": "Повторить",
       "No history yet": "Истории пока нет",
       "Untitled session": "Сеанс без названия",
       "All clear": "Всё в порядке",
@@ -394,7 +440,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Модели, использованные в этой задаче",
       "{n} tokens": "токенов: {n}",
       "{n} credits": "кредитов: {n}",
-      "{n} calls": "вызовов: {n}"
+      "{n} calls": "вызовов: {n}",
+      "All editions": "Все издания",
+      "China edition": "Китай",
+      "International edition": "Глобальная"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Предлагать «Разрешить всегда» на телефоне для запросов, которые только читают файлы на этом компьютере (чтение, просмотр списка и поиск). Рабочая область и инструмент запоминаются на этом компьютере, и последующие совпадающие запросы разрешаются без карточки.",
@@ -403,7 +452,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Забыть",
       "s.workbuddy.alwaysForgetAll": "Забыть всё",
       "s.workbuddy.alwaysError": "Не удалось прочитать или изменить список того, что разрешено всегда"
-    }
+,
+      "s.workbuddy.detectedEditions": "Обнаруженные издания",
+      "s.workbuddy.chinaEdition": "Китайское издание",
+      "s.workbuddy.internationalEdition": "Глобальное издание"    }
   },
   "el": {
     "panel": {
@@ -411,8 +463,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Το ιστορικό WorkBuddy είναι κλειστό. Ενεργοποιήστε τις συνεδρίες WorkBuddy στις Ρυθμίσεις.",
       "WorkBuddy history is not available on this computer.": "Το ιστορικό WorkBuddy δεν είναι διαθέσιμο σε αυτόν τον υπολογιστή.",
       "Load more": "Φόρτωση περισσότερων",
-      "Not marked ended": "Δεν ολοκληρώθηκε",
-      "Retry": "Επανάληψη",
       "No history yet": "Δεν υπάρχει ακόμη ιστορικό",
       "Untitled session": "Συνεδρία χωρίς τίτλο",
       "All clear": "Όλα εντάξει",
@@ -428,7 +478,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Μοντέλα που χρησιμοποιήθηκαν σε αυτή την εργασία",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} πιστώσεις",
-      "{n} calls": "{n} κλήσεις"
+      "{n} calls": "{n} κλήσεις",
+      "All editions": "Όλες οι εκδόσεις",
+      "China edition": "Κίνα",
+      "International edition": "Παγκόσμια"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Να προσφέρεται το «Να επιτρέπεται πάντα» στο τηλέφωνο για αιτήματα που μόνο διαβάζουν αρχεία αυτού του υπολογιστή (ανάγνωση, λίστα και αναζήτηση). Ο χώρος εργασίας και το εργαλείο απομνημονεύονται σε αυτόν τον υπολογιστή, και τα επόμενα αιτήματα που ταιριάζουν επιτρέπονται χωρίς κάρτα.",
@@ -437,7 +490,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Διαγραφή",
       "s.workbuddy.alwaysForgetAll": "Διαγραφή όλων",
       "s.workbuddy.alwaysError": "Δεν ήταν δυνατή η ανάγνωση ή η αλλαγή της λίστας όσων επιτρέπονται πάντα"
-    }
+,
+      "s.workbuddy.detectedEditions": "Εντοπισμένες εκδόσεις",
+      "s.workbuddy.chinaEdition": "Έκδοση Κίνας",
+      "s.workbuddy.internationalEdition": "Παγκόσμια έκδοση"    }
   },
   "vi": {
     "panel": {
@@ -445,8 +501,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Lịch sử WorkBuddy đã tắt. Bật phiên WorkBuddy trong Cài đặt.",
       "WorkBuddy history is not available on this computer.": "Lịch sử WorkBuddy không khả dụng trên máy tính này.",
       "Load more": "Tải thêm",
-      "Not marked ended": "Chưa kết thúc",
-      "Retry": "Thử lại",
       "No history yet": "Chưa có lịch sử",
       "Untitled session": "Phiên không có tiêu đề",
       "All clear": "Mọi thứ ổn",
@@ -462,7 +516,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Các mô hình đã dùng trong tác vụ này",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} tín dụng",
-      "{n} calls": "{n} lượt gọi"
+      "{n} calls": "{n} lượt gọi",
+      "All editions": "Tất cả phiên bản",
+      "China edition": "Trung Quốc",
+      "International edition": "Toàn cầu"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Cho phép chọn \"Luôn cho phép\" trên điện thoại với các yêu cầu chỉ đọc tệp trên máy tính này (đọc, liệt kê và tìm kiếm tệp). Không gian làm việc và công cụ được ghi nhớ trên máy tính này, và các yêu cầu khớp về sau được cho phép mà không cần thẻ.",
@@ -471,7 +528,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Quên",
       "s.workbuddy.alwaysForgetAll": "Quên tất cả",
       "s.workbuddy.alwaysError": "Không đọc hoặc thay đổi được danh sách những mục luôn cho phép"
-    }
+,
+      "s.workbuddy.detectedEditions": "Phiên bản được phát hiện",
+      "s.workbuddy.chinaEdition": "Phiên bản Trung Quốc",
+      "s.workbuddy.internationalEdition": "Phiên bản Toàn cầu"    }
   },
   "zh": {
     "panel": {
@@ -479,8 +539,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 历史已关闭。请在设置中打开 WorkBuddy 会话。",
       "WorkBuddy history is not available on this computer.": "此电脑上无法使用 WorkBuddy 历史。",
       "Load more": "加载更多",
-      "Not marked ended": "未标记结束",
-      "Retry": "重试",
       "No history yet": "暂无历史",
       "Untitled session": "未命名会话",
       "All clear": "一切正常",
@@ -496,7 +554,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "此任务使用的模型",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} 额度",
-      "{n} calls": "{n} 次调用"
+      "{n} calls": "{n} 次调用",
+      "All editions": "全部版本",
+      "China edition": "中国版",
+      "International edition": "国际版"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "对只读取这台电脑上文件的请求（读取、列出和搜索文件）在手机上提供“始终允许”。工作区和工具会记在这台电脑上，之后匹配的请求无需卡片直接允许。",
@@ -505,7 +566,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "忘记",
       "s.workbuddy.alwaysForgetAll": "全部忘记",
       "s.workbuddy.alwaysError": "无法读取或更改始终允许的列表"
-    }
+,
+      "s.workbuddy.detectedEditions": "检测到的版本",
+      "s.workbuddy.chinaEdition": "中国版",
+      "s.workbuddy.internationalEdition": "国际版"    }
   },
   "ja": {
     "panel": {
@@ -513,8 +577,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 履歴はオフです。設定で WorkBuddy セッションをオンにしてください。",
       "WorkBuddy history is not available on this computer.": "このコンピューターでは WorkBuddy 履歴を利用できません。",
       "Load more": "さらに読み込む",
-      "Not marked ended": "未終了",
-      "Retry": "再試行",
       "No history yet": "履歴はまだありません",
       "Untitled session": "無題のセッション",
       "All clear": "すべて正常",
@@ -530,7 +592,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "このタスクで使用されたモデル",
       "{n} tokens": "{n} トークン",
       "{n} credits": "{n} クレジット",
-      "{n} calls": "{n} 回の呼び出し"
+      "{n} calls": "{n} 回の呼び出し",
+      "All editions": "すべてのエディション",
+      "China edition": "中国版",
+      "International edition": "グローバル版"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "このコンピューターのファイルを読み取るだけのリクエスト（読み取り、一覧表示、検索）に、電話で「常に許可」を表示します。ワークスペースとツールはこのコンピューターに記録され、一致する以降のリクエストはカードなしで許可されます。",
@@ -539,7 +604,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "削除",
       "s.workbuddy.alwaysForgetAll": "すべて削除",
       "s.workbuddy.alwaysError": "常に許可の一覧を読み取りまたは変更できませんでした"
-    }
+,
+      "s.workbuddy.detectedEditions": "検出されたエディション",
+      "s.workbuddy.chinaEdition": "中国版",
+      "s.workbuddy.internationalEdition": "グローバル版"    }
   },
   "ko": {
     "panel": {
@@ -547,8 +615,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 기록이 꺼져 있습니다. 설정에서 WorkBuddy 세션을 켜세요.",
       "WorkBuddy history is not available on this computer.": "이 컴퓨터에서 WorkBuddy 기록을 사용할 수 없습니다.",
       "Load more": "더 불러오기",
-      "Not marked ended": "종료되지 않음",
-      "Retry": "재시도",
       "No history yet": "기록이 아직 없습니다",
       "Untitled session": "제목 없는 세션",
       "All clear": "모두 정상",
@@ -564,7 +630,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "이 작업에서 사용된 모델",
       "{n} tokens": "토큰 {n}",
       "{n} credits": "크레딧 {n}",
-      "{n} calls": "호출 {n}회"
+      "{n} calls": "호출 {n}회",
+      "All editions": "모든 에디션",
+      "China edition": "중국",
+      "International edition": "글로벌"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 휴대폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
@@ -573,7 +642,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "삭제",
       "s.workbuddy.alwaysForgetAll": "모두 삭제",
       "s.workbuddy.alwaysError": "항상 허용 목록을 읽거나 변경할 수 없습니다"
-    }
+,
+      "s.workbuddy.detectedEditions": "감지된 에디션",
+      "s.workbuddy.chinaEdition": "중국 에디션",
+      "s.workbuddy.internationalEdition": "글로벌 에디션"    }
   },
   "id": {
     "panel": {
@@ -581,8 +653,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Riwayat WorkBuddy nonaktif. Aktifkan sesi WorkBuddy di Pengaturan.",
       "WorkBuddy history is not available on this computer.": "Riwayat WorkBuddy tidak tersedia di komputer ini.",
       "Load more": "Muat lebih banyak",
-      "Not marked ended": "Belum diakhiri",
-      "Retry": "Coba lagi",
       "No history yet": "Belum ada riwayat",
       "Untitled session": "Sesi tanpa judul",
       "All clear": "Semua beres",
@@ -598,7 +668,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Model yang digunakan dalam tugas ini",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} kredit",
-      "{n} calls": "{n} panggilan"
+      "{n} calls": "{n} panggilan",
+      "All editions": "Semua edisi",
+      "China edition": "China",
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Tawarkan \"Selalu izinkan\" di ponsel untuk permintaan yang hanya membaca berkas di komputer ini (membaca, mendaftar, dan mencari berkas). Ruang kerja dan alatnya diingat di komputer ini, dan permintaan berikutnya yang cocok diizinkan tanpa kartu.",
@@ -607,7 +680,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Lupakan",
       "s.workbuddy.alwaysForgetAll": "Lupakan semua",
       "s.workbuddy.alwaysError": "Tidak dapat membaca atau mengubah daftar yang selalu diizinkan"
-    }
+,
+      "s.workbuddy.detectedEditions": "Edisi terdeteksi",
+      "s.workbuddy.chinaEdition": "Edisi China",
+      "s.workbuddy.internationalEdition": "Edisi Global"    }
   },
   "th": {
     "panel": {
@@ -615,8 +691,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "ปิดประวัติ WorkBuddy แล้ว เปิดใช้งานเซสชัน WorkBuddy ในการตั้งค่า",
       "WorkBuddy history is not available on this computer.": "ประวัติ WorkBuddy ไม่พร้อมใช้งานบนคอมพิวเตอร์นี้",
       "Load more": "โหลดเพิ่มเติม",
-      "Not marked ended": "ยังไม่สิ้นสุด",
-      "Retry": "ลองอีกครั้ง",
       "No history yet": "ยังไม่มีประวัติ",
       "Untitled session": "เซสชันไม่มีชื่อ",
       "All clear": "ปกติดี",
@@ -632,7 +706,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "โมเดลที่ใช้ในงานนี้",
       "{n} tokens": "{n} โทเค็น",
       "{n} credits": "{n} เครดิต",
-      "{n} calls": "เรียก {n} ครั้ง"
+      "{n} calls": "เรียก {n} ครั้ง",
+      "All editions": "ทุกรุ่น",
+      "China edition": "จีน",
+      "International edition": "ทั่วโลก"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "แสดง \"อนุญาตเสมอ\" บนโทรศัพท์สำหรับคำขอที่อ่านไฟล์ในคอมพิวเตอร์เครื่องนี้เท่านั้น (อ่าน แสดงรายการ และค้นหาไฟล์) พื้นที่ทำงานและเครื่องมือจะถูกจดจำไว้ในคอมพิวเตอร์เครื่องนี้ และคำขอที่ตรงกันในภายหลังจะได้รับอนุญาตโดยไม่ต้องแสดงการ์ด",
@@ -641,7 +718,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "ลืม",
       "s.workbuddy.alwaysForgetAll": "ลืมทั้งหมด",
       "s.workbuddy.alwaysError": "ไม่สามารถอ่านหรือเปลี่ยนรายการที่อนุญาตเสมอได้"
-    }
+,
+      "s.workbuddy.detectedEditions": "รุ่นที่ตรวจพบ",
+      "s.workbuddy.chinaEdition": "รุ่นจีน",
+      "s.workbuddy.internationalEdition": "รุ่นทั่วโลก"    }
   },
   "uk": {
     "panel": {
@@ -649,8 +729,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Історію WorkBuddy вимкнено. Увімкніть сеанси WorkBuddy у налаштуваннях.",
       "WorkBuddy history is not available on this computer.": "Історія WorkBuddy недоступна на цьому комп'ютері.",
       "Load more": "Завантажити ще",
-      "Not marked ended": "Не завершено",
-      "Retry": "Повторити",
       "No history yet": "Історії поки немає",
       "Untitled session": "Сеанс без назви",
       "All clear": "Усе гаразд",
@@ -666,7 +744,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Моделі, використані в цьому завданні",
       "{n} tokens": "токенів: {n}",
       "{n} credits": "кредитів: {n}",
-      "{n} calls": "викликів: {n}"
+      "{n} calls": "викликів: {n}",
+      "All editions": "Всі видання",
+      "China edition": "Китай",
+      "International edition": "Глобальна"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Пропонувати «Завжди дозволяти» на телефоні для запитів, які лише читають файли на цьому комп'ютері (читання, перелік і пошук). Робочий простір та інструмент запам'ятовуються на цьому комп'ютері, і подальші збіжні запити дозволяються без картки.",
@@ -675,7 +756,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Забути",
       "s.workbuddy.alwaysForgetAll": "Забути все",
       "s.workbuddy.alwaysError": "Не вдалося прочитати або змінити список того, що дозволено завжди"
-    }
+,
+      "s.workbuddy.detectedEditions": "Виявлені видання",
+      "s.workbuddy.chinaEdition": "Китайське видання",
+      "s.workbuddy.internationalEdition": "Глобальне видання"    }
   },
   "hi": {
     "panel": {
@@ -683,8 +767,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy इतिहास बंद है। सेटिंग्स में WorkBuddy सत्र चालू करें।",
       "WorkBuddy history is not available on this computer.": "इस कंप्यूटर पर WorkBuddy इतिहास उपलब्ध नहीं है।",
       "Load more": "और लोड करें",
-      "Not marked ended": "समाप्त नहीं किया गया",
-      "Retry": "पुनः प्रयास करें",
       "No history yet": "अभी कोई इतिहास नहीं",
       "Untitled session": "बिना शीर्षक सत्र",
       "All clear": "सब ठीक है",
@@ -700,7 +782,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "इस कार्य में उपयोग किए गए मॉडल",
       "{n} tokens": "{n} टोकन",
       "{n} credits": "{n} क्रेडिट",
-      "{n} calls": "{n} कॉल"
+      "{n} calls": "{n} कॉल",
+      "All editions": "सभी संस्करण",
+      "China edition": "चीन",
+      "International edition": "वैश्विक"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "केवल इस कंप्यूटर की फ़ाइलें पढ़ने वाले अनुरोधों (फ़ाइलें पढ़ना, सूची देखना और खोजना) के लिए फ़ोन पर \"हमेशा अनुमति दें\" दिखाएँ। वर्कस्पेस और टूल इस कंप्यूटर पर याद रखे जाते हैं, और बाद के मेल खाते अनुरोध बिना कार्ड के अनुमत होते हैं।",
@@ -709,7 +794,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "भूलें",
       "s.workbuddy.alwaysForgetAll": "सब भूलें",
       "s.workbuddy.alwaysError": "हमेशा अनुमत सूची पढ़ी या बदली नहीं जा सकी"
-    }
+,
+      "s.workbuddy.detectedEditions": "पाई गई संस्करण",
+      "s.workbuddy.chinaEdition": "चीन संस्करण",
+      "s.workbuddy.internationalEdition": "वैश्विक संस्करण"    }
   },
   "cs": {
     "panel": {
@@ -717,8 +805,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "Historie WorkBuddy je vypnutá. Zapněte relace WorkBuddy v Nastavení.",
       "WorkBuddy history is not available on this computer.": "Historie WorkBuddy není v tomto počítači dostupná.",
       "Load more": "Načíst další",
-      "Not marked ended": "Nedokončeno",
-      "Retry": "Znovu",
       "No history yet": "Zatím žádná historie",
       "Untitled session": "Relace bez názvu",
       "All clear": "Vše v pořádku",
@@ -734,7 +820,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "Modely použité v této úloze",
       "{n} tokens": "tokeny: {n}",
       "{n} credits": "kredity: {n}",
-      "{n} calls": "volání: {n}"
+      "{n} calls": "volání: {n}",
+      "All editions": "Všechny edice",
+      "China edition": "Čína",
+      "International edition": "Globální"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Nabízet na telefonu „Vždy povolit“ u požadavků, které jen čtou soubory na tomto počítači (čtení, výpis a hledání). Pracovní prostor a nástroj se zapamatují na tomto počítači a pozdější shodné požadavky se povolí bez karty.",
@@ -743,7 +832,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "Zapomenout",
       "s.workbuddy.alwaysForgetAll": "Zapomenout vše",
       "s.workbuddy.alwaysError": "Seznam vždy povoleného se nepodařilo přečíst ani změnit"
-    }
+,
+      "s.workbuddy.detectedEditions": "Detekované edice",
+      "s.workbuddy.chinaEdition": "Čínská edice",
+      "s.workbuddy.internationalEdition": "Globální edice"    }
   },
   "ar": {
     "panel": {
@@ -751,8 +843,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "سجل WorkBuddy متوقف. فعّل جلسات WorkBuddy في الإعدادات.",
       "WorkBuddy history is not available on this computer.": "سجل WorkBuddy غير متاح على هذا الكمبيوتر.",
       "Load more": "تحميل المزيد",
-      "Not marked ended": "لم ينته",
-      "Retry": "إعادة المحاولة",
       "No history yet": "لا يوجد سجل بعد",
       "Untitled session": "جلسة بدون عنوان",
       "All clear": "كل شيء على ما يرام",
@@ -768,7 +858,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "النماذج المستخدمة في هذه المهمة",
       "{n} tokens": "{n} رمز",
       "{n} credits": "{n} رصيد",
-      "{n} calls": "{n} استدعاء"
+      "{n} calls": "{n} استدعاء",
+      "All editions": "جميع الإصدارات",
+      "China edition": "الصين",
+      "International edition": "العالمية"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "عرض \"السماح دائمًا\" على الهاتف للطلبات التي تقرأ ملفات هذا الكمبيوتر فقط (قراءتها وسردها والبحث فيها). تُحفظ مساحة العمل والأداة على هذا الكمبيوتر، ويُسمح بالطلبات المطابقة لاحقًا دون بطاقة.",
@@ -777,7 +870,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "نسيان",
       "s.workbuddy.alwaysForgetAll": "نسيان الكل",
       "s.workbuddy.alwaysError": "تعذّرت قراءة قائمة المسموح دائمًا أو تغييرها"
-    }
+,
+      "s.workbuddy.detectedEditions": "الإصدارات المكتشفة",
+      "s.workbuddy.chinaEdition": "إصدار الصين",
+      "s.workbuddy.internationalEdition": "الإصدار العالمي"    }
   },
   "zh-Hant": {
     "panel": {
@@ -785,8 +881,6 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "WorkBuddy 記錄已關閉。請在設定中開啟 WorkBuddy 工作階段。",
       "WorkBuddy history is not available on this computer.": "此電腦上無法使用 WorkBuddy 記錄。",
       "Load more": "載入更多",
-      "Not marked ended": "未標記結束",
-      "Retry": "重試",
       "No history yet": "尚無記錄",
       "Untitled session": "未命名工作階段",
       "All clear": "一切正常",
@@ -802,7 +896,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "此工作階段使用的模型",
       "{n} tokens": "{n} token",
       "{n} credits": "{n} 額度",
-      "{n} calls": "{n} 次呼叫"
+      "{n} calls": "{n} 次呼叫",
+      "All editions": "全部版本",
+      "China edition": "中國版",
+      "International edition": "國際版"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "對只讀取這台電腦上檔案的請求（讀取、列出和搜尋檔案）在手機上提供「始終允許」。工作區和工具會記在這台電腦上，之後相符的請求無需卡片直接允許。",
@@ -811,7 +908,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "忘記",
       "s.workbuddy.alwaysForgetAll": "全部忘記",
       "s.workbuddy.alwaysError": "無法讀取或變更始終允許的清單"
-    }
+,
+      "s.workbuddy.detectedEditions": "偵測到的版本",
+      "s.workbuddy.chinaEdition": "中國版",
+      "s.workbuddy.internationalEdition": "國際版"    }
   },
   "fa": {
     "strings": {
@@ -821,14 +921,15 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForget": "فراموش کردن",
       "s.workbuddy.alwaysForgetAll": "فراموش کردن همه",
       "s.workbuddy.alwaysError": "خواندن یا تغییر فهرست موارد همیشه مجاز ممکن نشد"
-    },
+,
+      "s.workbuddy.detectedEditions": "نسخه‌های شناسایی‌شده",
+      "s.workbuddy.chinaEdition": "نسخه چین",
+      "s.workbuddy.internationalEdition": "نسخه جهانی"    },
     "panel": {
       "WorkBuddy history": "تاریخچه WorkBuddy",
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "تاریخچه WorkBuddy خاموش است. جلسات WorkBuddy را در تنظیمات روشن کنید.",
       "WorkBuddy history is not available on this computer.": "تاریخچه WorkBuddy در این رایانه در دسترس نیست.",
       "Load more": "بارگذاری بیشتر",
-      "Not marked ended": "پایان نیافته",
-      "Retry": "تلاش دوباره",
       "No history yet": "هنوز تاریخچه‌ای نیست",
       "Untitled session": "جلسه بدون عنوان",
       "All clear": "همه‌چیز روبه‌راه",
@@ -844,7 +945,10 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "Models in this task": "مدل های استفاده شده در این وظیفه",
       "{n} tokens": "{n} توکن",
       "{n} credits": "{n} اعتبار",
-      "{n} calls": "{n} فراخوانی"
+      "{n} calls": "{n} فراخوانی",
+      "All editions": "همه نسخه‌ها",
+      "China edition": "چین",
+      "International edition": "جهانی"
     }
   }
 }));

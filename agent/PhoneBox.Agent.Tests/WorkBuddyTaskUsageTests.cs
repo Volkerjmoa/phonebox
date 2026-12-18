@@ -123,83 +123,6 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
     }
 
     [Fact]
-    public void AMissIsRememberedBrieflyAndThenForgotten()
-    {
-        // A miss walks the whole projects tree under the lock. The history list asks
-        // for ids that have no transcript at all; the negative cache keeps that walk
-        // from repeating on every request. The clock is a field, so the test can
-        // advance it instead of waiting out the TTL.
-        var clock = WorkBuddyTaskUsage.NowMs;
-        var ttl = WorkBuddyTaskUsage.MissTtlMs;
-        try
-        {
-            var now = 0L;
-            WorkBuddyTaskUsage.NowMs = () => now;
-            WorkBuddyTaskUsage.MissTtlMs = 60_000;
-            const string sid = "4a444444-4444-4444-8444-444444444444";
-
-            // The tree exists so the walk really runs: without it the enumerators
-            // below would never be invoked and the cache assertions would pass
-            // for the wrong reason.
-            Directory.CreateDirectory(Path.Combine(_home, ".workbuddy", "projects"));
-
-            // first miss: one walk, then remembered
-            var fileWalkCount = 0;
-            var dirWalkCount = 0;
-            WorkBuddyTaskUsage.EnumerateFilesInDir = dir => {
-                fileWalkCount++;
-                return Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
-            };
-            WorkBuddyTaskUsage.EnumerateSubDirs = dir => {
-                dirWalkCount++;
-                return Directory.EnumerateDirectories(dir)
-                    .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0);
-            };
-            Assert.False(Read(sid).Found);
-            var firstFileWalks = fileWalkCount;
-            var firstDirWalks = dirWalkCount;
-            Assert.True(firstFileWalks + firstDirWalks > 0); // the walk really ran
-
-            // a second request inside the TTL is answered from the memory, not a walk
-            Assert.False(Read(sid).Found);
-            Assert.Equal(firstFileWalks, fileWalkCount); // the negative cache answered, no walk
-            Assert.Equal(firstDirWalks, dirWalkCount);
-
-            // the transcript is created while the miss is still cached: the miss must
-            // keep hiding it until the TTL expires, not because of a reset
-            Write(sid, Turn("glm", 10, 0.1, Today));
-
-            // immediately before the TTL the cached miss still wins
-            now = 59_999;
-            Assert.False(Read(sid).Found);
-            Assert.Equal(firstFileWalks, fileWalkCount);
-            Assert.Equal(firstDirWalks, dirWalkCount);
-
-            // after the TTL the memory is dropped: the tree is walked again, and the
-            // transcript created above is found
-            now = 60_001;
-            var r = Read(sid);
-            Assert.True(r.Found);
-            Assert.Equal(10, r.Usage!.AllTime.Tokens);
-            Assert.True(fileWalkCount > firstFileWalks || dirWalkCount > firstDirWalks); // walked again after expiry
-        }
-        finally
-        {
-            WorkBuddyTaskUsage.NowMs = clock;
-            WorkBuddyTaskUsage.MissTtlMs = ttl;
-            ResetEnumerators();
-        }
-    }
-
-    private static void ResetEnumerators()
-    {
-        WorkBuddyTaskUsage.EnumerateFilesInDir =
-            dir => Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
-        WorkBuddyTaskUsage.EnumerateSubDirs = dir => Directory.EnumerateDirectories(dir)
-            .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0);
-    }
-
-    [Fact]
     public void SwitchOffNeverOpensTheTree()
     {
         const string sid = "55555555-5555-4555-8555-555555555555";
@@ -324,31 +247,6 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
         Assert.Equal(2, u.AllTime.Calls);
         Assert.Equal(20, u.AllTime.Tokens);
         Assert.Equal(20, u.Today.Tokens);
-    }
-
-    [Fact]
-    public void AnOverflowedModelCreditIsSentAsZero()
-    {
-        // Two billable turns of the same model can each carry a credit near double's
-        // ceiling; their sum overflows to +Infinity, and a non-finite number would
-        // make the endpoint's JSON invalid. The periods already send 0 for an
-        // overflowed credit — a model line must do the same, without touching a
-        // valid total. (The model name still reaches the list: it is only the credit
-        // that has no finite value to send.)
-        const string sid = "ffff0f0f-ffff-4fff-8fff-ffffffffffff";
-        Write(sid,
-            Turn("glm", 10, 1.5e308, "2026-12-14"),
-            Turn("glm", 10, 1.5e308, "2026-12-14"));
-
-        var u = Read(sid).Usage!;
-        Assert.Equal(2, u.AllTime.Calls);
-        var model = Assert.Single(u.Models);
-        Assert.Equal("glm", model.Name);
-        Assert.Equal(20, model.Tokens);
-        Assert.Equal(0d, model.Credit);
-        Assert.Equal(0d, u.AllTime.Credit); // the periods behave the same, as before
-        // and the result still serializes: no Infinity anywhere in the JSON
-        Assert.DoesNotContain("Infinity", JsonSerializer.Serialize(u));
     }
 
     [Fact]

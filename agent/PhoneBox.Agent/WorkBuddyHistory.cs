@@ -79,23 +79,17 @@ public static class WorkBuddyHistory
     /// <param name="beforeMs"/><param name="beforeId">Keyset cursor; both or neither.</param>
     /// <param name="titles">Whether WorkBuddy's own chat titles may be shown (shareSessionTitles switch).</param>
     /// <param name="nowMs">The server clock for the window cutoff and the response's "now".</param>
-    /// <param name="capturedGeneration">A generation captured by the caller before reading the Sessions
-    /// setting, so a concurrent Forget() between the setting read and this method invalidates the cache.
-    /// When null the generation is captured here instead (the test helper path).</param>
     public static WorkBuddyHistoryResult Read(
         string? window, long? beforeMs, string? beforeId,
-        bool enabled, bool titles, string? homeDir = null, long? nowMs = null,
-        long? capturedGeneration = null)
+        bool enabled, bool titles, string? homeDir = null, long? nowMs = null) =>
+        Read(window, beforeMs, beforeId, enabled, titles, WorkBuddyDb.Resolver(homeDir), nowMs);
+
+    /// <summary>Read one page for an edition resolver.</summary>
+    public static WorkBuddyHistoryResult Read(
+        string? window, long? beforeMs, string? beforeId,
+        bool enabled, bool titles, IConfigPathResolver resolver, long? nowMs = null)
     {
         var now = nowMs ?? Now();
-
-        // Capture the generation before the enabled check. When the caller has already read the Sessions
-        // setting and passed it as `enabled`, a concurrent Forget() between the setting read and this
-        // method would bump CacheGeneration; capturing now (or using the caller's capturedGeneration)
-        // means the publish step detects the mismatch and does not backfill a stale cache entry.
-        long generation;
-        lock (Gate) { generation = capturedGeneration ?? CacheGeneration; }
-
         if (!enabled)
         {
             // "off means forgotten": a page cached while the switch was on must not survive the flip.
@@ -109,19 +103,22 @@ public static class WorkBuddyHistory
         // could have minted: refusing an unusable id keeps this endpoint from naming another session.
         if (beforeId is { } bid && !WorkBuddyIds.Usable(bid)) return WorkBuddyHistoryResult.Invalid(now);
 
-        var stamp = WorkBuddyDb.Stamp(homeDir);
-        var key = (homeDir ?? "") + "|" + window + "|" + beforeMs + "|" + beforeId + "|" + titles;
+        var stamp = WorkBuddyDb.Stamp(resolver);
+        var key = resolver.DataRoot + "|" + window + "|" + beforeMs + "|" + beforeId + "|" + titles;
+        long generation;
         lock (Gate)
         {
             if (Cache.TryGetValue(key, out var hit)
                 && hit.Stamp == stamp
                 && (DateTime.UtcNow - hit.Fetched).TotalSeconds < CacheSeconds)
                 return hit.Value;
+            // Capture the generation together with the cache state we just observed, before querying.
+            generation = CacheGeneration;
         }
         OnGenerationCaptured?.Invoke();
 
         WorkBuddyHistoryResult result;
-        using var con = WorkBuddyDb.Open(homeDir, 5, out var why);
+        using var con = WorkBuddyDb.Open(resolver, 5, out var why);
         if (con is null)
         {
             result = WorkBuddyHistoryResult.Unavailable(now);
@@ -135,8 +132,6 @@ public static class WorkBuddyHistory
         // WorkBuddy write for the full TTL; a failed read must be retried on the next request.
         // The enabled guard stops a read that was in flight when the switch flipped off from backfilling;
         // the generation check also drops it when Forget() ran any time between capture and publish.
-        // Note: query_only=1 prevents writes to the database itself, but SQLite may still maintain WAL
-        // sidecar files (workbuddy.db-wal / -shm) when another process has an open WAL transaction.
         if (enabled && result.Available)
         {
             lock (Gate)
@@ -173,9 +168,9 @@ public static class WorkBuddyHistory
         if (beforeMs.HasValue)
             where += " AND (last_activity_at < $beforeMs OR (last_activity_at = $beforeMs AND id < $beforeId))";
 
-        // never name the title column unless both the store has it and the titles switch allows it: an off
-        // switch must not read that column at all ("off means forgotten"), not merely drop it after reading.
-        var sql = $"SELECT id, status, last_activity_at{((titles && hasTitle) ? ", title" : ", NULL AS title")} "
+        // Never SELECT the title column when the share switch is off, even if the store has one: not reading it
+        // is the privacy promise, not just hiding it after the read.
+        var sql = $"SELECT id, status, last_activity_at{(titles && hasTitle ? ", title" : ", NULL AS title")} "
                 + $"FROM sessions WHERE {where} "
                 + "ORDER BY last_activity_at DESC, id DESC LIMIT $page";
         var rows = new List<WorkBuddyHistoryRow>();
@@ -190,7 +185,7 @@ public static class WorkBuddyHistory
                 cmd.Transaction = tx;
                 cmd.CommandText = sql;
                 cmd.Parameters.AddWithValue("$cutoff", cutoff);
-                cmd.Parameters.AddWithValue("$page", PageSize + 1);
+                cmd.Parameters.AddWithValue("$page", PageSize);
                 if (beforeMs.HasValue)
                 {
                     cmd.Parameters.AddWithValue("$beforeMs", beforeMs.Value);
@@ -215,16 +210,9 @@ public static class WorkBuddyHistory
             var total = Count(con, tx, windowWhere, cutoff);
             tx.Commit();
 
-            // Read up to PageSize + 1 rows. If we got PageSize + 1, there is at least one more page:
-            // emit a cursor from the PageSize-th row and drop the extra row from the result. A page
-            // of exactly PageSize rows with nothing after it must return Next = null, so the phone
-            // does not follow a cursor into an empty page.
-            string? next = null;
-            if (rows.Count > PageSize)
-            {
-                next = "m:" + rows[PageSize - 1].Since + ":" + rows[PageSize - 1].Id["workbuddy:".Length..];
-                rows.RemoveAt(PageSize);
-            }
+            var next = rows.Count == PageSize
+                ? "m:" + rows[^1].Since + ":" + rows[^1].Id["workbuddy:".Length..]
+                : null;
             return new WorkBuddyHistoryResult(true, true, now, total, rows, next, false);
         }
         catch (SqliteException)

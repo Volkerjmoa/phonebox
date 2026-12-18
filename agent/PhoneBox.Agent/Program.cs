@@ -256,6 +256,14 @@ if (portProblem is "in-use" or "reserved")
     // the phone acts on it through a shortcut command and reads it in /api/state (see PhoneDevices)
     PhoneDevices.Mic = app.Services.GetRequiredService<PhoneMic>();
 }
+// Detect WorkBuddy editions at startup and wire them into the session monitor
+{
+    var editions = WorkBuddyEditionContextManager.FromDetection(WorkBuddyEditionDetector.Detect());
+    var sessions = app.Services.GetRequiredService<SessionMonitor>();
+    sessions.Editions = editions;
+    app.Logger.LogInformation("WorkBuddy editions detected: {Editions}",
+        string.Join(", ", editions.Contexts.Select(c => c.Edition)));
+}
 
 var adbReverse = app.Services.GetRequiredService<AdbReverse>();
 Shortcuts.OnLocked = cfgNow =>
@@ -670,6 +678,7 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
         // disabled read does — otherwise a stale page could answer until the stamp or TTL invalidates it.
         if (err is null && workbuddySessionsBefore && !cfg.Get().WorkBuddy.Sessions)
             WorkBuddyHistory.Forget();
+        // a removed page's picture goes with it, even when a new page in the same save is given its freed id
         if (err is null)
         {
             outputIcons.Cleanup(cfg.Get());
@@ -1506,7 +1515,7 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
                 if (tick++ % 2 == 0)
                 {
                     var cfg = configStore.Get();
-                    var work = WorkFeed.Build(sessions, gh, cfg.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: cfg.Hermes);
+                    var work = WorkFeed.Build(sessions, gh, cfg.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: cfg.Hermes, editions: sessions.Editions);
                     var json = JsonSerializer.Serialize(work, opts);
                     if (json != lastWork) { lastWork = json; await Send("work", work); }
                 }
@@ -1614,20 +1623,68 @@ app.MapGet("/api/claude/hook", (ConfigStore cfg) =>
 app.MapPost("/api/claude/hook", (ConfigStore cfg) => ClaudeHook.ConfigureAll(true, Port, cfg.Get().Claude) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/claude/hook", (ConfigStore cfg) => ClaudeHook.ConfigureAll(false, Port, cfg.Get().Claude) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 
+// Recent WorkBuddy chats for the phone's history fold-out, read read-only from ~/.workbuddy/workbuddy.db.
+// Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is on; while off the store is never
+// opened. A missing/old store degrades to available:false and a bad parameter to 400 — never a 500.
+app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeId, ConfigStore cfg, SessionMonitor sessions) =>
+{
+    var settings = cfg.Get().WorkBuddy;
+    // Collect history from all available editions
+    var allItems = new List<object>();
+    var editions = sessions.Editions;
+    long? resultNow = null;
+    int? resultTotal = null;
+    string? resultNext = null;
+    bool resultEnabled = false;
+    bool resultAvailable = false;
+
+    foreach (var ctx in editions?.Contexts ?? [WorkBuddyEditionContextManager.AllEditions().Contexts[0]])
+    {
+        if (!ctx.Available) continue;
+        var result = WorkBuddyHistory.Read(
+            window ?? "d30", beforeMs, beforeId,
+            settings.Sessions, settings.ShareSessionTitles, ctx.Resolver);
+        if (result.BadParameter)
+            return Results.BadRequest(new { error = "invalid history parameters" });
+        resultEnabled = result.Enabled;
+        resultAvailable = result.Available || resultAvailable;
+        resultNow = result.Now;
+        resultTotal = (resultTotal ?? 0) + result.Total;
+        resultNext ??= result.Next;
+        foreach (var r in result.Items)
+            allItems.Add(new { id = r.Id, status = r.Status, since = r.Since, title = r.Title });
+    }
+    return Results.Json(new
+    {
+        enabled = resultEnabled,
+        available = resultAvailable,
+        now = resultNow,
+        total = resultTotal ?? 0,
+        items = allItems,
+        next = resultNext,
+    });
+});
+
 // One WorkBuddy task's own usage, for the task-details panel: which models answered it and what it
 // cost today / this month / all time. Off until Settings › General › WorkBuddy › "Show WorkBuddy
 // sessions" is on; while off the transcript tree is never touched. A missing transcript answers
 // found:false; an unreadable one available:false; a bad id 400 — never a 500.
-app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
+app.MapGet("/api/work/usage", (string? id, ConfigStore cfg, SessionMonitor sessions) =>
 {
-    var sid = id is { } raw && raw.StartsWith("workbuddy:", StringComparison.Ordinal)
-        ? raw["workbuddy:".Length..] : id;
+    // Determine which edition this id belongs to by its prefix
+    var (prefix, resolver) = id is { } raw && raw.StartsWith("workbuddy-ai:", StringComparison.Ordinal)
+        ? (WorkFeed.WorkBuddySessionPrefixAi,
+           (sessions.Editions?.For(WorkBuddyEdition.Ai)?.Resolver ?? new AiConfigPathResolver()))
+        : (WorkFeed.WorkBuddySessionPrefix,
+           (sessions.Editions?.For(WorkBuddyEdition.Cn)?.Resolver ?? new CnConfigPathResolver()));
+    var sid = id is { } raw2 && (raw2.StartsWith(prefix, StringComparison.Ordinal))
+        ? raw2[prefix.Length..] : id;
     if (sid is null || !WorkBuddyIds.Usable(sid))
         return Results.BadRequest(new { error = "invalid session id" });
     var settings = cfg.Get().WorkBuddy;
     // same two switches that gate the frame's whole-home usage: turning "show usage" off must
     // hide this task's usage too, not just the aggregate card.
-    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage);
+    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage, resolver);
     if (!result.Enabled) return Results.Json(new { enabled = false, available = false, found = false, usage = (object?)null });
     if (!result.Found || result.Usage is null)
         return Results.Json(new { enabled = true, available = result.Available, found = false, usage = (object?)null });
@@ -1644,32 +1701,6 @@ app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
             allTime = new { calls = u.AllTime.Calls, tokens = u.AllTime.Tokens, credit = u.AllTime.Credit },
             models = u.Models.Select(m => new { name = m.Name, calls = m.Calls, tokens = m.Tokens, credit = m.Credit }),
         },
-    });
-});
-
-// Recent WorkBuddy chats for the phone's history fold-out, read read-only from ~/.workbuddy/workbuddy.db.
-// Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is on; while off the store is never
-// opened. A missing/old store degrades to available:false and a bad parameter to 400 — never a 500.
-app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeId, ConfigStore cfg) =>
-{
-    // Capture the cache generation before reading the Sessions setting, so a concurrent Forget()
-    // between the setting read and WorkBuddyHistory.Read invalidates the in-flight result.
-    var generation = WorkBuddyHistory.Generation;
-    var settings = cfg.Get().WorkBuddy;
-    var result = WorkBuddyHistory.Read(
-        window ?? "d30", beforeMs, beforeId,
-        settings.Sessions, settings.ShareSessionTitles,
-        capturedGeneration: generation);
-    if (result.BadParameter)
-        return Results.BadRequest(new { error = "invalid history parameters" });
-    return Results.Json(new
-    {
-        enabled = result.Enabled,
-        available = result.Available,
-        now = result.Now,
-        total = result.Total,
-        items = result.Items.Select(r => new { id = r.Id, status = r.Status, since = r.Since, title = r.Title }),
-        next = result.Next,
     });
 });
 
@@ -1755,15 +1786,48 @@ app.MapPost(WorkBuddyHook.ElicitationEndpoint, async (HttpRequest req, ConfigSto
 // The phone-safe facts (installed flag, approval switch) reach the phone inside the "work"
 // feed instead: this read would need the settings path in it (the local page names the file),
 // and that path carries the user's home folder — it never goes out, so the endpoint stays local.
-app.MapGet("/api/workbuddy/hook", () => Results.Json(new { installed = WorkBuddyHook.Installed(), path = WorkBuddyHook.SettingsPath }));
-app.MapPost("/api/workbuddy/hook", (ConfigStore cfg) => WorkBuddyHook.Configure(true, Port, cfg.Get().WorkBuddy.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
-app.MapDelete("/api/workbuddy/hook", (ConfigStore cfg) => WorkBuddyHook.Configure(false, Port, cfg.Get().WorkBuddy.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
+app.MapGet("/api/workbuddy/hook", (SessionMonitor sessions) =>
+{
+    var editions = sessions.Editions;
+    var cn = editions?.For(WorkBuddyEdition.Cn)?.Resolver ?? new CnConfigPathResolver();
+    var ai = editions?.For(WorkBuddyEdition.Ai)?.Resolver ?? new AiConfigPathResolver();
+    return Results.Json(new
+    {
+        installed = WorkBuddyHook.Installed(),
+        path = WorkBuddyHook.SettingsPath,
+        editions = new
+        {
+            cn = new { installed = WorkBuddyHook.Installed(cn), path = cn.SettingsPath },
+            ai = new { installed = WorkBuddyHook.Installed(ai), path = ai.SettingsPath },
+        },
+    });
+});
+app.MapPost("/api/workbuddy/hook", (ConfigStore cfg, string? edition) =>
+{
+    var resolver = edition == "ai" ? (IConfigPathResolver)new AiConfigPathResolver() : new CnConfigPathResolver();
+    return WorkBuddyHook.Configure(true, Port, cfg.Get().WorkBuddy.TimeoutSec, resolver) is { } err
+        ? Results.BadRequest(new { error = err }) : Results.Ok();
+});
+app.MapDelete("/api/workbuddy/hook", (ConfigStore cfg, string? edition) =>
+{
+    var resolver = edition == "ai" ? (IConfigPathResolver)new AiConfigPathResolver() : new CnConfigPathResolver();
+    return WorkBuddyHook.Configure(false, Port, cfg.Get().WorkBuddy.TimeoutSec, resolver) is { } err
+        ? Results.BadRequest(new { error = err }) : Results.Ok();
+});
 // What WorkBuddy's Allow always remembered, for the settings page's list, and Forget / Forget all. Settings page only:
 // not in Lan.AllowedOverLan or UsbLink's list, so the phone can neither read the workspace paths nor clear them.
-app.MapGet("/api/workbuddy/always", () => WorkBuddyAlways.ForSettings() is { } list
-    ? Results.Json(list) : Results.StatusCode(StatusCodes.Status500InternalServerError));
-app.MapDelete("/api/workbuddy/always", (string? key) => WorkBuddyAlways.ForgetFromSettings(key)
-    ? Results.Ok() : Results.StatusCode(StatusCodes.Status500InternalServerError));
+app.MapGet("/api/workbuddy/always", (string? edition) =>
+{
+    var resolver = edition == "ai" ? (IConfigPathResolver)new AiConfigPathResolver() : new CnConfigPathResolver();
+    return WorkBuddyAlways.ForSettings(resolver) is { } list
+        ? Results.Json(list) : Results.StatusCode(StatusCodes.Status500InternalServerError);
+});
+app.MapDelete("/api/workbuddy/always", (string? key, string? edition) =>
+{
+    var resolver = edition == "ai" ? (IConfigPathResolver)new AiConfigPathResolver() : new CnConfigPathResolver();
+    return WorkBuddyAlways.ForgetFromSettings(key, resolver)
+        ? Results.Ok() : Results.StatusCode(StatusCodes.Status500InternalServerError);
+});
 
 // GitHub Copilot CLI remote approval: the bridge registers a permissionRequest, polls it and may cancel it. These are webhook
 // paths (the webhook key reaches them over the Wi-Fi port); the decision itself only comes from the phone, below.
@@ -2037,7 +2101,7 @@ app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>
 app.MapGet("/api/work", (SessionMonitor s, GitHubMonitor gh, ConfigStore cfg) =>
 {
     var c = cfg.Get();
-    return Results.Json(WorkFeed.Build(s, gh, c.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: c.Hermes));
+    return Results.Json(WorkFeed.Build(s, gh, c.WorkBuddy, WorkBuddyHook.InstalledCached(), hermes: c.Hermes, editions: s.Editions));
 });
 
 app.MapGet("/api/proxy", (string? url, CancellationToken ct) => WidgetFeedProxy.FetchAsync(url, ct));

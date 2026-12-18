@@ -1,5 +1,6 @@
 using System.Text;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -13,6 +14,24 @@ public sealed class WorkBuddyTranscriptFallbackTests : IDisposable
     {
         // the transcript listing is cached for half a minute in a real run; a test writes and reads at once
         SessionMonitor.ForgetWorkBuddyDiscovery();
+        // each fixture writes its own workbuddy.db; a cached map from another test must not answer here
+        WorkBuddyLiveStatus.Forget();
+    }
+
+    /// <summary>Create a minimal WorkBuddy store holding one session's raw status, at the path this
+    /// fixture's home implies — the same file WorkBuddyLiveStatus opens.</summary>
+    private void WriteStoreStatus(string sessionId, string rawStatus)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_home, ".workbuddy"));
+        var path = Path.Combine(dir.FullName, "workbuddy.db");
+        using var con = new SqliteConnection("Data Source=" + path);
+        con.Open();
+        using var cmd = con.CreateCommand();
+        cmd.CommandText = "CREATE TABLE IF NOT EXISTS sessions (id TEXT, status TEXT); "
+                        + "INSERT INTO sessions (id, status) VALUES ($id, $st);";
+        cmd.Parameters.AddWithValue("$id", sessionId);
+        cmd.Parameters.AddWithValue("$st", rawStatus);
+        cmd.ExecuteNonQuery();
     }
 
     /// <summary>A transcript moves to a fixed time: the reader judges the window on the injected clock, so the file's
@@ -584,6 +603,85 @@ public sealed class WorkBuddyTranscriptFallbackTests : IDisposable
         Assert.Null(row.Outcome);
         // the unusable finish vouches for no age, so the file's write does — not the older terminal
         Assert.Equal(written, row.Since);
+    }
+
+    /// <summary>A terminal record ends one turn, not the chat. When WorkBuddy's own store still records
+    /// the session as working, the phone must keep reading busy — a green "completed" row for a chat the
+    /// user is still in is the bug this fixes. Since and outcome stay those of a busy row too.</summary>
+    [Fact]
+    public void AWorkingSessionInTheStoreKeepsAFinishedTranscriptBusy()
+    {
+        var id = "ffff0000-0000-0000-0000-000000000001";
+        var written = _now - 10 * 60 * 1000;
+        Write("d-work-running", id, written,
+            Record("message", "D:/work/running"),
+            $$"""{"type":"acp-terminal-state","stopReason":"end_turn","timestamp":{{written}},"cwd":"D:/work/running"}""");
+        WriteStoreStatus(id, "working");
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("busy", row.Status);
+        Assert.Null(row.Outcome);
+        // a busy row's age is the file's last write, not the terminal record it overrode
+        Assert.Equal(written, row.Since);
+    }
+
+    /// <summary>When the store overrides a terminal record with an in-progress status, the row's Since must
+    /// be the transcript's write, not the earlier finish. The existing working-store test sets both times
+    /// equal, so it cannot tell a read of the overridden terminal from a read of the file's own write.</summary>
+    [Fact]
+    public void AWorkingSessionInTheStoreMakesTheBusyRowUseTheTranscriptWrite()
+    {
+        var id = "ffff0000-0000-0000-0000-000000000004";
+        var endedAt = _now - 10 * 60 * 1000;
+        var written = endedAt + 60_000; // older than 90 s, so the terminal still ends the transcript
+        Write("d-work-running-later", id, written,
+            Record("message", "D:/work/running-later"),
+            $$"""{"type":"acp-terminal-state","stopReason":"end_turn","timestamp":{{endedAt}},"cwd":"D:/work/running-later"}""",
+            Record("context_usage", "D:/work/running-later")); // bookkeeping write after the finish
+        WriteStoreStatus(id, "working");
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("busy", row.Status);
+        Assert.Null(row.Outcome);
+        Assert.Equal(written, row.Since);
+    }
+
+    /// <summary>Every in-progress word WorkBuddy records folds to the same "still running" answer, and the
+    /// comparison is case-insensitive ("Active" appears in the wild as well as "active").</summary>
+    [Theory]
+    [InlineData("active")]
+    [InlineData("pending")]
+    [InlineData("in_progress")]
+    [InlineData("Working")]
+    public void EveryInProgressStoredStatusKeepsTheRowBusy(string raw)
+    {
+        var id = "ffff0000-0000-0000-0000-000000000002";
+        var written = _now - 10 * 60 * 1000;
+        Write("d-work-running2", id, written,
+            $$"""{"type":"acp-terminal-state","stopReason":"end_turn","timestamp":{{written}},"cwd":"D:/work/running2"}""");
+        WriteStoreStatus(id, raw);
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("busy", row.Status);
+        Assert.Null(row.Outcome);
+    }
+
+    /// <summary>When the store confirms the chat is over, the transcript's finish stands — this reader only
+    /// refines a live row, it must never turn a genuine completion back into "working".</summary>
+    [Fact]
+    public void ACompletedSessionInTheStoreLeavesTheTranscriptFinishIntact()
+    {
+        var id = "ffff0000-0000-0000-0000-000000000003";
+        var endedAt = _now - 10 * 60 * 1000;
+        Write("d-work-finished", id, endedAt,
+            Record("message", "D:/work/finished"),
+            $$"""{"type":"acp-terminal-state","stopReason":"end_turn","timestamp":{{endedAt}},"cwd":"D:/work/finished"}""");
+        WriteStoreStatus(id, "completed");
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("completed", row.Status);
+        Assert.Equal("completed", row.Outcome);
+        Assert.Equal(endedAt, row.Since);
     }
 
     public void Dispose()

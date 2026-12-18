@@ -20,7 +20,11 @@ public static class WorkBuddyHook
         cfg.WorkBuddy.PhoneApprovals &&
         cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type == "sessions" && w.Bool("workBuddyApprovals") == true);
 
-    public static bool Installed() => ClaudeHook.Installed(SettingsPath, Endpoint);
+    public static bool Installed() => Installed(WorkBuddyDb.Resolver(null));
+
+    /// <summary>Whether the hook is installed for an edition resolver.</summary>
+    public static bool Installed(IConfigPathResolver resolver) =>
+        ClaudeHook.Installed(resolver.SettingsPath, Endpoint);
 
     private static readonly Lock CacheLock = new();
     private static bool _cachedInstalled;
@@ -51,6 +55,14 @@ public static class WorkBuddyHook
     public static string? Configure(bool install, int port, int timeoutSec)
     {
         var error = ClaudeHook.Configure(install, port, timeoutSec, SettingsPath, Endpoint);
+        ForgetCached();
+        return error;
+    }
+
+    /// <summary>Installs or removes the hook for an edition resolver. Returns an error message, or null on success.</summary>
+    public static string? Configure(bool install, int port, int timeoutSec, IConfigPathResolver resolver)
+    {
+        var error = ClaudeHook.Configure(install, port, timeoutSec, resolver.SettingsPath, Endpoint);
         ForgetCached();
         return error;
     }
