@@ -1931,6 +1931,7 @@ codex</pre>
 <script src="../panel/locale-zz-lyric-styles.js"></script>
 <script src="../panel/locale-zz-packaged.js"></script>
 <script src="../panel/locale-zz-page-edges-cutout.js"></script>
+<script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2165,6 +2166,7 @@ const PRESETS_MACOS = [
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
 // keys that read their on / off state from the computer (Shortcuts.HasOwnState)
 const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
+const ownState = (cmd) => OWN_STATE_CMDS.includes((cmd || '').trim());
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -7298,20 +7300,27 @@ function renderEditor() {
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
   // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  // the on / off controls (and the mute label) follow the command into, out of and within the own-state set; the redraw
+  // keeps the caret in the command field, so typing goes on
   const setCmd = (cmd) => {
-    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    const old = (s.cmd || '').trim();
+    if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
+    if (old === cmd.trim() || !(ownState(old) || ownState(cmd))) return;
+    const at = cmdIn.selectionStart ?? cmd.length;
+    renderEditor();
+    const field = $('keyCmd');
+    if (field) { field.focus(); field.setSelectionRange(at, at); }
   };
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
     const cmd = e.target.value;
     e.target.value = '';
     if (!cmd) return;
-    setCmd(cmd);
-    // the on / off fields change with an own-state command
-    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
     cmdIn.value = cmd;
-    cmdIn.focus();
+    cmdIn.setSelectionRange(cmd.length, cmd.length);
+    setCmd(cmd);
+    $('keyCmd')?.focus();
   } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
@@ -7478,9 +7487,9 @@ function actionFields(s, upd, text, cmdIn, preset) {
 
   const isMute = s.cmd === 'builtin:mute';
   // these keys read their state from the computer, so they are always on / off keys
-  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
+  const isOwnState = ownState(s.cmd);
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7497,7 +7506,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !ownState) {
+  if (s.toggle && !isOwnState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
