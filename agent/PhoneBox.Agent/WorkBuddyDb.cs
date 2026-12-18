@@ -3,10 +3,11 @@ using Microsoft.Data.Sqlite;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// A read-only handle on WorkBuddy's own SQLite store (~/.workbuddy/workbuddy.db). WorkBuddy owns this
-/// database: the handle here must never write, migrate or checkpoint it. Every reader for the phone's
-/// work endpoints goes through <see cref="Open"/> and the <see cref="Schema"/> probe, so a store that is
-/// missing, locked, or from an older WorkBuddy degrades to "no data" instead of a 500 on the phone.
+/// A read-only handle on WorkBuddy's own SQLite store (~/.workbuddy/workbuddy.db for the China edition,
+/// ~/.workbuddy-ai/workbuddy.db for the Global edition). WorkBuddy owns this database: the handle here must
+/// never write, migrate or checkpoint it. Every reader for the phone's work endpoints goes through <see cref="Open"/>
+/// and the <see cref="Schema"/> probe, so a store that is missing, locked, or from an older WorkBuddy degrades
+/// to "no data" instead of a 500 on the phone.
 /// </summary>
 internal static class WorkBuddyDb
 {
@@ -32,23 +33,13 @@ internal static class WorkBuddyDb
         internal static Schema Bad(Unavailable reason) => new(false, reason);
     }
 
-    /// <summary>The absolute path of WorkBuddy's store for a home, or null when there is no home to look in.</summary>
-    internal static string? Path(string? homeDir)
+    /// <summary>The absolute path of the edition's store for a home, or null when there is no home to look in.
+    /// Cn is the default, so existing callers keep reading ~/.workbuddy unchanged.</summary>
+    internal static string? Path(string? homeDir, WorkBuddyEdition edition = null!)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : System.IO.Path.Combine(home, ".workbuddy", "workbuddy.db");
-    }
-
-    /// <summary>The absolute path of WorkBuddy's store for an edition resolver, or null when there is no root.</summary>
-    internal static string? Path(IConfigPathResolver resolver)
-    {
-        var root = resolver.DataRoot;
-        // Match the string API's no-home contract and keep the absolute-path promise: a caller passing an
-        // empty home gets a relative DataRoot (".workbuddy"), which must not be resolved against the Agent's
-        // working directory. Only rooted roots are accepted.
-        return root.Length == 0 || !System.IO.Path.IsPathRooted(root)
-            ? null
-            : System.IO.Path.Combine(root, "workbuddy.db");
+        return home.Length == 0 ? null : System.IO.Path.Combine(home, edition.Folder, "workbuddy.db");
     }
 
     /// <summary>
@@ -56,10 +47,11 @@ internal static class WorkBuddyDb
     /// owns and disposes the connection. A missing or unopenable store answers null with the reason; the
     /// reason code is deliberately a small set so no exception text travels with it.
     /// </summary>
-    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason)
+    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason,
+        WorkBuddyEdition edition = null!)
     {
         reason = Unavailable.None;
-        var path = Path(homeDir);
+        var path = Path(homeDir, edition);
         if (path is null || !File.Exists(path)) { reason = Unavailable.Missing; return null; }
         SqliteConnection? connection = null;
         try
@@ -79,51 +71,6 @@ internal static class WorkBuddyDb
             // Open() is lazy: a file that is not a database still opens and even takes query_only, and only
             // the first real read throws. Touch sqlite_master here so a corrupt store is reported at the
             // gate with a small reason code, never as an exception from a reader later.
-            using var check = connection.CreateCommand();
-            check.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1;";
-            check.ExecuteScalar();
-            return connection;
-        }
-        catch (SqliteException e)
-        {
-            connection?.Dispose();
-            reason = e.SqliteErrorCode switch
-            {
-                5 or 6 => Unavailable.Locked,
-                14 or 26 or 1 => Unavailable.Corrupt,
-                _ => Unavailable.Other,
-            };
-            return null;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
-        {
-            connection?.Dispose();
-            reason = Unavailable.Corrupt;
-            return null;
-        }
-    }
-
-    /// <summary>Open a read-only handle for an edition resolver.</summary>
-    internal static SqliteConnection? Open(IConfigPathResolver resolver, int timeoutSeconds, out Unavailable reason)
-    {
-        reason = Unavailable.None;
-        var path = Path(resolver);
-        if (path is null || !File.Exists(path)) { reason = Unavailable.Missing; return null; }
-        SqliteConnection? connection = null;
-        try
-        {
-            connection = new SqliteConnection(new SqliteConnectionStringBuilder
-            {
-                DataSource = path,
-                Mode = SqliteOpenMode.ReadOnly,
-                Cache = SqliteCacheMode.Private,
-                Pooling = false,
-                DefaultTimeout = timeoutSeconds,
-            }.ToString());
-            connection.Open();
-            using var queryOnly = connection.CreateCommand();
-            queryOnly.CommandText = "PRAGMA query_only = 1;";
-            queryOnly.ExecuteNonQuery();
             using var check = connection.CreateCommand();
             check.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1;";
             check.ExecuteScalar();
@@ -198,9 +145,9 @@ internal static class WorkBuddyDb
     /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
     /// the WAL.
     /// </summary>
-    internal static string Stamp(string? homeDir)
+    internal static string Stamp(string? homeDir, WorkBuddyEdition edition = null!)
     {
-        var path = Path(homeDir);
+        var path = Path(homeDir, edition);
         if (path is null) return "-";
         try
         {
@@ -215,27 +162,4 @@ internal static class WorkBuddyDb
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "-"; }
     }
-
-    /// <summary>A change stamp for an edition resolver's store.</summary>
-    internal static string Stamp(IConfigPathResolver resolver)
-    {
-        var path = Path(resolver);
-        if (path is null) return "-";
-        try
-        {
-            var info = new FileInfo(path);
-            if (!info.Exists) return "-";
-            var stamp = path + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length;
-            var wal = new FileInfo(path + "-wal");
-            stamp += wal.Exists
-                ? "|wal:" + wal.LastWriteTimeUtc.Ticks + ":" + wal.Length
-                : "|wal:none";
-            return stamp;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "-"; }
-    }
-
-    /// <summary>Creates a CnConfigPathResolver from a homeDir, for backward compatibility.</summary>
-    internal static IConfigPathResolver Resolver(string? homeDir) =>
-        new CnConfigPathResolver(homeDir);
 }

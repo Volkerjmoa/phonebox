@@ -59,8 +59,10 @@ public static class WorkBuddyTaskUsage
     /// <summary>Read one task's usage. <paramref name="enabled"/> is the workbuddy.sessions
     /// switch: while it is off the projects tree is not even touched — the "off means forgotten"
     /// privacy promise shared with the history and usage endpoints.</summary>
-    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null)
+    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null,
+        WorkBuddyEdition edition = null!)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var today = day ?? Day();
         if (!enabled) return WorkBuddyTaskUsageResult.Disabled;
         // A session id is used as a file name below; refusing anything that could name a
@@ -70,7 +72,7 @@ public static class WorkBuddyTaskUsage
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return WorkBuddyTaskUsageResult.Unavailable;
 
-        var path = Find(home, sessionId!);
+        var path = Find(home, sessionId!, edition);
         if (path is null) return WorkBuddyTaskUsageResult.NotFound;
 
         FileInfo info;
@@ -127,9 +129,9 @@ public static class WorkBuddyTaskUsage
 
     /// <summary>The transcript of one session, or null when the projects tree holds no such file.
     /// The index is keyed by home so a test's temporary tree cannot answer a lookup for the real one.</summary>
-    private static string? Find(string home, string sessionId)
+    private static string? Find(string home, string sessionId, WorkBuddyEdition edition)
     {
-        var root = Path.Combine(home, ".workbuddy", "projects");
+        var root = Path.Combine(home, edition.Folder, "projects");
         var key = home + "|" + sessionId;
         // The miss, Clear, rebuild and final lookup are one critical section: no other reader
         // (nor Forget/ForgetPath) may observe an index that was emptied but not yet refilled.

@@ -17,20 +17,21 @@ public static class WorkBuddyNames
     private static IReadOnlyDictionary<string, string> _names = Empty;
 
     /// <summary>The display name of a WorkBuddy workspace, or null when WorkBuddy is not installed or has no name for it.</summary>
-    public static string? For(string? cwd, string? homeDir = null)
+    public static string? For(string? cwd, string? homeDir = null, WorkBuddyEdition edition = null!)
     {
         if (string.IsNullOrWhiteSpace(cwd)) return null;
-        return Load(homeDir).TryGetValue(Normalize(cwd), out var name) && name.Length > 0 ? name : null;
+        return Load(homeDir, edition).TryGetValue(Normalize(cwd), out var name) && name.Length > 0 ? name : null;
     }
 
     /// <summary>WorkBuddy keys its map with lowercase forward slashes, so every lookup and key goes through this.</summary>
     internal static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
 
-    private static IReadOnlyDictionary<string, string> Load(string? homeDir)
+    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition edition = null!)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return Empty;
-        var file = Path.Combine(home, ".workbuddy", "workspace-display-names.json");
+        var file = Path.Combine(home, edition.Folder, "workspace-display-names.json");
         // The hook runs on every permission request, so the file is only re-read when it actually changed. The path is
         // part of the stamp: two homes can hold files of the same age and size.
         var info = new FileInfo(file);
@@ -110,10 +111,10 @@ public static class WorkBuddyTitles
     /// already carries — the workspace path plays no part, so a chat in an unnamed workspace
     /// is named the same way as one in a named one.
     /// </summary>
-    public static string? For(string? sessionId, string? homeDir = null)
+    public static string? For(string? sessionId, string? homeDir = null, WorkBuddyEdition edition = null!)
     {
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
-        var map = Load(homeDir);
+        var map = Load(homeDir, edition);
         return map.TryGetValue(sessionId, out var title) && title.Length > 0 ? title : null;
     }
 
@@ -130,9 +131,9 @@ public static class WorkBuddyTitles
     // the same reading the transcript tail uses: whitespace answers like no title at all
     private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
-    private static IReadOnlyDictionary<string, string> Load(string? homeDir)
+    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition edition = null!)
     {
-        var file = SnapshotFile(homeDir);
+        var file = SnapshotFile(homeDir, edition);
         var info = new FileInfo(file);
         // The path is part of the stamp: two homes can hold files of the same age and size, and
         // a test (or a second user) switching homes must not answer the other home's titles.
@@ -158,10 +159,11 @@ public static class WorkBuddyTitles
     /// folder holds one on this machine (checked 2026-12), and if several ever did, the newest
     /// written one is the app's current user — a stale copy is better than no copy.
     /// </summary>
-    private static string SnapshotFile(string? homeDir)
+    private static string SnapshotFile(string? homeDir, WorkBuddyEdition edition = null!)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        var root = Path.Combine(home, ".workbuddy");
+        var root = Path.Combine(home, edition.Folder);
         string? best = null;
         var bestAt = long.MinValue;
         try
@@ -273,8 +275,10 @@ public static class WorkBuddyTasks
     /// <summary>The chat's task progress, or null when the chat has no task list or it holds no task this can read.
     /// <paramref name="titles"/> decides whether the running step's subject is carried: with it off the counts are
     /// still read and returned, because "3/7" needs the files and names nothing.</summary>
-    public static WorkBuddyProgress? For(string? sessionId, string? homeDir = null, bool titles = false, bool steps = false)
+    public static WorkBuddyProgress? For(string? sessionId, string? homeDir = null, bool titles = false, bool steps = false,
+        WorkBuddyEdition edition = null!)
     {
+        edition ??= WorkBuddyEdition.Cn;
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return null;
@@ -283,7 +287,7 @@ public static class WorkBuddyTasks
         // tasks as this chat's. The team name used below needs no check: it is a folder name an enumeration returned.
         if (!WorkBuddyIds.Usable(sessionId)) return null;
 
-        if (ListOf(home, sessionId) is not { } progress) return null;
+        if (ListOf(home, sessionId, edition) is not { } progress) return null;
         // The steps and subject are kept in the cache beside the counts so that flipping a switch costs no
         // re-parse; they are dropped here, the one place the value leaves for the phone. The step list goes only
         // when the row draws it (progressDetail compact or full, <paramref name="steps"/>): with it off the phone
@@ -298,15 +302,15 @@ public static class WorkBuddyTasks
     /// ordinary answer — most chats never write a list — and it is also the moment a cached list for that folder, if
     /// one is left over from before the folder was removed, has to go.
     /// </summary>
-    private static WorkBuddyProgress? ListOf(string home, string sessionId)
+    private static WorkBuddyProgress? ListOf(string home, string sessionId, WorkBuddyEdition edition)
     {
-        var own = Path.Combine(home, ".workbuddy", "tasks", sessionId);
+        var own = Path.Combine(home, edition.Folder, "tasks", sessionId);
         if (Directory.Exists(own)) return From(own);
         // A chat that runs as a team is filed under the team's name rather than its own session id, so looking only by
         // session id would leave every team chat — the case that most needs a progress line — blank. The session id
         // wins when both exist: it is the chat's own list, and a team name is shared by every chat in that team.
-        if (!Teams(home).TryGetValue(sessionId, out var team)) { Drop(own); return null; }
-        var shared = Path.Combine(home, ".workbuddy", "tasks", team);
+        if (!Teams(home, edition).TryGetValue(sessionId, out var team)) { Drop(own); return null; }
+        var shared = Path.Combine(home, edition.Folder, "tasks", team);
         if (Directory.Exists(shared)) return From(shared);
         Drop(shared);
         return null;
@@ -495,9 +499,10 @@ public static class WorkBuddyTasks
     }
 
     /// <summary>Which team each lead session belongs to, read from ~/.workbuddy/teams/&lt;name&gt;/config.json.</summary>
-    private static Dictionary<string, string> Teams(string home)
+    private static Dictionary<string, string> Teams(string home, WorkBuddyEdition edition = null!)
     {
-        var root = Path.Combine(home, ".workbuddy", "teams");
+        edition ??= WorkBuddyEdition.Cn;
+        var root = Path.Combine(home, edition.Folder, "teams");
         // never having made a team is the ordinary case, and it has to cost one stat rather than a folder walk
         var stamp = Stamp(root);
         lock (Gate)
