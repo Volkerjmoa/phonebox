@@ -498,6 +498,12 @@ public sealed class NightConfig
     [JsonConverter(typeof(TorchMinJsonConverter))]
     public int TorchMin { get; set; } = 5;
     public static readonly int[] TorchMinutes = [1, 5, 15];
+    /// <summary>
+    /// The night screen's text colour (#2010): warm (the dim brown, right for a bedroom), white (light grey, for a desk
+    /// clock by day) or accent (the theme's accent colour). It applies to the scheduled night screen and AOD alike.
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string TextColor { get; set; } = "warm";
 }
 
 /// <summary>The wallpaper's look; the picture itself is <see cref="WallpaperStore"/>'s.</summary>
@@ -2391,6 +2397,7 @@ public sealed partial class ConfigStore(string path)
         c.Night.Brightness = Math.Clamp(c.Night.Brightness, 0.01, 1);
         c.Night.Torch = c.Night.Torch?.Trim().ToLowerInvariant() switch { "flash" => "flash", "screen" => "screen", _ => "off" };
         if (!NightConfig.TorchMinutes.Contains(c.Night.TorchMin)) c.Night.TorchMin = 5;
+        c.Night.TextColor = c.Night.TextColor?.Trim().ToLowerInvariant() switch { "white" => "white", "accent" => "accent", _ => "warm" };
 
         c.Pages = NormalizePages(c.Pages, out var originalPageIds);
         // an exact match first; a reference with stray spaces around it still finds the page it names

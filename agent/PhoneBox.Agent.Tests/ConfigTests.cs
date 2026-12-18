@@ -346,6 +346,11 @@ public class ConfigTests
         Assert.Equal("off", defaults.Torch);
         Assert.Equal(5, defaults.TorchMin);
         Assert.Equal("flash", Load("""{ "night": { "torch": " Flash " } }""").Night.Torch);
+        Assert.Equal("warm", defaults.TextColor);
+        Assert.Equal("white", Load("""{ "night": { "textColor": " White " } }""").Night.TextColor);
+        Assert.Equal("accent", Load("""{ "night": { "textColor": "accent" } }""").Night.TextColor);
+        Assert.Equal("warm", Load("""{ "night": { "textColor": "pink" } }""").Night.TextColor);
+        Assert.Equal("warm", Load("""{ "night": { "textColor": 3 } }""").Night.TextColor);
         Assert.Equal("screen", Load("""{ "night": { "torch": "screen" } }""").Night.Torch);
         Assert.Equal("off", Load("""{ "night": { "torch": "laser" } }""").Night.Torch);
         Assert.Equal("off", Load("""{ "night": { "torch": null } }""").Night.Torch);

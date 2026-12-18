@@ -4876,6 +4876,13 @@ export function setTorch(on) {
   document.body.classList.toggle('torch-screen', torchOn === 'screen');
   applyBrightness(true);
 }
+
+/** The night screen's text colour from Settings › Night mode (#2010): warm (the default), white or the accent. */
+function applyNightText() {
+  const c = cfg.night && cfg.night.textColor;
+  document.body.classList.toggle('night-text-white', c === 'white');
+  document.body.classList.toggle('night-text-accent', c === 'accent');
+}
 function renderTorch() {
   const off = PREVIEW || torchMode() === 'off';
   if ($('nTorch')) $('nTorch').hidden = off;
@@ -5283,6 +5290,7 @@ export function applyDisplay() {
   I18n?.applyDom();
   const theme = applyTheme();
   applyEInk(d.eInk === true);
+  applyNightText();
   // the default teal accent was picked for the default look; the instrument theme keeps its signal orange unless the
   // user chose a colour of their own (#1260)
   // and the terminal theme its phosphor green

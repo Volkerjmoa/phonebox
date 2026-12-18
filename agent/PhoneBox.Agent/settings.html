@@ -1183,6 +1183,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <select id="nightTorch" data-bind="night.torch"><option value="off" data-i18n="s.night.torch.off">Off</option><option value="flash" data-i18n="s.night.torch.flash">Phone flash (white screen if it has none)</option><option value="screen" data-i18n="s.night.torch.screen">White screen</option></select></div>
           <div class="field"><label for="nightTorchMin" data-i18n="s.night.torchMin">Turn it off after (minutes)</label>
             <select id="nightTorchMin" data-bind="night.torchMin" data-type="int"><option value="1">1</option><option value="5">5</option><option value="15">15</option></select></div>
+          <div class="field"><label for="nightTextColor" data-i18n="s.night.textColor">Night screen text</label>
+            <select id="nightTextColor" data-bind="night.textColor"><option value="warm" data-i18n="s.night.textColor.warm">Warm and dim (for a bedroom)</option><option value="white" data-i18n="s.night.textColor.white">White</option><option value="accent" data-i18n="s.night.textColor.accent">Accent colour</option></select></div>
         </div>
       </div>
 
@@ -1846,6 +1848,7 @@ codex</pre>
 <script src="../panel/locale-zz-prayer.js"></script>
 <script src="../panel/locale-zz-bambu.js"></script>
 <script src="../panel/locale-zz-torch.js"></script>
+<script src="../panel/locale-zz-night-text.js"></script>
 <script src="../panel/locale-zz-rule-conditions.js"></script>
 <script src="../panel/locale-zz-rule-sentence.js"></script>
 <script src="../panel/locale-zz-colorscheme.js"></script>

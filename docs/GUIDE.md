@@ -112,6 +112,10 @@ tap shows **Exit AOD** for a few seconds instead of bringing the page back, so a
 Timers, permission prompts and notifications with `wake` still light the screen, and AOD comes back after them. It is
 kept on the phone and survives a reload of the panel.
 
+**Night screen text.** Settings › Night mode › **Night screen text** sets the colour of the night screen and AOD:
+**Warm and dim** (the default, for a bedroom), **White** or the theme's **Accent colour**, for a desk clock that must
+read well by day.
+
 <p align="center"><img src="screenshots/overview.png" width="600" alt="Page overview"></p>
 
 ## Widgets

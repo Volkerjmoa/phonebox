@@ -2469,6 +2469,11 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 /* ---------- night ---------- */
 #night { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 30; background: #000; display: none; flex-direction: column; align-items: center; justify-content: center; color: #4a3a33; }
 body.night #night { display: flex; }
+/* Settings › Night mode › Night screen text (#2010): the warm brown suits a bedroom; a desk clock by day needs more */
+body.night-text-white #night, body.night-text-white #torch { color: #d4d4d8; }
+body.night-text-white #nTorch { border-color: #52525b; }
+body.night-text-accent #night, body.night-text-accent #torch { color: var(--accent); }
+body.night-text-accent #nTorch { border-color: currentColor; }
 /* the night flashlight (Settings › Night mode): a dim icon under the clock, and the layer that is up while it is on */
 #nTorch { margin-top: 6vmin; width: 56px; height: 56px; border-radius: 50%; border: 1px solid #2a211d; background: none; color: inherit; display: flex; align-items: center; justify-content: center; }
 #nTorch[hidden], #torch[hidden] { display: none; }
