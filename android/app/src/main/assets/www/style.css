@@ -3100,7 +3100,8 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-lyrics.staged .st.cx .vy-cur, .w-lyrics.staged .st.cx .vy-prev, .w-lyrics.staged .st.cx .vy-next, .w-lyrics.staged .st.cx .fl-word, .w-lyrics.staged .st.cx .fl-ghost, .w-lyrics.staged .st.cx .po-row, .w-lyrics.staged .st.cx .pw { line-height: 1.42 !important; }
 .w-lyrics.staged .st.cx .sw, .w-lyrics.staged .st.cx .vw, .w-lyrics.staged .st.cx .cw { padding: .2em 0; margin: -.2em 0; }
 .w-lyrics.staged .st.cx .pw, .w-lyrics.staged .st.cx .po-row.gap, .w-lyrics.staged .st.cx .fl-ghost, .w-lyrics.staged .st.cx .nw, .w-lyrics.staged .st.cx .ne-next { -webkit-text-stroke: 0; }
-.w-lyrics.staged .st.cx .pw { color: rgba(255, 255, 255, .24); }
+/* a flat grey, not a see-through white: where joined letters overlap, a see-through colour shows every overlap as a brighter mark */
+.w-lyrics.staged .st.cx .pw { color: #4b4e53; }
 .w-lyrics.staged .st.cx .pw.past, .w-lyrics.staged .st.cx .pw.now { color: var(--ink); }
 .w-lyrics.staged .st.cx .fl-ghost { color: rgba(255, 255, 255, .16); }
 .w-lyrics.staged .st.cx .nw { color: rgba(255, 255, 255, .22); }
