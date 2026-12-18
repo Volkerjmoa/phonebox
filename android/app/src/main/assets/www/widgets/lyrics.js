@@ -28,6 +28,121 @@ export function lyricAt(lines, ms) {
   return at;
 }
 
+// Scripts that join, stack or carry marks above and below their letters (Arabic, Hebrew, the Indic scripts, Thai, Lao, Khmer,
+// Myanmar, Tibetan): tight spacing and line height, capitals and outlines spoil them, so the styles ease off for a line in one
+const COMPLEX = /[\u0590-\u109f\u1700-\u17ff\u1b00-\u1bff\ua800-\ua8ff\ua900-\ua97f\uaa00-\uaadf\ufb1d-\ufdff\ufe70-\ufeff]/;
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufeff]/;
+const LETTER = /[A-Za-z\u00c0-\u024f\u0370-\u058f\u0590-\u08ff\u0900-\u1fff\u3040-\u9fff\uac00-\ud7af\ufb1d-\ufdff\ufe70-\ufeff]/;
+// no spaces between words: each letter (Chinese, Japanese) or a few syllables (Thai, Lao, Myanmar, Khmer) are the "words"
+const KANJI = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]/;
+const SPACELESS = /[\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff\u0e00-\u0eff\u1000-\u109f\u1780-\u17ff]/;
+const MARK = /^[\p{M}\u200c\ufe0f\u{1f3fb}-\u{1f3ff}]$/u;
+const VIRAMA = /^[\u094d\u09cd\u0a4d\u0acd\u0b4d\u0bcd\u0c4d\u0ccd\u0d4d\u0dca\u1039\u17d2\u0e3a]$/;
+const LEADING = /^[\u0e40-\u0e44\u0ec0-\u0ec4]$/;
+
+/** { rtl, complex } for a line: whether it reads from the right (by its first letter) and whether it needs the gentler type. */
+export function scriptOf(text) {
+  const s = String(text || '');
+  const first = s.match(LETTER);
+  return { rtl: !!first && RTL.test(first[0]), complex: COMPLEX.test(s) };
+}
+
+/** What a reader sees as one letter: a base with its marks, a conjunct joined by a virama, an emoji with its modifiers. Never cut apart. */
+export function clusters(text) {
+  const chars = Array.from(String(text || '')), out = [];
+  for (let i = 0; i < chars.length; i++) {
+    let c = chars[i];
+    if (LEADING.test(c) && chars[i + 1]) c += chars[++i];
+    for (;;) {
+      const next = chars[i + 1];
+      if (next === undefined) break;
+      if (MARK.test(next)) {
+        c += next; i++;
+        if (VIRAMA.test(next) && chars[i + 1] && !/\s/.test(chars[i + 1])) c += chars[++i];
+        continue;
+      }
+      if (next === '\u200d' && chars[i + 2]) { c += next + chars[i + 2]; i += 2; continue; }
+      break;
+    }
+    out.push(c);
+  }
+  return out;
+}
+
+// the words of a run with no spaces, by the browser's own dictionary (or null where it has none)
+function wordsOf(run) {
+  try {
+    if (typeof Intl === 'undefined' || typeof Intl.Segmenter !== 'function') return null;
+    const parts = Array.from(new Intl.Segmenter(undefined, { granularity: 'word' }).segment(run), (x) => x.segment);
+    return parts.length > 1 ? parts : null;
+  } catch (_) { return null; }
+}
+
+/**
+ * The words of a line as [{ text, glue }]: split at spaces, and a run with none (Chinese, Japanese, Thai, Lao, Myanmar, Khmer)
+ * into letters or syllables. `glue` is true where no space belongs between a word and the next (inside such a run).
+ */
+export function splitWords(text) {
+  const out = [];
+  const flush = (parts) => parts.forEach((p, i) => out.push({ text: p, glue: i < parts.length - 1 }));
+  for (const part of String(text || '').trim().split(/\s+/)) {
+    if (!part) continue;
+    const mine = [];
+    const add = (w) => mine.push(w);
+    if (!SPACELESS.test(part)) { out.push({ text: part, glue: false }); continue; }
+    for (const run of part.match(new RegExp(`(?:${SPACELESS.source})+|(?:(?!${SPACELESS.source})[\\s\\S])+`, 'gu')) || [part]) {
+      if (!SPACELESS.test(run)) {
+        // marks and stops (、。 ! ?) belong to the word before them
+        if (mine.length && /^[\p{P}\p{S}]+$/u.test(run)) mine[mine.length - 1] += run; else add(run);
+        continue;
+      }
+      const size = KANJI.test(run) ? 1 : 3, cs = clusters(run);
+      // Thai, Lao, Khmer, Myanmar: where the browser knows the words (Intl.Segmenter has a dictionary for them), cut at word
+      // ends, joining the short ones to three syllables or more; elsewhere every three syllables
+      const known = size > 1 && wordsOf(run);
+      if (known) {
+        let buf = '';
+        for (const w of known) { buf += w; if (clusters(buf).length >= 3) { add(buf); buf = ''; } }
+        if (buf) { if (mine.length) mine[mine.length - 1] += buf; else add(buf); }
+        continue;
+      }
+      for (let i = 0; i < cs.length; i += size) {
+        const chunk = cs.slice(i, i + size).join('');
+        // a lone last syllable goes with the one before it
+        if (size > 1 && i > 0 && cs.length - i === 1 && mine.length) mine[mine.length - 1] += chunk; else add(chunk);
+      }
+    }
+    flush(mine);
+  }
+  return out;
+}
+
+/**
+ * The words of a timed line, each with when it lights as a share (0 up to, not including, 1) of the time the line is
+ * sung: a longer word takes longer. LRCLIB times lines, not words, so this is an even-handed estimate.
+ */
+export function lineWords(text) {
+  const parts = splitWords(text);
+  if (!parts.length) return [];
+  const weights = parts.map((w) => clusters(w.text).length + 1);
+  const total = weights.reduce((a, b) => a + b, 0);
+  let before = 0;
+  return parts.map((w, i) => { const at = before / total; before += weights[i]; return { text: w.text, glue: w.glue, at }; });
+}
+
+/**
+ * How long line `i` is sung, in ms. LRCLIB gives when a line starts, not when it ends, so the length is guessed from the words
+ * (about a tenth of a second a letter, a quarter for a Chinese or Japanese one) and kept inside the gap to the next line: a line
+ * before an instrumental break is finished in its own time instead of being stretched over the whole break.
+ */
+export function lineSpanMs(lines, i) {
+  const line = lines[i], next = lines[i + 1];
+  const gap = next ? next.ms - line.ms : 4000;
+  let est = 400;
+  for (const c of clusters(line.text)) if (!/\s/.test(c)) est += KANJI.test(c) ? 240 : 95;
+  return Math.min(Math.max(500, Math.min(est, 7000)), gap * 0.9);
+}
+
 /** Per-player timing offsets from lines like "Apple Music=1000" (ms) as a Map of lower-case player name → clamped ms. */
 export function parsePlayerOffsets(list) {
   const map = new Map();
