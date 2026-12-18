@@ -3273,6 +3273,8 @@ body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: t
 .gm-session-len { font-weight: 700; }
 .gm-session-fps { color: var(--muted); }
 .gm-idle { margin: auto; text-align: center; color: var(--muted); font-size: 13px; }
+/* the idle column is as wide as its content, so a cover as wide as the column would have no size of its own and could grow */
+.gm-idle .gm-cover { width: 188px; margin: 0 auto; }
 .gm-today { font-size: clamp(28px, 10cqh, 44px); font-weight: 800; line-height: 1; }
 .gm-note { margin: auto; max-width: 340px; text-align: center; color: var(--muted); font-size: 13px; line-height: 1.45; }
 .gm-note code { color: var(--text); }
