@@ -1,4 +1,4 @@
-import { API, D, api, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
+import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
 import { W } from '../registry.js';
 import { emptyHider } from './helpers.js';
 import { LOOKS, createStage, paintColours } from './lyric-styles.js';
@@ -38,7 +38,8 @@ export function hasGpu() {
  * motion (the looks are all movement). Otherwise the widget stays the list, whatever the option says.
  */
 export function stylesAllowed() {
-  if (!hasGpu() || eInk || document.documentElement.classList.contains('safe-gfx')) return false;
+  // e-ink is read from the settings too: the page's own switch is thrown after the widgets are built
+  if (!hasGpu() || eInk || cfg?.display?.eInk === true || document.documentElement.classList.contains('safe-gfx')) return false;
   try { return !matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return true; }
 }
 
