@@ -102,6 +102,27 @@ public sealed class CopilotSessionTests : IDisposable
         Assert.Contains(rows, s => s.Id == "copilot:store");
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void ArchivedAppSessionDoesNotReturnFromStore(bool locked)
+    {
+        CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT, archived_at TEXT); INSERT INTO sessions VALUES ('archived', '2026-01-01'), ('app', NULL);");
+        CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('archived'), ('store');");
+        using var conn = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = Path.Combine(_root, ".copilot", "data.db"), Pooling = false }.ToString());
+        if (locked)
+        {
+            conn.Open();
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = "BEGIN EXCLUSIVE;";
+            cmd.ExecuteNonQuery();
+        }
+        var rows = CopilotSessions.ReadAll(new(), _root, 0, tempRoot: _root);
+        Assert.DoesNotContain(rows, s => s.Id == "copilot:archived");
+        Assert.Contains(rows, s => s.Id == "copilot:app");
+        Assert.Contains(rows, s => s.Id == "copilot:store");
+    }
+
     [Fact]
     public void ArchivedSessionsExcludedAndCapTenWithActiveFirst()
     {

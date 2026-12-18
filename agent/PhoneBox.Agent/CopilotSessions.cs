@@ -16,7 +16,7 @@ internal static class CopilotSessions
             try
             {
                 var path = Path.Combine(sourceHome, ".copilot", "data.db");
-                var rows = CopilotDb.ReadApp(path, cfg.ShareSessionTitles);
+                var rows = CopilotDb.ReadApp(path, cfg.ShareSessionTitles, includeArchived: true);
                 // shortcut: ReadApp hides lock errors, so empty databases also trigger a snapshot; distinguish errors when its API can report them.
                 if (rows.Count == 0 && File.Exists(path))
                 {
@@ -31,7 +31,7 @@ internal static class CopilotSessions
                             }.ToString());
                             conn.Open();
                             CopilotDb.TableExists(conn, "sessions");
-                            rows = CopilotDb.ReadApp(copy, cfg.ShareSessionTitles);
+                            rows = CopilotDb.ReadApp(copy, cfg.ShareSessionTitles, includeArchived: true);
                         }
                         finally
                         {

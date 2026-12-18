@@ -7,7 +7,7 @@ internal sealed record CopilotSessionData(string Id, string? Title, string? Cwd,
 
 internal static class CopilotDb
 {
-    internal static IReadOnlyList<CopilotSessionData> ReadApp(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, false);
+    internal static IReadOnlyList<CopilotSessionData> ReadApp(string dbPath, bool includeTitle, bool includeArchived = false) => Read(dbPath, includeTitle, false, includeArchived);
     internal static IReadOnlyList<CopilotSessionData> ReadStore(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, true);
 
     internal static string? Snapshot(string sourceDbPath, string tempRoot)
@@ -79,7 +79,7 @@ internal static class CopilotDb
         return columns;
     }
 
-    private static IReadOnlyList<CopilotSessionData> Read(string path, bool includeTitle, bool store)
+    private static IReadOnlyList<CopilotSessionData> Read(string path, bool includeTitle, bool store, bool includeArchived = false)
     {
         if (!File.Exists(path)) return [];
         try
@@ -131,8 +131,8 @@ internal static class CopilotDb
                     {(store ? UsageSum("input_tokens") : Session("total_input_tokens"))},
                     {(store ? UsageSum("output_tokens") : Session("total_output_tokens"))},
                     {Session("context_current_tokens")}, {Session("context_input_token_limit")},
-                    {(store ? usageTime : "NULL")}
-                FROM sessions s {(sessions.Contains("archived_at") ? "WHERE s.archived_at IS NULL" : "")}
+                    {(store ? usageTime : "NULL")}, ({Session("archived_at")} IS NOT NULL)
+                FROM sessions s {(!includeArchived && sessions.Contains("archived_at") ? "WHERE s.archived_at IS NULL" : "")}
                 """;
             using var r = cmd.ExecuteReader();
             var rows = new List<CopilotSessionData>();
@@ -143,7 +143,7 @@ internal static class CopilotDb
                 if (Time(Text(r, 15)) is { } usageUpdated) updated = Math.Max(updated, usageUpdated);
                 rows.Add(new CopilotSessionData(id, Text(r, 1), Text(r, 2), Text(r, 3), Text(r, 4), Text(r, 5),
                     Time(Text(r, 6)) ?? 0, updated, Number(r, 8) == 1, Text(r, 9), Time(Text(r, 10)),
-                    Number(r, 11), Number(r, 12), Number(r, 13), Number(r, 14), false));
+                    Number(r, 11), Number(r, 12), Number(r, 13), Number(r, 14), Number(r, 16) == 1));
             }
             return rows;
         }
