@@ -376,15 +376,38 @@ internal sealed class PortableDeckNative(
 
     private async Task<PipeWireTarget> ProbePipeWireTargetAsync(CancellationToken ct)
     {
-        ct.ThrowIfCancellationRequested();
-        var now = Environment.TickCount64;
-        int generation;
-        lock (_gate)
+        // a probe that finishes after the target was invalidated saw a default that may already be gone (the silence sink
+        // removed by its last lease): probe again instead of handing that name to the capture. Bounded, so a default
+        // that keeps changing cannot hold a listener forever
+        const int maxAttempts = 4;
+        PipeWireTarget target = default;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            if (_pwDefaultCache is { } cached && now - cached.At < 2000)
-                return cached.Target;
-            generation = _pwDefaultGeneration;
+            ct.ThrowIfCancellationRequested();
+            var now = Environment.TickCount64;
+            int generation;
+            lock (_gate)
+            {
+                if (_pwDefaultCache is { } cached && now - cached.At < 2000)
+                    return cached.Target;
+                generation = _pwDefaultGeneration;
+            }
+            target = await InspectPipeWireTargetAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                if (generation == _pwDefaultGeneration)
+                {
+                    _pwDefaultCache = (Environment.TickCount64, target);
+                    return target;
+                }
+            }
         }
+        return target;
+    }
+
+    private async Task<PipeWireTarget> InspectPipeWireTargetAsync(CancellationToken ct)
+    {
         PipeWireTarget target = default;
         if (pipeWireDefaultSink is not null)
         {
@@ -413,12 +436,6 @@ internal sealed class PortableDeckNative(
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch { }
-        }
-        ct.ThrowIfCancellationRequested();
-        lock (_gate)
-        {
-            if (generation == _pwDefaultGeneration)
-                _pwDefaultCache = (Environment.TickCount64, target);
         }
         return target;
     }

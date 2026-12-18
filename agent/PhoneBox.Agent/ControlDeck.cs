@@ -844,8 +844,11 @@ public sealed partial class ControlDeck : BackgroundService
                 return;
             }
             if (silence) await _silenceRecovery.WaitAsync(listening.Token);
-            await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token, _native.InvalidateListenTarget) : null;
-            if (silence) _native.InvalidateListenTarget();
+            var acquired = default(IAsyncDisposable);
+            try { if (silence) acquired = await _silenceSink.AcquireAsync(listening.Token, _native.InvalidateListenTarget); }
+            // recovery inside a failed acquisition can restore the speakers and remove the virtual sink without a lease
+            finally { if (silence) _native.InvalidateListenTarget(); }
+            await using var silentLease = acquired;
             if (!StillWanted()) { response.StatusCode = 403; return; }
             var sentAny = false;
             await foreach (var packet in _native.Listen(device, listening.Token).WithCancellation(listening.Token))
