@@ -109,6 +109,11 @@ public sealed class AgentConfig
     /// They are read from the session files Kiro writes under ~/.kiro; nothing is asked of the network.</summary>
     [JsonPropertyName("kiro")]
     public KiroConfig Kiro { get; set; } = new();
+    /// <summary>GitHub Copilot app and CLI sessions on the AI sessions widget (off by default). Reading the host and
+    /// running WSL distributions are separate switches; titles are shared only when explicitly enabled.</summary>
+    [JsonPropertyName("copilot")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<CopilotConfig>))]
+    public CopilotConfig Copilot { get; set; } = new();
     /// <summary>Usage stats of the local llama-swap LLM router; off until its address is entered.</summary>
     [JsonConverter(typeof(LlamaSwapSectionJsonConverter))]
     public LlamaSwapConfig LlamaSwap { get; set; } = new();
@@ -500,6 +505,12 @@ public sealed class NightConfig
     [JsonConverter(typeof(TorchMinJsonConverter))]
     public int TorchMin { get; set; } = 5;
     public static readonly int[] TorchMinutes = [1, 5, 15];
+    /// <summary>
+    /// The night screen's text colour (#2010): warm (the dim brown, right for a bedroom), white (light grey, for a desk
+    /// clock by day) or accent (the theme's accent colour). It applies to the scheduled night screen and AOD alike.
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string TextColor { get; set; } = "warm";
 }
 
 /// <summary>The wallpaper's look; the picture itself is <see cref="WallpaperStore"/>'s.</summary>
@@ -659,6 +670,11 @@ public sealed class DisplayConfig
     public bool NoShadows { get; set; }
     /// <summary>Widget surface fill as a percentage of the selected appearance's default opacity.</summary>
     public int WidgetFill { get; set; } = 100;
+    /// <summary>Text size of the permission prompt card as a percentage, 100 to 200 (#1924): the card's text, padding
+    /// and button height scale with it and nothing else on the panel does. Anything else (below 100, above 200, null,
+    /// a string) reads as 100.</summary>
+    [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
+    public int ApprovalTextSize { get; set; } = 100;
     /// <summary>Accent colour (background glow, page dots), e.g. "#2dd4bf".</summary>
     public string Accent { get; set; } = "#2dd4bf";
     /// <summary>How the album art colours the background while music plays (#1802): "off"; "subtle", the faint glow of its
@@ -930,6 +946,9 @@ public sealed class BatteriesConfig
     /// <summary>Read the batteries of AULA and AJAZZ wireless keyboards on their 2.4 GHz dongle (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Sonix { get; set; }
+    /// <summary>Read the batteries of VGN wireless mice on their 2.4 GHz dongle (Windows; off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Vgn { get; set; }
     /// <summary>Read the batteries of Logitech devices over their USB receiver or cable (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Logitech { get; set; }
@@ -1061,6 +1080,20 @@ public sealed class KiroConfig
     /// computer. They are your prompts and Kiro's replies, so this stays off until you turn it on.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareConversation { get; set; }
+}
+
+public sealed class CopilotConfig
+{
+    /// <summary>Show GitHub Copilot app and CLI sessions from this computer (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Read GitHub Copilot sessions from running WSL distributions (Windows only, off by default).
+    /// Independent of <see cref="Sessions"/>: WSL can be watched alone, and a stopped distribution is never read.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool WatchWsl { get; set; }
+    /// <summary>Share GitHub Copilot session titles on the phone. Off by default.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
 }
 
 public sealed class ClineConfig
@@ -2276,6 +2309,7 @@ public sealed partial class ConfigStore(string path)
         if (c.Display.Appearance is { } globalAppearance) globalAppearance.ArtTint = null; // the global level is display.artTint
         c.Display.CustomFontWeights = c.Display.CustomFontWeights?.Normalized();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
+        if (c.Display.ApprovalTextSize is < 100 or > 200) c.Display.ApprovalTextSize = 100;
         c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "umber" or "slate" or "paper" or "system" ? c.Display.Theme : "default";
         c.Display.FontStyle = c.Display.FontStyle is "rounded" or "serif" or "mono" ? c.Display.FontStyle : "system";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
@@ -2323,6 +2357,7 @@ public sealed partial class ConfigStore(string path)
         c.Ping.Host = c.Ping.Host?.Trim() ?? "";
         if (c.Ping.Host.Length > 253 || c.Ping.Host.Any(ch => ch <= ' ' || ch > '~')) c.Ping.Host = PingMonitor.DefaultHost;
         c.Claude ??= new();
+        c.Copilot ??= new();
         c.Claude.TimeoutSec = Math.Clamp(c.Claude.TimeoutSec, 10, 3600);
         // only absolute folders (or ~/…), each once however it is spelled, and never ~/.claude itself: it is read already
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
@@ -2408,6 +2443,7 @@ public sealed partial class ConfigStore(string path)
         c.Night.Brightness = Math.Clamp(c.Night.Brightness, 0.01, 1);
         c.Night.Torch = c.Night.Torch?.Trim().ToLowerInvariant() switch { "flash" => "flash", "screen" => "screen", _ => "off" };
         if (!NightConfig.TorchMinutes.Contains(c.Night.TorchMin)) c.Night.TorchMin = 5;
+        c.Night.TextColor = c.Night.TextColor?.Trim().ToLowerInvariant() switch { "white" => "white", "accent" => "accent", _ => "warm" };
 
         c.Pages = NormalizePages(c.Pages, out var originalPageIds);
         // an exact match first; a reference with stray spaces around it still finds the page it names
@@ -3301,6 +3337,23 @@ internal sealed class LenientStringListJsonConverter : JsonConverter<List<string
         foreach (var s in value ?? []) writer.WriteStringValue(s);
         writer.WriteEndArray();
     }
+}
+
+internal sealed class ApprovalTextSizeJsonConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var size) && size is >= 100 and <= 200)
+            return size;
+        if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
+            using (JsonDocument.ParseValue(ref reader)) { }
+        return 100;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
+        writer.WriteNumberValue(value is >= 100 and <= 200 ? value : 100);
 }
 
 internal sealed class PixelShiftDistanceJsonConverter : JsonConverter<int>

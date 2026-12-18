@@ -1003,7 +1003,7 @@ app.MapGet("/api/camera", (string? widget, string? fresh, string? screen, int? d
     return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
 });
 // The screen as live H.264 for the enlarged picture of a Camera widget that controls it, under the rules of /api/camera
-app.MapGet("/api/camera/video", async (string? widget, string? screen, int? display, int? quality, HttpRequest req, HttpResponse res,
+app.MapGet("/api/camera/video", async (string? widget, string? screen, int? display, int? quality, string? format, HttpRequest req, HttpResponse res,
     ScreenVideo video, CancellationToken ct) =>
 {
     var route = RouteOf(req);
@@ -1016,7 +1016,7 @@ app.MapGet("/api/camera/video", async (string? widget, string? screen, int? disp
         req.Headers.Origin.ToString(), req.Headers.Authorization.ToString());
     bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, device);
     await video.Stream(res, device, widget, route, Math.Max(display ?? 0, 0), Math.Clamp(quality ?? 0, 0, ScreenVideo.Levels.Length - 1),
-        StillAuthorized, ct);
+        StillAuthorized, ct, flv: format is "flv");
 });
 // How many displays a Camera widget on this computer's screen can switch between, and their sizes
 app.MapGet("/api/camera/displays", (string? widget, HttpRequest req, ConfigStore cfg) =>
@@ -1666,14 +1666,13 @@ app.MapDelete("/api/claude/hook", (ConfigStore cfg) => ClaudeHook.ConfigureAll(f
 // found:false; an unreadable one available:false; a bad id 400 — never a 500.
 app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
 {
-    var sid = id is { } raw && raw.StartsWith("workbuddy:", StringComparison.Ordinal)
-        ? raw["workbuddy:".Length..] : id;
+    var (sid, edition) = Program.SplitUsageId(id);
     if (sid is null || !WorkBuddyIds.Usable(sid))
         return Results.BadRequest(new { error = "invalid session id" });
     var settings = cfg.Get().WorkBuddy;
     // same two switches that gate the frame's whole-home usage: turning "show usage" off must
     // hide this task's usage too, not just the aggregate card.
-    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage);
+    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage, edition: edition);
     if (!result.Enabled) return Results.Json(new { enabled = false, available = false, found = false, usage = (object?)null });
     if (!result.Found || result.Usage is null)
         return Results.Json(new { enabled = true, available = result.Available, found = false, usage = (object?)null });
@@ -1693,31 +1692,48 @@ app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
     });
 });
 
-// Recent WorkBuddy chats for the phone's history fold-out, read read-only from ~/.workbuddy/workbuddy.db.
-// Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is on; while off the store is never
-// opened. A missing/old store degrades to available:false and a bad parameter to 400 — never a 500.
+// Recent WorkBuddy chats for the phone's history fold-out, read read-only from each edition's
+// own workbuddy.db. Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is
+// on; while off the stores are never opened. A missing/old store degrades to available:false
+// and a bad parameter to 400 — never a 500.
 app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeId, ConfigStore cfg) =>
 {
     // Capture the cache generation before reading the Sessions setting, so a concurrent Forget()
     // between the setting read and WorkBuddyHistory.Read invalidates the in-flight result.
     var generation = WorkBuddyHistory.Generation;
     var settings = cfg.Get().WorkBuddy;
-    var result = WorkBuddyHistory.Read(
+    // Each edition's own store answers its chats: the CN store is read first (the edition a
+    // single-edition user has, whose shape this endpoint kept), the Global store beside it
+    // when it answers too. An unavailable store contributes no items rather than an error —
+    // a machine with only one edition installed sees exactly the old response.
+    var cn = WorkBuddyHistory.Read(
         window ?? "d30", beforeMs, beforeId,
         settings.Sessions, settings.ShareSessionTitles,
         capturedGeneration: generation);
-    if (result.BadParameter)
+    var gl = WorkBuddyHistory.Read(
+        window ?? "d30", beforeMs, beforeId,
+        settings.Sessions, settings.ShareSessionTitles,
+        capturedGeneration: generation, edition: WorkBuddyEdition.Global);
+    if (cn.BadParameter || gl.BadParameter)
         return Results.BadRequest(new { error = "invalid history parameters" });
+    var items = cn.Items.Concat(gl.Items)
+        .OrderByDescending(r => r.Since).ThenByDescending(r => r.Id)
+        .ToList();
+    var total = cn.Total + gl.Total;
+    var (items2, next) = Program.MergeHistoryPages(items, cn, gl);
     return Results.Json(new
     {
-        enabled = result.Enabled,
-        available = result.Available,
-        now = result.Now,
-        total = result.Total,
-        items = result.Items.Select(r => new { id = r.Id, status = r.Status, since = r.Since, title = r.Title }),
-        next = result.Next,
+        enabled = cn.Enabled,
+        available = cn.Available || gl.Available,
+        now = cn.Now,
+        total,
+        items = items2.Select(r => new { id = r.Id, status = r.Status, since = r.Since, title = r.Title }),
+        next,
     });
 });
+
+// The two helpers below live on Program so the history-merge tests can call
+// them exactly the way the endpoint does.
 
 // The recent messages and steps of one running Claude Code session, for the phone's session details. Off until the user
 // turns on Settings › Claude Code › "Show the conversation on the phone"; only a session the monitor currently sees.
@@ -2270,6 +2286,78 @@ internal sealed record HomeAssistantVoiceRequest(string? Text);
 
 public partial class Program
 {
+    /// <summary>Merges the two editions' pages into one list plus one cursor. The
+    /// cursor is the page boundary the merge actually cut at, not one store's own
+    /// boundary: a store's Next points at its page end, and rows of the other store
+    /// can sit between the two stores' ends. The newer of the two boundaries is the
+    /// position the merged page can vouch for; rows newer than it are shown now,
+    /// older ones come with the next page — the next request pages BOTH stores under
+    /// this one common cursor, so every row cut here returns from its own store and
+    /// nothing is skipped and nothing is shown twice. Cutting at the boundary can
+    /// leave this page shorter than PageSize while a store still has rows: those rows
+    /// ride the next page. A store with no further page contributes no boundary at
+    /// all — an unavailable store answers no Next, so its rows stay on this page.
+    /// The boundary row itself stays: its own store showed it and the next request's
+    /// keyset (strictly below the bound) never returns it again.</summary>
+    internal static (List<WorkBuddyHistoryRow> Items, string? Next) MergeHistoryPages(
+        List<WorkBuddyHistoryRow> merged, WorkBuddyHistoryResult cn, WorkBuddyHistoryResult gl)
+    {
+        (long Since, string Id)? bound = null;
+        if (cn.Next is { } cnNext && gl.Next is { } glNext)
+        {
+            // The newer boundary wins: one store's page can end far above the
+            // other's, and the merged page must only vouch for rows past the
+            // shallower of the two ends — the other store's remaining rows sit
+            // deeper than that. When the two ends share a since, the larger
+            // bare id wins: the store it came from resumes exactly at it, and
+            // the other store's keyset (id < bound) reaches past its own page
+            // end, so no row between the two ends is stranded — the smaller
+            // id would hide that store's rows in between forever.
+            var cb = BoundaryOf(cnNext);
+            var gb = BoundaryOf(glNext);
+            bound = cb.Since != gb.Since
+                ? (cb.Since > gb.Since ? cb : gb)
+                : (string.CompareOrdinal(cb.Id, gb.Id) > 0 ? cb : gb);
+        }
+        else if (cn.Next is { } onlyCn) bound = BoundaryOf(onlyCn);
+        else if (gl.Next is { } onlyGl) bound = BoundaryOf(onlyGl);
+        if (bound is not { } b) return (merged, null);
+
+        // drop the rows the next page would otherwise show twice — everything
+        // strictly below the bound in (since, bare id) order — then emit the
+        // cursor. The bound row itself stays: its own store showed it and that
+        // store's next keyset (id < bound) never returns it again. Ids here
+        // carry the edition prefix and the cursor's id segment is bare, so the
+        // prefix is stripped from each side exactly once.
+        var items = merged.Where(r => r.Since > b.Since
+            || (r.Since == b.Since && string.CompareOrdinal(r.Id[WorkBuddyHistory.PrefixOf(r.Id).Length..], b.Id) >= 0)).ToList();
+        string? next = null;
+        if (items.Count > 0)
+            next = "m:" + b.Since + ":" + b.Id;
+        return (items, next);
+    }
+
+    /// <summary>Splits the id /api/work/usage is asked for into the bare session id and the edition to read
+    /// under. The row's prefix names the edition: <c>workbuddy-ai:</c> reads ~/.workbuddy-ai, <c>workbuddy:</c>
+    /// reads ~/.workbuddy, and a bare id (the shape an older phone sends) answers a null edition, which the
+    /// usage reader takes as the CN default it always read. The id is not judged here: the caller still
+    /// refuses one <see cref="WorkBuddyIds.Usable"/> does not accept.</summary>
+    internal static (string? Id, WorkBuddyEdition? Edition) SplitUsageId(string? id)
+    {
+        if (id is null) return (null, null);
+        if (id.StartsWith("workbuddy-ai:", StringComparison.Ordinal)) return (id["workbuddy-ai:".Length..], WorkBuddyEdition.Global);
+        if (id.StartsWith("workbuddy:", StringComparison.Ordinal)) return (id["workbuddy:".Length..], WorkBuddyEdition.Cn);
+        return (id, null);
+    }
+
+    /// <summary>Parses a page cursor ("m:&lt;since&gt;:&lt;bareId&gt;") into its bound, so the merged
+    /// history can compare the two stores' page ends and cut the merged list at the newer one.</summary>
+    internal static (long Since, string Id) BoundaryOf(string cursor)
+    {
+        var parts = cursor.Split(':', 3);
+        return (long.Parse(parts[1]), parts[2]);
+    }
+
     internal static bool IsHomeAssistantVoiceJsonContentType(string? contentType)
     {
         if (string.IsNullOrWhiteSpace(contentType)) return false;

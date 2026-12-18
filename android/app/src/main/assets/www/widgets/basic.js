@@ -1392,8 +1392,10 @@ W.sessions = {
     // every paint: once a chat leaves the live list it is history again, and its kept row
     // comes back without a refetch. Only WorkBuddy rows are live candidates — match on the
     // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
+    // Both editions' prefixes count: a Global chat (workbuddy-ai:) is live too, and a row
+    // matched by the shorter prefix alone would strip its id wrongly elsewhere.
     const liveIds = () => new Set((D.work?.sessions || [])
-      .filter((s) => (s.tool === 'workbuddy' || !s.tool) && String(s.id || '').startsWith('workbuddy:'))
+      .filter((s) => (s.tool === 'workbuddy' || !s.tool) && /^(workbuddy|workbuddy-ai):/.test(String(s.id || '')))
       .map((s) => s.id));
     // One paint for the fold: rows in server order minus the ones currently live, then at
     // most one trailing control (Load more when a page follows, Retry after a failure, an
@@ -1498,8 +1500,8 @@ W.sessions = {
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
-    const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : '◎';
-    const toolTitle = (tool) => tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
+    const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : '◎';
+    const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
@@ -1647,9 +1649,11 @@ W.sessions = {
       const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
       const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
-      // the session id carries the "workbuddy:" prefix; the agent wants the bare id, which is
-      // the transcript's file name. Nothing else from the row is sent.
-      const sid = (s.id || '').startsWith('workbuddy:') ? s.id.slice('workbuddy:'.length) : (s.id || '');
+      // The row's id is sent as it is, edition prefix included
+      // ("workbuddy:" or "workbuddy-ai:"): the agent strips the prefix it
+      // recognizes and reads that edition's files, so a Global chat's usage
+      // comes from the Global edition's transcript. Nothing else from the row is sent.
+      const sid = s.id || '';
       let data = null;
       let gone = false;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),

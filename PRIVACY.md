@@ -390,6 +390,18 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   starts with or a web host; never the full command, file contents or tool results. Only a session the monitor shows
   can be opened, from the folder it was found in. That text is held in memory for at most a minute after the last
   request and is never written to disk. Turning a setting off stops the read and forgets what was read.
+- **GitHub Copilot sessions** (off by default; **Settings › General › GitHub Copilot sessions**): while **Show GitHub
+  Copilot sessions on this computer** is on, the agent reads `~/.copilot/data.db` and `~/.copilot/session-store.db`
+  (`%USERPROFILE%\.copilot` on Windows, `~/.copilot` on Linux and macOS). While **Watch GitHub Copilot sessions in
+  running WSL distributions** is on (Windows only, independent of the host switch), it reads the same files in the homes
+  of the running WSL distributions' default users, asking `wsl.exe --list --running` right before each read; a stopped
+  distribution is never started. Only session metadata (id, project/workspace names or working folder, model, status,
+  times, token totals and context usage) is selected for the AI sessions widget. `activity_items.preview`, prompts,
+  replies and tool arguments are never selected, and Copilot's `config.json` is not read. Titles are read and sent
+  only while **Show GitHub Copilot session titles on the phone** is also on; with it off no title is kept or sent. When the databases cannot be opened directly,
+  the agent copies them and their SQLite sidecars to owner-only temporary files (a whole-file copy may contain other
+  data) and deletes them on a best-effort basis after reading. Nothing is sent anywhere but to the paired phone.
+  Turning both switches off stops the reads and forgets cached rows. Copilot quotas are a separate feature (above).
 - **Kiro quota** (off by default): Kiro is not in the default provider list, so nothing is read until you tick it in
   an AI quotas or CodexBar widget, a Clock's status line or a Quota ring. While an enabled page shows Kiro quotas, the
   agent reads, once a minute, the end of the Kiro IDE's own client log (`q-client.log`, under `%APPDATA%\Kiro\logs` on
@@ -640,6 +652,12 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   presses a key (moving between desktops or pages). While you gesture, the agent reads the Mac's Trackpad, `com.apple.dock`
   and `com.apple.symbolichotkeys` preferences (at most once every 2 seconds) to do what your own trackpad would do. Only
   the gesture settings are kept, in memory, and nothing is stored or sent.
+- **Device batteries** (Settings › General › Device batteries, Windows; the Corsair, AULA and AJAZZ, Logitech and VGN
+  switches, each off by default): with a switch on, the agent asks that device — or its USB receiver, the device on its
+  cable, or its 2.4 GHz dongle — for the battery level over USB on this computer. Nothing is sent over the network:
+  no request leaves the computer, and the only thing carried away is the level the widget shows, to paired phones as
+  every other panel value. A device that does not answer is asked again after a pause that grows from one to five
+  minutes (an AULA, AJAZZ or VGN mouse that is switched off), or not until it is plugged in again.
 - **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), MSI Afterburner's monitoring
   shared memory (read only, for the CPU temperature and power while LibreHardwareMonitor isn't running; PhoneBox has no
   switch of its own for it: it stops while Afterburner isn't running or LibreHardwareMonitor answers), a running Antigravity language server
@@ -681,13 +699,27 @@ When **Show WorkBuddy sessions** is on, the session-history reader also opens Wo
 `~/.workbuddy/workbuddy.db`, together with its `workbuddy.db-wal` write-ahead log when one is present (committed
 writes may live there). The agent opens it read-only with `query_only` set — it never writes, migrates or
 checkpoints the store. Only the `sessions` table's own fields are used: status, timestamps and identifiers to
-list past sessions, and the chat's title only while chat-title sharing is on. The live-status reader does not
-open this database; it uses status files and transcripts to tell whether a chat is still running. No prompt
+list past sessions, and the chat's title only while chat-title sharing is on. No prompt
 text or chat content is read from the database, and nothing from it is written to disk by PhoneBox.
+
+WorkBuddy has two editions (中国版 under `~/.workbuddy`, 国际版 under `~/.workbuddy-ai`), and everything
+above is read per edition from that edition's own folders; the paths here name the 中国版's. On a machine
+with only one edition installed, only that edition's folders are read, and nothing about the reading
+changes. When both editions' folders are there, the live-status reader of each edition also opens
+the *other* edition's `workbuddy.db` the same read-only way — one `SELECT id FROM sessions`, cached
+against the store's own stamp (a read that fails is tried again after ten seconds) — whether or not
+the two share one physical projects folder: the ids say which edition a transcript belongs to, so
+that when they do share one (a symlink layout) a chat filed in one edition is never listed as the
+other's chat. The ids are used only for that comparison and are not sent or written anywhere.
+The reader never opens the chat's own database for its content:
+status files and transcripts still tell whether a chat is running, and the transcript content
+rules above apply unchanged.
 
 WorkBuddy's **Always allow** is off by default (Settings › General › WorkBuddy › *Offer Always allow on the phone for
 requests that only read files on this computer*). With it on, the card of a request that only reads files here
-(reading, listing or searching them; never fetching or searching the web) gets a third button, and a tap on it is remembered on this computer in `~/.workbuddy/phonebox-always.json`: the workspace path, the
+(reading, listing or searching them; never fetching or searching the web) gets a third button, and a tap on it is remembered on this computer in `~/.workbuddy/phonebox-always.json` —
+one list for both editions, also when the request came from the 国际版, so a pair allowed from either edition's
+card is applied to requests from both: the workspace path, the
 tool name and when it was allowed, for at most 256 pairs, never what the request would read. The next request for the
 same tool in the same workspace is allowed without reaching the phone; the agent's log names the tool and the workspace
 folder. The list is shown under the switch, only on the settings page on this computer (the phone can neither read nor

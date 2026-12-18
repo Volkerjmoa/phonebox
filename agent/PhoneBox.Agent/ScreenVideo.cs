@@ -3,7 +3,7 @@ using System.Diagnostics;
 
 namespace PhoneBox.Agent;
 
-/// <summary>The screen as live H.264 in fragmented MP4 for a Camera widget's enlarged picture.</summary>
+/// <summary>The screen as live H.264 for a Camera widget's enlarged picture: FLV for the app's own player, fragmented MP4 for a WebView's.</summary>
 public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger<ScreenVideo> log)
 {
     public const int Fps = 30, MaxStreams = 2;
@@ -25,7 +25,8 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         var g = keyEvery.ToString(System.Globalization.CultureInfo.InvariantCulture);
         if (OperatingSystem.IsWindows())
         {
-            yield return ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-b:v", "8M", "-bf", "0", "-g", g];
+            // -delay 0: ffmpeg otherwise keeps two finished frames back
+            yield return ["-c:v", "h264_nvenc", "-preset", "p1", "-tune", "ull", "-zerolatency", "1", "-delay", "0", "-b:v", "8M", "-bf", "0", "-g", g];
             yield return ["-c:v", "h264_amf", "-usage", "ultralowlatency", "-quality", "speed", "-b:v", "8M", "-bf", "0", "-g", g];
             yield return ["-c:v", "h264_mf", "-hw_encoding", "1", "-scenario", "display_remoting", "-b:v", "8M", "-g", g];
         }
@@ -48,7 +49,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         return [.. args];
     }
 
-    internal static string[] Arguments(DisplayRect? area, int? output, string[] encoder, int level = 0)
+    internal static string[] Arguments(DisplayRect? area, int? output, string[] encoder, int level = 0, bool flv = false)
     {
         var (width, _, fps) = Levels[Math.Clamp(level, 0, Levels.Length - 1)];
         var f = fps.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -70,7 +71,9 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             string[] region = area is { } a ? ["-offset_x", N(a.X), "-offset_y", N(a.Y), "-video_size", $"{N(a.Width)}x{N(a.Height)}"] : [];
             input = ["-f", "gdigrab", "-framerate", f, .. region, "-i", "desktop"];
         }
-        return ["-hide_banner", "-loglevel", "error", "-nostdin", .. input, "-vf", filter, .. encoder, "-an", "-movflags", "empty_moov+default_base_moof+frag_every_frame", "-flush_packets", "1", "-f", "mp4", "pipe:1"];
+        // an MP4 fragment says how long its frame lasts, so each one waits for the next frame; FLV sends it at once
+        string[] container = flv ? ["-f", "flv"] : ["-movflags", "empty_moov+default_base_moof+frag_every_frame", "-f", "mp4"];
+        return ["-hide_banner", "-loglevel", "error", "-nostdin", .. input, "-vf", filter, .. encoder, "-an", "-flush_packets", "1", .. container, "pipe:1"];
     }
 
     private static string N(int v) => v.ToString(System.Globalization.CultureInfo.InvariantCulture);
@@ -132,7 +135,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
     /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it (<paramref name="stillAuthorized"/>:
     /// the phone itself was disconnected).</summary>
     public async Task Stream(HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route, int display, int level,
-        Func<bool> stillAuthorized, CancellationToken hungUp)
+        Func<bool> stillAuthorized, CancellationToken hungUp, bool flv = false)
     {
         using var stop = CancellationTokenSource.CreateLinkedTokenSource(hungUp);
         var viewer = new Viewer(deviceId, widgetKey, stop);
@@ -171,15 +174,15 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             // a display moved or unplugged ends the stream too: taps are read on the layout of now, the next stream shows it
             bool MayShow() => Allowed(deviceId, widgetKey, route).Status == 200 && stillAuthorized() && DisplayLayout.Area(display) == shown;
             DisplayLayout.Show(deviceId, display, shown ?? DisplayLayout.Area(0));
-            res.ContentType = "video/mp4";
+            res.ContentType = flv ? "video/x-flv" : "video/mp4";
             res.Headers.CacheControl = "no-store";
             res.Headers["X-Content-Type-Options"] = "nosniff";
             await res.StartAsync(ct);
             // Desktop Duplication can refuse a display it does list (another graphics card, a secure desktop): GDI then,
             // but never once the screen may no longer be shown
-            if (await Run(ffmpeg, Arguments(area, output, encoder, level), res, MayShow, ct) == Ran.Failed
+            if (await Run(ffmpeg, Arguments(area, output, encoder, level, flv), res, MayShow, ct) == Ran.Failed
                 && output is not null && !ct.IsCancellationRequested)
-                await Run(ffmpeg, Arguments(area, null, encoder, level), res, MayShow, ct);
+                await Run(ffmpeg, Arguments(area, null, encoder, level, flv), res, MayShow, ct);
         }
         catch (OperationCanceledException) when (!hungUp.IsCancellationRequested)
         {

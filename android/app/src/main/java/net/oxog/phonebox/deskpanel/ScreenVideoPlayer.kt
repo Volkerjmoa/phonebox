@@ -5,6 +5,7 @@ import android.media.MediaFormat
 import android.os.Build
 import android.view.Surface
 import java.io.DataInputStream
+import java.io.IOException
 import java.io.InputStream
 import java.nio.ByteBuffer
 import java.util.concurrent.CountDownLatch
@@ -31,7 +32,7 @@ internal class SurfaceTurn(@Volatile private var before: SurfaceTurn?) {
 }
 
 /**
- * The computer's screen from the agent's /api/camera/video (H.264 in fragmented MP4, one frame a fragment) decoded
+ * The computer's screen from the agent's /api/camera/video (H.264 in FLV, one frame a tag) decoded
  * straight onto a surface, each frame shown as soon as it is out: the WebView's own player kept every frame waiting
  * for a few hundred milliseconds.
  */
@@ -77,39 +78,27 @@ internal class ScreenVideoPlayer(
         try {
             val stream = DataInputStream(open()?.also { input = it } ?: return)
             if (stopped) return
-            var size = 0 to 0
+            val flv = Flv(stream)
             var lengthSize = 4
-            var timescale = 0L
             var best = Long.MAX_VALUE
             while (!stopped) {
-                var length = stream.readInt().toLong() and 0xffffffffL
-                val type = stream.readInt()
-                var header = 8L
-                if (length == 1L) { length = stream.readLong(); header = 16L }
-                val bodyLength = length - header
-                if (bodyLength < 0 || bodyLength > MAX_BOX) return
-                val body = ByteArray(bodyLength.toInt())
-                stream.readFully(body)
-                when (type) {
-                    MOOV -> {
-                        if (codec != null) return // a second stream header: not this player's stream any more
-                        val avc = Avc.read(body) ?: return
-                        size = avc.width to avc.height
-                        lengthSize = avc.lengthSize
-                        timescale = avc.timescale
+                when (val tag = flv.next()) {
+                    is Flv.Header -> {
+                        if (codec != null) continue // the same header again
+                        lengthSize = tag.lengthSize
                         if (!turn.await(2_000) || stopped) return
-                        codec = decoder(avc)
+                        codec = decoder(tag)
                         val c = codec
-                        drain = Thread({ drain(c, size) }, "screen-video-out").also { it.start() }
+                        drain = Thread({ drain(c, tag.width to tag.height) }, "screen-video-out").also { it.start() }
                     }
-                    MOOF -> if (timescale > 0) decodeTime(body)?.let { t ->
+                    is Flv.Frame -> {
                         // arrival against the frame's own time: the smallest gap is the link at its best, the rest is lag
-                        val gap = System.nanoTime() / 1_000_000 - t * 1000 / timescale
+                        val gap = System.nanoTime() / 1_000_000 - tag.timeMs
                         if (gap < best) best = gap
                         lagSum.addAndGet(gap - best)
                         lagCount.incrementAndGet()
+                        codec?.let { bytes.addAndGet(tag.data.size.toLong()); feed(it, tag.data, lengthSize) }
                     }
-                    MDAT -> codec?.let { bytes.addAndGet(body.size.toLong()); feed(it, body, lengthSize) }
                 }
             }
         } catch (_: Exception) {
@@ -125,7 +114,7 @@ internal class ScreenVideoPlayer(
         }
     }
 
-    private fun decoder(avc: Avc): MediaCodec {
+    private fun decoder(avc: Flv.Header): MediaCodec {
         val codec = MediaCodec.createDecoderByType(MIME)
         fun format(tuned: Boolean) = MediaFormat.createVideoFormat(MIME, avc.width, avc.height).apply {
             setByteBuffer("csd-0", ByteBuffer.wrap(START + avc.sps))
@@ -151,17 +140,17 @@ internal class ScreenVideoPlayer(
         return codec
     }
 
-    // length-prefixed NAL units (MP4) to start codes (what the decoder reads), all of one frame in one buffer
-    private fun feed(codec: MediaCodec, mdat: ByteArray, lengthSize: Int) {
-        val out = java.io.ByteArrayOutputStream(mdat.size + 16)
+    // length-prefixed NAL units (FLV) to start codes (what the decoder reads), all of one frame in one buffer
+    private fun feed(codec: MediaCodec, nals: ByteArray, lengthSize: Int) {
+        val out = java.io.ByteArrayOutputStream(nals.size + 16)
         var pos = 0
-        while (pos + lengthSize <= mdat.size) {
+        while (pos + lengthSize <= nals.size) {
             var n = 0
-            for (i in 0 until lengthSize) n = (n shl 8) or (mdat[pos + i].toInt() and 0xff)
+            for (i in 0 until lengthSize) n = (n shl 8) or (nals[pos + i].toInt() and 0xff)
             pos += lengthSize
-            if (n <= 0 || pos + n > mdat.size) break
+            if (n <= 0 || pos + n > nals.size) break
             out.write(START)
-            out.write(mdat, pos, n)
+            out.write(nals, pos, n)
             pos += n
         }
         val frame = out.toByteArray()
@@ -214,57 +203,78 @@ internal class ScreenVideoPlayer(
         }
     }
 
-    // 'tfdt': the fragment's decode time, in the track's timescale
-    private fun decodeTime(moof: ByteArray): Long? {
-        val at = Avc.find(moof, "tfdt") ?: return null
-        if (at + 16 > moof.size) return null
-        return if (moof[at + 4].toInt() == 1) Avc.u64(moof, at + 8) else Avc.u32(moof, at + 8)
+    private companion object {
+        const val MIME = "video/avc"
+        val START = byteArrayOf(0, 0, 0, 1)
     }
+}
 
-    private class Avc(val width: Int, val height: Int, val lengthSize: Int, val sps: ByteArray, val pps: ByteArray, val timescale: Long) {
-        companion object {
-            // 'avc1' holds the picture size, 'avcC' the SPS and PPS, 'mdhd' the timescale
-            fun read(moov: ByteArray): Avc? {
-                val media = find(moov, "mdhd") ?: return null
-                val timescale = if (moov[media + 4].toInt() == 1) u32(moov, media + 24) else u32(moov, media + 16)
-                val entry = find(moov, "avc1") ?: return null
-                val config = find(moov, "avcC") ?: return null
-                val width = u16(moov, entry + 4 + 24)
-                val height = u16(moov, entry + 4 + 26)
-                var p = config + 4
-                if (p + 6 > moov.size) return null
-                val lengthSize = (moov[p + 4].toInt() and 3) + 1
-                val spsCount = moov[p + 5].toInt() and 31
-                p += 6
-                if (spsCount < 1) return null
-                val spsLength = u16(moov, p)
-                val sps = moov.copyOfRange(p + 2, p + 2 + spsLength)
-                p += 2 + spsLength
-                for (i in 1 until spsCount) p += 2 + u16(moov, p)
-                if ((moov[p].toInt() and 0xff) < 1) return null
-                val ppsLength = u16(moov, p + 1)
-                val pps = moov.copyOfRange(p + 3, p + 3 + ppsLength)
-                return if (width > 0 && height > 0) Avc(width, height, lengthSize, sps, pps, timescale) else null
+/** The H.264 of an FLV stream: its header (picture size, SPS and PPS), then a frame a tag, as length-prefixed NAL units. */
+internal class Flv(private val stream: DataInputStream) {
+    sealed interface Tag
+    class Header(val width: Int, val height: Int, val lengthSize: Int, val sps: ByteArray, val pps: ByteArray) : Tag
+    class Frame(val timeMs: Long, val data: ByteArray) : Tag
+
+    private var started = false
+    private var width = 0
+    private var height = 0
+
+    /** Waits for the next header or frame; throws at the end of the stream, and on one that is not FLV with H.264. */
+    fun next(): Tag {
+        if (!started) {
+            if (stream.readInt() ushr 8 != SIGNATURE) throw IOException("not FLV")
+            stream.skipFully(9) // flags, header size, "size of the tag before": none
+            started = true
+        }
+        while (true) {
+            val type = stream.readUnsignedByte() and 0x1f
+            val size = stream.readUnsignedByte() shl 16 or stream.readUnsignedShort()
+            val low = stream.readUnsignedByte() shl 16 or stream.readUnsignedShort()
+            val time = stream.readUnsignedByte().toLong() shl 24 or low.toLong()
+            stream.skipFully(3) // stream id
+            val body = ByteArray(size)
+            stream.readFully(body)
+            stream.skipFully(4) // size of this tag
+            if (type == SCRIPT) {
+                width = number(body, "width") ?: width
+                height = number(body, "height") ?: height
             }
-
-            fun u16(b: ByteArray, at: Int) = ((b[at].toInt() and 0xff) shl 8) or (b[at + 1].toInt() and 0xff)
-            fun u32(b: ByteArray, at: Int) = (u16(b, at).toLong() shl 16) or u16(b, at + 2).toLong()
-            fun u64(b: ByteArray, at: Int) = (u32(b, at) shl 32) or u32(b, at + 4)
-
-            fun find(b: ByteArray, name: String): Int? {
-                val n = name.toByteArray()
-                for (i in 0..b.size - 4) if (b[i] == n[0] && b[i + 1] == n[1] && b[i + 2] == n[2] && b[i + 3] == n[3]) return i
-                return null
+            if (type != VIDEO || size <= 5) continue
+            if (body[0].toInt() and 0x0f != AVC) throw IOException("not H.264")
+            when (body[1].toInt()) {
+                0 -> return header(body)
+                1 -> return Frame(time, body.copyOfRange(5, size))
             }
         }
     }
 
+    // an AVCDecoderConfigurationRecord after the tag's 5 bytes
+    private fun header(b: ByteArray): Header {
+        if (width <= 0 || height <= 0) throw IOException("no picture size")
+        val lengthSize = (b[9].toInt() and 3) + 1
+        var p = 10
+        fun sets(count: Int) = List(count) {
+            val n = (b[p].toInt() and 0xff shl 8) or (b[p + 1].toInt() and 0xff)
+            b.copyOfRange(p + 2, p + 2 + n).also { p += 2 + n }
+        }
+        val sps = sets(b[p++].toInt() and 31).firstOrNull()
+        val pps = sets(b[p++].toInt() and 0xff).firstOrNull()
+        return Header(width, height, lengthSize, sps ?: throw IOException("no SPS"), pps ?: throw IOException("no PPS"))
+    }
+
+    // the script tag names each value: a two-byte length, the name, 0 for "number", then a double
+    private fun number(b: ByteArray, name: String): Int? {
+        val key = byteArrayOf(0, name.length.toByte()) + name.toByteArray() + 0
+        val at = (0..b.size - key.size - 8).firstOrNull { i -> key.indices.all { b[i + it] == key[it] } } ?: return null
+        return ByteBuffer.wrap(b, at + key.size, 8).double.toInt()
+    }
+
+    private fun DataInputStream.skipFully(n: Int) = readFully(ByteArray(n))
+
     private companion object {
-        const val MIME = "video/avc"
-        const val MOOV = 0x6d6f6f76 // "moov"
-        const val MDAT = 0x6d646174 // "mdat"
-        const val MOOF = 0x6d6f6f66 // "moof"
-        const val MAX_BOX = 16L shl 20
-        val START = byteArrayOf(0, 0, 0, 1)
+        const val SIGNATURE = 0x464c56 // "FLV"
+        const val SCRIPT = 18
+        const val VIDEO = 9
+        const val AVC = 7
     }
 }
