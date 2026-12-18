@@ -4,17 +4,17 @@ const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
 
-async function showLyrics(page, options, { display = {}, hw = '1', safe = false } = {}) {
+async function showLyrics(page, options, { display = {}, hw = '1', safe = false, size = { w: 12, h: 6 } } = {}) {
   await page.addInitScript(({ hw, safe }) => {
     try { localStorage.setItem('pb.hw', hw); } catch (_) { /* no storage */ }
     if (safe) document.addEventListener('DOMContentLoaded', () => document.documentElement.classList.add('safe-gfx'));
   }, { hw, safe });
   await page.goto('/panel/');
-  await page.evaluate(({ options, display }) => {
+  await page.evaluate(({ options, display, size }) => {
     const cfg = JSON.parse(localStorage.getItem('pb-demo-config') || 'null') || {};
     localStorage.setItem('pb-demo-config', JSON.stringify({ ...cfg, night: { enabled: false }, display: { ...(cfg.display || {}), ...display },
-      pages: [{ id: 'test', title: 'Test', icon: '', enabled: true, widgets: [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true, ...options } }] }] }));
-  }, { options, display });
+      pages: [{ id: 'test', title: 'Test', icon: '', enabled: true, widgets: [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: size.w, h: size.h, options: { lookup: true, ...options } }] }] }));
+  }, { options, display, size });
   await page.reload();
   await expect(page.locator('.w-lyrics')).toHaveClass(/timed/);
 }
@@ -313,5 +313,17 @@ test('a fill that was frozen while the widget was out of sight goes on with the 
   await page.evaluate(() => window.onAppPause(false));
   // back inside the same word: its fill starts again where the song is now, not where it was frozen
   await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && r.el > first.el + 100; }, { timeout: 4000, intervals: [30] }).toBe(true);
+});
+
+test('Vinyl lights the word that is being sung as well as the ones before it, and the record stays round in a narrow widget', async ({ page }) => {
+  await showLyrics(page, { style: 'vinyl' }, { size: { w: 4, h: 6 } });
+  const colour = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e && getComputedStyle(e).color; }, sel);
+  await expect(page.locator('.w-lyrics .st .vw.now')).toBeVisible();
+  expect(await colour('.w-lyrics .st .vw.now')).toBe('rgb(255, 255, 255)');
+  expect(await colour('.w-lyrics .st .vw.past')).toBe('rgb(255, 255, 255)');
+  expect(await colour('.w-lyrics .st .vw.next')).not.toBe('rgb(255, 255, 255)');
+  await expect(page.locator('.w-lyrics .st')).toHaveClass(/\btall\b/); // the narrow widget stacks the record above the words
+  const rec = await page.locator('.w-lyrics .vy-rec').boundingBox();
+  expect(Math.abs(rec.width - rec.height)).toBeLessThan(1.5);
 });
 

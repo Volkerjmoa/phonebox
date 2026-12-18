@@ -3075,7 +3075,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 /* a tall box (the widget sets .tall when it is higher than it is wide): the record above the words */
 .w-lyrics.staged .st.tall .vy { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 5cqh; text-align: center; }
 .w-lyrics.staged .st.tall .vy-words { align-items: center; }
-.w-lyrics.staged .st.tall .vy-rec { width: min(62cqw, 38cqh); }
+.w-lyrics.staged .st.tall .vy-rec { width: min(62cqw, 38cqh); height: min(62cqw, 38cqh); }
 /* ---------- Scroll ---------- */
 .w-lyrics.staged .sc { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 76%, transparent); }
 .w-lyrics.staged .sc-list { list-style: none; margin: 0 auto; padding: 0; width: min(920px, 94%); transition: transform .8s cubic-bezier(.2, .75, .15, 1); }
