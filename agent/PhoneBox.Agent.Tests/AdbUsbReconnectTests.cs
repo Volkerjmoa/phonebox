@@ -21,6 +21,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
     private string Running => Path.Combine(_dir, "running.txt");     // what /proc/<pid>/cmdline says; no file: not running
     private string Unplugged => Path.Combine(_dir, "unplugged");
     private string Received => Path.Combine(_dir, "received.txt");   // the script as it came in on standard input
+    private string Refused => Path.Combine(_dir, "refused");         // the phone refuses the script (adb exits with 1)
 
     private string FakeAdb(string serial = "FAKE1", int sdk = 34)
     {
@@ -42,6 +43,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
                 "if exist \"%~dp0running.txt\" type \"%~dp0running.txt\"",
                 "exit /b 0",
                 ":receive",
+                "if exist \"%~dp0refused\" exit /b 1",
                 "findstr \"^\" > \"%~dp0received.txt\"",
                 "exit /b 0", ""));
             return cmd;
@@ -57,7 +59,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
             $"  getprop) echo {sdk} ;;",
             "  pm) echo package:/data/app/base.apk ;;",
             "  'cat /'*) if [ -f \"$dir/running.txt\" ]; then cat \"$dir/running.txt\"; fi ;;",
-            "  'cat >'*) cat > \"$dir/received.txt\" ;;",
+            "  'cat >'*) if [ -f \"$dir/refused\" ]; then exit 1; fi; cat > \"$dir/received.txt\" ;;",
             "esac",
             "exit 0", ""));
         File.SetUnixFileMode(sh, (UnixFileMode)0b111_101_101);
@@ -113,6 +115,32 @@ public sealed class AdbUsbReconnectTests : IDisposable
         File.WriteAllText(Running, "sh\0/data/local/tmp/phonebox-usb.sh\0000000000000\0");
         using (var adb = new AdbReverse(Store(fake, on: true), NullLogger<AdbReverse>.Instance)) await Round(adb);
         Assert.Equal(1, Started);
+    }
+
+    [Fact]
+    public async Task AFailedStartIsTriedAgainAFewTimesThenAtTheNextConnection()
+    {
+        File.WriteAllText(Refused, "");
+        using var adb = new AdbReverse(Store(FakeAdb(), on: true), NullLogger<AdbReverse>.Instance);
+        for (var i = 0; i < AdbReverse.UsbScriptTries + 2; i++) await Round(adb);
+        Assert.Equal(AdbReverse.UsbScriptTries, Started); // each try reached the phone, then the agent waits
+
+        File.Delete(Refused);
+        File.WriteAllText(Unplugged, "");
+        await Round(adb);
+        File.Delete(Unplugged);
+        await Round(adb); // plugged in again: tried at once, and it works
+        await Round(adb);
+        Assert.Equal(AdbReverse.UsbScriptTries + 1, Started);
+    }
+
+    [Fact]
+    public async Task ThePhoneGetsNoScriptWhileTheAgentCannotNoteIt()
+    {
+        Directory.CreateDirectory(Path.Combine(_dir, "usb-reconnect.json")); // a folder in its place: it cannot be written
+        using var adb = new AdbReverse(Store(FakeAdb(), on: true), NullLogger<AdbReverse>.Instance);
+        for (var i = 0; i < AdbReverse.UsbScriptTries + 1; i++) await Round(adb);
+        Assert.Equal((AdbReverse.UsbScriptTries, 0), (Asked, Started)); // turning it off later could not find it
     }
 
     [Theory]
@@ -196,7 +224,14 @@ public sealed class AdbUsbReconnectTests : IDisposable
             "usb ") if [ $PORT = 1 ]; then printf 'port_manager={\n    usb_ports={\n        id=port0\n        power_role=%s\n            power_role=source\n' $ROLE; fi ;;
           esac
         }
-        cmd() { case $3 in acquire) HELD=$((HELD + 1)) ;; release) HELD=$((HELD - 1)) ;; esac; echo "held $HELD" >> "$PHONEBOX_DIR/calls"; }
+        am() {
+          case "$*" in
+            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold true") HELD=1 ;;
+            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false") HELD=0 ;;
+            *) HELD=wrong ;;
+          esac
+          echo "held $HELD at $T" >> "$PHONEBOX_DIR/calls"
+        }
         sleep() {
           T=$((T + $1))
           if [ $ASLEEP -gt 0 ] && [ $T -ge $ASLEEP ] && [ $T -lt $ON ]; then T=$((ON + 2)); fi
@@ -237,8 +272,12 @@ public sealed class AdbUsbReconnectTests : IDisposable
         Assert.Equal(replugs, calls.Count(c => c == "role source"));
         if (says is not null) Assert.Contains(says, said);
         Assert.Equal(calls.Contains("role sink"), phone.Contains("LAPTOP")); // a role the other side took is given back
-        var held = calls.Where(c => c.StartsWith("held", StringComparison.Ordinal)).ToArray();
-        if (held.Length > 0) Assert.Equal("held 0", held[^1]);               // the phone may sleep again
-        Assert.DoesNotContain("held 2", held);
+        // the app holds the wake lock: asked in the form its receiver takes, let go at the end, and asked again often
+        // enough while held that its one-minute timeout never ends it early
+        var held = calls.Where(c => c.StartsWith("held", StringComparison.Ordinal)).Select(c => c.Split(' ')).ToArray();
+        Assert.DoesNotContain(held, h => h[1] == "wrong");
+        if (held.Length > 0) Assert.Equal("0", held[^1][1]);
+        for (var i = 1; i < held.Length; i++)
+            if (held[i - 1][1] == "1") Assert.True(int.Parse(held[i][3]) - int.Parse(held[i - 1][3]) < 60, string.Join(' ', held[i]));
     }
 }

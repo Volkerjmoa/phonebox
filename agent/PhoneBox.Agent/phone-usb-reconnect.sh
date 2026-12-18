@@ -33,9 +33,19 @@ power() {
 role() { dumpsys usb 2>/dev/null | sed -n 's/^ *power_role=//p' | head -n 1; }
 
 # A phone that sleeps freezes this script. The processor is kept on while it decides or tries; the screen may go off.
+# adb's shell has no wake lock of its own ("cmd power" has none), so the PhoneBox app holds it (UsbWakeReceiver.kt).
+# It lets go by itself a minute after the last ask, so the script asks again every 30 seconds while it needs it.
+WAKE="am broadcast -f 32 -a net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold"
 held=0
-hold() { if [ $held = 0 ]; then cmd power set-wakelock acquire PARTIAL_WAKE_LOCK >/dev/null 2>&1; held=1; fi; }
-release() { if [ $held = 1 ]; then cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1; held=0; fi; }
+asked=0
+hold() {
+  if [ $held = 0 ] || [ $(($(seconds) - asked)) -ge 30 ]; then
+    $WAKE true >/dev/null 2>&1
+    held=1
+    asked=$(seconds)
+  fi
+}
+release() { if [ $held = 1 ]; then $WAKE false >/dev/null 2>&1; held=0; fi; }
 
 replug() {
   dumpsys usb set-port-roles "$port" source host >/dev/null 2>&1
@@ -49,6 +59,7 @@ replug() {
       tries=$MAX
     fi
     n=$((n + 1))
+    if [ $held = 1 ]; then hold; fi
     sleep 2
   done
   sleep 7 # powered again: without a computer it takes 5 seconds to look like a charger
@@ -57,7 +68,7 @@ replug() {
 old=$(cat "$PIDFILE" 2>/dev/null)
 if [ -n "$old" ] && [ "$old" != $$ ] && grep -q phonebox-usb.sh "/proc/$old/cmdline" 2>/dev/null; then
   kill "$old"
-  cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1 # in case it held one
+  $WAKE false >/dev/null 2>&1 # in case it held one
 fi
 trim
 port=$(dumpsys usb 2>/dev/null | sed -n '/usb_ports=/,$s/^ *id=\([A-Za-z0-9_-]*\)$/\1/p' | head -n 1)
@@ -76,6 +87,7 @@ while :; do
   before=$t
   now=$(power)
   if [ "$now" != "$last" ]; then log "power: $now"; fi
+  if [ $held = 1 ]; then hold; fi # still deciding or trying: ask again before it lets go
   case $now in
     usb)
       if [ "$last" != usb ]; then since=$t; hold; fi

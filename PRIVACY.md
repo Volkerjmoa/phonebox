@@ -209,7 +209,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Reconnect the phone when the computer starts** (Settings › Phone connection, off by default): the agent puts a script
   in `/data/local/tmp` on the phone and starts it over adb, with the rights adb has. It reads whether the phone is
   charging and from what, and can make the USB port detect its other side again; it connects to nothing. Its log there
-  holds times and those states. The agent notes the phone's serial number in `usb-reconnect.json` next to the config, to
+  holds times and those states. While it decides or tries, it asks the PhoneBox app to keep the processor on (a wake
+  lock that ends by itself a minute after the last ask; only adb's shell can ask for it). The agent notes the phone's serial number in `usb-reconnect.json` next to the config, to
   stop the script and delete its files when you turn the setting off (at the phone's next connection if it is away).
 - **ADB over Wi-Fi** (Settings › Phone connection › Wi-Fi ADB, Android 11 or later): the agent runs `adb pair` or
   `adb connect` with the IP address and port you enter (an address on your network or Tailscale; host names and internet

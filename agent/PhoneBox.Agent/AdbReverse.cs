@@ -1256,6 +1256,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         // down is skipped while the adb server silently re-applies its cached reverse rules.
         _seen.IntersectWith(devices);
         _usbScriptAsked.IntersectWith(devices); // plugged in again: the phone may have restarted without the script
+        foreach (var gone in _usbScriptFailed.Keys.Except(devices).ToList()) _usbScriptFailed.Remove(gone);
         usb?.Retain(devices);
         foreach (var d in ignored)
             if (await RemoveOwnedRuleAsync(adb, d, RememberedRule(d), ct)) ForgetRule(d);
