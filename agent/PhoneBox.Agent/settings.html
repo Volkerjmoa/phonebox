@@ -2470,7 +2470,10 @@ function widgetSummary(w) {
     case 'worldclock': return (o.zones || d.options[0]?.default || []).map((z) => z.split('=')[0]).join(' · ');
     case 'quotas': case 'codexbar': return (Array.isArray(o.providers) ? o.providers : sharedProviders()).join(' + ');
     case 'quotaring': {
-      const limits = [choice('limit'), ...(o.limit2 ? [choice('limit2')] : []), ...(o.limit3 ? [choice('limit3')] : [])].map((s) => s.split(' (')[0]);
+      // only the limits the chosen layout shows; the others stay saved for switching back (as in pc.js)
+      const layout = ['dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
+      const limits = [choice('limit'), ...(layout !== 'single' && o.limit2 ? [choice('limit2')] : []),
+        ...(layout !== 'single' && layout !== 'dual' && o.limit3 ? [choice('limit3')] : [])].map((s) => s.split(' (')[0]);
       return `${choice('provider')} · ${limits.join(' + ')}`;
     }
     case 'analog': return o.label || o.zone || '';

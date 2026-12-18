@@ -2554,9 +2554,10 @@ W.quotaring = {
     const prov = o.provider || 'claude';
     const layoutOpt = ['single', 'dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
     const idx1 = parseQuotaLimit(o.limit) ?? 0;
+    // a layout uses only its own limits; the others stay saved for switching back
     const indices = layoutOpt === 'single'
       ? [idx1]
-      : [idx1, parseQuotaLimit(o.limit2), parseQuotaLimit(o.limit3)].filter((v) => v != null);
+      : [idx1, parseQuotaLimit(o.limit2), layoutOpt === 'dual' ? null : parseQuotaLimit(o.limit3)].filter((v) => v != null);
     const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
     const paint = () => {
       const white = document.body.dataset.theme === 'white';
@@ -2624,6 +2625,11 @@ W.quotaring = {
         subs.appendChild(row);
       }
       box.replaceChildren(dial, label, subs);
+      // a limit name cut short gives way to the reset time; the dot already ties the line to its ring
+      for (const row of subs.children) {
+        const name = row.querySelector('.qr-lbl');
+        if (row.classList.contains('has-rst') && name.scrollWidth > name.clientWidth + 1) row.classList.add('no-lbl');
+      }
     };
 
     const renderBars = (p, items) => {

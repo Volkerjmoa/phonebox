@@ -101,6 +101,17 @@ test('dual layout renders two concentric rings with pace markers and fits at 2x2
   await checkNoClipping(oneLimit);
 });
 
+test('dual layout ignores a third limit kept from Bars and falls back to one ring', async ({ page }) => {
+  await openRing(page, [
+    { id: 'd3', type: 'quotaring', x: 0, y: 0, w: 3, h: 3, options: { provider: 'claude', layout: 'dual', limit: '0', limit2: '', limit3: '2' } },
+  ]);
+  const ring = page.locator('.w-quotaring').first();
+  await expect(ring).toHaveAttribute('data-layout', 'dual');
+  await expect(ring.locator('.qr-dual-dial')).toHaveCount(0);
+  await expect(ring.locator('.g-dial svg circle.fg')).toHaveCount(1);
+  await expect(ring.locator('.g-val')).toHaveText('34%');
+});
+
 test('bars layout renders up to three horizontal bars with reset times and pace markers and fits at 2x2', async ({ page }) => {
   await openRing(page, [
     { id: 'b1', type: 'quotaring', x: 0, y: 0, w: 6, h: 3, options: { provider: 'claude', layout: 'bars', limit: '0', limit2: '1', limit3: '2' } },
