@@ -390,8 +390,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   of the running WSL distributions' default users, asking `wsl.exe --list --running` right before each read; a stopped
   distribution is never started. Only session metadata (id, project/workspace names or working folder, model, status,
   times, token totals and context usage) is selected for the AI sessions widget. `activity_items.preview`, prompts,
-  replies and tool arguments are never selected. Titles are read and sent only while **Show GitHub Copilot session
-  titles on the phone** is also on; with it off no title is kept or sent. When the databases cannot be opened directly,
+  replies and tool arguments are never selected, and Copilot's `config.json` is not read. Titles are read and sent
+  only while **Show GitHub Copilot session titles on the phone** is also on; with it off no title is kept or sent. When the databases cannot be opened directly,
   the agent copies them and their SQLite sidecars to owner-only temporary files (a whole-file copy may contain other
   data) and deletes them on a best-effort basis after reading. Nothing is sent anywhere but to the paired phone.
   Turning both switches off stops the reads and forgets cached rows. Copilot quotas are a separate feature (above).
