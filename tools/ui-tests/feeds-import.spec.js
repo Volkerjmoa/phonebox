@@ -109,3 +109,22 @@ test('a feed moves up and down the list, and the buttons at the ends are off (#1
   expect(await names()).toEqual(['C', 'A', 'B']);
   expect(await page.evaluate(() => cfg.feeds.map((f) => f.name))).toEqual(['C', 'A', 'B']);
 });
+
+test('a feed moved to either end keeps the keyboard on its row, and Add is off at 30 feeds', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    const feeds = Array.from({ length: 30 }, (_, i) => ({ name: 'F' + i, url: `https://f${i}.example/rss`, category: '' }));
+    localStorage.setItem('pb-demo-config', JSON.stringify({ display: { language: 'en', theme: 'default' }, pages: [], feeds }));
+  });
+  await page.goto('/settings/#general');
+  const rows = page.locator('#feedList .feed-row');
+  await expect(rows).toHaveCount(30);
+  await expect(page.locator('#feedAdd')).toBeDisabled();
+  await rows.nth(1).getByRole('button', { name: 'Move up' }).click();
+  await expect(rows.nth(0).getByRole('button', { name: 'Move down' })).toBeFocused();
+  await rows.nth(28).getByRole('button', { name: 'Move down' }).click();
+  await expect(rows.nth(29).getByRole('button', { name: 'Move up' })).toBeFocused();
+  await rows.nth(0).getByRole('button', { name: 'Remove' }).click();
+  await expect(page.locator('#feedAdd')).toBeEnabled();
+});

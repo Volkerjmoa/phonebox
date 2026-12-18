@@ -6285,8 +6285,11 @@ function openFeedImportModal() {
   $('modal').hidden = false;
 }
 
+// the agent keeps at most this many (Config.cs): past it, Add is off, so a moved feed can't push a saved one out
+const FEEDS_MAX = 30;
 function renderFeeds() {
   cfg.feeds ??= [];
+  $('feedAdd').disabled = cfg.feeds.length >= FEEDS_MAX;
   $('feedList').replaceChildren(...cfg.feeds.map((f, i) => h('div', { class: 'cal-row feed-row' },
     h('input', { type: 'text', value: f.category || '', maxlength: '40', placeholder: t('s.feeds.categoryPlaceholder'), title: t('s.feeds.categoryTitle'), oninput: (e) => { f.category = e.target.value; changed(); } }),
     h('input', { type: 'text', value: f.name || '', maxlength: '60', placeholder: t('s.feeds.namePlaceholder'), title: t('s.feeds.nameTitle'), oninput: (e) => { f.name = e.target.value; changed(); } }),
@@ -6303,12 +6306,15 @@ function moveFeed(i, by) {
   if (j < 0 || j >= cfg.feeds.length) return;
   [cfg.feeds[i], cfg.feeds[j]] = [cfg.feeds[j], cfg.feeds[i]];
   renderFeeds(); changed();
-  // keep the keyboard on the button that moved, now on the row it moved to
-  const b = $('feedList').children[j]?.querySelectorAll('button')[by < 0 ? 0 : 1];
-  if (b && !b.disabled) b.focus();
+  // keep the keyboard on the button that moved, now on the row it moved to; at either end that button is off, so the
+  // other direction's takes it
+  const [up, down] = $('feedList').children[j]?.querySelectorAll('button') || [];
+  const b = by < 0 ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up);
+  b?.focus();
 }
 $('feedAdd').onclick = () => {
   cfg.feeds ??= [];
+  if (cfg.feeds.length >= FEEDS_MAX) return;
   cfg.feeds.push({ name: '', url: '', category: '' });
   renderFeeds(); changed();
 };
