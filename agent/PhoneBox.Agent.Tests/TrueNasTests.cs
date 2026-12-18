@@ -153,8 +153,8 @@ public sealed class TrueNasTests : IDisposable
             {
                 Servers = [
                     new() { Name = "NAS", Host = "192.168.1.85", Port = 343, Username = "phonebox" },
-                    new() { Name = "NAS", Host = "192.168.1.85", Port = 443, Username = "phonebox" },
-                    new() { Name = "NAS", Host = "192.168.1.85", Port = 343, Username = "root" },
+                    new() { Name = "NAS 2", Host = "192.168.1.85", Port = 443, Username = "phonebox" },
+                    new() { Name = "NAS 3", Host = "192.168.1.85", Port = 343, Username = "root" },
                 ],
             },
         };
@@ -185,6 +185,10 @@ public sealed class TrueNasTests : IDisposable
         Assert.False(TrueNasConfig.KeepApiKeys(renamed, stored));
         Assert.Null(renamed.TrueNas.Servers[0].ApiKey);
         Assert.Null(TrueNasConfig.ForTest(new TrueNasServer { Name = "C", Host = "192.168.1.10", Username = "pb" }, stored)!.ApiKey);
+        // B renamed onto A: two rows named A, so neither takes A's key
+        var onto = new AgentConfig { TrueNas = new() { Servers = [new() { Name = "A", Host = "192.168.1.10", Username = "pb" }, new() { Name = "a", Host = "192.168.1.10", Username = "pb" }] } };
+        Assert.False(TrueNasConfig.KeepApiKeys(onto, stored));
+        Assert.All(onto.TrueNas.Servers, s => Assert.Null(s.ApiKey));
         Assert.Equal("2-b", TrueNasConfig.ForTest(new TrueNasServer { Name = "B", Host = "192.168.1.10", Username = "pb" }, stored)!.ApiKey);
 
         // an error whose numbers are not numbers is still classified, never thrown

@@ -137,9 +137,12 @@ public sealed class TrueNasConfig
     internal static bool KeepApiKeys(AgentConfig? proposed, TrueNasConfig stored)
     {
         if (proposed?.TrueNas?.Servers is not { } servers) return false;
+        // a name that two proposed rows share (one renamed onto another) tells neither apart: neither gets a saved key
+        var twice = servers.Where(s => s is not null).GroupBy(s => (s.Name ?? "").Trim(), StringComparer.OrdinalIgnoreCase)
+            .Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet(StringComparer.OrdinalIgnoreCase);
         var kept = false;
         foreach (var s in servers)
-            if (s is { ApiKey: null } && Stored(s, stored)?.ApiKey is { } key) { s.ApiKey = key; kept = true; }
+            if (s is { ApiKey: null } && !twice.Contains((s.Name ?? "").Trim()) && Stored(s, stored)?.ApiKey is { } key) { s.ApiKey = key; kept = true; }
         return kept;
     }
 

@@ -5739,11 +5739,12 @@ function renderTrueNas() {
     const key = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', maxlength: 256, value: typeof p.apiKey === 'string' ? p.apiKey : '',
       placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
-    const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
+    const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
     const state = h('span', { class: 'hint truenas-state', role: 'status' });
     const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
     const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
-    const pin = (fingerprint) => { p.fingerprint = fingerprint; fp.textContent = fingerprint; changed(); };
+    // a new pin is an edit: the live state is the saved pin's until the next save (the test's message stays)
+    const pin = (fingerprint) => { p.fingerprint = fingerprint; fp.textContent = fingerprint; truenasEdited.add(p); changed(); };
     const runTest = async () => {
       truenasTested.set(p, Date.now());
       const run = ++testRun;

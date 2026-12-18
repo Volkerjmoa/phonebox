@@ -24,13 +24,19 @@ const pct = (used, total) => (used != null && total > 0 ? Math.max(0, Math.min(1
 const trouble = (p) => p.healthy === false || p.warning === true || (p.status && p.status !== 'ONLINE');
 const tone = (p) => (!trouble(p) ? 'ok' : p.status === 'DEGRADED' || p.warning ? 'warn' : 'err');
 
-/** A ring with the used share in its middle (numbers only: safe as markup). */
+/** A ring with the used share in its middle, built element by element. */
 function ring(value, cls) {
-  const r = 15.5, c = 2 * Math.PI * r, v = value ?? 0;
+  const NS = 'http://www.w3.org/2000/svg', r = 15.5, c = 2 * Math.PI * r, v = value ?? 0;
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 36 36');
+  for (const [part, dash] of [['tn-track', null], ['tn-fill', (c * v / 100).toFixed(2) + ' ' + c.toFixed(2)]]) {
+    const circle = document.createElementNS(NS, 'circle');
+    for (const [k, x] of [['cx', 18], ['cy', 18], ['r', r], ['class', part]]) circle.setAttribute(k, String(x));
+    if (dash) circle.setAttribute('stroke-dasharray', dash);
+    svg.append(circle);
+  }
   const el = h('div', 'tn-ring ' + cls);
-  el.innerHTML = `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="${r}" class="tn-track"/>`
-    + `<circle cx="18" cy="18" r="${r}" class="tn-fill" stroke-dasharray="${(c * v / 100).toFixed(2)} ${c.toFixed(2)}"/></svg>`;
-  el.append(h('b', null, value == null ? '—' : value + '%'));
+  el.append(svg, h('b', null, value == null ? '—' : value + '%'));
   return el;
 }
 
@@ -62,10 +68,10 @@ function overview(s) {
   if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind)));
   if (s.state !== 'connected' && !s.info) return h('div', 'kp-card tn-card', ...rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
-  const pools = s.pools || [];
+  // the boot pool counts too: a degraded boot disk needs a look as much as a data pool, also on a server with no other
+  const pools = [...(s.pools || []), ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])];
   if (pools.length) {
-    // the boot pool counts too: a degraded boot disk needs a look as much as a data pool
-    const bad = [...pools, ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])].filter(trouble);
+    const bad = pools.filter(trouble);
     const pill = h('div', 'tn-health ' + (bad.length ? (bad.some((p) => tone(p) === 'err') ? 'err' : 'warn') : 'ok'), h('span', 'mq-dot'),
       h('span', null, bad.length ? t('w.truenas.attention', { names: bad.map((p) => p.name).join(', ') }) : t('w.truenas.healthy')));
     rows.push(pill);
