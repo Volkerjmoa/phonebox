@@ -16,12 +16,17 @@ public sealed partial class AdbReverse
     private const string UsbScriptPath = "/data/local/tmp/phonebox-usb.sh";
     private const string UsbScriptPid = "/data/local/tmp/phonebox-usb.pid";
     private const string UsbScriptLog = "/data/local/tmp/phonebox-usb.log";
+    /// <summary>There while the script holds Android's own wake lock, with the boot it took it in (see the script).</summary>
+    private const string UsbScriptHeld = "/data/local/tmp/phonebox-usb.held";
     /// <summary>
-    /// Lets go of a wake lock a stopped script still held: the app's (UsbWakeReceiver.kt), and Android's own that the script
-    /// takes when the app is too old to answer. Run once the script has ended, so anything still held is left over.
+    /// Lets go of a wake lock the script $p still held when it ended (killed outright, or slower than the wait): the app's
+    /// (UsbWakeReceiver.kt, only this script asks it), and Android's own only if the script noted it took it in this boot
+    /// and has ended. That one is shared by every adb shell, so one the script did not take stays. No double quotes: the
+    /// tests' Windows stand-in for adb is a .cmd file.
     /// </summary>
     private const string UsbWakeRelease = "am broadcast -f 32 -a net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false >/dev/null 2>&1; "
-        + "cmd power set-wakelock list 2>/dev/null | grep -q held=true && cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1";
+        + $"if [ -f {UsbScriptHeld} ] && [ x$(cat {UsbScriptHeld}) = x$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) ] && ! grep -q phonebox-usb.sh /proc/$p/cmdline 2>/dev/null; "
+        + "then cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1; fi";
     /// <summary>Android 9: the first whose "dumpsys usb" names its USB-C ports the way the script reads them.</summary>
     internal const int UsbReconnectSdk = 28;
 
@@ -105,9 +110,12 @@ public sealed partial class AdbReverse
                 // file gone and ends by itself.
                 await Adb(adb, ["-s", d, "shell", $"p=$(cat {UsbScriptPid} 2>/dev/null); if grep -q phonebox-usb.sh /proc/$p/cmdline 2>/dev/null; "
                     + "then kill $p; i=0; while [ -d /proc/$p ] && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done; fi; "
-                    + $"{UsbWakeRelease}; rm -f {UsbScriptPath} {UsbScriptPath}.new {UsbScriptPid} {UsbScriptLog}"], ct);
+                    + $"{UsbWakeRelease}; rm -f {UsbScriptPath} {UsbScriptPath}.new {UsbScriptPid} {UsbScriptLog} {UsbScriptHeld}"], ct);
                 noted.Remove(d);
                 SaveUsbScripts();
+                // turned on again meanwhile: started again at once, not at the next connection
+                _usbScriptAsked.Remove(d);
+                _usbScriptFailed.Remove(d);
                 log.LogInformation("{Device}: stopped the script that reconnects USB", d);
             }
             catch (IOException) { } // tried again next round

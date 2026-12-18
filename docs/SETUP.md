@@ -523,9 +523,11 @@ Phone connection › Reconnect the phone when the computer starts** (off by defa
 The agent then keeps a small script on the phone, started over adb each time the phone connects on the cable. When a port
 looked like a computer for a few seconds and then like a charger, the script makes the phone detect it again, as a replug
 would, every 20 seconds or so for about 5 minutes; the screen may light up meanwhile. A wall charger, or a computer you
-switch off, does not set it off. After a restart of the phone the script is gone until the phone has connected once. It
-writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only). Tried on a Pixel 6 with
-Android 17.
+switch off, does not set it off. A port that only charges but answers like a computer for its first seconds does (some
+car ports, power banks, monitors and USB-A chargers): it refuses the swap, so nothing else changes, but the phone stops
+charging for a few seconds at each try, up to 15 times. After a restart of the phone the script is gone until the phone
+has connected once. It writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only).
+Tried on a Pixel 6 with Android 17.
 </details>
 
 <details><summary><b>The phone keeps dropping off USB.</b></summary>

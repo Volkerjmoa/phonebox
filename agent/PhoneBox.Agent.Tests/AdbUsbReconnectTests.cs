@@ -229,9 +229,29 @@ public sealed class AdbUsbReconnectTests : IDisposable
         Assert.Equal((1, 1), (Started, Stopped));
         // the files go last, whatever came before: a script this could not reach sees its file gone and ends by itself
         // (TheScriptEndsByItselfWhenItsFileIsGone)
-        Assert.EndsWith("; rm -f /data/local/tmp/phonebox-usb.sh /data/local/tmp/phonebox-usb.sh.new /data/local/tmp/phonebox-usb.pid /data/local/tmp/phonebox-usb.log",
+        Assert.EndsWith("; rm -f /data/local/tmp/phonebox-usb.sh /data/local/tmp/phonebox-usb.sh.new /data/local/tmp/phonebox-usb.pid /data/local/tmp/phonebox-usb.log /data/local/tmp/phonebox-usb.held",
             Calls("kill")[0].TrimEnd(' ', '"'));
         Assert.Empty(NotedPhones);
+        // Android's own wake lock is shared by every adb shell: let go only when the script noted it took it in this boot
+        Assert.Matches(@"if \[ -f /data/local/tmp/phonebox-usb\.held \] && \[ x\$\(cat /data/local/tmp/phonebox-usb\.held\) = x\$\(cat /proc/sys/kernel/random/boot_id 2>/dev/null\) \] && ! grep -q phonebox-usb\.sh /proc/\$p/cmdline 2>/dev/null; then cmd power set-wakelock release",
+            Calls("kill")[0]);
+    }
+
+    [Fact]
+    public async Task TurnedOnAgainWhileItWasStoppingItStartsAgainAtOnce()
+    {
+        var fake = FakeAdb();
+        var store = Store(fake, on: true);
+        using var adb = new AdbReverse(store, NullLogger<AdbReverse>.Instance);
+        await Round(adb);
+        // off when the round stops it, on again when the same round would start it
+        Assert.Null(store.Save(Settings(fake, on: false)));
+        Assert.True(await (Task<bool>)typeof(AdbReverse)
+            .GetMethod("StopUsbReconnectAsync", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!
+            .Invoke(adb, [fake, new[] { "FAKE1" }, CancellationToken.None])!);
+        Assert.Null(store.Save(Settings(fake, on: true)));
+        await Round(adb);
+        Assert.Equal((1, 2), (Stopped, Started)); // not only at the next connection
     }
 
     [Fact]
@@ -260,12 +280,13 @@ public sealed class AdbUsbReconnectTests : IDisposable
     /// <summary>
     /// A phone and its cable, on a clock that only "sleep" moves. ON: the port gets power. HOST: the computer answers from
     /// then on. GONE: it stops answering. OFF: the port loses power. WALL: a wall charger. LAPTOP: the other side takes the
-    /// role. ASLEEP: the phone was on a computer until then, and sleeps from then until just after ON. APP=0: a PhoneBox app
-    /// from before its wake receiver. CMDLOCK=0: an Android without "cmd power set-wakelock". REMOVED: the agent deletes the
-    /// script's file then. KILLED: the script is stopped then. END: the test is over.
+    /// role. REFUSE: Android refuses to give the role back that many times. ASLEEP: the phone was on a computer until then,
+    /// and sleeps from then until just after ON. APP=0: a PhoneBox app from before its wake receiver. IDLE=1: Android turns
+    /// the app's wake lock off (an app idle in the background). CMDLOCK=0: an Android without "cmd power set-wakelock".
+    /// REMOVED: the agent deletes the script's file then. KILLED: the script is stopped then. END: the test is over.
     /// </summary>
     private const string Phone = """
-        T=0; AT=$ON; LEFT=-1; ROLE=sink; HELD=0; CMDN=0
+        T=0; AT=$ON; LEFT=-1; ROLE=sink; APPHELD=0; CMDN=0
         echo "0.00 0" > "$PHONEBOX_UPTIME"
         plug() {
           if [ $T -lt $ASLEEP ]; then echo usb
@@ -280,19 +301,20 @@ public sealed class AdbUsbReconnectTests : IDisposable
             "battery ") case $(plug) in usb) echo "  USB powered: true" ;; ac) echo "  AC powered: true" ;; esac ;;
             "usb set-port-roles")
               echo "role $4" >> "$PHONEBOX_DIR/calls"
-              if [ "$4" = sink ]; then ROLE=sink; LEFT=$T; AT=$T
+              if [ "$4" = sink ]; then if [ $REFUSE -gt 0 ]; then REFUSE=$((REFUSE - 1)); else ROLE=sink; LEFT=$T; AT=$T; fi
               elif [ $LAPTOP = 1 ]; then ROLE=source
               else LEFT=$((T + 9)); AT=$LEFT; fi ;;
+            "power ") if [ $APP = 1 ]; then echo "  PARTIAL_WAKE_LOCK 'PhoneBox:usb-reconnect'$([ $IDLE = 1 ] && echo ' DISABLED') ACQ=-1s (uid=10234 pid=1)"; fi ;;
             "usb ") if [ $PORT = 1 ]; then printf 'port_manager={\n    usb_ports={\n        id=port0\n        power_role=%s\n            power_role=source\n' $ROLE; fi ;;
           esac
         }
         am() {
           case "$*" in
-            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold true") HELD=1 ;;
-            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false") HELD=0 ;;
-            *) HELD=wrong ;;
+            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold true") APPHELD=1 ;;
+            *"USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false") APPHELD=0 ;;
+            *) APPHELD=wrong ;;
           esac
-          if [ $APP = 1 ] || [ $HELD = wrong ]; then echo "lock app $HELD at $T" >> "$PHONEBOX_DIR/calls"; fi
+          if [ $APP = 1 ] || [ $APPHELD = wrong ]; then echo "lock app $APPHELD at $T" >> "$PHONEBOX_DIR/calls"; fi
           echo "Broadcasting: Intent { flg=0x20 }"
           echo "Broadcast completed: result=$APP"
         }
@@ -326,28 +348,35 @@ public sealed class AdbUsbReconnectTests : IDisposable
         var start = new ProcessStartInfo(shell);
         foreach (var a in new[] { "-c", "cd \"$TEST_DIR\" && . ./phone.sh && . ./phonebox-usb.sh" }) start.ArgumentList.Add(a); // RunAsync sets its own folder
         start.Environment["TEST_DIR"] = _dir.Replace('\\', '/');
-        foreach (var pair in ("HOST=9999 GONE=9999 OFF=9999 WALL=0 LAPTOP=0 ASLEEP=0 PORT=1 APP=1 CMDLOCK=1 REMOVED=99999 KILLED=99999 END=110 "
-            + "PHONEBOX_DIR=. PHONEBOX_UPTIME=./uptime " + phone).Split(' '))
+        File.WriteAllText(Path.Combine(_dir, "boot"), "boot1\n");
+        foreach (var pair in ("HOST=9999 GONE=9999 OFF=9999 WALL=0 LAPTOP=0 REFUSE=0 ASLEEP=0 PORT=1 APP=1 IDLE=0 CMDLOCK=1 REMOVED=99999 KILLED=99999 END=110 "
+            + "PHONEBOX_DIR=. PHONEBOX_UPTIME=./uptime PHONEBOX_BOOT=./boot " + phone).Split(' '))
             start.Environment[pair.Split('=')[0]] = pair.Split('=')[1];
         var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(100), CancellationToken.None);
         Assert.Equal((0, ""), (result.ExitCode, result.Error));
         var calls = File.Exists(Path.Combine(_dir, "calls")) ? File.ReadAllLines(Path.Combine(_dir, "calls")) : [];
 
         // The wake lock: asked in the form the app's receiver takes, and let go at the end. While the app holds it, asked
-        // again often enough that its one-minute timeout never ends it early. Android's own (an older app) is counted, so
-        // it is taken once and let go once.
+        // again often enough that its one-minute timeout never ends it early. Android's own (an older app, or an app whose
+        // lock Android turned off) is counted, so it is taken once and let go once, and noted while it is held.
         var locks = calls.Where(c => c.StartsWith("lock", StringComparison.Ordinal)).Select(c => c.Split(' ')).ToArray(); // lock <app|cmd> <1|0> at <T>
         Assert.DoesNotContain(locks, l => l[2] == "wrong");
-        var by = phone.Contains("APP=0") ? phone.Contains("CMDLOCK=0") ? "" : "cmd" : "app"; // who can hold it
-        Assert.All(locks, l => Assert.Equal(by, l[1]));
-        if (by != "" && calls.Contains("role source")) Assert.Contains(locks, l => l[2] == "1"); // held while it tried
-        if (locks.Length > 0) Assert.Equal("0", locks[^1][2]);
-        for (var i = 1; i < locks.Length; i++)
-            if (locks[i - 1][2] == "1")
-            {
-                if (by == "app") Assert.True(int.Parse(locks[i][4]) - int.Parse(locks[i - 1][4]) < 60, string.Join(' ', locks[i]));
-                else Assert.Equal("0", locks[i][2]);
-            }
+        var idle = phone.Contains("IDLE=1");
+        var by = phone.Contains("APP=0") || idle ? phone.Contains("CMDLOCK=0") ? "" : "cmd" : "app"; // who keeps it awake
+        if (!idle) Assert.All(locks, l => Assert.Equal(by, l[1])); // else the app is asked too, and let go
+        if (by != "" && calls.Contains("role source")) Assert.Contains(locks, l => l[1] == by && l[2] == "1"); // held while it tried
+        foreach (var holder in new[] { "app", "cmd" })
+        {
+            var mine = locks.Where(l => l[1] == holder).ToArray();
+            if (mine.Length > 0) Assert.Equal("0", mine[^1][2]);
+            for (var i = 1; i < mine.Length; i++)
+                if (mine[i - 1][2] == "1")
+                {
+                    if (holder == "cmd") Assert.Equal("0", mine[i][2]);
+                    else if (by == "app") Assert.True(int.Parse(mine[i][4]) - int.Parse(mine[i - 1][4]) < 60, string.Join(' ', mine[i]));
+                }
+        }
+        Assert.False(File.Exists(Path.Combine(_dir, "phonebox-usb.held"))); // let go: nothing noted any more
         return calls;
     }
 
@@ -365,6 +394,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
     [InlineData("ON=10 PORT=0", 0, "no USB-C port that can change its role")]
     [InlineData("ON=10 HOST=27 APP=0", 1, "computer found after 1 replug(s)")]  // an app from before its wake receiver
     [InlineData("ON=11 HOST=81 APP=0 CMDLOCK=0", 4, "no wake lock")]           // and an Android without its own: it still works
+    [InlineData("ON=10 HOST=27 IDLE=1", 1, "computer found after 1 replug(s)")] // the app's lock turned off: Android's own
     public async Task TheScriptReplugsOnlyAPortThatStoppedLookingLikeAComputer(string phone, int replugs, string? says)
     {
         if (await RunScript(phone) is not { } calls) return;
@@ -391,5 +421,56 @@ public sealed class AdbUsbReconnectTests : IDisposable
         if (await RunScript("ON=10 END=290 KILLED=21") is not { } calls) return;
         Assert.Equal(new[] { "role source", "stopped at 22", "role sink" }, calls.Where(c => !c.StartsWith("lock", StringComparison.Ordinal)));
         Assert.Contains("replug 1 of 15", ScriptLog); // replaced by a newer one: its log stays
+    }
+
+    [Fact]
+    public async Task ARoleAndroidKeepsIsAskedBackWithThePhoneAwakeUntilItIsBack()
+    {
+        // a laptop takes the role and Android refuses once to give it back: asked again, and the phone may not sleep
+        // meanwhile, or it would power the laptop until the cable is pulled
+        if (await RunScript("ON=10 LAPTOP=1 REFUSE=1") is not { } calls) return;
+        var asked = Enumerable.Range(0, calls.Length).Where(i => calls[i] == "role sink").ToArray();
+        Assert.Equal(2, asked.Length);
+        Assert.Contains(calls[..asked[0]], c => c.StartsWith("lock app 1", StringComparison.Ordinal));
+        Assert.DoesNotContain(calls[asked[0]..asked[^1]], c => c.StartsWith("lock app 0", StringComparison.Ordinal));
+        Assert.Contains("Android kept the other role", ScriptLog);
+        Assert.Contains("the port has its role back after 2 asks", ScriptLog);
+
+        // refused for longer than the app's lock lasts: it is asked again in time (RunScript), and the role stays asked for
+        File.Delete(Path.Combine(_dir, "calls"));
+        if (await RunScript("ON=10 LAPTOP=1 REFUSE=40 END=200") is not { } longer) return;
+        Assert.Equal(41, longer.Count(c => c == "role sink"));
+        Assert.Contains("the port has its role back after 41 asks", ScriptLog);
+    }
+
+    [Fact]
+    public async Task AScriptStoppedWhileAndroidKeepsTheRoleAsksForItAFewTimesBeforeItEnds()
+    {
+        if (await RunScript("ON=10 LAPTOP=1 REFUSE=99 KILLED=40 END=290") is not { } calls) return;
+        var stopped = Array.FindIndex(calls, c => c.StartsWith("stopped at", StringComparison.Ordinal));
+        Assert.Equal(4, calls[stopped..].Count(c => c == "role sink"));
+        Assert.Contains("stopped while the port still has the other role", ScriptLog);
+    }
+
+    [Fact]
+    public async Task TheLogStaysShortWhateverHappens()
+    {
+        // a port that keeps coming and going writes a line each time: the log is cut as it grows, not only at times
+        var log = Path.Combine(_dir, "phonebox-usb.log");
+        File.WriteAllLines(log, Enumerable.Repeat("12-18 20:00:00 power: usb", 299));
+        if (await RunScript("ON=0 END=290") is null) return;
+        Assert.InRange(File.ReadAllLines(log).Length, 1, 300);
+        Assert.Contains("no computer answered: waiting for the next plug", ScriptLog);
+    }
+
+    [Theory]
+    [InlineData(null, false)]     // none noted: one an adb shell took for itself stays held
+    [InlineData("boot1", true)]   // one the script took and could not let go (killed outright)
+    [InlineData("boot0", false)]  // noted before the phone restarted: that one is gone already
+    public async Task OnlyAWakeLockOfItsOwnIsLetGo(string? noted, bool letGo)
+    {
+        if (noted is not null) File.WriteAllText(Path.Combine(_dir, "phonebox-usb.held"), noted + "\n");
+        if (await RunScript("ON=10 HOST=27 APP=0") is not { } calls) return;
+        Assert.Equal(letGo ? "lock cmd 0" : "lock cmd 1", string.Join(' ', calls.First(c => c.StartsWith("lock", StringComparison.Ordinal)).Split(' ')[..3]));
     }
 }

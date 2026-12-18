@@ -10,8 +10,9 @@ import android.os.PowerManager
  * phone-usb-reconnect.sh). adb's shell cannot hold one itself, so the script asks here while it decides or tries, and
  * asks again every few seconds; "hold" false lets go. The lock also ends by itself [TIMEOUT_MS] after the last ask, so
  * a script that is stopped or killed cannot keep the phone awake. Only adb's shell can send this (the manifest asks the
- * sender for DUMP, which apps cannot get). The answer is [RESULT_DONE] ("am broadcast" prints result=1): an app from
- * before this receiver leaves it at 0, and the script then uses Android's own lock where there is one.
+ * sender for DUMP, which no ordinary app has). The answer is [RESULT_DONE] ("am broadcast" prints result=1): an app from
+ * before this receiver leaves it at 0, and the script then uses Android's own lock where there is one. It does the same
+ * when Android turns this lock off, as it does for an app idle in the background ("DISABLED" in dumpsys power).
  */
 class UsbWakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
