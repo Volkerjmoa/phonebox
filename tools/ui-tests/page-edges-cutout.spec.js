@@ -91,7 +91,7 @@ test('settings switch next to Page edge padding defaults off, previews, and pers
   await page.goto('/settings/#general');
   const editor = page.locator('#appearanceSettings');
   const toggle = editor.getByRole('checkbox', { name: 'Use the cutout strip', exact: true });
-  const toggleSwitch = editor.locator('label.switch', { has: toggle });
+  const toggleSwitch = editor.locator('label.switch:has(#pageEdgesCutout)');
   await expect(toggle).not.toBeChecked();
 
   // the switch hides its input behind a span, so the click lands on the label
