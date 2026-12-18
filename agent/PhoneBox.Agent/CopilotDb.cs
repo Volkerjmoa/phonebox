@@ -1,11 +1,15 @@
 using System.Globalization;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using Microsoft.Data.Sqlite;
 
 namespace PhoneBox.Agent;
 
 internal sealed record CopilotSessionData(string Id, string? Title, string? Cwd, string? Project, string? WorkspaceName, string? Model, long CreatedAtMs, long UpdatedAtMs, bool IsRunning, string? LastActivity, long? LastActivityAtMs, long? InputTokens, long? OutputTokens, long? ContextTokens, long? ContextLimit, bool Archived);
 
-internal sealed record CopilotSourceRead(IReadOnlyList<CopilotSessionData> Rows, bool Available);
+/// <param name="Changed">The source kept changing while it was copied, so no consistent snapshot was read; the
+/// caller may keep showing what it read last.</param>
+internal sealed record CopilotSourceRead(IReadOnlyList<CopilotSessionData> Rows, bool Available, bool Changed = false);
 
 internal static class CopilotDb
 {
@@ -15,34 +19,37 @@ internal static class CopilotDb
     internal static IReadOnlyList<CopilotSessionData> ReadStore(string dbPath, bool includeTitle)
         => ReadDirect(dbPath, includeTitle, true, false, out _);
 
-    /// <summary>Reads the app database directly, or through a consistent snapshot if the file is a locked WAL database.</summary>
-    internal static CopilotSourceRead ReadAppSource(string dbPath, string? tempRoot, bool includeTitle)
+    /// <summary>Reads the app database directly, or through a consistent snapshot if the file is a locked WAL database
+    /// or sits in a WSL home (<paramref name="remote"/>, or a UNC path).</summary>
+    internal static CopilotSourceRead ReadAppSource(string dbPath, string? tempRoot, bool includeTitle, bool remote = false)
     {
         if (!File.Exists(dbPath)) return new([], false);
+        // SQLite's locks do not hold across the WSL share, so a database there is only read from a copy
+        if (tempRoot is not null && (remote || IsUnc(dbPath))) return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: false, includeArchived: true, remote: true);
         var rows = ReadDirect(dbPath, includeTitle, false, true, out var ok);
         if (ok) return new(rows, true);
         if (tempRoot is null || !IsWal(dbPath)) return new([], false);
-        return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: false, includeArchived: true);
+        return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: false, includeArchived: true, remote: false);
     }
 
     /// <summary>Reads a session-store database directly, or from a snapshot when it lives on a WSL share or is a locked WAL database.</summary>
-    internal static CopilotSourceRead ReadStoreSource(string dbPath, string? tempRoot, bool includeTitle)
+    internal static CopilotSourceRead ReadStoreSource(string dbPath, string? tempRoot, bool includeTitle, bool remote = false)
     {
         if (!File.Exists(dbPath)) return new([], false);
-        if (tempRoot is not null && IsUnc(dbPath)) return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: true, includeArchived: false);
+        if (tempRoot is not null && (remote || IsUnc(dbPath))) return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: true, includeArchived: false, remote: true);
         var rows = ReadDirect(dbPath, includeTitle, true, false, out var ok);
         if (ok) return new(rows, true);
-        if (tempRoot is not null && IsWal(dbPath)) return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: true, includeArchived: false);
+        if (tempRoot is not null && IsWal(dbPath)) return ReadSnapshotSource(dbPath, tempRoot, includeTitle, store: true, includeArchived: false, remote: false);
         return new([], false);
     }
 
     internal static IReadOnlyList<CopilotSessionData> ReadStoreSnapshot(string sourceDbPath, string tempRoot, bool includeTitle)
-        => ReadSnapshotSource(sourceDbPath, tempRoot, includeTitle, store: true, includeArchived: false).Rows;
+        => ReadSnapshotSource(sourceDbPath, tempRoot, includeTitle, store: true, includeArchived: false, remote: IsUnc(sourceDbPath)).Rows;
 
-    private static CopilotSourceRead ReadSnapshotSource(string sourceDbPath, string tempRoot, bool includeTitle, bool store, bool includeArchived)
+    private static CopilotSourceRead ReadSnapshotSource(string sourceDbPath, string tempRoot, bool includeTitle, bool store, bool includeArchived, bool remote)
     {
-        var copy = Snapshot(sourceDbPath, tempRoot);
-        if (copy is null) return new([], false);
+        var copy = Snapshot(sourceDbPath, tempRoot, remote, out var changed);
+        if (copy is null) return new([], false, changed);
         try
         {
             using var conn = new SqliteConnection(ConnectionString(copy, SqliteOpenMode.ReadWrite));
@@ -59,40 +66,70 @@ internal static class CopilotDb
         finally { DeleteSnapshot(Path.GetDirectoryName(copy)!); }
     }
 
+    internal static string? Snapshot(string sourceDbPath, string tempRoot) => Snapshot(sourceDbPath, tempRoot, IsUnc(sourceDbPath), out _);
+
     /// <summary>
-    /// Copies a database to an owner-only temporary folder. A reachable database is copied with SQLite's online backup,
-    /// which gives a transactionally consistent view. A WAL database that cannot be opened directly (for example on a
-    /// WSL share) is copied with its sidecars only when the source files stay unchanged during the copy.
+    /// Copies a database to an owner-only temporary folder. A reachable local database is copied with SQLite's online
+    /// backup, which gives a transactionally consistent view. A database in a WSL home (<paramref name="remote"/>) skips
+    /// the backup: SQLite cannot lock across the share, so the attempt would only wait out its busy timeout. It, and a
+    /// local WAL database the backup cannot open, is copied whole with its sidecars, and the copy is used only when the
+    /// source files stayed unchanged during it (<paramref name="changed"/> says when they did not). A remote database
+    /// gets one pass per read, so a file that keeps changing costs one copy per refresh round rather than three.
     /// </summary>
-    internal static string? Snapshot(string sourceDbPath, string tempRoot)
+    /// <param name="afterCopy">Tests: runs after each raw copy pass, before the source is checked for changes.</param>
+    internal static string? Snapshot(string sourceDbPath, string tempRoot, bool remote, out bool changed, Action? afterCopy = null)
     {
+        changed = false;
         string? directory = null;
         try
         {
             if (!File.Exists(sourceDbPath)) return null;
             Directory.CreateDirectory(tempRoot);
             directory = Path.Combine(tempRoot, "pb-copilot-" + Guid.NewGuid().ToString("N"));
-            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
-            else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            CreatePrivateDirectory(directory);
             var copy = Path.Combine(directory, Path.GetFileName(sourceDbPath));
-            if (TrySqliteBackup(sourceDbPath, copy)) return copy;
-            if (!IsWal(sourceDbPath) && !IsUnc(sourceDbPath)) { DeleteSnapshot(directory); return null; }
-            for (var attempt = 0; ; attempt++)
+            if (!remote && TrySqliteBackup(sourceDbPath, copy)) return copy;
+            if (!remote && !IsWal(sourceDbPath)) { DeleteSnapshot(directory); return null; }
+            var attempts = remote ? 1 : 3;
+            for (var attempt = 0; attempt < attempts; attempt++)
             {
                 DeleteCopiedFiles(copy);
                 var before = FileStamps(sourceDbPath);
                 CopySnapshotFile(sourceDbPath, copy);
                 foreach (var suffix in new[] { "-wal", "-shm" })
                     if (File.Exists(sourceDbPath + suffix)) CopySnapshotFile(sourceDbPath + suffix, copy + suffix);
-                if (attempt < 2 && FileStamps(sourceDbPath) != before) continue;
-                return copy;
+                afterCopy?.Invoke();
+                if (FileStamps(sourceDbPath) == before) return copy;
             }
+            // every pass saw the source change under it: the copy may mix two states, so it is not read
+            changed = true;
+            DeleteSnapshot(directory);
+            return null;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException or SqliteException)
         {
             if (directory is not null) DeleteSnapshot(directory);
             return null;
         }
+    }
+
+    /// <summary>Creates the snapshot folder so only the current user can open it: 0700 on Unix, and on Windows an ACL
+    /// that grants the owner alone and is inherited by everything in it, SQLite's own journal files included.</summary>
+    private static void CreatePrivateDirectory(string directory)
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            return;
+        }
+        using var identity = WindowsIdentity.GetCurrent();
+        var owner = identity.User ?? throw new UnauthorizedAccessException();
+        var acl = new DirectorySecurity();
+        acl.SetOwner(owner);
+        acl.SetAccessRuleProtection(isProtected: true, preserveInheritance: false);
+        acl.AddAccessRule(new FileSystemAccessRule(owner, FileSystemRights.FullControl,
+            InheritanceFlags.ContainerInherit | InheritanceFlags.ObjectInherit, PropagationFlags.None, AccessControlType.Allow));
+        new DirectoryInfo(directory).Create(acl);
     }
 
     private static bool TrySqliteBackup(string source, string destination)

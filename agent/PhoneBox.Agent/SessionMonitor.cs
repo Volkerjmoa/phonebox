@@ -301,9 +301,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
-            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
+            // One `wsl.exe --list --running` query per round at most, asked only when a WSL read is due, and shared by
+            // the Copilot and the Claude Code/Cursor WSL reads that follow it.
+            var wslRunning = new Lazy<IReadOnlyList<WslHomes.Entry>>(() => WslHomes.Running());
+            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, () => wslRunning.Value, OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
             catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
-            try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
+            try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl, () => wslRunning.Value)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
             _pub = new(list, extraDirs);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);

@@ -118,4 +118,50 @@ public sealed class CopilotWslTests : IDisposable
         Assert.Equal(entries.Take(8), result);
         Assert.Equal(10, entries.Length);
     }
+
+    [Fact]
+    public void RemoteSnapshotSkipsTheBackupAndCopiesOnce()
+    {
+        using (OpenSource("CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('remote');")) { }
+        var passes = 0;
+        // a rollback-journal database is never raw-copied locally, so a copy here proves the backup was not used
+        var copy = CopilotDb.Snapshot(DbPath, TempRoot, remote: true, out var changed, () => passes++);
+        Assert.NotNull(copy);
+        Assert.False(changed);
+        Assert.Equal(1, passes);
+        Assert.Equal("remote", Assert.Single(CopilotDb.ReadStore(copy!, false)).Id);
+        Assert.Equal("remote", Assert.Single(CopilotDb.ReadStoreSource(DbPath, TempRoot, false, remote: true).Rows).Id);
+    }
+
+    [Fact]
+    public void SnapshotOfSourceThatChangesDuringEveryCopyIsRejected()
+    {
+        using var source = OpenSource("PRAGMA journal_mode=WAL; CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wal');");
+        var passes = 0;
+        void Touch()
+        {
+            passes++;
+            File.SetLastWriteTimeUtc(DbPath, DateTime.UtcNow.AddMinutes(passes));
+        }
+        Assert.Null(CopilotDb.Snapshot(DbPath, TempRoot, remote: true, out var changed, Touch));
+        Assert.True(changed);
+        Assert.Equal(1, passes);
+        Assert.Empty(Directory.GetDirectories(TempRoot));
+    }
+
+    [Fact]
+    public void SnapshotDirectoryIsOwnerOnlyOnWindows()
+    {
+        if (!OperatingSystem.IsWindows()) return;
+        using (OpenSource("CREATE TABLE sessions (id TEXT);")) { }
+        var copy = CopilotDb.Snapshot(DbPath, TempRoot);
+        Assert.NotNull(copy);
+        var acl = new DirectoryInfo(Path.GetDirectoryName(copy)!).GetAccessControl();
+        Assert.True(acl.AreAccessRulesProtected);
+        using var identity = System.Security.Principal.WindowsIdentity.GetCurrent();
+        var rules = acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier))
+            .Cast<System.Security.AccessControl.FileSystemAccessRule>().ToArray();
+        Assert.NotEmpty(rules);
+        foreach (var rule in rules) Assert.Equal(identity.User, rule.IdentityReference);
+    }
 }

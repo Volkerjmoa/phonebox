@@ -1485,8 +1485,10 @@ macOS). The separate **Watch GitHub Copilot sessions in running WSL distribution
 same files in the running distros' default users' homes; it works without the host switch, and a stopped distribution
 is never started. Turning a source off stops reading it and removes its rows on the next refresh. Prompts, replies,
 tool arguments and `activity_items.preview` are never selected, stored or sent. Titles are shared only while **Show
-GitHub Copilot session titles on the phone** is on (off by default). Copilot quotas are separate and configured with the
-other AI quota providers.
+GitHub Copilot session titles on the phone** is on (off by default). A database that is locked, or that sits in a WSL
+distribution (read every 20 seconds there), may be copied whole, with its SQLite sidecar files, into a private temporary
+folder that only your user can open; the copy is read there and the folder is deleted right after. Copilot quotas are
+separate and configured with the other AI quota providers.
 
 Kiro sessions (opt-in: **Settings › General › Kiro sessions**, off by default) show recent Kiro chats, from the IDE
 and the CLI alike, from `~/.kiro/sessions` (or `KIRO_HOME`): the workspace folder, the model, the status (working,
