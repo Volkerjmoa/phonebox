@@ -24,13 +24,18 @@ public static class WorkBuddyEditionDetector
     /// non-empty, or when a matching process is running (a process alone is weaker
     /// evidence and the caller may want to confirm the directory).
     /// </summary>
-    public static IReadOnlySet<WorkBuddyEdition> Detect(IConfigPathResolver? cn = null, IConfigPathResolver? ai = null)
+    /// <param name="cn">Optional CN resolver; defaults to the real home directory.</param>
+    /// <param name="ai">Optional AI resolver; defaults to the real home directory.</param>
+    /// <param name="checkProcesses">Whether to also check for running processes (default true).
+    /// Set to false in tests to avoid interference from a running WorkBuddy on the test machine.</param>
+    public static IReadOnlySet<WorkBuddyEdition> Detect(IConfigPathResolver? cn = null, IConfigPathResolver? ai = null,
+        bool checkProcesses = true)
     {
         var found = new HashSet<WorkBuddyEdition>();
         if (DirectoryNonEmpty(cn?.DataRoot ?? new CnConfigPathResolver().DataRoot)
-            || ProcessRunning(WorkBuddyEdition.Cn)) found.Add(WorkBuddyEdition.Cn);
+            || (checkProcesses && ProcessRunning(WorkBuddyEdition.Cn))) found.Add(WorkBuddyEdition.Cn);
         if (DirectoryNonEmpty(ai?.DataRoot ?? new AiConfigPathResolver().DataRoot)
-            || ProcessRunning(WorkBuddyEdition.Ai)) found.Add(WorkBuddyEdition.Ai);
+            || (checkProcesses && ProcessRunning(WorkBuddyEdition.Ai))) found.Add(WorkBuddyEdition.Ai);
         return found;
     }
 

@@ -383,7 +383,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     {
         var now = nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var alive = isAlive ?? Alive;
-        var prefix = resolver.Edition == WorkBuddyEdition.Ai ? WorkBuddySessionPrefixAi : WorkBuddySessionPrefix;
+        var prefix = resolver.Edition == WorkBuddyEdition.Ai ? "workbuddy-ai:" : "workbuddy:";
         // Both sources answer for the same chat — the status file's sessionId is the transcript's own name — so
         // a machine that has both (a CLI run on 5.11, the app on 5.12) gets one row and not two. The status file
         // is read first and wins: it carries a pid this computer can check, which the transcript cannot.

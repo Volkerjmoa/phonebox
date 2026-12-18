@@ -140,7 +140,7 @@ public static class WorkBuddyAlways
     {
         entries = all.Select(e => new
         {
-            key = e.Key, name = ClaudeHook.ProjectName(e.Path, resolver.DataRoot), path = e.Path, tool = e.Tool, allowedAt = e.AllowedAt,
+            key = e.Key, name = WorkBuddyNames.For(e.Path, resolver) ?? Path.GetFileName(e.Path.TrimEnd('\\', '/')), path = e.Path, tool = e.Tool, allowedAt = e.AllowedAt,
         }),
     } : null;
 
