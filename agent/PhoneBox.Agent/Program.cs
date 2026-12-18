@@ -1620,14 +1620,21 @@ app.MapDelete("/api/claude/hook", (ConfigStore cfg) => ClaudeHook.ConfigureAll(f
 // found:false; an unreadable one available:false; a bad id 400 — never a 500.
 app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
 {
-    var sid = id is { } raw && raw.StartsWith("workbuddy:", StringComparison.Ordinal)
-        ? raw["workbuddy:".Length..] : id;
+    // the row's id prefix names the edition to read under: workbuddy-ai: reads
+    // ~/.workbuddy-ai, workbuddy: (and a bare id, the older phone's shape) reads ~/.workbuddy
+    WorkBuddyEdition? edition = null;
+    if (id is { } raw)
+    {
+        if (raw.StartsWith("workbuddy-ai:", StringComparison.Ordinal)) { edition = WorkBuddyEdition.Global; id = raw["workbuddy-ai:".Length..]; }
+        else if (raw.StartsWith("workbuddy:", StringComparison.Ordinal)) { edition = WorkBuddyEdition.Cn; id = raw["workbuddy:".Length..]; }
+    }
+    var sid = id;
     if (sid is null || !WorkBuddyIds.Usable(sid))
         return Results.BadRequest(new { error = "invalid session id" });
     var settings = cfg.Get().WorkBuddy;
     // same two switches that gate the frame's whole-home usage: turning "show usage" off must
     // hide this task's usage too, not just the aggregate card.
-    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage);
+    var result = WorkBuddyTaskUsage.Read(sid, settings.Sessions && settings.ShowUsage, edition: edition);
     if (!result.Enabled) return Results.Json(new { enabled = false, available = false, found = false, usage = (object?)null });
     if (!result.Found || result.Usage is null)
         return Results.Json(new { enabled = true, available = result.Available, found = false, usage = (object?)null });
@@ -1647,29 +1654,48 @@ app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
     });
 });
 
-// Recent WorkBuddy chats for the phone's history fold-out, read read-only from ~/.workbuddy/workbuddy.db.
-// Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is on; while off the store is never
-// opened. A missing/old store degrades to available:false and a bad parameter to 400 — never a 500.
+// Recent WorkBuddy chats for the phone's history fold-out, read read-only from each edition's
+// own workbuddy.db. Off until Settings › General › WorkBuddy › "Show WorkBuddy sessions" is
+// on; while off the stores are never opened. A missing/old store degrades to available:false
+// and a bad parameter to 400 — never a 500.
 app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeId, ConfigStore cfg) =>
 {
     // Capture the cache generation before reading the Sessions setting, so a concurrent Forget()
     // between the setting read and WorkBuddyHistory.Read invalidates the in-flight result.
     var generation = WorkBuddyHistory.Generation;
     var settings = cfg.Get().WorkBuddy;
-    var result = WorkBuddyHistory.Read(
+    // Each edition's own store answers its chats: the CN store is read first (the edition a
+    // single-edition user has, whose shape this endpoint kept), the Global store beside it
+    // when it answers too. An unavailable store contributes no items rather than an error —
+    // a machine with only one edition installed sees exactly the old response.
+    var cn = WorkBuddyHistory.Read(
         window ?? "d30", beforeMs, beforeId,
         settings.Sessions, settings.ShareSessionTitles,
         capturedGeneration: generation);
-    if (result.BadParameter)
+    var gl = WorkBuddyHistory.Read(
+        window ?? "d30", beforeMs, beforeId,
+        settings.Sessions, settings.ShareSessionTitles,
+        capturedGeneration: generation, edition: WorkBuddyEdition.Global);
+    if (cn.BadParameter || gl.BadParameter)
         return Results.BadRequest(new { error = "invalid history parameters" });
+    var items = cn.Items.Concat(gl.Items)
+        .OrderByDescending(r => r.Since).ThenByDescending(r => r.Id)
+        .ToList();
+    var total = cn.Total + gl.Total;
+    // The cursor rides to whichever store the next page continues from: the last row this
+    // page carried is the bound both stores page under, and each store skips rows its own
+    // cursor already served.
+    var next = cn.Next is { } cnNext && gl.Next is { } glNext
+        ? (cn.LastSince >= gl.LastSince ? cnNext : glNext)
+        : cn.Next ?? gl.Next;
     return Results.Json(new
     {
-        enabled = result.Enabled,
-        available = result.Available,
-        now = result.Now,
-        total = result.Total,
-        items = result.Items.Select(r => new { id = r.Id, status = r.Status, since = r.Since, title = r.Title }),
-        next = result.Next,
+        enabled = cn.Enabled,
+        available = cn.Available || gl.Available,
+        now = cn.Now,
+        total,
+        items = items.Select(r => new { id = r.Id, status = r.Status, since = r.Since, title = r.Title }),
+        next,
     });
 });
 

@@ -25,6 +25,10 @@ public sealed record WorkBuddyHistoryResult(
     string? Next,
     bool BadParameter)
 {
+    /// <summary>The newest row's activity time, the bound a merged two-edition cursor pages under.
+    /// long.MinValue when the page carried no rows, so an empty store can never win the merge.</summary>
+    internal long LastSince => Items.Count > 0 ? Items.Max(r => r.Since) : long.MinValue;
+
     internal static WorkBuddyHistoryResult Disabled(long now) => new(false, false, now, 0, [], null, false);
     internal static WorkBuddyHistoryResult Unavailable(long now) => new(true, false, now, 0, [], null, false);
     internal static WorkBuddyHistoryResult Invalid(long now) => new(true, false, now, 0, [], null, true);
