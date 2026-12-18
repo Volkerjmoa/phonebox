@@ -1785,11 +1785,30 @@ public static class WorkFeed
             workbuddy = workbuddy is null ? null : new { installed = hookInstalled, approvals = workbuddy.PhoneApprovals, sessions = workbuddy.Sessions,
                 // how far the session row itself draws a chat's steps; the panel reads it from this frame
                 // Task usage is fetched on demand from /api/work/usage?id=, never read or sent per frame.
-                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant() },
+                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant(),
+                // which editions this machine runs, so the phone's badge and edition
+                // filter exist only on a machine with both installed (a single-edition
+                // user sees no new UI at all). Folder existence is the whole question:
+                // the same check the readers themselves gate on.
+                editions = Editions(homeDir) },
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
         };
+    }
+
+    /// <summary>The edition folders this machine runs, in a stable order (CN first, then the
+    /// Global one beside it). Checked by folder existence only — the same gate every reader
+    /// uses — so the answer costs two stat calls per work frame and a machine with one
+    /// edition answers a one-item list, which the phone reads as "no edition UI".</summary>
+    internal static IReadOnlyList<string> Editions(string? homeDir)
+    {
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var list = new List<string>(2);
+        foreach (var edition in new[] { WorkBuddyEdition.Cn, WorkBuddyEdition.Global })
+            if (Directory.Exists(Path.Combine(home, edition.Folder)))
+                list.Add(edition.Id);
+        return list;
     }
 
     /// <summary>
