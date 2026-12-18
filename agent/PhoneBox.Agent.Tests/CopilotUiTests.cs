@@ -67,4 +67,27 @@ public class CopilotUiTests
         Assert.False(config.Copilot.ShareSessionTitles);
         Assert.False(config.ShowCopilotQuota());
     }
+
+    [Fact]
+    public void SharedCopilotProviderSurvivesSaveAndReload()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "copilot-ui-" + Guid.NewGuid());
+        Directory.CreateDirectory(dir);
+        try
+        {
+            var path = Path.Combine(dir, "config.json");
+            File.WriteAllText(path, "{}");
+            var store = new ConfigStore(path);
+            Assert.Null(store.Save("""
+                {"codexBar":{"providers":["claude","copilot","copilot","unknown"]},
+                 "pages":[{"id":"p","title":"P","enabled":true,
+                   "widgets":[{"id":"w","type":"quotas","x":0,"y":0,"w":4,"h":4}]}]}
+                """));
+
+            var reloaded = new ConfigStore(path).Get();
+            Assert.Equal(new[] { "claude", "copilot" }, reloaded.CodexBar.Providers);
+            Assert.True(reloaded.ShowCopilotQuota());
+        }
+        finally { Directory.Delete(dir, true); }
+    }
 }

@@ -2220,8 +2220,8 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro").Distinct().ToArray();
+        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro, cb_copilot). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro" or "copilot").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
