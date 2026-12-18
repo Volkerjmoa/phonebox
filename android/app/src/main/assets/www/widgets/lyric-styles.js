@@ -80,8 +80,6 @@ export function createStage(look, env) {
         const tail = nx === undefined || side(nx) !== s2;
         let row = T.rows.get(i);
         if (!row) { row = h('div', 'th-row', h('div', 'th-in', h('div', 'th-b'))); T.rows.set(i, row); }
-        // the newest row goes last; one already there stays where it is (taking a row out and putting it back would play its entrance again)
-        if (row.parentNode !== T.list) T.list.append(row);
         row.className = 'th-row' + (s2 === 'r' ? ' r' : '');
         row.dataset.age = String(Math.min(age, 6));
         const b = row.firstChild.firstChild;
@@ -90,6 +88,14 @@ export function createStage(look, env) {
         if (live && !b.dataset.live) { b.replaceChildren(words(groupsOf(i), 'tw')); b.dataset.live = '1'; }
         else if (!live && (b.dataset.live || !b.firstChild)) { delete b.dataset.live; b.replaceChildren(...(l.text ? [l.text] : [dots()])); }
       });
+      // in lyric order: a row still there stays where it is (moving one would play its entrance again), a new one goes before the
+      // row that follows it, so after a seek back the sung line is still the last bubble
+      let after = null;
+      for (let k = shown.length - 1; k >= 0; k--) {
+        const row = T.rows.get(shown[k]);
+        if (row.parentNode !== T.list || row.nextSibling !== after) T.list.insertBefore(row, after);
+        after = row;
+      }
       return T.root;
     },
     // ---- Sing: one big line, each word filling with light as it is sung
