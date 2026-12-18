@@ -3070,7 +3070,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-lyrics.staged .vy-prev, .w-lyrics.staged .vy-next { margin: 0; min-height: 1.2em; font-size: calc(16px * var(--ls)); font-weight: 650; letter-spacing: -.02em; color: rgba(255, 255, 255, .24); text-wrap: balance; }
 .w-lyrics.staged .vy-prev { animation: ly-sgUp .6s cubic-bezier(.2, .8, .2, 1) both; }
 .w-lyrics.staged .vw { color: rgba(255, 255, 255, .2); }
-.w-lyrics.staged .vw.past { color: #fff; }
+.w-lyrics.staged .vw.past, .w-lyrics.staged .vw.now { color: #fff; }
 @keyframes ly-vySpin { to { transform: rotate(360deg); } }
 /* a tall box (the widget sets .tall when it is higher than it is wide): the record above the words */
 .w-lyrics.staged .st.tall .vy { grid-template-columns: 1fr; justify-items: center; align-content: center; gap: 5cqh; text-align: center; }
