@@ -41,7 +41,7 @@ public static class WorkBuddyChanges
     /// <paramref name="titles"/> decides whether the file names are carried: with it off the counts still answer, so
     /// the row reads "3 files · +127 −40" and simply has no list to open.</summary>
     public static WorkChangeSummary? Latest(string? sessionId, string? homeDir = null, bool titles = false,
-        WorkBuddyEdition edition = null!)
+        WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         if (string.IsNullOrWhiteSpace(sessionId)) return null;

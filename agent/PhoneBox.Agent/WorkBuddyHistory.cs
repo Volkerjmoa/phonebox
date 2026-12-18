@@ -85,7 +85,7 @@ public static class WorkBuddyHistory
     public static WorkBuddyHistoryResult Read(
         string? window, long? beforeMs, string? beforeId,
         bool enabled, bool titles, string? homeDir = null, long? nowMs = null,
-        long? capturedGeneration = null, WorkBuddyEdition edition = null!)
+        long? capturedGeneration = null, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var now = nowMs ?? Now();

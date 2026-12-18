@@ -17,8 +17,9 @@ public static class WorkBuddyNames
     private static IReadOnlyDictionary<string, string> _names = Empty;
 
     /// <summary>The display name of a WorkBuddy workspace, or null when WorkBuddy is not installed or has no name for it.</summary>
-    public static string? For(string? cwd, string? homeDir = null, WorkBuddyEdition edition = null!)
+    public static string? For(string? cwd, string? homeDir = null, WorkBuddyEdition? edition = null)
     {
+        edition ??= WorkBuddyEdition.Cn;
         if (string.IsNullOrWhiteSpace(cwd)) return null;
         return Load(homeDir, edition).TryGetValue(Normalize(cwd), out var name) && name.Length > 0 ? name : null;
     }
@@ -26,7 +27,7 @@ public static class WorkBuddyNames
     /// <summary>WorkBuddy keys its map with lowercase forward slashes, so every lookup and key goes through this.</summary>
     internal static string Normalize(string path) => path.Replace('\\', '/').TrimEnd('/').ToLowerInvariant();
 
-    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition edition = null!)
+    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -111,8 +112,9 @@ public static class WorkBuddyTitles
     /// already carries — the workspace path plays no part, so a chat in an unnamed workspace
     /// is named the same way as one in a named one.
     /// </summary>
-    public static string? For(string? sessionId, string? homeDir = null, WorkBuddyEdition edition = null!)
+    public static string? For(string? sessionId, string? homeDir = null, WorkBuddyEdition? edition = null)
     {
+        edition ??= WorkBuddyEdition.Cn;
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
         var map = Load(homeDir, edition);
         return map.TryGetValue(sessionId, out var title) && title.Length > 0 ? title : null;
@@ -131,8 +133,9 @@ public static class WorkBuddyTitles
     // the same reading the transcript tail uses: whitespace answers like no title at all
     private static string? NonEmpty(string? s) => string.IsNullOrWhiteSpace(s) ? null : s;
 
-    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition edition = null!)
+    private static IReadOnlyDictionary<string, string> Load(string? homeDir, WorkBuddyEdition? edition = null)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var file = SnapshotFile(homeDir, edition);
         var info = new FileInfo(file);
         // The path is part of the stamp: two homes can hold files of the same age and size, and
@@ -159,7 +162,7 @@ public static class WorkBuddyTitles
     /// folder holds one on this machine (checked 2026-12), and if several ever did, the newest
     /// written one is the app's current user — a stale copy is better than no copy.
     /// </summary>
-    private static string SnapshotFile(string? homeDir, WorkBuddyEdition edition = null!)
+    private static string SnapshotFile(string? homeDir, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -253,7 +256,8 @@ public static class WorkBuddyTasks
     private static readonly object Gate = new();
 
     // The team lookup runs on every state refresh, and a team's lead session never changes; the stamp makes a
-    // change on disk (a new team, an edited config) the only reason to walk ~/.workbuddy/teams again.
+    // change on disk (a new team, an edited config) the only reason to walk the edition's teams folder again.
+    // Keyed by that folder, not the home: two editions share a home and must never answer with each other's map.
     private static readonly Dictionary<string, (string Stamp, Dictionary<string, string> Map)> TeamCache = new();
 
     // WorkFeed.Build walks every chat's list every two seconds and a chat with a plan answers the same "3/7" each
@@ -276,7 +280,7 @@ public static class WorkBuddyTasks
     /// <paramref name="titles"/> decides whether the running step's subject is carried: with it off the counts are
     /// still read and returned, because "3/7" needs the files and names nothing.</summary>
     public static WorkBuddyProgress? For(string? sessionId, string? homeDir = null, bool titles = false, bool steps = false,
-        WorkBuddyEdition edition = null!)
+        WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
@@ -499,7 +503,7 @@ public static class WorkBuddyTasks
     }
 
     /// <summary>Which team each lead session belongs to, read from ~/.workbuddy/teams/&lt;name&gt;/config.json.</summary>
-    private static Dictionary<string, string> Teams(string home, WorkBuddyEdition edition = null!)
+    private static Dictionary<string, string> Teams(string home, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var root = Path.Combine(home, edition.Folder, "teams");
@@ -507,7 +511,10 @@ public static class WorkBuddyTasks
         var stamp = Stamp(root);
         lock (Gate)
         {
-            if (TeamCache.TryGetValue(home, out var hit) && hit.Stamp == stamp) return hit.Map;
+            // keyed by the edition's teams folder, as TaskCache is keyed by its folder: once two
+            // editions share a home, a key of the home alone would let one edition answer with the
+            // other's team map whenever the two stamps happened to match
+            if (TeamCache.TryGetValue(root, out var hit) && hit.Stamp == stamp) return hit.Map;
             var map = ReadTeams(root, out var settled, out var unread);
             // A config that could not be opened leaves its team out of this read, and a lock can clear without the
             // file's time or length moving, so a stamp written now would keep the chat without its tasks until
@@ -519,10 +526,10 @@ public static class WorkBuddyTasks
             // settled read: see ReadTeams.
             if (settled)
             {
-                TeamCache[home] = (stamp, map);
+                TeamCache[root] = (stamp, map);
                 return map;
             }
-            if (TeamCache.TryGetValue(home, out var known))
+            if (TeamCache.TryGetValue(root, out var known))
                 foreach (var (lead, team) in known.Map)
                     if (unread is null || unread.Contains(team)) map.TryAdd(lead, team);
             return map;

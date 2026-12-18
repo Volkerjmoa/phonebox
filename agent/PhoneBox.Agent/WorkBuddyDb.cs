@@ -35,7 +35,7 @@ internal static class WorkBuddyDb
 
     /// <summary>The absolute path of the edition's store for a home, or null when there is no home to look in.
     /// Cn is the default, so existing callers keep reading ~/.workbuddy unchanged.</summary>
-    internal static string? Path(string? homeDir, WorkBuddyEdition edition = null!)
+    internal static string? Path(string? homeDir, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
@@ -48,7 +48,7 @@ internal static class WorkBuddyDb
     /// reason code is deliberately a small set so no exception text travels with it.
     /// </summary>
     internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason,
-        WorkBuddyEdition edition = null!)
+        WorkBuddyEdition? edition = null)
     {
         reason = Unavailable.None;
         var path = Path(homeDir, edition);
@@ -145,7 +145,7 @@ internal static class WorkBuddyDb
     /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
     /// the WAL.
     /// </summary>
-    internal static string Stamp(string? homeDir, WorkBuddyEdition edition = null!)
+    internal static string Stamp(string? homeDir, WorkBuddyEdition? edition = null)
     {
         var path = Path(homeDir, edition);
         if (path is null) return "-";

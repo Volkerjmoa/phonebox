@@ -227,7 +227,7 @@ public static class WorkBuddyAlways
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static string? StorePath(string? homeDir, WorkBuddyEdition edition = null!)
+    private static string? StorePath(string? homeDir, WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);

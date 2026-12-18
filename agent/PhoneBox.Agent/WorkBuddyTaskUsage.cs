@@ -60,7 +60,7 @@ public static class WorkBuddyTaskUsage
     /// switch: while it is off the projects tree is not even touched — the "off means forgotten"
     /// privacy promise shared with the history and usage endpoints.</summary>
     public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null,
-        WorkBuddyEdition edition = null!)
+        WorkBuddyEdition? edition = null)
     {
         edition ??= WorkBuddyEdition.Cn;
         var today = day ?? Day();
