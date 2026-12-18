@@ -1608,8 +1608,10 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
+            <label class="check"><input type="checkbox" id="cb_copilot"> Copilot</label>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
+          <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
@@ -1833,6 +1835,7 @@ codex</pre>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
 <script src="../panel/locale-zz-disk-metric.js"></script>
+<script src="../panel/locale-zz-pc-battery.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
 <script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
@@ -1880,6 +1883,7 @@ codex</pre>
 <script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
+<script src="../panel/locale-zz-local-file-art.js"></script>
 <script src="../panel/locale-zz-discord-bar.js"></script>
 <script src="../panel/locale-zz-pet.js"></script>
 <script src="../panel/locale-zz-spotify.js"></script>
@@ -1901,6 +1905,7 @@ codex</pre>
 <script src="../panel/locale-zz-browser-panel.js"></script>
 <script src="../panel/locale-zz-plugins.js"></script>
 <script src="../panel/locale-zz-opencodego.js"></script>
+<script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
@@ -1923,7 +1928,9 @@ codex</pre>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
 <script src="../panel/locale-zz-screens-key.js"></script>
+<script src="../panel/locale-zz-lyric-styles.js"></script>
 <script src="../panel/locale-zz-packaged.js"></script>
+<script src="../panel/locale-zz-page-edges-cutout.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2365,7 +2372,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -6285,17 +6292,36 @@ function openFeedImportModal() {
   $('modal').hidden = false;
 }
 
+// the agent keeps at most this many (Config.cs): past it, Add is off, so a moved feed can't push a saved one out
+const FEEDS_MAX = 30;
 function renderFeeds() {
   cfg.feeds ??= [];
+  $('feedAdd').disabled = cfg.feeds.length >= FEEDS_MAX;
   $('feedList').replaceChildren(...cfg.feeds.map((f, i) => h('div', { class: 'cal-row feed-row' },
     h('input', { type: 'text', value: f.category || '', maxlength: '40', placeholder: t('s.feeds.categoryPlaceholder'), title: t('s.feeds.categoryTitle'), oninput: (e) => { f.category = e.target.value; changed(); } }),
     h('input', { type: 'text', value: f.name || '', maxlength: '60', placeholder: t('s.feeds.namePlaceholder'), title: t('s.feeds.nameTitle'), oninput: (e) => { f.name = e.target.value; changed(); } }),
     h('input', { type: 'text', class: 'cal-url', value: f.url || '', placeholder: t('s.feeds.urlPlaceholder'), spellcheck: 'false', title: t('s.feeds.urlTitle'),
       oninput: (e) => { f.url = e.target.value.trim(); changed(); } }),
-    h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove')))));
+    // ▲ ▼ move a feed next to the ones it belongs with (#1967); the widget still shows headlines newest first
+    h('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+      h('button', { class: 'btn sm', title: t('s.ha.up'), 'aria-label': t('s.ha.up'), disabled: i === 0, onclick: () => moveFeed(i, -1) }, '▲'),
+      h('button', { class: 'btn sm', title: t('s.ha.down'), 'aria-label': t('s.ha.down'), disabled: i === cfg.feeds.length - 1, onclick: () => moveFeed(i, 1) }, '▼'),
+      h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove'))))));
+}
+function moveFeed(i, by) {
+  const j = i + by;
+  if (j < 0 || j >= cfg.feeds.length) return;
+  [cfg.feeds[i], cfg.feeds[j]] = [cfg.feeds[j], cfg.feeds[i]];
+  renderFeeds(); changed();
+  // keep the keyboard on the button that moved, now on the row it moved to; at either end that button is off, so the
+  // other direction's takes it
+  const [up, down] = $('feedList').children[j]?.querySelectorAll('button') || [];
+  const b = by < 0 ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up);
+  b?.focus();
 }
 $('feedAdd').onclick = () => {
   cfg.feeds ??= [];
+  if (cfg.feeds.length >= FEEDS_MAX) return;
   cfg.feeds.push({ name: '', url: '', category: '' });
   renderFeeds(); changed();
 };
@@ -7961,6 +7987,25 @@ function appearanceEditor(owner, parents, label, widget = false) {
     if (!widget) numeric('gap', t('s.ap.gap'), 24, 8);
     numeric('padding', t('s.ap.padding'), 24, 12);
     if (!widget) numeric('pagePadding', t('s.ap.pagePadding'), 32, 14);
+    if (!widget && !parents().length) {
+      const cutout = h('input', {
+        type: 'checkbox',
+        id: 'pageEdgesCutout',
+        checked: cfg.display?.pageEdgesCutout === true,
+        'aria-labelledby': 'pageEdgesCutoutLabel',
+        'aria-describedby': 'pageEdgesCutoutHint',
+        onchange: e => {
+          cfg.display ??= {};
+          cfg.display.pageEdgesCutout = e.target.checked;
+          changed();
+        },
+      });
+      fields.push(h('div', { class: 'field' },
+        h('div', { class: 'row', style: { gap: '8px' } },
+          h('label', { class: 'switch' }, cutout, h('span')),
+          h('span', { id: 'pageEdgesCutoutLabel' }, t('s.display.pageEdgesCutout'))),
+        h('span', { class: 'hint', id: 'pageEdgesCutoutHint' }, t('s.display.pageEdgesCutoutHint'))));
+    }
     // A page's own album art tint (#1802): pages only. The global level is Display's, and a widget has no background.
     if (!widget && parents().length) {
       const levels = { off: t('s.artTint.off'), subtle: t('s.artTint.subtle'), vivid: t('s.artTint.vivid'), immersive: t('s.artTint.immersive') };

@@ -1862,15 +1862,19 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun wakePc(key: String, id: String): Boolean = ok(key) && link.wake(id)
 
-        /** "landscape" (default), "portrait" or "auto" (follow the phone). */
+        /**
+         * "landscape" (default), "portrait" or "auto" (follow the phone). The USER_ variants turn with the sensor only
+         * while the phone's own auto-rotate is on: a phone with rotation locked keeps its lock, and the setting is
+         * left as the owner set it (#1966).
+         */
         @JavascriptInterface
         fun setOrientation(key: String, mode: String) {
             if (!ok(key)) return
             runOnUiThread {
                 val want = when (mode) {
-                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-                    "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                    else -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+                    "portrait" -> ActivityInfo.SCREEN_ORIENTATION_USER_PORTRAIT
+                    "auto" -> ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+                    else -> ActivityInfo.SCREEN_ORIENTATION_USER_LANDSCAPE
                 }
                 if (requestedOrientation != want) requestedOrientation = want
             }

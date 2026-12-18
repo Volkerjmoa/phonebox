@@ -2202,6 +2202,14 @@ app.MapDelete("/api/settings/sound", (string kind, HttpRequest req, ConfigStore 
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("PhoneBox agent {Version} ready on http://127.0.0.1:{Port}, phone USB port {UsbPort} (config: {Path})",
         AppPaths.Version, Port, usb.Port, configPath));
+// --open-settings: the Linux package's launcher starts the agent with it, so a start from the applications menu opens the
+// settings page as a second launch does, once the agent listens (#1955). The systemd service does not pass it.
+if (args.Contains("--open-settings"))
+    app.Lifetime.ApplicationStarted.Register(() =>
+    {
+        try { FeedMonitor.OpenInBrowser(new Uri(endpoint.SettingsUrl)); }
+        catch (Exception e) { app.Logger.LogWarning("could not open the settings page: {Message}", e.Message); }
+    });
 // a second launch opens the installed agent's port; after a port change the AI agents' hooks still post to the old one:
 // move them (#682). A development agent does neither.
 if (!endpoint.FromArgument)
