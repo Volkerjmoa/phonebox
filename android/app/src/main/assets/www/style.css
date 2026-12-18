@@ -1450,8 +1450,8 @@ html.pb-native-video .cam-video { visibility: hidden !important; }
 .cam-big.cam-ctl.cam-keys-open .cam-img.cam-video, .cam-big.cam-ctl.cam-clip-open .cam-img.cam-video { height: calc(100% - 112px); }
 .cam-big.cam-ctl.cam-clip-open .cam-img { bottom: 112px; }
 /* Keys: the shortcut row above the key row */
-.cam-big.cam-ctl.cam-combos-open .cam-img { bottom: 160px; }
-.cam-big.cam-ctl.cam-combos-open .cam-img.cam-video { height: calc(100% - 160px); }
+.cam-big.cam-ctl.cam-combos-open .cam-img { bottom: var(--cam-tools, 160px); }
+.cam-big.cam-ctl.cam-combos-open .cam-img.cam-video { height: calc(100% - var(--cam-tools, 160px)); }
 .cam-aim { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; pointer-events: none;
   border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .35); z-index: 3; }
 .cam-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
@@ -1463,7 +1463,7 @@ html.pb-native-video .cam-video { visibility: hidden !important; }
 .cam-btn[hidden], .cam-keys[hidden] { display: none; }
 .cam-pad { position: absolute; right: 18px; bottom: 84px; display: flex; align-items: center; gap: 14px; touch-action: none; }
 .cam-big.cam-ctl.cam-keys-open .cam-pad { bottom: 132px; }
-.cam-big.cam-ctl.cam-combos-open .cam-pad { bottom: 180px; }
+.cam-big.cam-ctl.cam-combos-open .cam-pad { bottom: calc(var(--cam-tools, 160px) + 20px); }
 .cam-pad[hidden] { display: none; }
 .cam-pad-keys { display: flex; flex-direction: column; gap: 12px; }
 .cam-pad-btn { width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18); background: rgba(12, 15, 20, .72); color: var(--text); }

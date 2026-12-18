@@ -675,15 +675,22 @@ W.camera = {
       view.append(aimDot, field, pad, tools);
       addEventListener('resize', showAim);
       // a bar wider than the view shows its icons only (each keeps its label for screen readers), as on a phone held
-      // upright: a label squeezed onto two lines is harder to read than none. Buttons come and go (Fit, a second display)
+      // upright: a label squeezed onto two lines, or a bar running off the view, is harder to use than none. Then the
+      // rows' real height (they wrap on a narrow phone) keeps Keys' rows clear of the picture and the joystick.
+      // Buttons and rows come and go (Fit, a second display, Keys), and the view is measured once it is on the page.
       const fitBar = () => {
         view.classList.remove('cam-bar-icons');
-        if ([...bar.querySelectorAll('.cam-btn > span')].some((s) => s.offsetHeight > 26)) view.classList.add('cam-bar-icons');
+        const cs = getComputedStyle(tools);
+        const room = tools.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (bar.offsetWidth > room + 0.5 || bar.scrollWidth > bar.clientWidth + 0.5
+          || [...bar.querySelectorAll('.cam-btn > span')].some((s) => s.offsetHeight > 26))
+          view.classList.add('cam-bar-icons');
+        view.style.setProperty('--cam-tools', tools.offsetHeight + 'px');
       };
       const barWatch = new MutationObserver(fitBar);
-      barWatch.observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+      barWatch.observe(tools, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
       addEventListener('resize', fitBar);
-      fitBar();
+      requestAnimationFrame(fitBar);
 
       // Zoom: the picture scaled around the fingers that spread it, moved with them, and kept over its own spot
       const ZOOM_MAX = 5;
