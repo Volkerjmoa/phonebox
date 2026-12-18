@@ -77,7 +77,8 @@ internal static class CopilotDb
     /// gets one pass per read, so a file that keeps changing costs one copy per refresh round rather than three.
     /// </summary>
     /// <param name="afterCopy">Tests: runs after each raw copy pass, before the source is checked for changes.</param>
-    internal static string? Snapshot(string sourceDbPath, string tempRoot, bool remote, out bool changed, Action? afterCopy = null)
+    /// <param name="backup">Tests: false goes straight to the raw copy, as a locked local WAL database does.</param>
+    internal static string? Snapshot(string sourceDbPath, string tempRoot, bool remote, out bool changed, Action? afterCopy = null, bool backup = true)
     {
         changed = false;
         string? directory = null;
@@ -88,7 +89,7 @@ internal static class CopilotDb
             directory = Path.Combine(tempRoot, "pb-copilot-" + Guid.NewGuid().ToString("N"));
             CreatePrivateDirectory(directory);
             var copy = Path.Combine(directory, Path.GetFileName(sourceDbPath));
-            if (!remote && TrySqliteBackup(sourceDbPath, copy)) return copy;
+            if (!remote && backup && TrySqliteBackup(sourceDbPath, copy)) return copy;
             if (!remote && !IsWal(sourceDbPath)) { DeleteSnapshot(directory); return null; }
             var attempts = remote ? 1 : 3;
             for (var attempt = 0; attempt < attempts; attempt++)

@@ -80,9 +80,9 @@ internal static class CopilotSessions
                 _entries.Remove(path);
                 return result;
             }
-            var after = StampOf(path);
-            if (after == before) _entries[path] = new Entry(before, store, includeTitle, result.Rows);
-            else _entries.Remove(path);
+            // Kept under the stamp seen before the read: if the file moved during it, the next round reads again, and
+            // these rows are still there to show should that read find the file busy.
+            _entries[path] = new Entry(before, store, includeTitle, result.Rows);
             return result;
         }
 

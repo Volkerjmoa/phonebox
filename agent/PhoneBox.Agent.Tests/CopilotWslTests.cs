@@ -150,6 +150,30 @@ public sealed class CopilotWslTests : IDisposable
     }
 
     [Fact]
+    public void LocalRawCopyRetriesAndIsRejectedOnlyWhenTheLastPassChanged()
+    {
+        using var source = OpenSource("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wal');");
+        var passes = 0;
+        void TouchFirstTwo()
+        {
+            if (++passes <= 2) File.SetLastWriteTimeUtc(DbPath, DateTime.UtcNow.AddMinutes(passes));
+        }
+        var copy = CopilotDb.Snapshot(DbPath, TempRoot, remote: false, out var changed, TouchFirstTwo, backup: false);
+        Assert.NotNull(copy);
+        Assert.False(changed);
+        Assert.Equal(3, passes);
+        Assert.Equal("wal", Assert.Single(CopilotDb.ReadStore(copy!, false)).Id);
+        Directory.Delete(Path.GetDirectoryName(copy)!, true);
+
+        passes = 0;
+        void TouchAll() => File.SetLastWriteTimeUtc(DbPath, DateTime.UtcNow.AddMinutes(10 + ++passes));
+        Assert.Null(CopilotDb.Snapshot(DbPath, TempRoot, remote: false, out changed, TouchAll, backup: false));
+        Assert.True(changed);
+        Assert.Equal(3, passes);
+        Assert.Empty(Directory.GetDirectories(TempRoot));
+    }
+
+    [Fact]
     public void SnapshotDirectoryIsOwnerOnlyOnWindows()
     {
         if (!OperatingSystem.IsWindows()) return;

@@ -303,11 +303,15 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             var cfg = config?.Get();
             // One `wsl.exe --list --running` query per round at most, asked only when a WSL read is due, and shared by
             // the Copilot and the Claude Code/Cursor WSL reads that follow it.
+            // The quick Claude Code/Cursor reads go first, so they follow the query directly; the Copilot copies come after.
             var wslRunning = new Lazy<IReadOnlyList<WslHomes.Entry>>(() => WslHomes.Running());
-            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, () => wslRunning.Value, OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
-            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
-            try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl, () => wslRunning.Value)); }
+            IReadOnlyList<AgentSession> wslRows = [], copilotRows = [];
+            try { wslRows = ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl, () => wslRunning.Value); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
+            try { copilotRows = CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, () => wslRunning.Value, OperatingSystem.IsWindows(), cache: _copilotStoreCache); }
+            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
+            list.AddRange(copilotRows);
+            list.AddRange(wslRows);
             _pub = new(list, extraDirs);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             KiroTranscript.Trim(list.Where(s => s.Tool == "kiro").Select(s => s.Id["kiro:".Length..]), config?.Get().Kiro.ShareConversation ?? false);
