@@ -1473,6 +1473,17 @@ wrote for the session reaches the phone only when **Show Cline session titles on
 question is never used for the row, so a session without a title of its own shows its short name (the working folder and
 a short id), and the working directory itself is shown only while a title is shared.
 
+GitHub Copilot sessions (opt-in: **Settings › General › GitHub Copilot sessions**, off by default) show recent
+GitHub Copilot app and CLI sessions in the AI sessions widget: the project or workspace folder, model, status
+(working, waiting for an answer, idle), token totals, context usage and times. The host switch reads
+`~/.copilot/data.db` and `~/.copilot/session-store.db` (`%USERPROFILE%\.copilot` on Windows, `~/.copilot` on Linux and
+macOS). The separate **Watch GitHub Copilot sessions in running WSL distributions** switch (Windows only) reads the
+same files in the running distros' default users' homes; it works without the host switch, and a stopped distribution
+is never started. Turning a source off stops reading it and removes its rows on the next refresh. Prompts, replies,
+tool arguments and `activity_items.preview` are never selected, stored or sent. Titles are shared only while **Show
+GitHub Copilot session titles on the phone** is on (off by default). Copilot quotas are separate and configured with the
+other AI quota providers.
+
 Kiro sessions (opt-in: **Settings › General › Kiro sessions**, off by default) show recent Kiro chats, from the IDE
 and the CLI alike, from `~/.kiro/sessions` (or `KIRO_HOME`): the workspace folder, the model, the status (working,
 waiting for an approval, idle), the times, the credits the session used and how full its context is. Only a session a
