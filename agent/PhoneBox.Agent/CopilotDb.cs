@@ -1,0 +1,108 @@
+using System.Globalization;
+using Microsoft.Data.Sqlite;
+
+namespace PhoneBox.Agent;
+
+internal sealed record CopilotSessionData(string Id, string? Title, string? Cwd, string? Project, string? WorkspaceName, string? Model, long CreatedAtMs, long UpdatedAtMs, bool IsRunning, string? LastActivity, long? LastActivityAtMs, long? InputTokens, long? OutputTokens, long? ContextTokens, long? ContextLimit, bool Archived);
+
+internal static class CopilotDb
+{
+    internal static IReadOnlyList<CopilotSessionData> ReadApp(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, false);
+    internal static IReadOnlyList<CopilotSessionData> ReadStore(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, true);
+
+    internal static bool TableExists(SqliteConnection conn, string table)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT 1 FROM sqlite_master WHERE type='table' AND name=$table LIMIT 1";
+        cmd.Parameters.AddWithValue("$table", table);
+        return cmd.ExecuteScalar() is not null;
+    }
+
+    internal static IReadOnlySet<string> Columns(SqliteConnection conn, string table)
+    {
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "SELECT name FROM pragma_table_info($table)";
+        cmd.Parameters.AddWithValue("$table", table);
+        using var reader = cmd.ExecuteReader();
+        var columns = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        while (reader.Read()) columns.Add(reader.GetString(0));
+        return columns;
+    }
+
+    private static IReadOnlyList<CopilotSessionData> Read(string path, bool includeTitle, bool store)
+    {
+        if (!File.Exists(path)) return [];
+        try
+        {
+            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = path, Mode = SqliteOpenMode.ReadOnly, Cache = SqliteCacheMode.Private,
+                Pooling = false, DefaultTimeout = 2,
+            }.ToString());
+            conn.Open();
+            using (var readOnly = conn.CreateCommand())
+            {
+                readOnly.CommandText = "PRAGMA query_only = 1";
+                readOnly.ExecuteNonQuery();
+            }
+            if (!TableExists(conn, "sessions")) return [];
+            var sessions = Columns(conn, "sessions");
+            if (!sessions.Contains("id")) return [];
+            string Session(string name) => sessions.Contains(name) ? $"s.\"{name}\"" : "NULL";
+            var workspace = !store && TableExists(conn, "workspaces") ? Columns(conn, "workspaces") : new HashSet<string>();
+            var projects = !store && TableExists(conn, "projects") ? Columns(conn, "projects") : new HashSet<string>();
+            var activity = !store && TableExists(conn, "activity_items") ? Columns(conn, "activity_items") : new HashSet<string>();
+            var usage = store && TableExists(conn, "assistant_usage_events") ? Columns(conn, "assistant_usage_events") : new HashSet<string>();
+
+            string Workspace(string expression) => workspace.Contains("session_id")
+                ? $"(SELECT {expression} FROM workspaces w WHERE w.session_id=s.id LIMIT 1)" : "NULL";
+            var workspaceName = workspace.Contains("name") ? Workspace("w.name") : "NULL";
+            var workspacePath = workspace.Contains("source_path") ? Workspace("w.source_path") : "NULL";
+            var projectJoin = workspace.Contains("project_id") && projects.Contains("id");
+            string Project(string column) => projectJoin && projects.Contains(column)
+                ? Workspace($"(SELECT p.\"{column}\" FROM projects p WHERE p.id=w.project_id LIMIT 1)") : "NULL";
+            string Activity(string column) => activity.Contains("session_id") && activity.Contains(column)
+                ? $"(SELECT a.\"{column}\" FROM activity_items a WHERE a.session_id=s.id" +
+                  (activity.Contains("created_at") ? " ORDER BY julianday(a.created_at) DESC" : "") + " LIMIT 1)" : "NULL";
+            string UsageSum(string column) => usage.Contains("session_id") && usage.Contains(column)
+                ? $"(SELECT SUM(u.\"{column}\") FROM assistant_usage_events u WHERE u.session_id=s.id)" : "NULL";
+            var usageModel = usage.Contains("session_id") && usage.Contains("model")
+                ? "(SELECT u.model FROM assistant_usage_events u WHERE u.session_id=s.id AND u.model IS NOT NULL AND trim(u.model) <> ''" +
+                  (usage.Contains("created_at") ? " ORDER BY julianday(u.created_at) DESC" : "") + " LIMIT 1)" : "NULL";
+            var usageTime = usage.Contains("session_id") && usage.Contains("created_at")
+                ? "(SELECT u.created_at FROM assistant_usage_events u WHERE u.session_id=s.id ORDER BY julianday(u.created_at) DESC LIMIT 1)" : "NULL";
+            using var cmd = conn.CreateCommand();
+            cmd.CommandText = $"""
+                SELECT s.id, {(includeTitle ? Session(store ? "summary" : "title") : "NULL")},
+                    COALESCE({Session("cwd")}, {workspacePath}, {Project("main_repo_path")}),
+                    {Project("name")}, {workspaceName}, {(store ? usageModel : Session("model"))},
+                    {Session("created_at")}, {Session("updated_at")}, {Session("is_running")},
+                    {Activity("activity_type")}, {Activity("created_at")},
+                    {(store ? UsageSum("input_tokens") : Session("total_input_tokens"))},
+                    {(store ? UsageSum("output_tokens") : Session("total_output_tokens"))},
+                    {Session("context_current_tokens")}, {Session("context_input_token_limit")},
+                    {(store ? usageTime : "NULL")}
+                FROM sessions s {(sessions.Contains("archived_at") ? "WHERE s.archived_at IS NULL" : "")}
+                """;
+            using var r = cmd.ExecuteReader();
+            var rows = new List<CopilotSessionData>();
+            while (r.Read())
+            {
+                if (Text(r, 0) is not { Length: > 0 } id) continue;
+                var updated = Time(Text(r, 7)) ?? 0;
+                if (Time(Text(r, 15)) is { } usageUpdated) updated = Math.Max(updated, usageUpdated);
+                rows.Add(new CopilotSessionData(id, Text(r, 1), Text(r, 2), Text(r, 3), Text(r, 4), Text(r, 5),
+                    Time(Text(r, 6)) ?? 0, updated, Number(r, 8) == 1, Text(r, 9), Time(Text(r, 10)),
+                    Number(r, 11), Number(r, 12), Number(r, 13), Number(r, 14), false));
+            }
+            return rows;
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private static string? Text(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null : reader.GetValue(ordinal).ToString();
+    private static long? Number(SqliteDataReader reader, int ordinal) => reader.IsDBNull(ordinal) ? null
+        : long.TryParse(reader.GetValue(ordinal).ToString(), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : null;
+    private static long? Time(string? value) => DateTimeOffset.TryParse(value, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var date)
+        ? date.ToUnixTimeMilliseconds() : null;
+}
