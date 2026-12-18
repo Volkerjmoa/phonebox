@@ -142,7 +142,25 @@ test('Keys opens the key rows without the phone\'s keyboard: shortcuts, and a mo
   await expect(view.locator('textarea.cam-type')).toBeFocused();
   await view.getByRole('button', { name: 'Keyboard' }).click();
   await expect(view).not.toHaveClass(/cam-keys-open/);
+  // a closed row is hidden, so it is opened again to see that nothing is held any more
+  await view.getByRole('button', { name: 'Keys' }).click();
   await expect(shift).not.toHaveClass(/on|lock/);
+});
+
+test('the rows, the joystick and the picture keep clear of each other, also in a short view with Keys', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pb-cam-pad', '1'));
+  for (const [width, height] of [[640, 360], [360, 740]]) {
+    const view = await control(page, { width, height });
+    await view.getByRole('button', { name: 'Keys' }).click();
+    const box = await view.boundingBox(), tools = await view.locator('.cam-tools').boundingBox();
+    const pad = await view.locator('.cam-pad').boundingBox();
+    // the joystick is inside the view and above the rows, drawn smaller when it has to be
+    expect(pad.y).toBeGreaterThanOrEqual(box.y);
+    expect(pad.y + pad.height).toBeLessThanOrEqual(tools.y + 1);
+    // the picture's room ends where the rows begin
+    const bottom = await view.locator('.cam-img').first().evaluate((i) => parseFloat(getComputedStyle(i).bottom));
+    expect(Math.abs(bottom - tools.height)).toBeLessThanOrEqual(1);
+  }
 });
 
 test('two fingers spread zoom the picture, and Fit puts it back', async ({ page }) => {

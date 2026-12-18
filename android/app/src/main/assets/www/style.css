@@ -1437,8 +1437,8 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-hint svg { width: 14px; height: 14px; }
 .cam-big .cam-hint { display: none; }
 .cam-big.cam-ctl { cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
-.cam-big.cam-ctl .cam-img { bottom: 64px; height: auto; }
-.cam-big.cam-ctl.cam-keys-open .cam-img { bottom: 112px; }
+.cam-big.cam-ctl .cam-img { bottom: var(--cam-tools, 64px); height: auto; }
+.cam-big.cam-ctl.cam-keys-open .cam-img { bottom: var(--cam-tools, 112px); }
 .cam-big.cam-video-on .cam-img:not(.cam-video) { visibility: hidden; }
 /* the app decodes the screen onto a layer under the panel (screen-video.js): only the enlarged view stays, see-through */
 html.pb-native-video, html.pb-native-video body { background: transparent !important; }
@@ -1446,9 +1446,10 @@ html.pb-native-video body { visibility: hidden; }
 html.pb-native-video .cam-big { visibility: visible; background: transparent; }
 html.pb-native-video .cam-video { visibility: hidden !important; }
 /* with the app's decoder the element has no picture of its own to take a height from, and still marks the spot */
-.cam-big.cam-ctl .cam-img.cam-video { height: calc(100% - 64px); }
-.cam-big.cam-ctl.cam-keys-open .cam-img.cam-video, .cam-big.cam-ctl.cam-clip-open .cam-img.cam-video { height: calc(100% - 112px); }
-.cam-big.cam-ctl.cam-clip-open .cam-img { bottom: 112px; }
+/* --cam-tools: the bar's and rows' measured height (camera.js fitBar), the fixed values only until it is measured */
+.cam-big.cam-ctl .cam-img.cam-video { height: calc(100% - var(--cam-tools, 64px)); }
+.cam-big.cam-ctl.cam-keys-open .cam-img.cam-video, .cam-big.cam-ctl.cam-clip-open .cam-img.cam-video { height: calc(100% - var(--cam-tools, 112px)); }
+.cam-big.cam-ctl.cam-clip-open .cam-img { bottom: var(--cam-tools, 112px); }
 /* Keys: the shortcut row above the key row */
 .cam-big.cam-ctl.cam-combos-open .cam-img { bottom: var(--cam-tools, 160px); }
 .cam-big.cam-ctl.cam-combos-open .cam-img.cam-video { height: calc(100% - var(--cam-tools, 160px)); }
@@ -1461,8 +1462,9 @@ html.pb-native-video .cam-video { visibility: hidden !important; }
 .cam-btn svg { width: 18px; height: 18px; }
 .cam-btn.on, .cam-key.on { background: rgba(96, 165, 250, .22); border-color: rgba(96, 165, 250, .6); color: #bfdbfe; }
 .cam-btn[hidden], .cam-keys[hidden] { display: none; }
-.cam-pad { position: absolute; right: 18px; bottom: 84px; display: flex; align-items: center; gap: 14px; touch-action: none; }
-.cam-big.cam-ctl.cam-keys-open .cam-pad { bottom: 132px; }
+.cam-pad { position: absolute; right: 18px; bottom: calc(var(--cam-tools, 64px) + 20px); display: flex; align-items: center; gap: 14px; touch-action: none;
+  transform: scale(var(--cam-pad-scale, 1)); transform-origin: right bottom; }
+.cam-big.cam-ctl.cam-keys-open .cam-pad, .cam-big.cam-ctl.cam-clip-open .cam-pad { bottom: calc(var(--cam-tools, 112px) + 20px); }
 .cam-big.cam-ctl.cam-combos-open .cam-pad { bottom: calc(var(--cam-tools, 160px) + 20px); }
 .cam-pad[hidden] { display: none; }
 .cam-pad-keys { display: flex; flex-direction: column; gap: 12px; }

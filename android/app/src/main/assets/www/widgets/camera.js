@@ -539,7 +539,9 @@ W.camera = {
       };
       const tilt = (e) => {
         const r = stick.getBoundingClientRect();
-        let x = (e.clientX - r.left - r.width / 2) / REACH, y = (e.clientY - r.top - r.height / 2) / REACH;
+        // the pad can be drawn smaller in a short view (fitBar): the finger's reach shrinks with it
+        const reach = REACH * (r.width / (stick.offsetWidth || r.width));
+        let x = (e.clientX - r.left - r.width / 2) / reach, y = (e.clientY - r.top - r.height / 2) / reach;
         const d = Math.hypot(x, y);
         if (d > 1) { x /= d; y /= d; }
         lean = { x, y };
@@ -686,9 +688,15 @@ W.camera = {
           || [...bar.querySelectorAll('.cam-btn > span')].some((s) => s.offsetHeight > 26))
           view.classList.add('cam-bar-icons');
         view.style.setProperty('--cam-tools', tools.offsetHeight + 'px');
+        // the joystick sits 20px above the rows; in a short view (landscape with Keys) it is drawn smaller, never above
+        // the top of the view or over the rows
+        const above = view.clientHeight - tools.offsetHeight - 20 - 8;
+        view.style.setProperty('--cam-pad-scale', pad.hidden || !pad.offsetHeight ? '1'
+          : String(Math.max(0.5, Math.min(1, above / pad.offsetHeight))));
       };
       const barWatch = new MutationObserver(fitBar);
       barWatch.observe(tools, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+      barWatch.observe(pad, { attributes: true, attributeFilter: ['hidden'] });
       addEventListener('resize', fitBar);
       requestAnimationFrame(fitBar);
 
