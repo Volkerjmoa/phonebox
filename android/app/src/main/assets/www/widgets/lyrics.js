@@ -280,9 +280,14 @@ W.lyrics = {
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, stageFill = null, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let destroyed = false, lastPos = -1, seekSeenAt = null, jumped = false, posLostAt = 0, coverTimer = 0, songNow = '';
+    let destroyed = false, lastPos = -1, seekSeenAt = null, jumped = false, posLostAt = 0, coverTimer = 0, songNow = '', songAlbum = '', songDur = 0;
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
+    // the same recording: an album or length that was not known yet is filled in later, one that is known and differs is another recording (live, studio)
+    const sameRecording = (m) => {
+      const album = m.album || '', dur = Number(m.durMs) || 0;
+      return (!songAlbum || !album || songAlbum === album) && (!songDur || !dur || Math.abs(songDur - dur) < 3000);
+    };
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
     // a player that reports no timeline (no length) gives no position to follow
     const hasPosition = () => Number(media?.durMs) > 0;
@@ -546,8 +551,10 @@ W.lyrics = {
         const key = trackKey(media);
         if (key !== track) {
           // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
-          if (look !== 'list' && key && track && songKey(media) === songNow && result?.status === 'ok') { track = key; loadCover(); follow(); return; }
-          track = key; songNow = songKey(media);
+          if (look !== 'list' && key && track && songKey(media) === songNow && sameRecording(media) && result?.status === 'ok') {
+            track = key; songAlbum = media.album || songAlbum; songDur = Number(media.durMs) || songDur; loadCover(); follow(); return;
+          }
+          track = key; songNow = songKey(media); songAlbum = media?.album || ''; songDur = Number(media?.durMs) || 0;
           resetCover();
           loadCover();
           if (key) fetchFor(key); else { result = null; lines = []; paint(); }
