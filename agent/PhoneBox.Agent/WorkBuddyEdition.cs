@@ -15,4 +15,8 @@ public sealed record WorkBuddyEdition(string Id, string Folder, string IdPrefix)
 
     /// <summary>国际版 — data root ~/.workbuddy-ai.</summary>
     public static readonly WorkBuddyEdition Global = new("global", ".workbuddy-ai", "workbuddy-ai:");
+
+    /// <summary>The edition this one is not: the registry a shared-projects transcript
+    /// is checked against, and the cache slot that must not answer for this one.</summary>
+    public WorkBuddyEdition Other => ReferenceEquals(this, Cn) ? Global : Cn;
 }

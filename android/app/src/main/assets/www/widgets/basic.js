@@ -1649,11 +1649,11 @@ W.sessions = {
       const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
       const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
-      // the session id carries an edition prefix ("workbuddy:" or "workbuddy-ai:"); the
-      // agent wants the bare id, which is the transcript's file name. The regex strips
-      // whichever prefix the row carries, so a slice length can never mismatch. Nothing
-      // else from the row is sent.
-      const sid = (s.id || '').replace(/^workbuddy(?:-ai)?:/, '');
+      // The row's id is sent as it is, edition prefix included
+      // ("workbuddy:" or "workbuddy-ai:"): the agent strips the prefix it
+      // recognizes and reads that edition's files, so a Global chat's usage
+      // comes from the Global edition's transcript. Nothing else from the row is sent.
+      const sid = s.id || '';
       let data = null;
       let gone = false;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),

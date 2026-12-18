@@ -128,24 +128,128 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
     [Fact]
     public void PrefixSplitRoutesEachEdition()
     {
-        Assert.True(WorkFeed.TryStripWorkBuddyPrefix("workbuddy-ai:e4c6", null, out var glBare, out var gl));
+        Assert.True(WorkFeed.TryStripWorkBuddyPrefix("workbuddy-ai:e4c6", out var glBare, out var gl));
         Assert.Equal("e4c6", glBare);
         Assert.Equal(WorkBuddyEdition.Global, gl);
 
-        Assert.True(WorkFeed.TryStripWorkBuddyPrefix("workbuddy:0f1e", null, out var cnBare, out var cn));
+        Assert.True(WorkFeed.TryStripWorkBuddyPrefix("workbuddy:0f1e", out var cnBare, out var cn));
         Assert.Equal("0f1e", cnBare);
         Assert.Equal(WorkBuddyEdition.Cn, cn);
 
         // a bare id (the shape the phone used before prefixes existed) is not a row
         // this feed routes: the session-list steps and changes never carried one, and the
         // usage endpoint keeps handling the bare shape on its own
-        Assert.False(WorkFeed.TryStripWorkBuddyPrefix("85d0", null, out _, out _));
+        Assert.False(WorkFeed.TryStripWorkBuddyPrefix("85d0", out _, out _));
 
         // a bare "workbuddy" with nothing after the colon is not an id this feed carries
-        Assert.False(WorkFeed.TryStripWorkBuddyPrefix("workbuddy:", null, out _, out _));
+        Assert.False(WorkFeed.TryStripWorkBuddyPrefix("workbuddy:", out _, out _));
+    }
+
+    /// <summary>A machine with only one edition installed sees exactly what it saw before:
+    /// a chat whose store row lags behind its transcript is not hidden, because there is no
+    /// other edition to hand it to.</summary>
+    [Fact]
+    public void OneEditionMachineDoesNotFilterOnItsOwnDb()
+    {
+        // only the CN edition exists here; its own DB is not consulted (a lagging row
+        // must not hide the transcript), and the Global folder is not there at all
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        WriteTranscript(".workbuddy", "d-work-only-cn", id, _now - 30_000);
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("workbuddy:" + id, row.Id);
+    }
+
+    /// <summary>A corrupt Global store is "no registry", not "owns nothing": the CN read
+    /// keeps answering its transcripts, and the Global read stays unfiltered — a broken
+    /// store never empties the phone and never duplicates rows by blanking the filter.</summary>
+    [Fact]
+    public void ACorruptOtherStoreDoesNotHideTranscripts()
+    {
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-corrupt")).FullName;
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        WriteSharedTranscript(shared, id, _now - 30_000);
+        LinkAndShare(shared, ".workbuddy", ".workbuddy-ai");
+
+        // the Global root holds a store that is not a database at all
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy-ai"));
+        File.WriteAllText(Path.Combine(_home, ".workbuddy-ai", "workbuddy.db"), "this is not sqlite");
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+
+        var cnRow = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+        Assert.Equal("workbuddy:" + id, cnRow.Id);
+    }
+
+    /// <summary>A store without the sessions table is no registry either — the same
+    /// "do not filter" answer a corrupt store gives.</summary>
+    [Fact]
+    public void AStoreWithoutTheSessionsTableFiltersNothing()
+    {
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-notable")).FullName;
+        const string id = "85d02184-1234-5678-9abc-def012345678";
+        WriteSharedTranscript(shared, id, _now - 30_000);
+        LinkAndShare(shared, ".workbuddy", ".workbuddy-ai");
+
+        Directory.CreateDirectory(Path.Combine(_home, ".workbuddy-ai"));
+        using (var con = new Microsoft.Data.Sqlite.SqliteConnection(
+            "Data Source=" + Path.Combine(_home, ".workbuddy-ai", "workbuddy.db") + ";Pooling=false"))
+        {
+            con.Open();
+            using var cmd = con.CreateCommand();
+            cmd.CommandText = "CREATE TABLE other (id TEXT);";
+            cmd.ExecuteNonQuery();
+        }
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+
+        var glRow = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now, edition: WorkBuddyEdition.Global));
+        Assert.Equal("workbuddy-ai:" + id, glRow.Id);
+    }
+
+    /// <summary>The Global edition's own usage: the same bare id read through the Global
+    /// read answers from the Global projects tree, not the CN one.</summary>
+    [Fact]
+    public void UsageReadsTheEditionThePrefixNames()
+    {
+        // one transcript in each tree, same id, different credit records
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        WriteUsageTranscript(".workbuddy", id, credit: 1);
+        WriteUsageTranscript(".workbuddy-ai", id, credit: 7);
+        WorkBuddyTaskUsage.Forget();
+
+        var cn = WorkBuddyTaskUsage.Read(id, enabled: true, homeDir: _home, day: "2026-12-18");
+        var gl = WorkBuddyTaskUsage.Read(id, enabled: true, homeDir: _home, day: "2026-12-18", edition: WorkBuddyEdition.Global);
+        Assert.True(cn.Found && gl.Found);
+        Assert.Equal(1, cn.Usage!.AllTime.Credit);
+        Assert.Equal(7, gl.Usage!.AllTime.Credit);
     }
 
     // ── fixtures ──
+
+    /// <summary>Shares one physical projects folder between the editions named.</summary>
+    private void LinkAndShare(string physical, params string[] editions)
+    {
+        foreach (var edition in editions) ShareProjectsRoot(edition, physical);
+    }
+
+    /// <summary>A usage fixture: one assistant turn whose providerData carries the
+    /// rawUsage the panel's numbers come from. No timestamp, so the turn files
+    /// under whatever day the test pins.</summary>
+    private void WriteUsageTranscript(string editionFolder, string sessionId, double credit)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_home, editionFolder, "projects", "d-work-usage"));
+        var line = JsonSerializer.Serialize(new Dictionary<string, object?>
+        {
+            ["type"] = "message",
+            ["sessionId"] = sessionId,
+            ["cwd"] = "D:/work/usage",
+            ["providerData"] = new Dictionary<string, object?>
+            {
+                ["model"] = "fixture-model",
+                ["rawUsage"] = new Dictionary<string, object?> { ["total_tokens"] = 100L, ["credit"] = credit },
+            },
+        });
+        File.WriteAllText(Path.Combine(dir.FullName, sessionId + ".jsonl"), line + "\n", new UTF8Encoding(false));
+    }
 
     /// <summary>The transcript fixtures use forward slashes: CI runs `dotnet test` on ubuntu
     /// and macos too, where a backslash is an ordinary character of a directory name.</summary>
@@ -188,7 +292,7 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
             Directory.Delete(root);
             Directory.CreateSymbolicLink(root, physical);
         }
-        catch (IOException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
             foreach (var file in Directory.GetFiles(physical, "*", SearchOption.AllDirectories))
             {

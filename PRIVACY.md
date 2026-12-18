@@ -664,13 +664,22 @@ When **Show WorkBuddy sessions** is on, the session-history reader also opens Wo
 `~/.workbuddy/workbuddy.db`, together with its `workbuddy.db-wal` write-ahead log when one is present (committed
 writes may live there). The agent opens it read-only with `query_only` set — it never writes, migrates or
 checkpoints the store. Only the `sessions` table's own fields are used: status, timestamps and identifiers to
-list past sessions, and the chat's title only while chat-title sharing is on. The live-status reader does not
-open this database; it uses status files and transcripts to tell whether a chat is still running. No prompt
+list past sessions, and the chat's title only while chat-title sharing is on. No prompt
 text or chat content is read from the database, and nothing from it is written to disk by PhoneBox.
+
+WorkBuddy has two editions (中国版 under `~/.workbuddy`, 国际版 under `~/.workbuddy-ai`), and everything
+above is read per edition from that edition's own folders; the paths here name the 中国版's. On a machine
+with only one edition installed, only that edition's folders are read, and nothing about the reading
+changes. When both are installed and they share one physical projects folder (a symlink layout), the
+live-status reader also opens the *other* edition's `workbuddy.db` the same read-only way — one
+`SELECT id FROM sessions`, cached against the store's own stamp — so a chat filed in one edition is
+never listed as the other's chat. The reader never opens the chat's own database for its content:
+status files and transcripts still tell whether a chat is running, and the transcript content
+rules above apply unchanged.
 
 WorkBuddy's **Always allow** is off by default (Settings › General › WorkBuddy › *Offer Always allow on the phone for
 requests that only read files on this computer*). With it on, the card of a request that only reads files here
-(reading, listing or searching them; never fetching or searching the web) gets a third button, and a tap on it is remembered on this computer in `~/.workbuddy/phonebox-always.json`: the workspace path, the
+(reading, listing or searching them; never fetching or searching the web) gets a third button, and a tap on it is remembered on this computer in that edition's `phonebox-always.json` (`~/.workbuddy/phonebox-always.json`, and `~/.workbuddy-ai/phonebox-always.json` for the 国际版): the workspace path, the
 tool name and when it was allowed, for at most 256 pairs, never what the request would read. The next request for the
 same tool in the same workspace is allowed without reaching the phone; the agent's log names the tool and the workspace
 folder. The list is shown under the switch, only on the settings page on this computer (the phone can neither read nor
