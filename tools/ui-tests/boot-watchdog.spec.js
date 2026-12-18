@@ -3,6 +3,18 @@
 // the check waits (every 2 s, 40 s at most) and reports at once only when the page is complete and the panel is not up.
 const { test, expect } = require('@playwright/test');
 
+test('all packaged panel scripts are deferred and ordered', async ({ page }) => {
+  const file = require('path').join(__dirname, '../../android/app/src/main/assets/www/index.html');
+  const blocking = await page.evaluate(html => {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    // The main module is deferred by definition. Every classic script needs an explicit defer.
+    return [...doc.querySelectorAll('script[src]')]
+      .filter(s => s.async || !(s.defer || (s.type === 'module' && s.getAttribute('src') === 'main.js')))
+      .map(s => s.getAttribute('src'));
+  }, require('fs').readFileSync(file, 'utf8'));
+  expect(blocking).toEqual([]);
+});
+
 for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
   test(`Android recovers a stalled ${stalledFile} using only packaged assets (#1919)`, async ({ page }) => {
     const origin = 'http://appassets.androidplatform.net';
@@ -60,6 +72,50 @@ for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
 }
 
 const FAIL = /the panel did not finish booting/;
+
+test('recent execution postpones recovery and renewed progress cancels takeover', async ({ page }) => {
+  const root = 'http://appassets.androidplatform.net/assets/www/';
+  await page.addInitScript(() => { window.Android = {}; });
+  let release, resume, finishRead;
+  const gate = new Promise(resolve => { release = resolve; });
+  const second = new Promise(resolve => { resume = resolve; });
+  const staging = new Promise(resolve => { finishRead = resolve; });
+  const reads = [];
+  await page.route('**/*', async route => {
+    const req = route.request();
+    const file = req.url().slice(root.length);
+    if (req.resourceType() === 'fetch') {
+      reads.push(file);
+      if (file === 'main.js') await staging;
+      return route.fulfill({ contentType: 'text/javascript', body: 'window.replaced = true;' });
+    }
+    if (file === 'compat.js') await gate;
+    if (file === 'cq-units.js') await second;
+    if (file === 'locale-existing.js') return new Promise(() => {});
+    if (file === 'index.html') return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www', file) });
+    return route.fulfill({ contentType: 'text/javascript', body: `window.ran = ${JSON.stringify(file)};` });
+  });
+  await frozenClock(page);
+  await page.goto(root + 'index.html', { waitUntil: 'commit' });
+  await started(page);
+  await page.evaluate(() => {
+    const recover = window.__pbRecover;
+    window.__pbRecover = () => (window.attempt = recover());
+  });
+  await page.clock.runFor(6000);
+  release();
+  await expect.poll(() => page.evaluate(() => window.ran)).toBe('compat.js');
+  await page.clock.runFor(7500);
+  expect(reads).toEqual([]);
+  await page.clock.runFor(1000);
+  await expect.poll(() => reads).toEqual(['main.js']);
+  resume();
+  await expect.poll(() => page.evaluate(() => window.ran)).toBe('cq-units.js');
+  finishRead();
+  await page.evaluate(() => window.attempt);
+  expect(await page.evaluate(() => document.readyState)).toBe('interactive');
+  expect(await page.evaluate(() => window.__pbRecovered)).toBeFalsy();
+});
 
 test('a failed recovery read is reported only if normal startup has not succeeded', async ({ page }) => {
   const root = 'http://appassets.androidplatform.net/assets/www/';

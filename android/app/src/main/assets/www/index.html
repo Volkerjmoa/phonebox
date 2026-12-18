@@ -188,7 +188,9 @@
     var now = Date.now();
     if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
     bootLast = now;
+    // Slow phones may still be making progress at the first check (#1652).
     if (!document.hidden && !triedRecovery && document.readyState === 'interactive' &&
+        now - (window.__pbLastScript || bootStart) >= 8000 &&
         typeof window.__pbRecover === 'function') {
       triedRecovery = true;
       window.__pbRecover().catch(function (err) {
@@ -220,7 +222,9 @@
   // Track execution via load events: resource timing alone only tells us which files arrived.
   const executed = new WeakSet();
   function loaded(e) {
-    if (e.target.tagName === 'SCRIPT') executed.add(e.target);
+    if (e.target.tagName !== 'SCRIPT' || !e.target.defer || !e.target.src) return;
+    executed.add(e.target);
+    window.__pbLastScript = Date.now();
   }
   document.addEventListener('load', loaded, true);
   document.addEventListener('DOMContentLoaded', () => document.removeEventListener('load', loaded, true), { once: true });
@@ -256,6 +260,8 @@
     await visit('main.js');
     const classic = await Promise.all(sources.map(el => read(el.getAttribute('src'))));
     if (window.__pbUp || document.readyState !== 'interactive') return; // the regular scripts won the race
+    // Leave a slow but progressing parser in charge if it resumed during staging.
+    if (sources.some(el => executed.has(el))) return;
     window.stop();
     window.__pbRecovered = true;
     const imports = {};
