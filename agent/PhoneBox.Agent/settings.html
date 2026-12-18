@@ -93,7 +93,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .tone-row .btn:disabled { opacity: .55; }
 .ha-row { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .ha-row input[type=text] { min-width: 0; }
-.klipper-printer input[type=password], .octoprint-printer input[type=password], #jellyfinKey { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
+.klipper-printer input[type=password], .octoprint-printer input[type=password], .truenas-server input[type=password], #jellyfinKey { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
 #mqttSubs input[aria-invalid="true"] { border-color: var(--danger); }
 
 /* switch */
@@ -1112,6 +1112,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <button class="btn sm" id="octoprintAdd" data-i18n="s.klipper.add">＋ Add a printer</button>
       </div>
 
+      <div class="card" data-status="trueNas.enabled" data-area="connections" id="truenasCard">
+        <h3 data-i18n="s.truenas.title">TrueNAS servers</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read TrueNAS servers (for the TrueNAS widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.truenas.hint">The agent only reads the server's state, pools and live figures over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Enter the IP address, the HTTPS port of the web interface (443 unless you changed it), the user and an API key of a read-only user, then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.</p>
+        <div id="truenasServers"></div>
+        <button class="btn sm" id="truenasAdd" data-i18n="s.truenas.add">＋ Add a server</button>
+      </div>
+
       <div class="card" data-status="websites.enabled" data-area="connections" id="websitesCard">
         <h3 data-i18n="s.websites.title">Website status</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="websites.enabled" aria-labelledby="websitesEnabledLabel"><span></span></label> <span id="websitesEnabledLabel" data-i18n="s.websites.enable">Check websites (for the Website status widget and the "a website is down" rule)</span></div>
@@ -1850,6 +1858,7 @@ codex</pre>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-truenas.js"></script>
 <script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
@@ -5707,6 +5716,85 @@ async function renderOctoPrintState() {
   } catch (_) {}
 }
 setInterval(renderOctoPrintState, 3000);
+// TrueNAS servers: one row per server. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
+// The certificate is pinned as for the Bambu Lab printers: Test with no pin only reads the certificate and fills in its
+// fingerprint (nothing else is sent); the key goes on the next Test, to that certificate only; another certificate is
+// refused before the key is sent, and only a press on "Pin the new certificate" replaces the pin
+const TRUENAS_MAX = 4;
+const truenasError = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network'
+  : ['notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(kind) ? kind : 'other'));
+const truenasTested = new WeakMap(); // server → when its test answered, so the live state does not overwrite the answer at once
+function renderTrueNas() {
+  const rows = cfg.trueNas.servers ??= [];
+  $('truenasServers').replaceChildren(...rows.map((p, i) => {
+    let testRun = 0;
+    const edited = () => { row.truenasEdited = true; testRun++; state.textContent = ''; repin.hidden = true; };
+    const text = (key, label, flex, max) => h('input', { type: 'text', class: key === 'name' ? '' : 'technical-input', value: p[key] ?? '', placeholder: label, 'aria-label': label, maxlength: max, spellcheck: 'false', autocomplete: 'off', style: { flex, minWidth: '0' }, oninput: (e) => { p[key] = e.target.value; edited(); changed(); } });
+    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? 443, placeholder: '443', 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
+      oninput: (e) => { p.port = Number(e.target.value) || 443; edited(); changed(); } });
+    // the saved key is never sent back: left out, the agent keeps it; "" (Remove the saved key) removes it
+    const saved = !!p.apiKeySet && p.apiKey !== '';
+    if (p.apiKeySet && p.apiKey === '') markRemoving(p);
+    const key = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', maxlength: 256, value: typeof p.apiKey === 'string' ? p.apiKey : '',
+      placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
+      oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
+    const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
+    const state = h('span', { class: 'hint truenas-state', role: 'status' });
+    const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
+    const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
+    const pin = (fingerprint) => { p.fingerprint = fingerprint; fp.textContent = fingerprint; changed(); };
+    const runTest = async () => {
+      truenasTested.set(p, Date.now());
+      const run = ++testRun;
+      repin.hidden = true;
+      state.textContent = t('panel.connecting');
+      let text;
+      try {
+        const { apiKeySet, ...sent } = p; // a typed key goes along; otherwise the agent uses the stored one, with the stored pin only
+        const r = await (await fetch('/api/truenas/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) })).json();
+        if (run !== testRun) return; // the row changed while the test ran: its answer is not this server's
+        if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
+        else if (r.ok) text = t('s.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.errorKind === 'pinChanged' && r.fingerprint) {
+          text = t('s.truenas.pinChanged');
+          repin.hidden = false;
+          repin.onclick = () => { pin(r.fingerprint); repin.hidden = true; state.textContent = t('s.bambu.repinned'); };
+        } else text = truenasError(r.errorKind);
+      } catch (_) { text = truenasError('other'); }
+      if (run === testRun) state.textContent = text;
+    };
+    const row = h('div', { class: 'ha-row truenas-server' },
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
+        text('username', t('s.truenas.user'), '1 1 100px', 32), key,
+        h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
+      h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
+      h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp));
+    row.truenasServer = p;
+    return row;
+  }));
+  $('truenasAdd').disabled = rows.length >= TRUENAS_MAX;
+}
+$('truenasAdd').onclick = () => {
+  const rows = cfg.trueNas.servers ??= [];
+  if (rows.length >= TRUENAS_MAX) return;
+  rows.push({ name: '', host: '', port: 443, username: '' });
+  renderTrueNas();
+  $('truenasServers').querySelector('.truenas-server:last-child input')?.focus();
+  changed();
+};
+// each server's live state, while the section is on; matched by name, which the agent keeps unique
+async function renderTrueNasState() {
+  if (document.hidden || !cfg?.trueNas?.enabled) return;
+  try {
+    const r = await (await fetch('/api/truenas', { cache: 'no-store' })).json();
+    for (const row of $('truenasServers').children) {
+      const p = row.truenasServer, s = (r.servers || []).find((x) => x.name === String(p?.name || '').trim());
+      if (!p || !s || row.truenasEdited || Date.now() - (truenasTested.get(p) || 0) < 15000) continue;
+      row.querySelector('.truenas-state').textContent = s.state === 'connected' ? t('s.cd.connected') : s.state === 'connecting' ? t('panel.connecting') : s.state === 'error' ? truenasError(s.errorKind) : '';
+    }
+  } catch (_) {}
+}
+setInterval(renderTrueNasState, 3000);
 // Website status: one row per site. Test checks the address typed in the row once; a certificate it refused can be pinned
 // with one press (there is no switch to skip the check)
 const WEBSITES_MAX = 8;
@@ -8213,6 +8301,7 @@ function bindForm() {
   renderKlipper();
   renderBambu();
   renderOctoPrint();
+  renderTrueNas();
   renderWebsites();
   renderMail();
   renderJellyfin();
@@ -8478,6 +8567,7 @@ function fillDefaults() {
   cfg.mail ??= { enabled: false, everySec: 120, accounts: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.octoPrint ??= { enabled: false, printers: [] };
+  cfg.trueNas ??= { enabled: false, servers: [] };
   cfg.websites ??= { enabled: false, everySec: 60, sites: [] };
   cfg.jellyfin ??= { enabled: false };
   cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };
