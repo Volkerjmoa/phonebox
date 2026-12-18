@@ -18,7 +18,7 @@ internal sealed class CopilotQuota
     internal string ConfigPath { get; init; } = Path.Combine(CopilotDir, "config.json");
     internal string LastGoodPath { get; init; } = Path.Combine(AppPaths.LocalDir, "copilot-quota.json");
     internal Func<string, string?>? ReadCredential { get; init; }
-    internal Func<string?>? ReadMacKeychain { get; init; }
+    internal Func<string, string?>? ReadMacKeychain { get; init; }
     internal HttpMessageHandler? HttpHandler { get; init; }
 
     private HttpClient? _http;
@@ -43,12 +43,12 @@ internal sealed class CopilotQuota
         if (OperatingSystem.IsWindows() || ReadCredential is not null)
         {
             var read = ReadCredential ?? ReadWindowsCredential;
-            foreach (var target in CredentialTargets(account, accounts.Select(a => a.Id)))
+            foreach (var target in CredentialTargets(account, accounts))
                 if (read(target) is { } token && !string.IsNullOrWhiteSpace(token)) tokens.Add(token.Trim());
         }
         if (OperatingSystem.IsMacOS() || ReadMacKeychain is not null)
         {
-            var token = (ReadMacKeychain ?? ReadMacCredential)();
+            var token = (ReadMacKeychain ?? ReadMacCredential)(account.Login);
             if (!string.IsNullOrWhiteSpace(token)) tokens.Add(token.Trim());
         }
         try { if (File.Exists(ConfigPath)) tokens.AddRange(TokensFromConfig(await File.ReadAllTextAsync(ConfigPath, ct), account)); }
@@ -169,8 +169,10 @@ internal sealed class CopilotQuota
         catch (JsonException) { return []; }
     }
 
-    internal static IReadOnlyList<string> CredentialTargets(CopilotAccount account, IEnumerable<string> dataDbAccountIds) =>
-        new[] { account.Id }.Concat(dataDbAccountIds).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Select(id => id + ".github-copilot-app").ToArray();
+    internal static IReadOnlyList<string> CredentialTargets(CopilotAccount account, IEnumerable<CopilotAccount> accounts) =>
+        new[] { account.Id }.Concat(accounts.Where(a => string.Equals(a.Login, account.Login, StringComparison.OrdinalIgnoreCase) &&
+            string.Equals(a.Host, account.Host, StringComparison.OrdinalIgnoreCase)).Select(a => a.Id))
+            .Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Select(id => id + ".github-copilot-app").ToArray();
 
     internal static string EndpointFor(string host)
     {
@@ -240,10 +242,10 @@ internal sealed class CopilotQuota
         finally { CredFree(ptr); }
     }
 
-    private static string? ReadMacCredential()
+    private static string? ReadMacCredential(string login)
     {
 #if !WINDOWS
-        return Sh.Run("security", "find-generic-password", "-s", "github-copilot", "-w");
+        return Sh.Run("security", "find-generic-password", "-s", "github-copilot", "-a", login, "-w");
 #else
         return null;
 #endif

@@ -110,8 +110,32 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Fact]
-    public void CredentialTargetsDefaultFirstAndDeduplicated() => Assert.Equal(
-        new[] { "2.github-copilot-app", "1.github-copilot-app" }, CopilotQuota.CredentialTargets(Account, ["1", "2", "1"]));
+    public void CredentialTargetsOnlySelectedAccount() => Assert.Equal(
+        new[] { "2.github-copilot-app", "3.github-copilot-app" }, CopilotQuota.CredentialTargets(Account,
+            [new("1", "bob", "github.com", false), Account, new("3", "ALICE", "GITHUB.COM", false), new("4", "alice", "other.example", false)]));
+
+    [Fact]
+    public async Task RejectedDefaultAccountNeverUsesAnotherAccountCredential()
+    {
+        var quota = NewQuota(new Handler(req => req.Headers.Authorization!.Parameter == "alice-token"
+            ? new(HttpStatusCode.Unauthorized) : new(HttpStatusCode.OK) { Content = new StringContent(Sample) }),
+            target => target.StartsWith("2.") ? "alice-token" : "bob-token");
+        File.WriteAllText(quota.ConfigPath, "{}");
+        var result = await quota.TickAsync(1000, CancellationToken.None);
+        Assert.Equal("Reconnectez GitHub Copilot", result!.Error);
+        Assert.Empty(result.Limits);
+    }
+
+    [Fact]
+    public async Task KeychainLookupUsesSelectedLogin()
+    {
+        string? login = null;
+        var db = CreateAccounts();
+        var quota = new CopilotQuota { DataDbPath = db, ConfigPath = Path.Combine(_dir, "missing.json"), LastGoodPath = Path.Combine(_dir, "cache.json"),
+            ReadCredential = _ => null, ReadMacKeychain = account => { login = account; return null; } };
+        await quota.TickAsync(1000, CancellationToken.None);
+        Assert.Equal("alice", login);
+    }
 
     [Fact]
     public void EndpointForPublicAndEnterpriseHosts()
@@ -216,7 +240,7 @@ public sealed class CopilotQuotaTests : IDisposable
         var quota = NewQuota(new Handler(_ => new(HttpStatusCode.OK) { Content = new StringContent(Sample) }));
         await quota.TickAsync(1000, CancellationToken.None);
         var next = new CopilotQuota { DataDbPath = quota.DataDbPath, ConfigPath = quota.ConfigPath, LastGoodPath = quota.LastGoodPath,
-            HttpHandler = new Handler(_ => new(HttpStatusCode.Forbidden)) };
+            HttpHandler = new Handler(_ => new(HttpStatusCode.Forbidden)), ReadCredential = _ => null, ReadMacKeychain = _ => null };
         var result = await next.TickAsync(2000, CancellationToken.None);
         Assert.Equal("Reconnectez GitHub Copilot", result!.Error);
         Assert.Equal(50.1, Assert.Single(result.Limits).Percent, 5);
@@ -250,11 +274,12 @@ public sealed class CopilotQuotaTests : IDisposable
         return path;
     }
 
-    private CopilotQuota NewQuota(HttpMessageHandler handler)
+    private CopilotQuota NewQuota(HttpMessageHandler handler, Func<string, string?>? credential = null)
     {
         var config = Path.Combine(_dir, "config.json");
         File.WriteAllText(config, """{"authTokens":{"https://github.com:alice":"secret-one","https://github.com:alice:github":"secret-two"}}""");
-        return new CopilotQuota { DataDbPath = CreateAccounts(), ConfigPath = config, LastGoodPath = Path.Combine(_dir, "cache.json"), HttpHandler = handler };
+        return new CopilotQuota { DataDbPath = CreateAccounts(), ConfigPath = config, LastGoodPath = Path.Combine(_dir, "cache.json"), HttpHandler = handler,
+            ReadCredential = credential ?? (_ => null), ReadMacKeychain = _ => null };
     }
 
     private sealed class Handler(Func<HttpRequestMessage, HttpResponseMessage> respond) : HttpMessageHandler

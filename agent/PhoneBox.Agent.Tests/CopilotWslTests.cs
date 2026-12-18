@@ -39,6 +39,18 @@ public sealed class CopilotWslTests : IDisposable
     }
 
     [Fact]
+    public void SnapshotDirectoryIsOwnerOnlyEvenWhenSourceFileIsReadable()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using (OpenSource("CREATE TABLE sessions (id TEXT);")) { }
+        File.SetUnixFileMode(DbPath, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
+        var copy = CopilotDb.Snapshot(DbPath, TempRoot);
+        Assert.NotNull(copy);
+        Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute, File.GetUnixFileMode(Path.GetDirectoryName(copy)!));
+        Assert.Equal((UnixFileMode)0, File.GetUnixFileMode(copy!) & (UnixFileMode.GroupRead | UnixFileMode.OtherRead));
+    }
+
+    [Fact]
     public void SourceDatabaseBytesUnchangedBySnapshot()
     {
         using var source = OpenSource("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wal');");

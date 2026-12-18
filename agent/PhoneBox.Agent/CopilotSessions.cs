@@ -4,12 +4,32 @@ namespace PhoneBox.Agent;
 
 internal static class CopilotSessions
 {
+    internal sealed class StoreCache
+    {
+        private readonly Dictionary<string, (long At, IReadOnlyList<CopilotSessionData> Rows)> _entries = new(StringComparer.Ordinal);
+
+        internal void HideTitles()
+        {
+            foreach (var (path, entry) in _entries.ToArray())
+                _entries[path] = (entry.At, entry.Rows.Select(row => row with { Title = null }).ToArray());
+        }
+
+        internal IReadOnlyList<CopilotSessionData> Read(string path, string temp, bool includeTitle, long nowMs)
+        {
+            if (_entries.TryGetValue(path, out var entry) && (nowMs < entry.At || nowMs - entry.At < 30_000)) return entry.Rows;
+            var rows = CopilotDb.ReadStoreSnapshot(path, temp, includeTitle);
+            _entries[path] = (nowMs, rows);
+            return rows;
+        }
+    }
+
     internal static IReadOnlyList<AgentSession> ReadAll(CopilotConfig cfg, string home, long nowMs,
-        Func<IReadOnlyList<WslHomes.Entry>>? running = null, bool isWindows = false, string? tempRoot = null)
+        Func<IReadOnlyList<WslHomes.Entry>>? running = null, bool isWindows = false, string? tempRoot = null, StoreCache? cache = null)
     {
         var app = new List<CopilotSessionData>();
         var store = new List<CopilotSessionData>();
         var temp = tempRoot ?? Path.GetTempPath();
+        if (!cfg.ShareSessionTitles) cache?.HideTitles();
 
         void ReadHome(string sourceHome)
         {
@@ -43,7 +63,12 @@ internal static class CopilotSessions
                 app.AddRange(rows);
             }
             catch (Exception) { }
-            try { store.AddRange(CopilotDb.ReadStoreSnapshot(Path.Combine(sourceHome, ".copilot", "session-store.db"), temp, cfg.ShareSessionTitles)); }
+            try
+            {
+                var storePath = Path.Combine(sourceHome, ".copilot", "session-store.db");
+                store.AddRange(cache is null ? CopilotDb.ReadStoreSnapshot(storePath, temp, cfg.ShareSessionTitles)
+                    : cache.Read(storePath, temp, cfg.ShareSessionTitles, nowMs));
+            }
             catch (Exception) { }
         }
 

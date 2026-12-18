@@ -110,7 +110,7 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         var restarted = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
         {
             Copilot = new CopilotQuota { DataDbPath = Path.Combine(_dir, "data.db"), ConfigPath = Path.Combine(_dir, "config.json"), LastGoodPath = cache, HttpHandler = handler,
-                ReadCredential = _ => null, ReadMacKeychain = () => null }
+                ReadCredential = _ => null, ReadMacKeychain = _ => null }
         };
         await restarted.CopilotTickAsync(Now + 180_000, default);
         var reading = Assert.Single(restarted.Snapshot(Now), p => p.Id == "copilot");
@@ -146,7 +146,7 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         File.WriteAllText(credentials, """{"authTokens":{"https://github.com:alice":"secret"}}""");
         var handler = new Handler();
         var reader = new CopilotQuota { DataDbPath = db, ConfigPath = credentials, LastGoodPath = Path.Combine(_dir, "cache.json"), HttpHandler = handler,
-            ReadCredential = _ => null, ReadMacKeychain = () => null };
+            ReadCredential = _ => null, ReadMacKeychain = _ => null };
         return (new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance) { Copilot = reader }, store, handler);
     }
 

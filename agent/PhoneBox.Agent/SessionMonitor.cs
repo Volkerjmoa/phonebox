@@ -62,6 +62,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview)> _codexMetadata = new();
+    private readonly CopilotSessions.StoreCache _copilotStoreCache = new();
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
@@ -289,7 +290,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
-            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), isWindows: OperatingSystem.IsWindows())); }
+            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
             catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }

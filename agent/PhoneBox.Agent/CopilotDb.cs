@@ -17,12 +17,13 @@ internal static class CopilotDb
         {
             if (!File.Exists(sourceDbPath)) return null;
             directory = Path.Combine(tempRoot, "pb-copilot-" + Guid.NewGuid().ToString("N"));
-            Directory.CreateDirectory(directory);
+            if (OperatingSystem.IsWindows()) Directory.CreateDirectory(directory);
+            else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var copy = Path.Combine(directory, Path.GetFileName(sourceDbPath));
             // shortcut: sequential copies can race source writes, use an atomic snapshot when available.
-            File.Copy(sourceDbPath, copy);
+            AppPaths.CopyPrivate(sourceDbPath, copy);
             foreach (var suffix in new[] { "-wal", "-shm" })
-                if (File.Exists(sourceDbPath + suffix)) File.Copy(sourceDbPath + suffix, copy + suffix);
+                if (File.Exists(sourceDbPath + suffix)) AppPaths.CopyPrivate(sourceDbPath + suffix, copy + suffix);
             return copy;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -111,9 +112,8 @@ internal static class CopilotDb
             var projectJoin = workspace.Contains("project_id") && projects.Contains("id");
             string Project(string column) => projectJoin && projects.Contains(column)
                 ? Workspace($"(SELECT p.\"{column}\" FROM projects p WHERE p.id=w.project_id LIMIT 1)") : "NULL";
-            string Activity(string column) => activity.Contains("session_id") && activity.Contains(column)
-                ? $"(SELECT a.\"{column}\" FROM activity_items a WHERE a.session_id=s.id" +
-                  (activity.Contains("created_at") ? " ORDER BY julianday(a.created_at) DESC" : "") + " LIMIT 1)" : "NULL";
+            var hasActivity = activity.Contains("session_id") && (activity.Contains("activity_type") || activity.Contains("created_at"));
+            string Activity(string column) => hasActivity && activity.Contains(column) ? $"a.\"{column}\"" : "NULL";
             string UsageSum(string column) => usage.Contains("session_id") && usage.Contains(column)
                 ? $"(SELECT SUM(u.\"{column}\") FROM assistant_usage_events u WHERE u.session_id=s.id)" : "NULL";
             var usageModel = usage.Contains("session_id") && usage.Contains("model")
@@ -123,6 +123,7 @@ internal static class CopilotDb
                 ? "(SELECT u.created_at FROM assistant_usage_events u WHERE u.session_id=s.id ORDER BY julianday(u.created_at) DESC LIMIT 1)" : "NULL";
             using var cmd = conn.CreateCommand();
             cmd.CommandText = $"""
+                {(hasActivity ? $"WITH latest_activity AS (SELECT session_id, {(activity.Contains("activity_type") ? "activity_type" : "NULL AS activity_type")}, {(activity.Contains("created_at") ? "created_at" : "NULL AS created_at")}, ROW_NUMBER() OVER (PARTITION BY session_id ORDER BY {(activity.Contains("created_at") ? "julianday(created_at) DESC" : "1")}) AS rn FROM activity_items)" : "")}
                 SELECT s.id, {(includeTitle ? Session(store ? "summary" : "title") : "NULL")},
                     COALESCE({Session("cwd")}, {workspacePath}, {Project("main_repo_path")}),
                     {Project("name")}, {workspaceName}, {(store ? usageModel : Session("model"))},
@@ -132,7 +133,7 @@ internal static class CopilotDb
                     {(store ? UsageSum("output_tokens") : Session("total_output_tokens"))},
                     {Session("context_current_tokens")}, {Session("context_input_token_limit")},
                     {(store ? usageTime : "NULL")}, ({Session("archived_at")} IS NOT NULL)
-                FROM sessions s {(!includeArchived && sessions.Contains("archived_at") ? "WHERE s.archived_at IS NULL" : "")}
+                FROM sessions s {(hasActivity ? "LEFT JOIN latest_activity a ON a.session_id=s.id AND a.rn=1" : "")} {(!includeArchived && sessions.Contains("archived_at") ? "WHERE s.archived_at IS NULL" : "")}
                 """;
             using var r = cmd.ExecuteReader();
             var rows = new List<CopilotSessionData>();

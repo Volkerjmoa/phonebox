@@ -144,7 +144,7 @@ public sealed class CopilotDbTests : IDisposable
             CREATE TABLE assistant_usage_events (session_id TEXT);
             INSERT INTO assistant_usage_events VALUES ('s');
             """);
-        foreach (var s in CopilotDb.ReadApp(PathName, true).Concat(CopilotDb.ReadStore(PathName, true)))
+        foreach (var s in new[] { Assert.Single(CopilotDb.ReadApp(PathName, true)), Assert.Single(CopilotDb.ReadStore(PathName, true)) })
         {
             Assert.Equal("s", s.Id);
             Assert.Null(s.Title);
@@ -159,6 +159,26 @@ public sealed class CopilotDbTests : IDisposable
         Assert.False(CopilotDb.TableExists(conn, "missing"));
         Assert.Contains("id", CopilotDb.Columns(conn, "sessions"));
         Assert.Empty(CopilotDb.Columns(conn, "missing"));
+    }
+
+    [Fact]
+    public void LargeActivityHistoryIsReadWithoutPerSessionScans()
+    {
+        Create("""
+            CREATE TABLE sessions (id TEXT);
+            WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<999)
+              INSERT INTO sessions SELECT printf('s%d', i) FROM n;
+            CREATE TABLE activity_items (session_id TEXT, activity_type TEXT, created_at TEXT);
+            WITH RECURSIVE n(i) AS (VALUES(0) UNION ALL SELECT i+1 FROM n WHERE i<99999)
+              INSERT INTO activity_items SELECT printf('s%d', i%1000), CASE WHEN i>=99000 THEN 'agent_asking' ELSE 'agent_idle' END,
+                CASE WHEN i>=99000 THEN '2026-02-01T00:00:00Z' ELSE printf('2026-01-%02dT00:00:00Z', 1+i/10000) END FROM n;
+            """);
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var rows = CopilotDb.ReadApp(PathName, false);
+        watch.Stop();
+        Assert.Equal(1000, rows.Count);
+        Assert.All(rows, row => Assert.Equal("agent_asking", row.LastActivity));
+        Assert.True(watch.Elapsed < TimeSpan.FromSeconds(5), $"Activity read took {watch.Elapsed}");
     }
 
     [Fact]
