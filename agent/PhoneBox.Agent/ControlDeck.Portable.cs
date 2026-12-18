@@ -403,7 +403,9 @@ internal sealed class PortableDeckNative(
                 }
             }
         }
-        return target;
+        // the budget is spent and every probe overlapped an invalidation: that sink may already be gone, so name none and
+        // let the capture use the default (or the Pulse path) rather than a removed sink; the connection flag still holds
+        return target with { Sink = null };
     }
 
     private async Task<PipeWireTarget> InspectPipeWireTargetAsync(CancellationToken ct)
