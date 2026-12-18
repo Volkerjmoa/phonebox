@@ -73,4 +73,11 @@ public sealed class SessionEnvironmentTests
         Assert.Empty(SessionEnvironment.Adopt(shown, k => env.GetValueOrDefault(k), (k, v) => env[k] = v));
         Assert.True(SessionEnvironment.NoDisplay(k => env.GetValueOrDefault(k)));
     }
+
+    [Theory]
+    [InlineData("/usr/bin::/opt/bin", "/usr/bin:/session/bin", "/usr/bin::/opt/bin:/session/bin")] // its own PATH kept as it is
+    [InlineData(null, "/usr/bin:/session/bin", "/usr/bin:/session/bin")] // none: no current-folder entry added
+    [InlineData("/usr/bin", "/usr/bin", null)] // nothing new
+    public void PathGainsOnlyTheSessionsNewFolders(string? own, string session, string? merged) =>
+        Assert.Equal(merged, SessionEnvironment.MergePath(own, session));
 }

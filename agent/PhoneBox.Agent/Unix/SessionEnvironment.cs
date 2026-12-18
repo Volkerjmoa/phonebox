@@ -58,9 +58,11 @@ internal sealed class SessionEnvironment(ILogger<SessionEnvironment> log) : Back
     /// <summary>The agent's PATH followed by the session's folders it lacks; null when it lacks none.</summary>
     internal static string? MergePath(string? own, string session)
     {
-        var mine = (own ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries).ToList();
+        var mine = (own ?? "").Split(':', StringSplitOptions.RemoveEmptyEntries);
         var extra = session.Split(':', StringSplitOptions.RemoveEmptyEntries).Where(d => !mine.Contains(d)).Distinct().ToList();
-        return extra.Count == 0 ? null : string.Join(':', mine.Concat(extra));
+        if (extra.Count == 0) return null;
+        // the agent's own PATH is kept exactly as it is (an empty entry, the current folder, included)
+        return string.IsNullOrEmpty(own) ? string.Join(':', extra) : own + ":" + string.Join(':', extra);
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
