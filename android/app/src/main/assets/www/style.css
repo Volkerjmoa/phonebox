@@ -2587,6 +2587,14 @@ body.shifted #night > * { transform: translate(var(--night-x, 0), var(--night-y,
 body::after { content: ""; position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 85; background: #000; opacity: 0; pointer-events: none; transition: opacity 1.5s ease; }
 body.dimmed::after { opacity: .65; pointer-events: auto; }
 body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s ease; }
+/* New Year fireworks (fireworks.js): over the pages and the idle dim, under a permission prompt, and never takes a touch */
+#fireworks { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 86; pointer-events: none; background: rgba(0, 0, 0, .4); opacity: 0; transition: opacity 1.5s ease; }
+#fireworks.show { opacity: 1; }
+#fireworks canvas { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#fireworks .fw-year { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); font-size: 26vmin; font-weight: 700; line-height: 1;
+  color: #fff; letter-spacing: .02em; white-space: nowrap; text-shadow: 0 0 2vmin rgba(255, 214, 140, .9), 0 0 7vmin rgba(255, 140, 60, .55);
+  opacity: 0; animation: fw-year 3s ease 1.5s forwards; }
+@keyframes fw-year { from { opacity: 0; transform: translate(-50%, -50%) scale(.8); } to { opacity: 1; transform: translate(-50%, -50%) scale(1); } }
 /* by height, and by width for the characters shown (--n, set with the text): a 5-character time gets 26vw (#1207) */
 #nClock { font-size: 34vh; font-size: min(34vh, calc(130vw / var(--n, 5))); font-weight: 200; letter-spacing: -0.04em; line-height: 1; white-space: nowrap; }
 #nDate { font-size: 16px; margin-top: 6px; text-transform: capitalize; }
