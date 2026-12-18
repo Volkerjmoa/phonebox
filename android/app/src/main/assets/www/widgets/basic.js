@@ -1194,12 +1194,16 @@ W.quotas = {
     };
 
     // The cards are built off-screen and swapped in only when they differ: the 30 s tick and every quota poll draw the
-    // same cards most of the time, and replacing them anyway made the card flash (#1976, Safari on an iPad)
+    // same cards most of the time, and replacing them anyway made the card flash (#1976, Safari on an iPad). The
+    // comparison is with what was drawn last, not with the live grid: the cq-units.js fallback adds attributes there.
+    let lastHtml = null;
     const render = () => {
       if (!D.quotas) return;
       const out = h('div');
       build(out);
-      if (out.innerHTML === grid.innerHTML) return;
+      const html = out.innerHTML;
+      if (html === lastHtml && grid.childNodes.length) return;
+      lastHtml = html;
       const top = isList ? grid.scrollTop : 0; // a list redraw keeps the place in it
       grid.replaceChildren(...out.childNodes);
       if (isList) grid.scrollTop = top;
