@@ -36,7 +36,7 @@ public sealed class DesktopCameraTests : IDisposable
     private static (CameraFeeds Feeds, List<(FakeRun Run, CameraSource Source)> Runs) Make(ConfigStore store, bool supported = true)
     {
         var runs = new List<(FakeRun, CameraSource)>();
-        var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, source, _) =>
+        var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, source, _, _) =>
         {
             var r = new FakeRun();
             runs.Add((r, source));
@@ -259,7 +259,7 @@ public sealed class DesktopCameraTests : IDisposable
         Assert.Equal(["-f", "gdigrab", "-framerate", "7"], args[(input - 4)..input]);
         Assert.DoesNotContain("rtsp://ignored/a", args);
         Assert.DoesNotContain("-rtsp_transport", args);
-        Assert.Contains("fps=7,scale='min(1280,iw)':-2", args);
+        Assert.Contains("fps=7,scale='min(1920,iw)':-2", args);
         Assert.Equal("pipe:1", args[^1]);
         // an RTSP camera keeps its own input, and rtsps stays on TCP
         var rtsp = CameraFeeds.Arguments(new CameraSource { Url = "rtsps://10.0.0.3/a", Transport = "udp", Fps = 30 });
@@ -291,8 +291,8 @@ public sealed class DesktopCameraTests : IDisposable
     public void ThePhoneLearnsWhichCameraIsTheScreenAndNothingMore()
     {
         var pub = JsonSerializer.Serialize(Store(desktop: true).Get().ToPublic());
-        Assert.Contains("{\"Id\":\"screen0001\",\"Fps\":5,\"screen\":true}", pub);
-        Assert.Contains("{\"Id\":\"cam000001\",\"Fps\":5,\"screen\":false}", pub);
+        Assert.Contains("{\"Id\":\"screen0001\",\"Fps\":5,\"screen\":true,\"desktop\":true}", pub);
+        Assert.Contains("{\"Id\":\"cam000001\",\"Fps\":5,\"screen\":false,\"desktop\":false}", pub);
         Assert.DoesNotContain("desktopOverWifi", pub);
     }
 }

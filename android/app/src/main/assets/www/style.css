@@ -1400,7 +1400,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-img.on { visibility: visible; }
 /* Tap to enlarge (#1628): one camera over the whole page, under the night screen and the permission prompt */
 .w.cam.cam-tap { cursor: zoom-in; }
-.cam-big { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 22; background: #000; cursor: zoom-out; }
+.cam-big { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 22; background: #000; cursor: zoom-out; overflow: hidden; }
 .cam-big .cam-img { object-fit: contain !important; }
 .cam-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .cam-note[hidden] { display: none; }
@@ -1408,7 +1408,56 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-live { position: absolute; top: 6px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; font-weight: 600; }
 .cam-live[hidden] { display: none; }
 .cam-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 7px rgba(239, 68, 68, .8); }
+.cam-meter { position: absolute; top: 6px; left: 70px; padding: 2px 8px; border: 0; border-radius: 6px; background: rgba(0, 0, 0, .6);
+  color: #a7f3d0; font: 600 12px/1.4 ui-monospace, monospace; font-variant-numeric: tabular-nums; z-index: 4; touch-action: manipulation; }
+.cam-meter.slow { color: #fbbf24; }
+.cam-meter[hidden] { display: none; }
 .cam-cap { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Control this computer: the enlarged screen is its mouse (a finger on it is the pointer) and its keyboard */
+.cam-hint { position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; pointer-events: none; }
+.cam-hint svg { width: 14px; height: 14px; }
+.cam-big .cam-hint { display: none; }
+.cam-big.cam-ctl { cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cam-big.cam-ctl .cam-img { bottom: 64px; height: auto; }
+.cam-big.cam-ctl.cam-keys-open .cam-img { bottom: 112px; }
+.cam-big.cam-video-on .cam-img:not(.cam-video) { visibility: hidden; }
+/* the app decodes the screen onto a layer under the panel (screen-video.js): only the enlarged view stays, see-through */
+html.pb-native-video, html.pb-native-video body { background: transparent !important; }
+html.pb-native-video body { visibility: hidden; }
+html.pb-native-video .cam-big { visibility: visible; background: transparent; }
+html.pb-native-video .cam-video { visibility: hidden !important; }
+/* with the app's decoder the element has no picture of its own to take a height from, and still marks the spot */
+.cam-big.cam-ctl .cam-img.cam-video { height: calc(100% - 64px); }
+.cam-big.cam-ctl.cam-keys-open .cam-img.cam-video, .cam-big.cam-ctl.cam-clip-open .cam-img.cam-video { height: calc(100% - 112px); }
+.cam-big.cam-ctl.cam-clip-open .cam-img { bottom: 112px; }
+.cam-aim { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .35); z-index: 3; }
+.cam-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
+.cam-tools { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 8px 10px; touch-action: manipulation; }
+.cam-bar { display: flex; gap: 8px; padding: 6px; border-radius: 14px; background: rgba(12, 15, 20, .85); border: 1px solid rgba(255, 255, 255, .12); }
+.cam-btn, .cam-key { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; }
+.cam-btn svg { width: 18px; height: 18px; }
+.cam-btn.on, .cam-key.on { background: rgba(96, 165, 250, .22); border-color: rgba(96, 165, 250, .6); color: #bfdbfe; }
+.cam-btn[hidden], .cam-keys[hidden] { display: none; }
+.cam-pad { position: absolute; right: 18px; bottom: 84px; display: flex; align-items: center; gap: 14px; touch-action: none; }
+.cam-big.cam-ctl.cam-keys-open .cam-pad { bottom: 132px; }
+.cam-pad[hidden] { display: none; }
+.cam-pad-keys { display: flex; flex-direction: column; gap: 12px; }
+.cam-pad-btn { width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18); background: rgba(12, 15, 20, .72); color: var(--text); }
+.cam-pad-btn svg { width: 24px; height: 24px; }
+.cam-pad-btn.on { background: rgba(96, 165, 250, .35); border-color: rgba(96, 165, 250, .7); }
+.cam-stick { position: relative; width: 150px; height: 150px; border-radius: 50%; background: rgba(12, 15, 20, .55); border: 1px solid rgba(255, 255, 255, .18); display: flex; align-items: center; justify-content: center; }
+.cam-knob { width: 62px; height: 62px; border-radius: 50%; background: rgba(255, 255, 255, .22); border: 1px solid rgba(255, 255, 255, .4); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); pointer-events: none; }
+.cam-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; }
+/* a phone held upright: the bar's buttons keep their icons (each has its label for screen readers) and wrap */
+@media (max-width: 640px) {
+  .cam-bar { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .cam-btn > span { display: none; }
+  .cam-btn { padding: 0 11px; }
+}
+.cam-key { min-width: 52px; padding: 0 10px; }
+/* the phone's keyboard types into this field: in the page so it can take the focus, never seen */
+.cam-type { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
 .pf-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .html-frame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
 /* a plugin widget (#40): its frame fills the card, and the start-up self-test frame is one invisible pixel (old Chromium: no shorthand for the offsets) */

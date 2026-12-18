@@ -471,6 +471,7 @@ public sealed class BrowserPanelUnitTests
     [InlineData("/api/clipboard")]
     [InlineData("/api/clipboard/clear")]
     [InlineData("/api/dictate")]
+    [InlineData("/api/dictate/clipboard")]
     [InlineData("/api/conversation/process")]
     [InlineData("/api/controls/listen")]
     [InlineData("/api/phone/battery")]

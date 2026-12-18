@@ -14,6 +14,7 @@ using Xunit;
 
 namespace PhoneBox.Agent.Tests;
 
+[Collection("Mouse sink")] // shares KeySender.TestMouseSink with ScreenControlTests
 public class TrackpadTests : IDisposable
 {
     private readonly List<KeySender.MouseCall> _calls = [];

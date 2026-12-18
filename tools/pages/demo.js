@@ -219,8 +219,8 @@
       // (see button-cover.spec.js); without one the key keeps its emoji.
       shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold, hold: !!longPress && longPress !== id && (c.shortcuts || []).some((x) => x.id === longPress), iconRev: iconRev ?? null, iconUpload: iconUpload === true })),
       rules: (c.rules || []).map(({ id, name, enabled, when }) => ({ id, name, enabled: enabled !== false, when })),
-      // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen; never its name or address
-      cameras: (c.cameras?.sources || []).map((s) => ({ id: s.id, fps: s.fps || 5, screen: s.kind === 'desktop' || s.kind === 'tab' })),
+      // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen or desktop; never its name or address
+      cameras: (c.cameras?.sources || []).map((s) => ({ id: s.id, fps: s.fps || 5, screen: s.kind === 'desktop' || s.kind === 'tab', desktop: s.kind === 'desktop' })),
       charge: { enabled: !!c.charge?.enabled, min: c.charge?.min ?? 50, max: c.charge?.max ?? 80,
         reminders: c.charge?.reminders === true, reminderAutoDismiss: c.charge?.reminderAutoDismiss === true },
       // like MqttActions.ForPhone: the actions an MQTT widget on an enabled page lists with its control option on, without
@@ -613,6 +613,12 @@
     [[`${p.id}/${w.id}`, w], ...(w.type === 'stack' ? (w.options?.widgets || []).map((x, i) => [x, i]).filter(([x]) => x.enabled !== false)
       .map(([x, i]) => [`${p.id}/${w.id}:${x.id || `card-${i}`}`, x]) : [])]))
     .find(([k, w]) => w.type === type && k === key)?.[1];
+  // like CameraFeeds.Controls: a Camera widget with "control" on this computer's desktop, while the screen switch is on
+  const demoScreenControl = (c, key) => {
+    const w = panelWidget(c, key, 'camera');
+    return !!w && w.options?.control === true && c.cameras?.desktop === true
+      && (c.cameras?.sources || []).some((s) => s.id === w.options?.camera && s.kind === 'desktop');
+  };
   const consoleWidget = (c, key) => panelWidget(c, key, 'app-console');
   const DEMO_CONSOLE = { id: 'photoshop', label: 'Photoshop', keys: ['Brush', 'Eraser', 'Undo', 'Redo', 'Zoom in', 'Zoom out', 'Fit', 'Save'],
     dial: { left: true, right: true, press: true } };
@@ -1562,6 +1568,14 @@
     // Dictation: the demo PC "types" the text if that widget allows it (Dictation.TypeAsync)
     // Camera: like CameraFeeds, a picture only for a camera widget on an enabled page with a camera chosen; the demo's
     // "camera" draws a moving sweep with the time instead of a stream
+    // the displays a Camera widget on this computer's desktop can switch between (DisplayLayout): the demo PC has two
+    if (path === '/api/camera/displays') {
+      const c = await config();
+      const w = panelWidget(c, q.get('widget'), 'camera');
+      const source = (c.cameras?.sources || []).find((s) => s.id === w?.options?.camera);
+      if (!w || !c.cameras?.desktop || source?.kind !== 'desktop') return json({}, 404);
+      return json({ displays: [{ w: 2560, h: 1440 }, { w: 1920, h: 1080 }] });
+    }
     if (path === '/api/camera') {
       const c = await config();
       const w = panelWidget(c, q.get('widget'), 'camera');
@@ -1600,18 +1614,32 @@
       if (recognized.length > 1000) return json({ error: 'the text is too long', errorCode: 'textTooLong' }, 413);
       return json({ ok: true, reply: 'Demo: Home Assistant would answer your command.' });
     }
+    // the screen's clipboard both ways (Dictation.CopyFromComputer / PasteAsync): a Camera widget that controls the screen only
+    if (path === '/api/dictate/clipboard') {
+      if (!demoScreenControl(await config(), q.get('widget')))
+        return json({ error: "only a Camera widget that controls this computer's screen shares the clipboard" }, 403);
+      if (method !== 'POST') return json({ text: 'Copied on the demo computer' });
+      let pasted = null;
+      try { pasted = typeof body === 'string' ? JSON.parse(body) : body; } catch (_) {}
+      if (!pasted?.text) return json({ error: 'nothing to paste' }, 400);
+      return pasted.text.length > 100000 ? json({ error: 'the text is too long' }, 413) : json({ ok: true });
+    }
     if (path === '/api/dictate' && method === 'POST') {
-      if (panelWidget(await config(), q.get('widget'), 'dictate')?.options?.control !== true)
+      // the dictation widget, or (as a keyboard) a Camera widget that controls this computer's screen
+      const c = await config();
+      const screen = demoScreenControl(c, q.get('widget'));
+      if (!screen && panelWidget(c, q.get('widget'), 'dictate')?.options?.control !== true)
         return json({ error: 'typing is off: turn on "Type the text on the computer" in the dictation widget\'s settings' }, 403);
       // a key of the widget's key row, like Dictation.Combo: only these names, each modifier once
       if (q.has('key')) {
-        const mods = (q.get('mods') || '').split(',').map((m) => m.trim()).filter(Boolean);
-        const known = ['enter', 'backspace', 'esc', 'tab', 'up', 'down', 'left', 'right'].includes(q.get('key'))
-          && mods.every((m) => ['ctrl', 'alt', 'shift'].includes(m)) && new Set(mods).size === mods.length;
+        const key = q.get('key'), mods = (q.get('mods') || '').split(',').map((m) => m.trim()).filter(Boolean);
+        const screenKey = screen && (['delete', 'insert', 'home', 'end', 'pageup', 'pagedown', 'space', 'win'].includes(key) || /^([a-z0-9]|f([1-9]|1[0-2]))$/.test(key));
+        const known = (['enter', 'backspace', 'esc', 'tab', 'up', 'down', 'left', 'right'].includes(key) || screenKey)
+          && mods.every((m) => ['ctrl', 'alt', 'shift'].includes(m) || (screen && m === 'win')) && new Set(mods).size === mods.length && !mods.includes(key);
         return known ? json({ ok: true }) : json({ error: 'not a key the dictation widget can press' }, 400);
       }
-      const text =String(q.get('text') || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
-      return text ? json({ ok: true }) : json({ error: 'nothing to type' }, 400);
+      const text = String(q.get('text') || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, screen ? '' : ' ');
+      return (screen ? text : text.trim()) ? json({ ok: true }) : json({ error: 'nothing to type' }, 400);
     }
     // App console: the demo PC always has Photoshop in front; like AppConsole, only enabled pages count
     if (path === '/api/console') {

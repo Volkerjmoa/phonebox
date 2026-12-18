@@ -4,6 +4,8 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- the low-latency Wi-Fi lock held while the screen view plays (no prompt: granted at install) -->
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
     <!-- Phone bridge (clipboard sharing with the paired computer): a foreground service holds the connection, with a
          visible notification (POST_NOTIFICATIONS is asked when the switch is turned on); the receiver restarts it after a reboot. -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />

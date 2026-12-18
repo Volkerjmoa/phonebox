@@ -159,6 +159,16 @@ whole desktop while the widget is on screen, at the rate set next to it, with a 
 everything on the screen reaches the phone, so it is off by default. It goes over USB only unless **Also to a phone
 over Wi-Fi** is on. The sound keeps playing on the computer.
 
+With **Tap to enlarge** and **Control this computer from the enlarged picture** both on, the enlarged screen becomes the
+computer's mouse and keyboard. It plays as H.264 video (up to 1080p at 30 frames a second; the Android app decodes it
+itself for the lowest delay, other browsers use the page's video player, and a browser that has neither gets the
+pictures). A tap clicks where you tap; the joystick moves a pointer of its own for precise work, and its buttons click (hold to
+drag) and right-click. Two fingers spread zoom in (**Fit** zooms back out) and moving together scroll, with a flick that
+keeps going. The bar shows the frame rate, size and delay, and the quality steps down by itself when the delay grows
+(a slow Wi-Fi link) and back up once it is calm. **Keyboard** sends keys and text, **Clipboard** pastes the phone's
+copied text on the computer or copies the computer's to the phone, and with several monitors the display button picks
+one or all of them.
+
 To show **one browser tab** instead of the whole screen (a video playing behind other windows, for example), press
 **Add a browser tab** in the same card, save, and pick it in the widget. Then press **Share a tab…** on its row: a
 PhoneBox page opens in the browser, where **Choose a tab…** brings up the browser's own sharing prompt (Chrome or Edge,

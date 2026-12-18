@@ -13,8 +13,9 @@ public static class TrackpadHandler
     /// <summary>The multi-finger gestures the phone sends: <c>swipe3up</c>, <c>swipe4left</c>, <c>spread</c>, <c>pinch</c>.</summary>
     internal static readonly Regex GestureName = new("^(?:swipe(?<n>[34])(?<dir>up|down|left|right)|(?<pinch>spread|pinch))$", RegexOptions.Compiled);
 
+    /// <summary>A Trackpad widget with "control" on, or a Camera widget that controls this computer's screen.</summary>
     public static bool IsAllowed(AgentConfig config) =>
-        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true);
+        config.Widgets(enabledPagesOnly: true).Any(w => w.Type == "trackpad" && w.Bool("control") == true) || CameraFeeds.AnyControls(config);
 
     private static volatile bool _executionErrorLogged;
 
@@ -70,6 +71,16 @@ public static class TrackpadHandler
                 var dy = dyVal is not null && double.IsFinite(dyVal.Value)
                     ? Math.Clamp((int)Math.Round(dyVal.Value), -MaxMovementDelta, MaxMovementDelta) : 0;
                 if (dx != 0 || dy != 0) KeySender.MouseMove(dx, dy);
+                break;
+            }
+            case "moveto":
+            {
+                // the spot touched on the Camera widget's picture of the screen: dx and dy from 0 to 1 across display delta
+                if (msg.Dx is not { } x || msg.Dy is not { } y || !double.IsFinite(x) || !double.IsFinite(y)) break;
+                var display = msg.Delta is { } d && double.IsFinite(d) ? (int)Math.Clamp(Math.Round(d), 0, 64) : 0;
+                if (DisplayLayout.Area(display) is not { } area) break;
+                var (px, py) = DisplayLayout.Point(area, x, y);
+                KeySender.MouseMoveTo(px, py);
                 break;
             }
             case "click":

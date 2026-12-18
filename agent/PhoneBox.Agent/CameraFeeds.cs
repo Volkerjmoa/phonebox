@@ -69,6 +69,13 @@ public sealed partial class CameraFeeds : IDisposable
     /// <summary>The screen and a shared tab show what is on this computer: both need the screen switch (and its Wi-Fi
     /// switch), and the panel marks both with the "Screen" sign.</summary>
     public static bool ShowsComputer(string? kind) => kind is DesktopKind or TabKind;
+
+    /// <summary>A Camera widget on this computer's screen whose "control" option lets the phone use its mouse and keys.</summary>
+    public static bool Controls(AgentConfig cfg, WidgetConfig? w) =>
+        w is { Type: WidgetType } && w.Bool("control") == true && cfg.Cameras.Desktop
+        && cfg.Cameras.Sources.FirstOrDefault(s => s.Id == w.Str("camera")) is { Kind: DesktopKind };
+
+    public static bool AnyControls(AgentConfig cfg) => PanelWidgets.OnEnabledPages(cfg, WidgetType).Any(w => Controls(cfg, w));
     /// <summary>At most this many browser extensions may be listed in <see cref="CameraConfig.Extensions"/>.</summary>
     public const int MaxExtensions = 8;
     private const string ExtensionScheme = "chrome-extension://";
@@ -106,7 +113,7 @@ public sealed partial class CameraFeeds : IDisposable
     internal const long MaxBackoffMs = 60_000;
 
     /// <summary>Starts ffmpeg for a camera; frames go to the callback. Replaceable so the tests never start a process.</summary>
-    internal delegate ICameraRun Launcher(string ffmpeg, CameraSource source, Action<byte[]> onFrame);
+    internal delegate ICameraRun Launcher(string ffmpeg, CameraSource source, DisplayRect? area, Action<byte[]> onFrame);
 
     private readonly ConfigStore _config;
     private readonly ILogger<CameraFeeds> _log;
@@ -128,16 +135,18 @@ public sealed partial class CameraFeeds : IDisposable
         // ffmpeg's gdigrab is Windows only; the tests pick either way
         _desktopSupported = desktopSupported ?? OperatingSystem.IsWindows();
         _log = log;
-        _launch = launch ?? ((ffmpeg, source, onFrame) => FfmpegRun.Start(ffmpeg, source, onFrame));
+        _launch = launch ?? ((ffmpeg, source, area, onFrame) => FfmpegRun.Start(ffmpeg, source, area, onFrame));
         _now = now ?? (() => Environment.TickCount64);
         _findFfmpeg = findFfmpeg ?? (() => FindFfmpeg(_config.Get().Cameras.Ffmpeg));
         _timer = new System.Threading.Timer(_ => { try { Tick(); } catch (Exception ex) { _log.LogDebug("camera: {Msg}", ex.Message); } }, null,
             timer ? 1000 : Timeout.Infinite, timer ? 1000 : Timeout.Infinite);
     }
 
-    private sealed class Feed(CameraSource source)
+    private sealed class Feed(CameraSource source, DisplayRect? area)
     {
         public CameraSource Source = source;
+        /// <summary>The one display a screen feed captures; null for the whole desktop and for cameras.</summary>
+        public readonly DisplayRect? Area = area;
         public ICameraRun? Run;
         public byte[]? Frame;
         public long FrameAt, StartedAt, WantedUntil, RetryAt, Backoff;
@@ -151,6 +160,18 @@ public sealed partial class CameraFeeds : IDisposable
         public string State = "starting";
     }
 
+    /// <summary>Whether this asker may see this computer's desktop through the widget now: the rules of <see cref="Frame"/>.</summary>
+    internal (int Status, string State) DesktopAllowed(string? deviceId, string? widgetKey, CameraRoute route)
+    {
+        var cfg = _config.Get();
+        if (PanelWidgets.Find(cfg, deviceId, widgetKey, WidgetType) is not { } widget) return (404, "unknown");
+        var id = widget.Str("camera");
+        if (cfg.Cameras.Sources.FirstOrDefault(s => s.Id == id) is not { Kind: DesktopKind }) return (404, "pick");
+        if (!cfg.Cameras.Desktop || !_desktopSupported) return (403, "screen-off");
+        if (route == CameraRoute.Wifi && !cfg.Cameras.DesktopOverWifi) return (403, "screen-wifi");
+        return (200, "live");
+    }
+
     /// <summary>
     /// The latest picture for the Camera widget the phone names ("pageId/widgetId"). 200 with a JPEG, or a status with one
     /// of the states the panel shows: "unknown" (no such widget on an enabled page), "pick" (no camera chosen, or it was
@@ -162,13 +183,14 @@ public sealed partial class CameraFeeds : IDisposable
     /// <param name="fresh">The widget shows no picture (it was hidden, or a download failed): send the latest one even if
     /// this widget was sent it before.</param>
     /// <param name="route">How the request came (<see cref="RouteOf"/>).</param>
+    /// <param name="display">For this computer's screen, the display to show (<see cref="DisplayLayout"/>, 0 = all of them).</param>
     /// <param name="screenSign">Whether the asker shows the "Screen" sign over this camera's pictures (the panel says so
     /// from its copy of the settings; null for a caller that doesn't say). When it disagrees with what the camera is now,
     /// in either direction, the answer is "screen-changed" and the panel reads the settings again: the screen never goes
     /// to a widget that won't mark it, and a widget never marks a camera that isn't the screen. A panel without the sign
     /// never gets the screen at all.</param>
     public (int Status, byte[]? Jpeg, string State) Frame(string? deviceId, string? widgetKey, bool fresh = false, CameraRoute route = CameraRoute.Local,
-        bool? screenSign = null)
+        bool? screenSign = null, int display = 0)
     {
         var now = _now();
         ICameraRun? stale = null;
@@ -189,20 +211,23 @@ public sealed partial class CameraFeeds : IDisposable
                 }
                 if (screenSign is { } sign && sign != ShowsComputer(source.Kind)) return (409, null, "screen-changed");
                 if (_disposed) return (503, null, "starting");
-                // a feed started for other capture settings (the config file edited by hand, before SettingsSaved ran) is
-                // never served under this source's rules: it starts over
-                if (_feeds.TryGetValue(id, out var old) && !SameCapture(old.Source, source))
+                // each display of the screen is a feed of its own; one that was unplugged shows the whole desktop
+                var area = source.Kind == DesktopKind && display > 0 ? DisplayLayout.Area(display) : null;
+                var key = area is null ? id : id + "\n" + display;
+                // a feed started for other capture settings (the config file edited by hand, before SettingsSaved ran, or the
+                // displays rearranged) is never served under this source's rules: it starts over
+                if (_feeds.TryGetValue(key, out var old) && (!SameCapture(old.Source, source) || old.Area != area))
                 {
                     stale = old.Run;
-                    _feeds.Remove(id);
+                    _feeds.Remove(key);
                 }
-                if (!_feeds.TryGetValue(id, out var feed))
+                if (!_feeds.TryGetValue(key, out var feed))
                 {
                     // a tab runs no ffmpeg: tabs and decoders are counted apart, so a shared tab never makes an RTSP camera "busy"
                     var tab = source.Kind == TabKind;
                     if (_feeds.Values.Count(f => (f.Source.Kind == TabKind) == tab) >= (tab ? MaxRunningTabs : MaxRunning))
                         return (503, null, "busy");
-                    _feeds[id] = feed = new Feed(source);
+                    _feeds[key] = feed = new Feed(source, area);
                 }
                 feed.WantedUntil = now + KeepMs;
                 // a tab's pictures come from the /cast page (PushTab), never from an ffmpeg
@@ -316,11 +341,11 @@ public sealed partial class CameraFeeds : IDisposable
         List<ICameraRun> stop = [];
         lock (_gate)
         {
-            foreach (var (id, feed) in _feeds.ToList())
+            foreach (var (key, feed) in _feeds.ToList())
             {
-                if (sources.TryGetValue(id, out var now) && SameCapture(now, feed.Source)) { feed.Source = now; continue; }
+                if (sources.TryGetValue(feed.Source.Id, out var now) && SameCapture(now, feed.Source)) { feed.Source = now; continue; }
                 if (feed.Run is not null) stop.Add(feed.Run);
-                _feeds.Remove(id);
+                _feeds.Remove(key);
             }
         }
         foreach (var run in stop) run.Dispose();
@@ -388,7 +413,7 @@ public sealed partial class CameraFeeds : IDisposable
             var f = feed;
             var generation = ++feed.Generation;
             feed.GotFrame = false;
-            feed.Run = _launch(ffmpeg, feed.Source, jpeg =>
+            feed.Run = _launch(ffmpeg, feed.Source, feed.Area, jpeg =>
             {
                 lock (_gate)
                 {
@@ -449,20 +474,24 @@ public sealed partial class CameraFeeds : IDisposable
     }
 
     /// <summary>
-    /// What ffmpeg is told: one JPEG after another on its output, at the camera's pictures a second, at most 1280 wide.
-    /// The input is the camera's RTSP address, or for this computer's screen gdigrab's whole desktop: a fixed name, so
-    /// nothing from the settings reaches ffmpeg as an input there.
+    /// What ffmpeg is told: one JPEG after another on its output, at the camera's pictures a second, at most 1280 wide
+    /// (the screen 1920, so its text stays readable). The input is the camera's RTSP address, or for this computer's screen
+    /// gdigrab's desktop, whole or one display of it: a fixed name and numbers, so nothing typed in the settings reaches
+    /// ffmpeg as an input there.
     /// </summary>
-    internal static string[] Arguments(CameraSource source)
+    internal static string[] Arguments(CameraSource source, DisplayRect? area = null)
     {
+        static string N(int n) => n.ToString(System.Globalization.CultureInfo.InvariantCulture);
         var fps = Math.Clamp(source.Fps, 1, MaxFps);
-        string[] input = source.Kind == DesktopKind
+        var desktop = source.Kind == DesktopKind;
+        string[] region = desktop && area is { } a ? ["-offset_x", N(a.X), "-offset_y", N(a.Y), "-video_size", $"{N(a.Width)}x{N(a.Height)}"] : [];
+        string[] input = desktop
             // gdigrab grabs at its own rate (30 by default): asking for the pictures the phone gets keeps it light
-            ? ["-f", "gdigrab", "-framerate", fps.ToString(System.Globalization.CultureInfo.InvariantCulture), "-i", "desktop"]
+            ? ["-f", "gdigrab", "-framerate", N(fps), .. region, "-i", "desktop"]
             // rtsps is TLS, which needs TCP
             : ["-rtsp_transport", source.Transport == "udp" && !source.Url.StartsWith("rtsps:", StringComparison.OrdinalIgnoreCase) ? "udp" : "tcp", "-i", source.Url];
         return ["-hide_banner", "-nostdin", "-loglevel", "error", .. input, "-an", "-sn", "-dn",
-            "-vf", $"fps={fps},scale='min(1280,iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1"];
+            "-vf", $"fps={fps},scale='min({(desktop ? 1920 : 1280)},iw)':-2", "-f", "image2pipe", "-c:v", "mjpeg", "-q:v", "6", "pipe:1"];
     }
 
     /// <summary>Whether an address may be handed to ffmpeg: only RTSP, so a pasted file:, concat: or http: input is refused.</summary>
@@ -547,8 +576,8 @@ internal sealed class FfmpegRun : ICameraRun
     public bool HasEnded => _disposed || (_stdout.IsCompleted && _stderr.IsCompleted);
     public string? LastError { get { lock (_errors) return _errors.Count == 0 ? null : string.Join(" | ", _errors); } }
 
-    public static FfmpegRun Start(string ffmpeg, CameraSource source, Action<byte[]> onFrame) =>
-        Start(ffmpeg, CameraFeeds.Arguments(source), onFrame);
+    public static FfmpegRun Start(string ffmpeg, CameraSource source, DisplayRect? area, Action<byte[]> onFrame) =>
+        Start(ffmpeg, CameraFeeds.Arguments(source, area), onFrame);
 
     /// <summary>ffmpeg with the arguments given (a Bambu printer's camera stream needs its own).</summary>
     public static FfmpegRun Start(string ffmpeg, IEnumerable<string> args, Action<byte[]> onFrame)
