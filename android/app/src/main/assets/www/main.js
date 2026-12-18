@@ -990,9 +990,9 @@ function coreClock(number) {
 export function metricOf(key, o) {
   if (key === 'disk') return diskMetric(o?.drive);
   if (key === 'cpuclockcore') {
-    // LibreHardwareMonitor numbers cores from 1: an empty or odd value is core 1
-    const core = Number(o?.cpuCore);
-    return coreClock(Number.isInteger(core) && core >= 1 ? core : 1);
+    // an empty field or a value that is no core number is core 1 (not #0 or #NaN)
+    const raw = o?.cpuCore, core = raw === '' || raw == null ? NaN : Number(raw);
+    return coreClock(Number.isInteger(core) && core >= 0 ? core : 1);
   }
   return METRICS[key];
 }
