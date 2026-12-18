@@ -1,8 +1,46 @@
-import { D, api, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
+import { API, D, api, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
 import { W } from '../registry.js';
 import { emptyHider } from './helpers.js';
+import { LOOKS, createStage, paintColours } from './lyric-styles.js';
 
 // ---------------------------------------------------------------- lyrics (LRCLIB, asked by the agent)
+
+const STAGE_LEAD_MS = 120;
+const FALLBACK_COLOURS = ['#ff2fb3', '#8f3dff', '#ff5a7a']; // a song with no cover, or one that cannot be read // a look is drawn this far ahead of the clock: the frame that shows a word comes a moment after the one that decides on it
+
+let gpu = null;
+/**
+ * Whether the page is drawn by a graphics chip. The Lyric styles move too much for software drawing (a web view without a GPU, a
+ * browser with it switched off): there the widget stays the list. localStorage "pb.hw" = 1 or 0 decides it by hand (the UI tests, a
+ * driver the check mistakes).
+ */
+export function hasGpu() {
+  if (gpu !== null) return gpu;
+  let forced = null;
+  try { forced = localStorage.getItem('pb.hw'); } catch (_) { /* no storage */ }
+  if (forced === '1' || forced === '0') return (gpu = forced === '1');
+  gpu = false;
+  try {
+    const gl = document.createElement('canvas').getContext('webgl') || document.createElement('canvas').getContext('experimental-webgl');
+    if (gl) {
+      const info = gl.getExtension('WEBGL_debug_renderer_info');
+      const name = info ? String(gl.getParameter(info.UNMASKED_RENDERER_WEBGL)) : '';
+      gpu = !/swiftshader|llvmpipe|softpipe|software|basic render/i.test(name);
+      const lose = gl.getExtension('WEBGL_lose_context');
+      if (lose) lose.loseContext();
+    }
+  } catch (_) { /* no WebGL: no graphics chip to rely on */ }
+  return gpu;
+}
+
+/**
+ * Whether a Lyric style may be drawn at all: only with a graphics chip, and never with Graphics: Safe, the e-ink theme or reduced
+ * motion (the looks are all movement). Otherwise the widget stays the list, whatever the option says.
+ */
+export function stylesAllowed() {
+  if (!hasGpu() || eInk || document.documentElement.classList.contains('safe-gfx')) return false;
+  try { return !matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return true; }
+}
 
 /** Timed lyrics in LRC form ("[01:02.50] words") as [{ ms, text }] in time order; lines without a time are left out. */
 export function parseLrc(text) {
@@ -231,8 +269,16 @@ W.lyrics = {
     const offset = Math.max(-5000, Math.min(5000, Number(o.offset) || 0)); // ms: a positive value shows the lines earlier
     const perPlayer = parsePlayerOffsets(o.playerOffsets); // a lead that depends on the player (Apple Music needs one, others don't)
     const plainToo = o.plain !== false;
+    // Lyric style: the whole song as a list (as it always was), or one line at a time, or a stack of bubbles, with the sung
+    // line's words landing one by one. Only timed lyrics with a position take a style; others stay a list or a page.
+    const look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
+    const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
+    let cover = noCover();
+    let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
+    let lastPos = -1, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
+    const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
     // a player that reports no timeline (no length) gives no position to follow
     const hasPosition = () => Number(media?.durMs) > 0;
     const say = (text) => { note.textContent = text; note.hidden = !text; };
@@ -246,7 +292,10 @@ W.lyrics = {
     };
     const paintWords = () => {
       rows = []; shown = -2; timedShown = null; seekable = null;
-      box.classList.remove('timed', 'plain');
+      stage = null; stageAt = -2; stageN = 0; sizeW = 0; sizeH = 0; lastPos = -1;
+      if (tickTimer) { clearTimeout(tickTimer); tickTimer = 0; }
+      box.classList.remove('timed', 'plain', 'staged', ...LOOKS.map((l) => 'lk-' + l));
+      if (haze) { haze.remove(); haze = null; }
       if (!track) { list.replaceChildren(); say(t('w.lyrics.idle')); return; }
       if (loading || !result) { list.replaceChildren(); say(t('w.lyrics.loading')); return; }
       const s = result.status;
@@ -259,6 +308,32 @@ W.lyrics = {
         list.replaceChildren(); say(t('w.lyrics.notFound')); return;
       }
       if (result.instrumental && !lines.length) { list.replaceChildren(); say(t('w.lyrics.instrumental')); return; }
+      if (lines.length && hasPosition() && look !== 'list') {
+        box.classList.add('timed', 'staged', 'lk-' + look);
+        timedShown = true;
+        // the cover's picture and colours are part of the first drawing: waiting a moment for them is better than drawing twice
+        if (cover.state === 'wait') { list.replaceChildren(); say(t('w.lyrics.loading')); return; }
+        paintColours(box, cover.colours);
+        stage = createStage(look, {
+          h, lines, center: look === 'sing' || look === 'neon',
+          scriptOf: (i) => scriptOf(lines[i]?.text),
+          wordsOf: (i) => { const l = lines[i], { ws, span } = timingOf(i); return ws.map((w) => ({ t: l.ms + w.at * span, text: w.text, glue: w.glue })); },
+          colours: () => cover.colours || FALLBACK_COLOURS,
+          art: () => cover.url, title: () => media?.title || '', artist: () => media?.artist || '',
+          seek: (i) => seekLine(i), // does nothing while the player cannot be moved
+        });
+        list.replaceChildren(stage.el);
+        if (look === 'scroll') {
+          // behind the words: the cover itself, dimmed and drifting slowly
+          haze = h('div', 'haze', h('i'));
+          if (cover.url) haze.firstChild.style.backgroundImage = `url("${cover.url}")`; else haze.firstChild.style.background = `linear-gradient(120deg, ${(cover.colours || FALLBACK_COLOURS).join(', ')})`;
+          box.insertBefore(haze, list);
+          requestAnimationFrame(() => haze && haze.classList.add('on'));
+        }
+        say('');
+        follow(true);
+        return;
+      }
       if (lines.length && hasPosition()) {
         box.classList.add('timed');
         timedShown = true;
@@ -285,8 +360,8 @@ W.lyrics = {
     const paint = () => { settle(); paintWords(); };
     // a tap on a line plays the song from that line (#744), when the computer's player lets the agent move its position
     const canSeek = () => !!(media && !media.phone && media.canSeek && Number(media.durMs) > 0 && trackKey(media) === track);
-    const seekTo = (row) => {
-      const i = rows.indexOf(row);
+    const seekTo = (row) => seekLine(rows.indexOf(row));
+    const seekLine = (i) => {
       if (i < 0 || !canSeek()) return;
       // the line is lit when the position plus the offset reaches it, so the song goes to its time minus the offset
       const ms = Math.round(Math.max(0, Math.min(Number(media.durMs), lines[i].ms - offsetFor(perPlayer, media.app, offset))));
@@ -312,7 +387,108 @@ W.lyrics = {
         if (on && !r.classList.contains('gap')) { r.tabIndex = 0; r.setAttribute('role', 'button'); } else { r.removeAttribute('tabindex'); r.removeAttribute('role'); }
       }
     };
+    // The cover of the computer's song, loaded here (a lyrics widget with no Now playing beside it has none on the page): read as a blob,
+    // which the page may read for its colours wherever the agent is. The styles take its picture and colours.
+    const settleCover = (mine) => { if (mine !== cover || mine.state !== 'wait') return; mine.state = 'none'; clearTimeout(coverTimer); paint(); };
+    const resetCover = () => {
+      if (cover.url) URL.revokeObjectURL(cover.url);
+      clearTimeout(coverTimer);
+      cover = noCover();
+    };
+    const loadCover = () => {
+      if (look === 'list' || !media || media.phone || !trackKey(media)) return;
+      const id = media.artId ? String(media.artId) : '';
+      // a player that drops its picture for a moment keeps the one on screen; a new song starts over (resetCover)
+      if (!id) {
+        // the picture can arrive a moment after the title: wait for it, but not for long
+        if (!cover.id && cover.state === 'none' && !cover.asked) { cover.asked = true; cover.state = 'wait'; const mine = cover; coverTimer = setTimeout(() => settleCover(mine), 1200); }
+        return;
+      }
+      if (id === cover.id) return;
+      if (cover.url) URL.revokeObjectURL(cover.url);
+      clearTimeout(coverTimer);
+      const mine = cover = { id, url: '', colours: null, state: 'wait', asked: true };
+      coverTimer = setTimeout(() => settleCover(mine), 3500);
+      fetch(`${API}/art?id=${encodeURIComponent(id)}`).then((r) => (r.ok ? r.blob() : null)).then((blob) => {
+        if (mine !== cover) return;
+        if (!blob) { settleCover(mine); return; }
+        mine.url = URL.createObjectURL(blob);
+        const img = new Image();
+        img.onload = () => {
+          if (mine !== cover) return;
+          mine.colours = coverGlowColours(img); mine.state = 'ok';
+          clearTimeout(coverTimer);
+          paint();
+        };
+        img.onerror = () => settleCover(mine);
+        img.src = mine.url;
+      }).catch(() => settleCover(mine));
+    };
+    // ---- Lyric style: the stage draws the sung line, this timer tells it which line and which word. It wakes only when something
+    // changes (the next word or line, or about eight times a second to breathe), never once a frame: the word's fill is a CSS animation.
+    const timing = new WeakMap(); // per line: its words and how long it is sung, worked out once
+    const timingOf = (i) => {
+      const l = lines[i];
+      let t = timing.get(l);
+      if (!t) timing.set(l, t = { ws: lineWords(l.text), span: lineSpanMs(lines, i) });
+      return t;
+    };
+    const wordsAtLine = (i, pos) => {
+      const l = lines[i], { ws, span } = timingOf(i);
+      let n = 0;
+      ws.forEach((w) => { if (pos >= l.ms + w.at * span) n++; });
+      return { n, ws, span };
+    };
+    // the player's position is an estimate that can wobble back a little: a line, once reached, is not given up for that
+    const position = () => {
+      let pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset) + STAGE_LEAD_MS;
+      if (media.playing && pos < lastPos && lastPos - pos < 1500) pos = lastPos;
+      lastPos = pos;
+      return pos;
+    };
+    const schedule = (ms) => { if (tickTimer) clearTimeout(tickTimer); tickTimer = setTimeout(tick, ms); };
+    const tick = () => {
+      tickTimer = 0;
+      if (!stage || !media || !box.isConnected) return;
+      // the pages sit side by side: one that is not the page on screen has layout, but lies outside the screen
+      const r = box.getBoundingClientRect();
+      const visible = box.getClientRects().length > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
+      if (!visible) { if (media.playing && !document.hidden) schedule(1000); return; } // on another page: nothing to draw
+      const pos = position();
+      const at = lyricAt(lines, pos);
+      let n = 0, fill = null, nextAt = lines[at + 1] ? lines[at + 1].ms : Infinity;
+      if (at >= 0 && lines[at].text) {
+        const w = wordsAtLine(at, pos), l = lines[at];
+        n = w.n;
+        if (n > 0) {
+          const start = l.ms + w.ws[n - 1].at * w.span;
+          const end = n < w.ws.length ? l.ms + w.ws[n].at * w.span : l.ms + w.span;
+          const dur = Math.max(150, Math.min(end, start + 1600) - start);
+          fill = { dur: Math.round(dur), el: Math.round(Math.max(0, Math.min(dur, pos - start))) };
+        }
+        if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
+      }
+      if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
+      else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
+      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, nextAt - pos))); // wakes at the word, not a tick after it
+    };
+    const onVisible = () => { if (!document.hidden && stage && !tickTimer) schedule(0); };
+    document.addEventListener('visibilitychange', onVisible);
+    const followStage = (jump) => {
+      if (!media || !stage) return;
+      if (jump) stageAt = -2;
+      // the styles are drawn for a big screen: a smaller widget scales its type down
+      const bw = box.clientWidth, bh = box.clientHeight;
+      if (bw !== sizeW || bh !== sizeH) {
+        sizeW = bw; sizeH = bh;
+        const ls = Math.max(0.5, Math.min(1, bw / 480, bh / 260)).toFixed(2);
+        box.style.setProperty('--ls', ls); box.style.setProperty('--lsb', ls);
+        stage.resize();
+      }
+      schedule(0);
+    };
     const follow = (jump = false) => {
+      if (stage) { followStage(jump); return; }
       if (!rows.length || !media) return;
       markSeekable();
       const pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset);
@@ -344,15 +520,29 @@ W.lyrics = {
       update(kind) {
         const key = trackKey(media);
         if (key !== track) {
-          track = key;
+          // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
+          if (look !== 'list' && key && track && songKey(media) === songNow && result?.status === 'ok') { track = key; loadCover(); follow(); return; }
+          track = key; songNow = songKey(media);
+          resetCover();
+          loadCover();
           if (key) fetchFor(key); else { result = null; lines = []; paint(); }
           return;
         }
+        loadCover();
         if (key && result?.status === 'error' && !loading && Date.now() > retryAt) { fetchFor(key); return; }
-        // the player started or stopped reporting a position: follow the lines, or show them as a page
-        if (timedShown !== null && timedShown !== hasPosition()) { paint(); return; }
+        // the player started or stopped reporting a position: follow the lines, or show them as a page. A look that is drawn keeps
+        // going through a moment without one (a player's length can flicker), so it does not flash between the two
+        if (timedShown !== null && timedShown !== hasPosition()) {
+          if (timedShown === true && stage) {
+            if (!posLostAt) posLostAt = Date.now();
+            if (Date.now() - posLostAt < 4000) { follow(); return; }
+          }
+          posLostAt = 0; paint(); return;
+        }
+        posLostAt = 0;
         if (kind === 'fast' || kind === 'state') follow();
       },
+      destroy() { if (tickTimer) clearTimeout(tickTimer); tickTimer = 0; clearTimeout(coverTimer); document.removeEventListener('visibilitychange', onVisible); if (cover.url) URL.revokeObjectURL(cover.url); },
     };
   },
 };
