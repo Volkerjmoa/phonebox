@@ -1,6 +1,8 @@
 // The Synced lyrics widget's Lyric styles (Thread, Sing, Neon, Scroll) against the web demo's made-up song. A style needs a graphics
 // chip and is never drawn with reduced motion, the e-ink theme or Graphics: Safe: those get the list, whatever the option says.
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
 
 async function showLyrics(page, options, { display = {}, hw = '1', safe = false } = {}) {
   await page.addInitScript(({ hw, safe }) => {
@@ -84,4 +86,40 @@ test('Scroll lists the whole song with the sung line in focus', async ({ page })
   await showLyrics(page, { style: 'scroll' });
   await expect(page.locator('.w-lyrics .sc-l')).toHaveCount(21); // the title, then the 20 lines
   await expect(page.locator('.w-lyrics .sc-l.on')).toHaveCount(1);
+});
+
+test('no look takes its size from container units alone: a pixel size comes first, the container one only inside @supports', () => {
+  // Chromium before 105 takes in a `cqw` size that has var() in it and drops it when it is computed, so the type would be the
+  // widget's own: every such size needs a plain one before it (as the clock has).
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'www', 'style.css'), 'utf8');
+  let outside = '', depth = 0, i = 0;
+  // take out the @supports (font-size: 1cqh) blocks, with their braces
+  while (i < css.length) {
+    const at = css.indexOf('@supports (font-size: 1cqh)', i);
+    if (at < 0) { outside += css.slice(i); break; }
+    outside += css.slice(i, at);
+    let j = css.indexOf('{', at); depth = 1; j++;
+    while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
+    i = j;
+  }
+  const bad = outside.split('\n').filter((l) => /\.w-lyrics\.staged/.test(l) && /[0-9]cq[a-z]+\b/.test(l) && /var\(/.test(l));
+  expect(bad).toEqual([]);
+});
+
+test('nothing is drawn while the app is idle, and it goes on when the app is back', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await expect(box).not.toHaveClass(/\brest\b/);
+  await page.evaluate(() => window.onAppPause(true));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
+  // the stage is left alone: no word is lit and no line is drawn while nobody can see it
+  const changes = await page.evaluate(() => new Promise((resolve) => {
+    let n = 0;
+    const mo = new MutationObserver((list) => { n += list.length; });
+    mo.observe(document.querySelector('.w-lyrics .st'), { subtree: true, childList: true, attributes: true });
+    setTimeout(() => { mo.disconnect(); resolve(n); }, 1500);
+  }));
+  expect(changes).toBe(0);
+  await page.evaluate(() => window.onAppPause(false));
+  await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
 });
