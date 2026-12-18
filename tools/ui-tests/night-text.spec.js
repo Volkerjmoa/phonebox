@@ -50,3 +50,9 @@ test('an unknown value is the warm default', async ({ page }) => {
   await openNight(page, 'pink');
   expect(await colour(page)).toBe('rgb(74, 58, 51)');
 });
+
+test('a theme with its own clock colour (Terminal) still takes the chosen one', async ({ page }) => {
+  await openNight(page, 'white');
+  await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'terminal'));
+  expect(await page.locator('#nClock').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(212, 212, 216)');
+});
