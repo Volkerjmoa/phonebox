@@ -915,8 +915,7 @@
         sessions: (audio.sessions || []).map((x) => ({ id: x.id, peak: wobble(x.peak) })) });
     }
     if (path.startsWith('/api/controls/command/') && method === 'POST') return json(await controlCommand(path.split('/').pop(), q));
-    if (path === '/api/state') return q.get('pcBattery') === 'true'
-      ? new Response(null, { status: 204 }) : json(state(q.has('ev') ? +q.get('ev') : null));
+    if (path === '/api/state') return json(state(q.has('ev') ? +q.get('ev') : null));
     // the agent always sends each widget's minimum size; the demo has it once the catalog is loaded, so with card editing on (the
     // only thing that reads it) the config waits for it. Specs that hold the catalog back never switch that on.
     if (path === '/api/config') { if ((await config()).display?.phoneCardEdit === true) await loadCatalog().catch(() => {}); return json({ version: cfgVersion(), config: publicConfig(await config()) }); }

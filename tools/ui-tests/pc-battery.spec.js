@@ -43,60 +43,15 @@ test('computer battery shows charge, status and reported lifetime on all three w
   await report(page, { percent: 100, status: 'plugged' });
   await expect(tile.locator('.t-sub')).toHaveText('Plugged in');
 
-  expect(await report(page, null)).toEqual([]);
+  // a frame without a reading keeps the chart's history and adds no point
+  const after = await report(page, null);
+  expect(after).toContain(100);
+  expect(after).not.toContain(0);
   await expect(tile.locator('.t-val')).toHaveText('—');
   await expect(gauge.locator('.g-val')).toHaveText('—');
   await expect(single.locator('.s-main b')).toHaveText('—');
   await expect(tile.locator('.t-sub')).toHaveText('No computer battery data');
 });
-
-test('only requests battery samples while the battery page is showing', async ({ page }) => {
-  await show(page);
-  const requests = await page.evaluate(() => {
-    window.batteryPolls = { sample: 0, state: 0 };
-    const fetch = window.fetch;
-    window.fetch = (url, opts) => {
-      if (String(url).includes('/state?pcBattery=true')) window.batteryPolls.sample++;
-      else if (/\/state(?:\?|$)/.test(url)) window.batteryPolls.state++;
-      return fetch(url, opts);
-    };
-    return window.batteryPolls;
-  });
-  const counts = () => page.evaluate(() => window.batteryPolls);
-  await expect.poll(async () => (await counts()).sample).toBeGreaterThan(requests.sample);
-  await page.evaluate(async () => (await import('/panel/main.js')).goPage(1, true));
-  const away = await counts();
-  await expect.poll(async () => (await counts()).state).toBeGreaterThanOrEqual(away.state + 2);
-  expect((await counts()).sample).toBe(away.sample);
-});
-
-test('a battery widget on a closed sub page requests no samples until the sub page opens', async ({ page }) => {
-  await page.goto('/panel/style.css');
-  await page.evaluate(() => localStorage.setItem('pb-demo-config', JSON.stringify({
-    night: { enabled: false }, pages: [
-      { id: 'home', title: 'Home', widgets: [{ id: 'clock', type: 'clock', x: 0, y: 0, w: 4, h: 2 }] },
-      { id: 'battery', title: 'Battery', subPage: true,
-        widgets: [{ id: 'tile', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'pcbattery' } }] },
-    ],
-  })));
-  await page.goto('/panel/');
-  await expect(page.locator('.page.sub-page .pc-battery-metric')).toHaveCount(1);
-  await page.evaluate(() => {
-    window.batteryPolls = { sample: 0, state: 0 };
-    const fetch = window.fetch;
-    window.fetch = (url, opts) => {
-      if (String(url).includes('/state?pcBattery=true')) window.batteryPolls.sample++;
-      else if (/\/state(?:\?|$)/.test(url)) window.batteryPolls.state++;
-      return fetch(url, opts);
-    };
-  });
-  const counts = () => page.evaluate(() => window.batteryPolls);
-  await expect.poll(async () => (await counts()).state).toBeGreaterThanOrEqual(2);
-  expect((await counts()).sample).toBe(0);
-  await page.evaluate(async () => (await import('/panel/main.js')).openSubPage('battery'));
-  await expect.poll(async () => (await counts()).sample).toBeGreaterThan(0);
-});
-
 test('every language has the battery catalog, panel and status strings', async ({ page }) => {
   await page.goto('/panel/');
   expect(await page.evaluate(() => {

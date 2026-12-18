@@ -119,7 +119,7 @@ The default **Bytes per second** shows the same rate as 22 KB/s. The minimum net
 
 On Windows, choose **Computer battery (Windows)** in a **Metric tile**, **Gauge** or **Chart** to see the computer's
 charge percentage, charging or power status, and time remaining when Windows reports it. Without a battery reading,
-the metric is empty. The agent reads it locally only when a panel displays the metric. This is separate from the
+the metric is empty. The agent reads it locally, once a second, only while an enabled page shows the metric. This is separate from the
 phone's **Battery care** and the **Device batteries** widget.
 
 | Category | Widgets |

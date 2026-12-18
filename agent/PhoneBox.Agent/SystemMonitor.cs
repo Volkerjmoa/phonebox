@@ -145,7 +145,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
                 CpuCoresPower: _cpuCoresPower,
                 SwapUsedGb: SwapGb(swapUsed, swapTotal).Used,
                 SwapTotalGb: SwapGb(swapUsed, swapTotal).Total,
-                Battery: RecentPcBattery()));
+                Battery: PcBatteryIfShown()));
         }
     }
 

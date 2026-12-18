@@ -5526,7 +5526,7 @@ export function applyState(s, replayGen = null) {
       pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
-      if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent); else hist.pcbattery.length = 0;
+      if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent);
       // one series per drive, so a chart of any drive has its history whichever one a widget picks
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
@@ -5615,19 +5615,7 @@ export async function poll() {
 // (every page is mounted, side by side, and a stack keeps its other cards in place at opacity 0, so being in the page is not enough), and the
 // tick above is skipped when the panel is not visible or the night screen is up.
 const PULSING = '.sess.busy, .sess.shell, .sess.waiting, .obs-pill.on, .w-onair.on, .dc-mic.on, .radio-card.is-playing, .ls-dot.on, .cam-live.on';
-// A sub page lies over the pager, hidden only by visibility, so its rects look on screen while it is closed.
-const HIDDEN_PAGE = '.stack-item:not(.active), .page.sub-page:not(.sub-on), #pager.sub-open > .page:not(.sub-on)';
-const widgetShown = (el) => { if (el.closest(HIDDEN_PAGE)) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
-let pcBatteryPending = false;
-// Stream and polling state frames do not say which widgets are on screen.
-async function samplePcBattery() {
-  if (pcBatteryPending || !online || D.state?.os !== 'windows' || nightOn || idle() || !$('overview').hidden
-    || ![...$('pager').querySelectorAll('.pc-battery-metric')].some(widgetShown)) return;
-  pcBatteryPending = true;
-  try { await api('/state?pcBattery=true'); }
-  catch (error) { console.debug('Computer battery sample failed:', error); }
-  finally { pcBatteryPending = false; }
-}
+const pulseShown = (el) => { if (el.closest('.stack-item:not(.active)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
 let beatN = 0;
 export const E_INK_REFRESH_MS = 5000;
 export let eInk = false;
@@ -5652,7 +5640,7 @@ function applyEInk(enabled) {
 }
 
 function beat() {
-  if (![...document.querySelectorAll(PULSING)].some(widgetShown)) return;
+  if (![...document.querySelectorAll(PULSING)].some(pulseShown)) return;
   beatN++;
   const cl = document.documentElement.classList;
   for (const n of [2, 3, 4]) cl.toggle('beat-' + n, Math.floor(beatN / n) % 2 === 1);
@@ -5664,7 +5652,6 @@ buildLayout();
 applyDisplay();
 tick();
 loadWeather();
-setInterval(samplePcBattery, 1000);
 setInterval(loadWeather, 15 * 60_000);
 setInterval(() => { if (online && !idle() && anyNeeds('quotas')) loadQuotas(); }, 30_000);
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap')) loadLlamaSwap(); }, 30_000);

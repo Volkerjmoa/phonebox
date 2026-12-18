@@ -1422,15 +1422,8 @@ app.MapPost("/api/rules/pause", (int? minutes, RuleEngine rules) =>
     return Results.Ok(new { pausedUntil = rules.PausedUntil() });
 });
 
-app.MapGet("/api/state", (long? ev, bool? pcBattery, HttpContext ctx) =>
-{
-    if (pcBattery == true)
-    {
-        ctx.RequestServices.GetRequiredService<SystemMonitor>().SamplePcBatteryForPanel();
-        return Results.NoContent();
-    }
-    return Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString()));
-});
+app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
+    Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString())));
 
 // Live stream (server-sent events) for the phone: "state" every second, "event" as soon as one happens, "work" when it
 // changes. The Android shell keeps one connection open instead of polling; the panel falls back to polling without it.

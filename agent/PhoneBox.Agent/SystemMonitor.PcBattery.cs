@@ -7,20 +7,9 @@ public sealed record PcBatteryReading(int Percent, string? Status, uint? Seconds
 
 public sealed partial class SystemMonitor
 {
-    private sealed record PcBatterySample(PcBatteryReading Reading, long At);
-    private volatile PcBatterySample? _pcBattery;
-
-    // Sample on the panel's demand, not on the system-monitor timer. Expire the last sample if the
-    // panel navigates away or goes offline without sending anything else.
-    internal void SamplePcBatteryForPanel()
-    {
-        var reading = OperatingSystem.IsWindows() && config is not null && PcBatteryWanted(config.Get())
-            ? ReadWindowsPcBattery() : null;
-        _pcBattery = reading is null ? null : new PcBatterySample(reading, Environment.TickCount64);
-    }
-
-    private PcBatteryReading? RecentPcBattery() =>
-        _pcBattery is { } sample && Environment.TickCount64 - sample.At < 3500 ? sample.Reading : null;
+    // Read once per sample, and only while an enabled page shows the metric.
+    private PcBatteryReading? PcBatteryIfShown() =>
+        OperatingSystem.IsWindows() && config is not null && PcBatteryWanted(config.Get()) ? ReadWindowsPcBattery() : null;
 
     internal static bool PcBatteryWanted(AgentConfig cfg) => cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type switch
     {

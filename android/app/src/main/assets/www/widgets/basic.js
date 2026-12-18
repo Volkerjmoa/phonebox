@@ -826,7 +826,6 @@ W.stat = {
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
     const floor = m.rate ? networkScaleFloor(o.netMinKBps) : 0;
-    if (o.metric === 'pcbattery') box.classList.add('pc-battery-metric');
     const ram = o.metric === 'ram';
     if (ram) box.classList.add('stat-ram');
     let c = color(m.color);
@@ -884,7 +883,6 @@ W.gauge = {
   needs: ['state'],
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
-    if (o.metric === 'pcbattery') box.classList.add('pc-battery-metric');
     box.style.setProperty('--q', color(m.color));
     const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', tp(m.label));
     box.append(dial, lbl, sub);
@@ -926,7 +924,6 @@ W.chart = {
     const keys = requested.filter(known);
     const missing = [...new Set(requested.filter(k => typeof k === 'string' && !known(k)))].join(', ');
     if (!keys.length) keys.push('cpu');
-    if (keys.includes('pcbattery')) box.classList.add('pc-battery-metric');
     // the Drive option picks the disk for a "disk" series
     const metrics = Object.fromEntries(keys.map((k) => [k, metricOf(k, o)]));
     const single = keys.length === 1 ? metrics[keys[0]] : null;
