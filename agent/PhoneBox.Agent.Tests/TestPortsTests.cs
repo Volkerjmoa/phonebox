@@ -29,6 +29,7 @@ public sealed class TestPortsTests
     public void ATakenPortInTheRangeIsSkipped()
     {
         // a range of its own, starting at a port this test holds, so the shared range of the other tests is not touched
+        // (and a few ports after it, in case one of those is taken too)
         using var taken = HeldPort();
         var held = ((IPEndPoint)taken.LocalEndpoint).Port;
         var range = new PortRange(held, held + 7, 0);
@@ -52,15 +53,17 @@ public sealed class TestPortsTests
         Assert.Throws<IOException>(() => new PortRange(held, held, 0).Listen());
     }
 
-    // an ephemeral port, outside the shared range, with room for a few ports after it
+    // the first port this test can hold in a block of its own: outside the shared 20000-29999 and below every OS's
+    // dynamic range, so neither the other fixtures nor the OS's ephemeral picks walk it
     private static TcpListener HeldPort()
     {
-        while (true)
+        for (var port = 30100; port < 30190; port++)
         {
-            var l = new TcpListener(IPAddress.Loopback, 0);
-            l.Start();
-            if (((IPEndPoint)l.LocalEndpoint).Port <= 65000) return l;
-            l.Stop();
+            if (!PortRange.CanBind(port)) continue;
+            var l = new TcpListener(IPAddress.Loopback, port);
+            try { l.Start(); return l; }
+            catch (SocketException) { l.Dispose(); }
         }
+        throw new IOException("No free port in 30100-30189 to hold");
     }
 }

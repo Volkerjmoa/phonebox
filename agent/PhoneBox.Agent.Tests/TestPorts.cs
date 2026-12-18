@@ -16,6 +16,7 @@ static class TestPorts
     // rarely walk the same ports; the bind test covers the times they do
     private static readonly PortRange Shared = new(First, Last, Environment.ProcessId * 7919);
 
+
     /// <summary>A free loopback port nobody else in this test run has been given, for a fixture that binds it itself (an MQTT broker).</summary>
     public static int Reserve() => Shared.Reserve();
 
@@ -52,7 +53,9 @@ sealed class PortRange
         lock (_gate)
         {
             HttpListenerException? last = null;
-            while (Next() is { } port)
+            var refused = 0;
+            // a listener that can never start (access denied) gives up soon with its reason, instead of using up the range
+            while (refused < 32 && Next() is { } port)
             {
                 // http.sys on Windows can share a port with other registrations, so a plain socket on it is checked first
                 if (!CanBind(port)) continue;
@@ -65,11 +68,12 @@ sealed class PortRange
                 catch (HttpListenerException ex)
                 {
                     last = ex;
+                    refused++;
                     try { listener.Close(); } catch (HttpListenerException) { }
                 }
             }
-            // the last refusal goes along, so a listener that can never start (access denied) still says why
-            throw new IOException($"Could not start a local HTTP test listener on any port in {_first}-{_first + _size - 1}", last);
+            // the last refusal goes along, so a listener that can never start still says why
+            throw new IOException($"Could not start a local HTTP test listener on a port in {_first}-{_first + _size - 1}", last);
         }
     }
 
@@ -83,7 +87,7 @@ sealed class PortRange
         return port;
     }
 
-    private static bool CanBind(int port)
+    internal static bool CanBind(int port)
     {
         // exclusive, so a socket already bound to the port on any address (also the wildcard) makes this fail on Windows
         var probe = new Socket(AddressFamily.InterNetwork, SocketType.Stream, ProtocolType.Tcp);
