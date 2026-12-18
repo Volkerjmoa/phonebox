@@ -713,6 +713,40 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   .grid2 { grid-template-columns: 1fr; }
   .deck { --cols: 3 !important; }
 }
+
+/* Settings › System › Translations: the interface texts of one language, their placeholders and tags marked */
+#translationsSettings { --tr-tag: #7c3aed; }
+:root[data-theme="dark"] #translationsSettings { --tr-tag: #b69cff; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) #translationsSettings { --tr-tag: #b69cff; } }
+#translationsSettings .tr-bar { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; }
+#translationsSettings .tr-bar .field { margin-bottom: 0; }
+#translationsSettings .tr-meter { height: 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); overflow: hidden; display: flex; margin: 6px 0 12px; }
+#translationsSettings .tr-meter i { display: block; height: 100%; background: var(--accent); }
+#translationsSettings .tr-meter-text { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.tr-legend { margin: 12px 0 0; font-size: 12px; }
+.tr-list { border: 1px solid var(--line); border-radius: 12px; overflow: hidden; margin-top: 10px; }
+.tr-head, .tr-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 6px 16px; padding: 12px 14px; }
+.tr-head { background: var(--panel-2); border-bottom: 1px solid var(--line); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); font-weight: 700; padding-block: 8px; }
+.tr-row { border-bottom: 1px solid var(--line); }
+.tr-row:last-child { border-bottom: 0; }
+.tr-plural { box-shadow: inset 3px 0 0 color-mix(in srgb, var(--accent) 50%, transparent); }
+.tr-plural.one { border-bottom-style: dashed; }
+.tr-key { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tr-pl { margin-inline-start: 8px; font-family: "Segoe UI", system-ui, sans-serif; font-size: 11px; color: var(--accent); font-weight: 650; }
+.tr-en { margin-top: 4px; overflow-wrap: anywhere; }
+.tr-where { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
+.tr-where > span { padding: 0 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
+.tr-meta { margin-bottom: 5px; }
+.tr-badge { font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
+.tr-badge.en { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+.tr-text { padding: 7px 10px; border-radius: 8px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+.tr-src mark { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); }
+.tr-src mark.tag { background: color-mix(in srgb, var(--tr-tag) 14%, var(--panel)); color: var(--tr-tag); }
+.tr-src mark.hit, .tr-key mark.hit { font: inherit; padding: 0; border-radius: 3px; color: inherit; background: color-mix(in srgb, var(--warn) 32%, transparent); }
+.tr-incon { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12.5px; }
+.tr-incon q { font-weight: 600; }
+.tr-more { display: flex; justify-content: center; padding: 10px; border-top: 1px solid var(--line); }
+@media (max-width: 760px) { .tr-head { display: none; } .tr-row { grid-template-columns: minmax(0, 1fr); } }
 </style>
 </head>
 <body>
@@ -1785,6 +1819,12 @@ codex</pre>
         <div id="pluginList" aria-busy="true"><p class="hint" data-i18n="s.plugins.loading">Loading the plugins…</p></div>
         <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">A plugin you don't trust could send what it reads, its settings, and what you type into it, to someone else. Install plugins only from people you trust.</p>
       </div>
+      <!-- a read-only report of the interface texts in each language, drawn by renderTranslations -->
+      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent">
+        <h3 data-i18n="s.tr.title">Translations</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way. This list only shows them: nothing is changed here.</p>
+        <div id="trApp"></div>
+      </div>
       <div class="card" data-area="system">
         <h3 data-i18n="s.localPort.title">Local port</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.localPort.lead">The address of this page and of the local API: 127.0.0.1 at this port, 8765 by default. Change it only if another program needs 8765. A new port applies after a restart: this page then opens at the new address and the installed AI agent hooks follow it. The GitHub Copilot CLI bridge does not: set its PHONEBOX_URL to the new address yourself. Spotify's redirect address contains the port: change it in your Spotify app too. Phones are not affected. A WSL distro that is not running keeps its hooks on the old port: start it, then restart the agent.</p>
@@ -1886,6 +1926,7 @@ codex</pre>
 <script src="../panel/locale-zz-colorscheme.js"></script>
 <script src="../panel/locale-zz-mac-calendars.js"></script>
 <script src="../panel/locale-zz-windowslock.js"></script>
+<script src="../panel/locale-zz-translations.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
 <script src="../panel/locale-zz-truenas.js"></script>
@@ -8295,6 +8336,7 @@ function applyLanguageUi(langPref) {
   document.querySelector('[data-bind="adbPath"]').placeholder = tc('auto-detected');
   fitLeads(); // translated intros can be shorter or longer than the old text
   measureHeader(); // and the header's buttons are words too
+  renderTranslations(); // the translations report, in the page's language (its list only once it is on screen)
 }
 
 // Color scheme of this settings page: follow the system, or force light or dark. It is a per-browser
@@ -8822,6 +8864,222 @@ async function doSave() {
       && cfg.claude?.phoneApprovals && cfg.claude?.codexQuestions) codexMcp('status');
   toast(t('s.savedToast'));
   return true;
+}
+
+// ---------------------------------------------------------------- Settings › System › Translations
+// A read-only report of the interface texts of one language: those it ships no translation of, those that read the same
+// as in English, and those whose English text it translates in more than one way. Dictionary strings are listed by their
+// key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
+// "tp:<English>". Nothing here is saved.
+const TR_PAGE = 40;
+const tr = { lang: '', q: '', filter: 'all', area: '', shown: TR_PAGE };
+let trUi = null, trKeysCache = null, trNamesCache = null, trSeen = false, trObserver = null;
+const trMissingCache = new Map();
+const TR_TOKEN = /(\{\w+\}|<\/?[A-Za-z][^<>]*>)/;
+const trI18n = () => window.PhoneBoxI18n;
+// widgets whose strings are keyed w.<name>.…: the name the catalog gives them
+const TR_WIDGETS = { a: 'Audio', bambu: 'Bambu Lab', camera: 'Camera', checklist: 'Checklist', computerTime: 'Computer time', console: 'App console',
+  dictate: 'Dictate', discord: 'Discord', gh: 'GitHub', ghstars: 'GitHub stars', haVoice: 'Home Assistant voice', hermes: 'Hermes', jellyfin: 'Jellyfin',
+  klipper: 'Klipper', lyrics: 'Lyrics', mail: 'Mail', note: 'Note', octoprint: 'OctoPrint', spl: 'Spotify playlists', steam: 'Steam friends',
+  steamlib: 'Steam library', trello: 'Trello', websites: 'Websites' };
+
+// every string of the interface: the dictionary keys, then the catalog and panel entries by their English text
+function trKeys() {
+  const I18n = trI18n();
+  if (trKeysCache) return trKeysCache;
+  const catalog = new Set(), panel = new Set();
+  for (const map of Object.values(I18n.CATALOG)) for (const k of Object.keys(map || {})) catalog.add(k);
+  for (const map of Object.values(I18n.PANEL)) for (const k of Object.keys(map || {})) panel.add(k);
+  trKeysCache = [...Object.keys(I18n.STRINGS.en).sort(), ...[...catalog].sort().map((k) => 'tc:' + k), ...[...panel].sort().map((k) => 'tp:' + k)];
+  return trKeysCache;
+}
+const trEnglish = (key) => (key.startsWith('tc:') || key.startsWith('tp:') ? key.slice(3) : trI18n().STRINGS.en[key] ?? '');
+// the translation a language ships; undefined when it ships none and the English text shows
+function trShippedOwn(lang, key) {
+  const I18n = trI18n();
+  const catalog = key.startsWith('tc:'), panel = key.startsWith('tp:');
+  const map = (catalog ? I18n.CATALOG : panel ? I18n.PANEL : I18n.STRINGS)[lang], k = catalog || panel ? key.slice(3) : key;
+  return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : undefined;
+}
+const trShipped = (lang, key) => trShippedOwn(lang, key) ?? trEnglish(key);
+// Names, units and codes (Claude Code, Jellyfin, USB) have nothing to translate: they are the strings that most languages
+// written in the Latin alphabet ship as they are in English. Read from the shipped translations, so there is no list of
+// names to keep up to date; the other alphabets often write a name their own way and are not asked.
+const TR_LATIN = ['tr', 'de', 'fr', 'es', 'it', 'pt', 'pt-BR', 'ro', 'nl', 'pl', 'vi', 'id', 'cs'];
+function trNames() {
+  trNamesCache ??= new Set(trKeys().filter((key) => {
+    const en = trEnglish(key);
+    let same = 0, translated = 0;
+    for (const lang of TR_LATIN) {
+      const text = trShippedOwn(lang, key);
+      if (text === en) same++; else if (text !== undefined) translated++;
+    }
+    return same >= 3 && translated * 2 <= same;
+  }));
+  return trNamesCache;
+}
+// the share of the strings a language translates, names left out: worked out once per language
+function trCoverage(lang) {
+  const keys = trKeys();
+  if (!trMissingCache.has(lang)) trMissingCache.set(lang, keys.filter((k) => trShippedOwn(lang, k) === undefined && !trNames().has(k)).length);
+  return Math.floor((keys.length - trMissingCache.get(lang)) / keys.length * 100);
+}
+function trArea(key) {
+  if (key.startsWith('tc:')) return { id: 'catalog', label: t('s.tr.area.catalog') };
+  if (key.startsWith('tp:')) return { id: 'panel', label: t('s.tr.area.panel') };
+  const [p, q] = key.split('.');
+  if (['panel', 'pq', 'pace', 'sess', 'status', 'appUpdate', 'cast', 'bp'].includes(p)) return { id: 'panel', label: t('s.tr.area.panel') };
+  if (p === 's' || p === 'lang') return { id: 'settings', label: t('s.tr.area.settings') };
+  if (p === 'wx') return { id: 'w:weather', label: t('s.tr.area.widget', { name: tc('Weather') }) };
+  if (p === 'w' && TR_WIDGETS[q] && key.split('.').length > 2) return { id: 'w:' + q, label: t('s.tr.area.widget', { name: tc(TR_WIDGETS[q]) }) };
+  if (p === 'w') return { id: 'widgets', label: t('s.tr.area.widgets') };
+  return { id: 'shared', label: t('s.tr.area.shared') };
+}
+// plural pairs share a stem: panel.instanceOne / panel.instanceMany
+function trPlural(key) {
+  const m = key.match(/^(.*)(One|Many)$/);
+  return m && trI18n().STRINGS.en[m[1] + (m[2] === 'One' ? 'Many' : 'One')] !== undefined ? m[2] : '';
+}
+// the translations of each English text in the language shown
+function trVariants() {
+  const by = new Map();
+  for (const k of trKeys()) {
+    const en = trEnglish(k);
+    (by.get(en) || by.set(en, []).get(en)).push(trShipped(tr.lang, k));
+  }
+  return by;
+}
+function trInfo(key, groups) {
+  const en = trEnglish(key), text = trShipped(tr.lang, key);
+  const count = (list) => list.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map());
+  // the other ways the same English text is translated: either may be right (Clear a list, a clear sky)
+  const others = [...count(groups.get(en) || [])].filter(([v]) => v !== text);
+  // in English although it is no name: either nothing is shipped for this language, or a translation that reads the same
+  // ("Message" in French), which may be right
+  const english = text === en && !trNames().has(key);
+  const missing = english && trShippedOwn(tr.lang, key) === undefined;
+  return { key, en, text, missing, same: english && !missing, others, inconsistent: others.length > 0, area: trArea(key), plural: trPlural(key) };
+}
+const trAll = () => { const g = trVariants(); return trKeys().map((k) => trInfo(k, g)); };
+
+function trBuild() {
+  const I18n = trI18n();
+  const langSel = h('select', { id: 'trLang', onchange: (e) => { tr.lang = e.target.value; tr.shown = TR_PAGE; trDrawList(); } },
+    I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => h('option', { value: l.code, lang: l.code === 'zh' ? 'zh-Hans' : l.code }, l.nativeName)));
+  const areaSel = h('select', { id: 'trArea', onchange: (e) => { tr.area = e.target.value; tr.shown = TR_PAGE; trDrawList(); } });
+  // built again with the page's language: the search that still filters the list stays in its field
+  const search = h('input', { type: 'search', id: 'trSearch', value: tr.q, placeholder: t('s.tr.searchPh'), style: { width: '100%' },
+    oninput: (e) => { tr.q = e.target.value; tr.shown = TR_PAGE; trDrawList(); } });
+  trUi = {
+    langSel, areaSel,
+    meterText: h('div', { class: 'hint tr-meter-text' }),
+    meter: h('div', { class: 'tr-meter', 'aria-hidden': 'true' }),
+    chips: h('div', { class: 'pal-chips', role: 'group', 'aria-label': t('s.tr.f.label') }),
+    list: h('div', { class: 'tr-list' }),
+    count: h('p', { class: 'pal-count', style: { margin: '8px 0 0' } }),
+  };
+  $('trApp').replaceChildren(
+    h('div', { class: 'tr-bar' },
+      h('div', { class: 'field' }, h('label', { for: 'trLang' }, t('s.tr.language')), langSel),
+      h('div', { class: 'field' }, h('label', { for: 'trArea' }, t('s.tr.shownIn')), areaSel),
+      h('div', { class: 'field', style: { flex: '1 1 220px' } }, h('label', { for: 'trSearch' }, t('s.tr.search')), search)),
+    h('p', { class: 'hint tr-legend' }, h('span', { class: 'tr-src' }, h('mark', {}, '{n}')), ' ', t('s.tr.placeholder'), ' · ',
+      h('span', { class: 'tr-src' }, h('mark', { class: 'tag' }, '<b>')), ' ', t('s.tr.tag')),
+    h('div', { style: { marginTop: '14px' } }, trUi.meterText, trUi.meter),
+    trUi.chips, trUi.list, trUi.count);
+}
+
+function renderTranslations() {
+  const I18n = trI18n();
+  if (!$('trApp') || !I18n) return;
+  const langs = I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => l.code);
+  // the page's language, or the first one when the page is in English
+  if (!langs.includes(tr.lang)) tr.lang = langs.includes(I18n.getLang()) ? I18n.getLang() : langs[0];
+  trBuild(); // again on every call: the page's language may have changed
+  // the list (thousands of strings) is drawn once the setting is on screen, not with the rest of the page
+  if (trSeen) { trDrawList(); return; }
+  trObserver ??= new IntersectionObserver((entries) => {
+    if (!entries.some((e) => e.isIntersecting) || trSeen) return;
+    trSeen = true; trObserver.disconnect(); trDrawList();
+  });
+  trObserver.observe($('trApp'));
+}
+
+function trRows(all) {
+  const q = tr.q.trim().toLowerCase();
+  return all.filter((r) => {
+    if (tr.filter === 'missing' && !r.missing) return false;
+    if (tr.filter === 'same' && !r.same) return false;
+    if (tr.filter === 'inconsistent' && !r.inconsistent) return false;
+    if (tr.area && r.area.id !== tr.area) return false;
+    return !q || (r.key + '\n' + r.en + '\n' + r.text).toLowerCase().includes(q);
+  });
+}
+
+function trDrawStats(all) {
+  const n = { all: all.length, missing: 0, same: 0, inconsistent: 0 };
+  for (const r of all) { if (r.missing) n.missing++; if (r.same) n.same++; if (r.inconsistent) n.inconsistent++; }
+  for (const opt of trUi.langSel.options) {
+    const lang = trI18n().LANGUAGES.find((l) => l.code === opt.value);
+    opt.textContent = t('s.tr.langOption', { lang: lang.nativeName, p: trCoverage(opt.value) });
+  }
+  const pct = Math.floor((all.length - n.missing) / all.length * 100);
+  trUi.meterText.replaceChildren(
+    h('span', {}, t('s.tr.stats', { n: all.length.toLocaleString(), s: n.missing.toLocaleString() })),
+    h('span', {}, t('s.tr.coverage', { p: pct })));
+  trUi.meter.replaceChildren(h('i', { style: { width: ((all.length - n.missing) / all.length * 100) + '%' } }));
+  const chip = (id, label) => h('button', { type: 'button', class: 'pal-chip', 'data-filter': id, 'aria-pressed': String(tr.filter === id),
+    onclick: () => { tr.filter = id; tr.shown = TR_PAGE; trDrawList(); } }, label, h('span', { class: 'pal-chip-n' }, n[id].toLocaleString()));
+  trUi.chips.replaceChildren(chip('all', t('s.tr.f.all')), chip('missing', t('s.tr.f.missing')), chip('same', t('s.tr.f.same')),
+    chip('inconsistent', t('s.tr.f.inconsistent')));
+  const areas = new Map();
+  for (const r of all) { const a = areas.get(r.area.id) || areas.set(r.area.id, { label: r.area.label, n: 0 }).get(r.area.id); a.n++; }
+  const order = [...areas].sort((x, y) => (x[0].startsWith('w:') - y[0].startsWith('w:')) || x[1].label.localeCompare(y[1].label));
+  trUi.areaSel.replaceChildren(h('option', { value: '' }, t('s.tr.everywhere', { n: all.length.toLocaleString() })),
+    ...order.map(([id, a]) => h('option', { value: id }, `${a.label} (${a.n.toLocaleString()})`)));
+  trUi.areaSel.value = areas.has(tr.area) ? tr.area : '';
+}
+
+// the searched words, marked where they are found
+function trHits(text, q) {
+  q = (q || '').trim();
+  if (!q) return [text];
+  const re = new RegExp('(' + q.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'gi');
+  return text.split(re).map((p, i) => (i % 2 ? h('mark', { class: 'hit' }, p) : p));
+}
+// placeholders and tags in two colours, the searched words in a third
+const trMarked = (s, q) => String(s).split(TR_TOKEN).flatMap((p, i) => (i % 2
+  ? [h('mark', { class: p[0] === '<' ? 'tag' : '', title: p[0] === '<' ? t('s.tr.tag') : t('s.tr.placeholder') }, p)]
+  : trHits(p, q)));
+
+function trRow(r) {
+  const shownKey = r.key.startsWith('tc:') || r.key.startsWith('tp:') ? r.key.slice(0, 2) : r.key;
+  const badge = r.missing ? h('span', { class: 'tr-badge en' }, t('s.tr.f.missing')) : r.same ? h('span', { class: 'tr-badge' }, t('s.tr.f.same')) : null;
+  return h('div', { class: 'tr-row' + (r.plural ? ' tr-plural ' + r.plural.toLowerCase() : ''), 'data-key': r.key },
+    h('div', {},
+      h('div', { class: 'tr-key' }, trHits(shownKey, tr.q), r.plural ? h('span', { class: 'tr-pl' }, r.plural === 'One' ? t('s.tr.pluralOne') : t('s.tr.pluralMany')) : null),
+      h('div', { class: 'tr-en tr-src', lang: 'en', dir: 'ltr' }, trMarked(r.en, tr.q)),
+      h('div', { class: 'tr-where' }, h('span', {}, r.area.label))),
+    h('div', {},
+      badge ? h('div', { class: 'tr-meta' }, badge) : null,
+      h('div', { class: 'tr-text tr-src', lang: r.missing ? 'en' : tr.lang === 'zh' ? 'zh-Hans' : tr.lang, dir: 'auto' }, trMarked(r.text, tr.q)),
+      r.inconsistent ? h('div', { class: 'tr-incon' }, t('s.tr.alsoTranslated', { en: r.en }), ' ',
+        ...r.others.flatMap(([v, c], i) => [i ? ', ' : '', h('q', {}, v), c > 1 ? ` (${c}×)` : ''])) : null));
+}
+
+function trDrawList() {
+  trUi.langSel.value = tr.lang;
+  const all = trAll();
+  trDrawStats(all);
+  const list = trRows(all);
+  const shown = list.slice(0, tr.shown);
+  const lang = trI18n().LANGUAGES.find((l) => l.code === tr.lang);
+  trUi.list.replaceChildren(
+    h('div', { class: 'tr-head' }, h('span', {}, t('s.tr.colEnglish')), h('span', {}, lang?.nativeName || tr.lang)),
+    ...(shown.length ? shown.map(trRow) : [h('p', { class: 'hint', style: { padding: '18px 14px', margin: 0 } }, t('s.tr.noMatch'))]),
+    ...(list.length > shown.length ? [h('div', { class: 'tr-more' }, h('button', { class: 'btn sm', type: 'button', onclick: () => { tr.shown += TR_PAGE * 2; trDrawList(); } },
+      t('s.tr.more', { n: Math.min(TR_PAGE * 2, list.length - shown.length) })))] : []));
+  trUi.count.textContent = list.length ? t('s.tr.countShown', { shown: shown.length.toLocaleString(), total: list.length.toLocaleString() }) : '';
 }
 
 $('save').onclick = save;
