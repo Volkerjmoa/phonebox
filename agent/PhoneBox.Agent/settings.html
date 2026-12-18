@@ -1833,6 +1833,7 @@ codex</pre>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
 <script src="../panel/locale-zz-disk-metric.js"></script>
+<script src="../panel/locale-zz-pc-battery.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
 <script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
@@ -6285,17 +6286,36 @@ function openFeedImportModal() {
   $('modal').hidden = false;
 }
 
+// the agent keeps at most this many (Config.cs): past it, Add is off, so a moved feed can't push a saved one out
+const FEEDS_MAX = 30;
 function renderFeeds() {
   cfg.feeds ??= [];
+  $('feedAdd').disabled = cfg.feeds.length >= FEEDS_MAX;
   $('feedList').replaceChildren(...cfg.feeds.map((f, i) => h('div', { class: 'cal-row feed-row' },
     h('input', { type: 'text', value: f.category || '', maxlength: '40', placeholder: t('s.feeds.categoryPlaceholder'), title: t('s.feeds.categoryTitle'), oninput: (e) => { f.category = e.target.value; changed(); } }),
     h('input', { type: 'text', value: f.name || '', maxlength: '60', placeholder: t('s.feeds.namePlaceholder'), title: t('s.feeds.nameTitle'), oninput: (e) => { f.name = e.target.value; changed(); } }),
     h('input', { type: 'text', class: 'cal-url', value: f.url || '', placeholder: t('s.feeds.urlPlaceholder'), spellcheck: 'false', title: t('s.feeds.urlTitle'),
       oninput: (e) => { f.url = e.target.value.trim(); changed(); } }),
-    h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove')))));
+    // ▲ ▼ move a feed next to the ones it belongs with (#1967); the widget still shows headlines newest first
+    h('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+      h('button', { class: 'btn sm', title: t('s.ha.up'), 'aria-label': t('s.ha.up'), disabled: i === 0, onclick: () => moveFeed(i, -1) }, '▲'),
+      h('button', { class: 'btn sm', title: t('s.ha.down'), 'aria-label': t('s.ha.down'), disabled: i === cfg.feeds.length - 1, onclick: () => moveFeed(i, 1) }, '▼'),
+      h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove'))))));
+}
+function moveFeed(i, by) {
+  const j = i + by;
+  if (j < 0 || j >= cfg.feeds.length) return;
+  [cfg.feeds[i], cfg.feeds[j]] = [cfg.feeds[j], cfg.feeds[i]];
+  renderFeeds(); changed();
+  // keep the keyboard on the button that moved, now on the row it moved to; at either end that button is off, so the
+  // other direction's takes it
+  const [up, down] = $('feedList').children[j]?.querySelectorAll('button') || [];
+  const b = by < 0 ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up);
+  b?.focus();
 }
 $('feedAdd').onclick = () => {
   cfg.feeds ??= [];
+  if (cfg.feeds.length >= FEEDS_MAX) return;
   cfg.feeds.push({ name: '', url: '', category: '' });
   renderFeeds(); changed();
 };

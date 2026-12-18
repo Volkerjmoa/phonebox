@@ -192,7 +192,7 @@ export let pushVersion = null;
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
-export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [] };
+export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [] };
 export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
@@ -985,6 +985,15 @@ export const METRICS = {
     sub: (s) => (s.pc?.cpuTemp == null ? tp('needs LibreHardwareMonitor') : shortCpu(s.pc?.cpuName)) },
   cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: () => Math.max(...hist.cpupower, 50), val: (s) => s.pc?.cpuPower,
     sub: (s) => (s.pc?.cpuPower != null ? shortCpu(s.pc?.cpuName) : s.os === 'windows' ? tp('needs LibreHardwareMonitor') : tp('No power data')) },
+  pcbattery: { label: 'Computer battery', name: 'Computer battery', color: '--ram', highIsGood: true,
+    unit: (s) => s.pc?.battery?.percent == null ? '' : '%', max: () => 100, val: (s) => s.pc?.battery?.percent,
+    sub: (s) => {
+      const b = s.pc?.battery;
+      if (b?.percent == null) return t('w.pcBattery.empty');
+      const status = b.status === 'charging' ? t('w.pcBattery.charging') : b.status === 'plugged' ? t('w.pcBattery.plugged')
+        : b.status === 'battery' ? t('w.pcBattery.onBattery') : '';
+      return [status, b.secondsRemaining == null ? '' : fmtDur(b.secondsRemaining * 1000)].filter(Boolean).join(' · ');
+    } },
 };
 
 export function metricText(m, s) {
@@ -5524,6 +5533,7 @@ export function applyState(s, replayGen = null) {
       pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
+      if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent);
       // one series per drive, so a chart of any drive has its history whichever one a widget picks
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
