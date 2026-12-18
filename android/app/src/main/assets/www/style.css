@@ -2980,7 +2980,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-lyrics.staged .th-b.r.tail { border-bottom-right-radius: .28em; }
 .w-lyrics.staged .th-b.r.now { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 3px 8px -5px rgba(var(--c0-rgb), 0.9); }
 .w-lyrics.staged .th-b.l.now { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
-.w-lyrics.staged .th-b.typing { color: var(--mute); padding-block: .62em; }
+.w-lyrics.staged .th-b.typing { color: var(--mute); padding-top: .62em; padding-bottom: .62em; }
 .w-lyrics.staged .th-row[data-age="1"] { opacity: .82; }
 .w-lyrics.staged .th-row[data-age="2"] { opacity: .64; }
 .w-lyrics.staged .th-row[data-age="3"] { opacity: .48; }
