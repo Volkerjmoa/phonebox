@@ -35,3 +35,24 @@ test('typing an own-state command drops them too, and another command keeps them
   await cmd.fill('builtin:phone-mic');
   expect(await leftovers(page)).toEqual([]);
 });
+
+test('leaving an own-state command brings the on / off controls back at once, typed or picked, and keeps the caret', async ({ page }) => {
+  await editor(page);
+  const toggle = page.locator('#editor label.check input[type="checkbox"]').first();
+  const presets = page.locator('#editor select:has(option[value="builtin:screens"])');
+  await presets.selectOption('builtin:phone-mic');
+  await expect(toggle).toBeDisabled();
+  await presets.selectOption('builtin:lock');
+  await expect(toggle).toBeEnabled();
+  await expect(page.locator('#keyCmd')).toBeFocused();
+
+  const cmd = page.locator('#keyCmd');
+  await cmd.fill('');
+  await cmd.pressSequentially('builtin:mute');
+  await expect(toggle).toBeDisabled();
+  await expect(cmd).toBeFocused();
+  await cmd.press('x');
+  await expect(toggle).toBeEnabled();
+  await expect(page.locator('#keyCmd')).toHaveValue('builtin:mutex');
+  await expect(page.locator('#keyCmd')).toBeFocused();
+});

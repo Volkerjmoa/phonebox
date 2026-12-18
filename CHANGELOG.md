@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Shortcuts: the key editor follows a command into and out of mute, screens and phone mic**: picking or typing another command after one of these brings the on / off switch, state key and off action back at once (they came back only after a click on the key), and the caret stays in the command field while you type.
+
 - **Shortcuts: mute, screens and phone mic keys keep no hidden state key or off action**: these keys read their on / off state from the computer, so choosing one in the key editor now clears a state key, off command and off arguments left from another command (the editor hides them, but the agent still used them), and saving drops them the same way. On Windows, a screen cover asked to close before its window was made stays closed.
 
 ## 0.11.7 — 2026-12-17
