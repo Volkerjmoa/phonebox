@@ -29,7 +29,7 @@ public sealed class CopilotQuotaTests : IDisposable
         var limit = Assert.Single(result.Limits);
         Assert.Equal("Requêtes premium", limit.Label);
         Assert.Equal(50.1, limit.Percent, 5);
-        Assert.Equal(DateTimeOffset.Parse("2027-01-01T00:00:00Z").ToUnixTimeSeconds(), limit.ResetsAt);
+        Assert.Equal(DateTimeOffset.Parse("2027-01-01T00:00:00Z").ToUnixTimeMilliseconds(), limit.ResetsAt);
         Assert.Equal("normal", limit.Severity);
     }
 

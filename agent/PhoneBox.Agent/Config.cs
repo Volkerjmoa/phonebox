@@ -394,6 +394,9 @@ public sealed class AgentConfig
     /// </summary>
     public bool ShowKiroQuota() => ShowProviderQuota("kiro");
 
+    /// <summary>True when an enabled widget shows GitHub Copilot quotas.</summary>
+    public bool ShowCopilotQuota() => ShowProviderQuota("copilot");
+
     /// <summary>
     /// True when an enabled page (including enabled Smart Stack children) shows Vibe quotas: a Quotas or CodexBar
     /// widget, or a Clock with its status line, whose providers include Vibe, or a Quota ring set to Vibe.

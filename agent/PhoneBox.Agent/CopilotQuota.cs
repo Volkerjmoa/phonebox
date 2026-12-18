@@ -26,11 +26,13 @@ internal sealed class CopilotQuota
     private bool _loaded;
     private long _next;
     private int _failures;
+    internal TimeSpan? LastRetryAfter { get; private set; }
 
-    internal async Task<QuotaProvider?> TickAsync(long nowMs, CancellationToken ct)
+    internal async Task<QuotaProvider?> TickAsync(long nowMs, CancellationToken ct, bool scheduled = true)
     {
         if (!_loaded) { _loaded = true; _last = LoadCache(); }
-        if (nowMs < _next) return _last;
+        if (scheduled && nowMs < _next) return _last;
+        LastRetryAfter = null;
         var accounts = ReadAccounts(DataDbPath);
         if (accounts.FirstOrDefault() is not { } account) return Error("GitHub Copilot non connecté");
         string endpoint;
@@ -75,7 +77,8 @@ internal sealed class CopilotQuota
                 if (response.StatusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden) { refused = true; continue; }
                 if ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500)
                 {
-                    var retry = QuotaMonitor.RetryAfter(response.Headers.RetryAfter)?.TotalMilliseconds ?? 0;
+                    LastRetryAfter = QuotaMonitor.RetryAfter(response);
+                    var retry = LastRetryAfter?.TotalMilliseconds ?? 0;
                     var delay = Math.Max(Math.Min(900_000L, 60_000L << Math.Min(_failures++, 4)), Math.Min(900_000, retry));
                     _next = nowMs + (long)delay;
                     return Error("Quota GitHub Copilot temporairement indisponible");
@@ -102,7 +105,7 @@ internal sealed class CopilotQuota
 
     private QuotaProvider Error(string message) => _last = (_last ?? new QuotaProvider("copilot", "GitHub Copilot", "GitHub Copilot", [], null, null, null)) with { Error = message };
 
-    private QuotaProvider? LoadCache()
+    internal QuotaProvider? LoadCache()
     {
         try
         {
@@ -185,7 +188,7 @@ internal sealed class CopilotQuota
             var snapshots = Property(root, "quota_snapshots");
             if (snapshots.ValueKind != JsonValueKind.Object) return null;
             long? reset = DateTimeOffset.TryParseExact(String(root, "quota_reset_date"), "yyyy-MM-dd", CultureInfo.InvariantCulture,
-                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date) ? date.ToUnixTimeSeconds() : null;
+                DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out var date) ? date.ToUnixTimeMilliseconds() : null;
             var limits = new List<QuotaLimit>();
             var extra = new List<string>();
             var found = false;

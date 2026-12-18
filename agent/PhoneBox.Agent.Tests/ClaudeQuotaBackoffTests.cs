@@ -37,6 +37,6 @@ public sealed class ClaudeQuotaBackoffTests
         var left = QuotaMonitor.RetryAfter(new RetryConditionHeaderValue(DateTimeOffset.UtcNow.AddMinutes(2)));
         Assert.InRange(left!.Value.TotalSeconds, 100, 121);
         Assert.Equal(TimeSpan.Zero, QuotaMonitor.RetryAfter(new RetryConditionHeaderValue(DateTimeOffset.UtcNow.AddMinutes(-2))));
-        Assert.Null(QuotaMonitor.RetryAfter(null));
+        Assert.Null(QuotaMonitor.RetryAfter((RetryConditionHeaderValue?)null));
     }
 }
