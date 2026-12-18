@@ -389,8 +389,17 @@ W.camera = {
         });
       };
       const held = new Set(); // Ctrl, Alt, Shift, Win held for the next key
+      const locked = new Set(); // Ctrl, Alt, Shift tapped twice: held for every key until tapped again or the row closes
       const modButtons = new Map();
-      const release = () => { held.clear(); for (const b of modButtons.values()) b.classList.remove('on'); };
+      const paintMods = () => {
+        for (const [m, b] of modButtons) {
+          b.classList.toggle('on', held.has(m));
+          b.classList.toggle('lock', locked.has(m));
+          b.setAttribute('aria-pressed', held.has(m) ? 'true' : 'false');
+        }
+      };
+      const release = () => { for (const m of [...held]) if (!locked.has(m)) held.delete(m); paintMods(); };
+      const unlock = () => { locked.clear(); held.clear(); paintMods(); };
       const press = (key) => { if (held.size) jumped = true; post(`key=${encodeURIComponent(key)}${held.size ? '&mods=' + [...held].join(',') : ''}`); release(); };
       const type = (text) => {
         for (const [i, part] of text.split('\n').entries()) {
@@ -428,6 +437,9 @@ W.camera = {
       field.addEventListener('compositionstart', () => { composing = true; });
       field.addEventListener('compositionend', () => { composing = false; typed(); });
 
+      // '' closed, 'type' the key row with the phone's keyboard, 'keys' the key rows alone (the keyboard would cover half
+      // the picture, and a shortcut doesn't need it)
+      let rowMode = '';
       const keyRow = h('div', 'cam-keys');
       keyRow.hidden = true;
       const keyButton = (label, act) => {
@@ -435,7 +447,7 @@ W.camera = {
         b.type = 'button';
         // pressing a key mustn't take the focus from the field, or the phone's keyboard closes
         b.addEventListener('pointerdown', (e) => e.preventDefault());
-        b.addEventListener('click', (e) => { e.stopPropagation(); haptic(); act(b); field.focus(); });
+        b.addEventListener('click', (e) => { e.stopPropagation(); haptic(); act(b); if (rowMode === 'type') field.focus(); });
         return b;
       };
       for (const [label, key] of [['Esc', 'esc'], ['Tab', 'tab']]) keyRow.append(keyButton(tp(label), () => { press(key); reseed(); }));
@@ -443,14 +455,27 @@ W.camera = {
         const b = keyButton(tp(label), () => {
           // Win twice is the Win key on its own (the Start menu)
           if (mod === 'win' && held.has('win') && held.size === 1) { release(); post('key=win'); reseed(); return; }
-          if (held.has(mod)) held.delete(mod); else held.add(mod);
-          b.classList.toggle('on', held.has(mod));
+          // Ctrl, Alt and Shift: a tap for the next key, a second tap keeps it held (Shift and the arrows select), a third
+          // lets go
+          if (locked.has(mod)) { locked.delete(mod); held.delete(mod); } else if (held.has(mod) && mod !== 'win') locked.add(mod);
+          else if (held.has(mod)) held.delete(mod);
+          else held.add(mod);
+          paintMods();
         });
         modButtons.set(mod, b);
         keyRow.append(b);
       }
       for (const [label, key] of [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'], ['Del', 'delete'], ['Enter', 'enter']])
         keyRow.append(keyButton(/^\w/.test(label) ? tp(label) : label, () => { press(key); reseed(); }));
+      // With Keys, the computer's own shortcuts one tap away. A held Ctrl, Alt or Shift joins them (Shift and Alt+Tab
+      // goes back). Win+D and the letters are the screen keyboard's (Dictation.ScreenKeys), not the Dictation widget's.
+      const comboRow = h('div', 'cam-keys');
+      comboRow.hidden = true;
+      const pressWith = (key, extra) => { for (const m of extra) held.add(m); press(key); };
+      for (const [label, key, extra] of [['\u232b', 'backspace', []], [`${tp('Alt')}+${tp('Tab')}`, 'tab', ['alt']],
+        [`${tp('Win')}+${tp('Tab')}`, 'tab', ['win']], [`${tp('Win')}+D`, 'd', ['win']], [`${tp('Ctrl')}+C`, 'c', ['ctrl']],
+        [`${tp('Ctrl')}+V`, 'v', ['ctrl']], [`${tp('Ctrl')}+Z`, 'z', ['ctrl']]])
+        comboRow.append(keyButton(label, () => { pressWith(key, extra.filter((m) => !held.has(m))); reseed(); }));
 
       const barButton = (name, label, act) => {
         const b = h('button', 'cam-btn', icon(name), label ? h('span', null, label) : null);
@@ -476,13 +501,19 @@ W.camera = {
       });
       let right = false;
       const rightButton = barButton('mouse', tp('Right click'), (b) => { right = !right; b.classList.toggle('on', right); });
-      const keysButton = barButton('keyboard', tp('Keyboard'), (b) => {
-        const open = keyRow.hidden;
-        keyRow.hidden = !open;
-        b.classList.toggle('on', open);
-        view.classList.toggle('cam-keys-open', open);
-        if (open) field.focus(); else { field.blur(); release(); }
-      });
+      const setRows = (mode) => {
+        rowMode = mode;
+        keyRow.hidden = !mode;
+        comboRow.hidden = mode !== 'keys';
+        keysButton.classList.toggle('on', mode === 'type');
+        shortcutsButton.classList.toggle('on', mode === 'keys');
+        view.classList.toggle('cam-keys-open', !!mode);
+        view.classList.toggle('cam-combos-open', mode === 'keys');
+        if (mode === 'type') field.focus(); else field.blur();
+        if (!mode) unlock();
+      };
+      const keysButton = barButton('keyboard', tp('Keyboard'), () => setRows(rowMode === 'type' ? '' : 'type'));
+      const shortcutsButton = barButton('app-window', tp('Keys'), () => setRows(rowMode === 'keys' ? '' : 'keys'));
       // The joystick moves the pointer drawn here, faster the further the stick leans, and the computer's follows it to
       // the pixel: steering by the picture overshoots, and pointer acceleration would make the speed unpredictable
       const PAD_KEY = 'pb-cam-pad', REACH = 56, DEAD = 0.12, TOP_SPEED = 0.35; // views wide per second at full tilt
@@ -626,23 +657,33 @@ W.camera = {
       clipRow.hidden = true;
       const clipButton = barButton('clipboard', tp('Clipboard'), (b) => {
         const open = clipRow.hidden;
-        if (open && !keyRow.hidden) keysButton.click();
+        if (open && rowMode) setRows('');
         clipRow.hidden = !open;
         b.classList.toggle('on', open);
         view.classList.toggle('cam-clip-open', open);
       });
-      keysButton.addEventListener('click', () => {
-        if (keyRow.hidden || clipRow.hidden) return;
+      for (const b of [keysButton, shortcutsButton]) b.addEventListener('click', () => {
+        if (!rowMode || clipRow.hidden) return;
         clipRow.hidden = true; clipButton.classList.remove('on'); view.classList.remove('cam-clip-open');
       });
       const fitButton = barButton('zoom-out', tp('Fit'), () => fit());
       fitButton.hidden = true;
       const closeButton = barButton('x', '', () => close());
       closeButton.classList.add('cam-close');
-      const bar = h('div', 'cam-bar', displayButton, padToggle, rightButton, keysButton, clipButton, fitButton, closeButton);
-      const tools = h('div', 'cam-tools', keyRow, clipRow, bar);
+      const bar = h('div', 'cam-bar', displayButton, padToggle, rightButton, keysButton, shortcutsButton, clipButton, fitButton, closeButton);
+      const tools = h('div', 'cam-tools', comboRow, keyRow, clipRow, bar);
       view.append(aimDot, field, pad, tools);
       addEventListener('resize', showAim);
+      // a bar wider than the view shows its icons only (each keeps its label for screen readers), as on a phone held
+      // upright: a label squeezed onto two lines is harder to read than none. Buttons come and go (Fit, a second display)
+      const fitBar = () => {
+        view.classList.remove('cam-bar-icons');
+        if ([...bar.querySelectorAll('.cam-btn > span')].some((s) => s.offsetHeight > 26)) view.classList.add('cam-bar-icons');
+      };
+      const barWatch = new MutationObserver(fitBar);
+      barWatch.observe(bar, { subtree: true, attributes: true, attributeFilter: ['hidden'] });
+      addEventListener('resize', fitBar);
+      fitBar();
 
       // Zoom: the picture scaled around the fingers that spread it, moved with them, and kept over its own spot
       const ZOOM_MAX = 5;
@@ -825,6 +866,8 @@ W.camera = {
           meter.remove();
           aimDot.remove();
           removeEventListener('resize', showAim);
+          removeEventListener('resize', fitBar);
+          barWatch.disconnect();
           stopHold();
           stopFling();
           if (frame) cancelAnimationFrame(frame);
@@ -837,7 +880,7 @@ W.camera = {
           tools.remove();
           pad.remove();
           field.remove();
-          view.classList.remove('cam-ctl', 'cam-keys-open', 'cam-clip-open', 'cam-video-on');
+          view.classList.remove('cam-ctl', 'cam-keys-open', 'cam-combos-open', 'cam-clip-open', 'cam-video-on', 'cam-bar-icons');
         },
       };
     };

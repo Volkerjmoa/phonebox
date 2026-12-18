@@ -176,7 +176,9 @@ itself for the lowest delay, other browsers use the page's video player, and a b
 pictures). A tap clicks where you tap; the joystick moves a pointer of its own for precise work, and its buttons click (hold to
 drag) and right-click. Two fingers spread zoom in (**Fit** zooms back out) and moving together scroll, with a flick that
 keeps going. The bar shows the frame rate, size and delay, and the quality steps down by itself when the delay grows
-(a slow Wi-Fi link) and back up once it is calm. **Keyboard** sends keys and text, **Clipboard** pastes the phone's
+(a slow Wi-Fi link) and back up once it is calm. **Keyboard** sends keys and text; **Keys** shows the same key row
+without the phone's keyboard, with a row of shortcuts (Backspace, Alt+Tab, Win+Tab, Win+D, Ctrl+C, Ctrl+V, Ctrl+Z). Ctrl,
+Alt or Shift tapped once holds for the next key, twice until tapped again (Shift and the arrows select). **Clipboard** pastes the phone's
 copied text on the computer or copies the computer's to the phone, and with several monitors the display button picks
 one or all of them. The **browser panel** only shows the screen: mouse, keys and clipboard stay with the phone app.
 
