@@ -29,6 +29,7 @@ public sealed class CopilotWslTests : IDisposable
     public void SnapshotReadsUncheckpointedWalRowsAndDeletesCopy()
     {
         using var source = OpenSource("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE sessions (id TEXT, summary TEXT); INSERT INTO sessions VALUES ('wal', 'private');");
+        using var writer = new FileStream(DbPath, FileMode.Open, FileAccess.ReadWrite, FileShare.ReadWrite | FileShare.Delete);
         Assert.True(File.Exists(DbPath + "-wal"));
         var row = Assert.Single(CopilotDb.ReadStoreSnapshot(DbPath, TempRoot, true));
         Assert.Equal("wal", row.Id);
@@ -55,9 +56,14 @@ public sealed class CopilotWslTests : IDisposable
     {
         using var source = OpenSource("PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wal');");
         var paths = new[] { DbPath, DbPath + "-wal", DbPath + "-shm" };
-        var hashes = paths.Select(path => SHA256.HashData(File.ReadAllBytes(path))).ToArray();
+        static byte[] Hash(string path)
+        {
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            return SHA256.HashData(input);
+        }
+        var hashes = paths.Select(Hash).ToArray();
         Assert.Single(CopilotDb.ReadStoreSnapshot(DbPath, TempRoot, false));
-        for (var i = 0; i < paths.Length; i++) Assert.Equal(hashes[i], SHA256.HashData(File.ReadAllBytes(paths[i])));
+        for (var i = 0; i < paths.Length; i++) Assert.Equal(hashes[i], Hash(paths[i]));
     }
 
     [Fact]

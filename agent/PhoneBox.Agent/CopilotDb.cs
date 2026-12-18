@@ -35,7 +35,7 @@ internal static class CopilotDb
 
     private static void CopySnapshotFile(string source, string destination)
     {
-        using var input = File.OpenRead(source);
+        using var input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
         using var output = AppPaths.CreateNewPrivate(destination);
         input.CopyTo(output);
     }
