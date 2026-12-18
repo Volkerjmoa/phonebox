@@ -1908,6 +1908,9 @@ public sealed partial class ConfigStore(string path)
 
     private sealed record CacheSnapshot(AgentConfig Config, long Version, long CheckedAtTimestamp);
 
+    /// <summary>Raised under the store's lock each time a save or a reload replaces the settings; handlers must not block.</summary>
+    internal event Action<AgentConfig>? Replaced;
+
     public ConfigStore(string path, TimeSpan statInterval) : this(path, statInterval, TimeProvider.System) { }
 
     public ConfigStore(string path, TimeSpan statInterval, TimeProvider timeProvider) : this(path)
@@ -1992,6 +1995,7 @@ public sealed partial class ConfigStore(string path)
             {
                 _config = Normalize(JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), ReadOpts) ?? new());
                 _stamp = stamp;
+                Replaced?.Invoke(_config);
             }
             PublishSnapshotLocked();
         }
@@ -2194,6 +2198,7 @@ public sealed partial class ConfigStore(string path)
         _config = cfg;
         _stamp = _seen = File.GetLastWriteTimeUtc(path);
         PublishSnapshotLocked();
+        Replaced?.Invoke(cfg);
         return _seen.Ticks;
     }
 

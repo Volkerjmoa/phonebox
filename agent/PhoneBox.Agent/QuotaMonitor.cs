@@ -649,6 +649,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             catch (Exception ex) { log.LogWarning("kiro quota: {Msg}", ex.Message); }
             try { await CopilotTickAsync(ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception ex) { log.LogWarning("copilot quota: {Msg}", ex.Message); }
             try { await VibeTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("vibe quota: {Msg}", ex.Message); }

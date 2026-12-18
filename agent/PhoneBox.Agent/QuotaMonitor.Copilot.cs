@@ -28,13 +28,27 @@ public sealed partial class QuotaMonitor
         if (!IsCopilotEnabled()) return;
         if (_copilotLastPoll is { } last && CopilotClock.GetElapsedTime(last) < CopilotInterval) return;
 
+        // Turning the provider off withdraws consent for this tick: the CLI call and the request are cancelled (one already
+        // received by GitHub cannot be taken back) and its answer is never cached, even if the switch is back on by then.
+        using var consent = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        var gate = new Lock();
+        bool withdrawn = false, requested = false;
+        void OnReplaced(AgentConfig cfg)
+        {
+            if (cfg.ShowCopilotQuota()) return;
+            lock (gate) withdrawn = true;
+            _ = consent.CancelAsync(); // this runs under the settings lock, so cancellation callbacks run elsewhere
+        }
+        if (config is not null) config.Replaced += OnReplaced;
+        QuotaProvider? result = null;
         try
         {
-            var token = await ReadCopilotToken(ct);
+            if (!IsCopilotEnabled()) return; // the switch may have changed before the subscription
+            var token = await ReadCopilotToken(consent.Token);
             if (!IsCopilotEnabled()) return; // the widget or switch can change while gh runs
             if (string.IsNullOrEmpty(token))
             {
-                _copilot = CopilotError("Run gh auth login to sign in to GitHub.");
+                result = CopilotError("Run gh auth login to sign in to GitHub.");
                 return;
             }
 
@@ -45,29 +59,41 @@ public sealed partial class QuotaMonitor
                 UseCookies = false,
                 ConnectCallback = (ctx, cancel) => ConnectIpv4First(ctx.DnsEndPoint, cancel),
             });
-            using var budget = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            using var budget = CancellationTokenSource.CreateLinkedTokenSource(consent.Token);
             budget.CancelAfter(TimeSpan.FromSeconds(15));
+            lock (gate)
+            {
+                if (withdrawn) return;
+                requested = true;
+            }
             var body = await UpdateService.GetStringAsync(http, CopilotUrl, "application/json", token, 64 * 1024, budget.Token);
-            _copilot = ParseCopilotQuota(body, CopilotClock.GetUtcNow().ToUnixTimeMilliseconds())
+            result = ParseCopilotQuota(body, CopilotClock.GetUtcNow().ToUnixTimeMilliseconds())
                 ?? CopilotError("GitHub did not report usable Copilot quotas.");
         }
+        catch (OperationCanceledException) when (consent.IsCancellationRequested && !ct.IsCancellationRequested) { }
         catch (Exception ex) when (ex is JsonException or InvalidDataException)
         {
-            _copilot = CopilotError("GitHub did not report usable Copilot quotas.");
+            result = CopilotError("GitHub did not report usable Copilot quotas.");
         }
         catch (HttpRequestException ex) when (ex.StatusCode is not null)
         {
-            _copilot = CopilotError("GitHub refused the Copilot quota request.");
+            result = CopilotError("GitHub refused the Copilot quota request.");
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException
             || (ex is OperationCanceledException && !ct.IsCancellationRequested))
         {
-            _copilot = CopilotError("Could not reach GitHub for Copilot quotas.");
+            result = CopilotError("Could not reach GitHub for Copilot quotas.");
         }
         finally
         {
-            // Monotonic and measured from completion: failures, clock changes and manual refreshes cannot shorten it.
-            _copilotLastPoll = CopilotClock.GetTimestamp();
+            if (config is not null) config.Replaced -= OnReplaced;
+            lock (gate)
+            {
+                if (!withdrawn && result is not null) _copilot = result;
+                // Monotonic and measured from completion: failures, clock changes and manual refreshes cannot shorten it.
+                // A tick that neither sent the request nor has an answer leaves the schedule and the reading as they were.
+                if (requested || result is not null) _copilotLastPoll = CopilotClock.GetTimestamp();
+            }
         }
     }
 

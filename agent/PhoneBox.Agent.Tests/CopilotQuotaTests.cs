@@ -184,6 +184,78 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Equal(2, handler.Calls);
     }
 
+    [Fact]
+    public async Task OptingOutDuringTheRequestCancelsItAndKeepsItsAnswerOutEvenAfterAQuickReEnable()
+    {
+        var store = Store();
+        const string options = """{"provider":"copilot"}""";
+        Configure(store, """["copilot"]""", options);
+        var clock = new Clock();
+        var handler = new Api(HttpStatusCode.OK, Paid);
+        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        {
+            HttpHandler = handler,
+            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
+            CopilotClock = clock,
+        };
+        var now = Now.ToUnixTimeMilliseconds();
+        await monitor.CopilotTickAsync(default);
+        var before = Assert.Single(monitor.Snapshot(now));
+
+        clock.Elapsed = TimeSpan.FromMinutes(5);
+        handler.Body = Free;
+        handler.Hold = new();
+        var tick = monitor.CopilotTickAsync(default);
+        var request = await handler.Hold.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        Configure(store, """["claude"]""", options);
+        Configure(store, """["copilot"]""", options);
+        await tick.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(request.IsCancellationRequested);
+
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(before, Assert.Single(monitor.Snapshot(now)));
+        handler.Hold = null;
+        clock.Elapsed = TimeSpan.FromMinutes(10) - TimeSpan.FromMilliseconds(1);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, handler.Calls);
+        clock.Elapsed += TimeSpan.FromMilliseconds(1);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(3, handler.Calls);
+        Assert.Equal(["Chat", "Completions"], Assert.Single(monitor.Snapshot(now)).Limits.Select(l => l.Label));
+    }
+
+    [Fact]
+    public async Task AQuickOffAndOnDuringTheCliCallStillSendsNothingAndDoesNotDelayTheNextPoll()
+    {
+        var store = Store();
+        const string options = """{"provider":"copilot"}""";
+        Configure(store, """["copilot"]""", options);
+        var handler = new Api(HttpStatusCode.OK, Paid);
+        bool toggle = true;
+        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        {
+            HttpHandler = handler,
+            ReadCopilotToken = _ =>
+            {
+                if (toggle)
+                {
+                    Configure(store, """["claude"]""", options);
+                    Configure(store, """["copilot"]""", options);
+                }
+                return Task.FromResult<string?>(Token);
+            },
+            CopilotClock = new Clock(),
+        };
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(0, handler.Calls);
+        Assert.Empty(monitor.Snapshot());
+
+        toggle = false;
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(1, handler.Calls);
+        Assert.Null(Assert.Single(monitor.Snapshot()).Error);
+    }
+
     [Theory]
     [InlineData(HttpStatusCode.OK)]
     [InlineData(HttpStatusCode.Unauthorized)]
@@ -246,15 +318,23 @@ public sealed class CopilotQuotaTests : IDisposable
     private sealed class Api(HttpStatusCode status, string body) : HttpMessageHandler
     {
         public int Calls { get; private set; }
+        public string Body { get; set; } = body;
+        // When set, the request waits here until it is cancelled; the task gives the test the request's token.
+        public TaskCompletionSource<CancellationToken>? Hold { get; set; }
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             Calls++;
             Assert.Equal(HttpMethod.Get, request.Method);
             Assert.Equal("https://api.github.com/copilot_internal/user", request.RequestUri?.AbsoluteUri);
             Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
             Assert.Equal(Token, request.Headers.Authorization?.Parameter);
-            return Task.FromResult(new HttpResponseMessage(status) { Content = new StringContent(body) });
+            if (Hold is { } hold)
+            {
+                hold.TrySetResult(cancellationToken);
+                await Task.Delay(Timeout.Infinite, cancellationToken);
+            }
+            return new HttpResponseMessage(status) { Content = new StringContent(Body) };
         }
     }
 }
