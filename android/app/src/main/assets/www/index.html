@@ -32,7 +32,7 @@
 <div id="pagePauseOverlay" aria-hidden="true"></div>
 
 <div id="overview" hidden>
-  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovPhoneMedia" hidden></button><button class="ov-pc" id="ovConn" hidden></button><button class="ov-pc" id="ovGfx" hidden></button></div>
+  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump В· volume keys flip pages В· long-press a page to come back here</small><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovPhoneMedia" hidden></button><button class="ov-pc" id="ovConn" hidden></button><button class="ov-pc" id="ovGfx" hidden></button></div>
   <div id="ovPcs" class="ov-pcs" hidden></div>
   <div id="ovGfxMenu" class="ov-pcs" hidden></div>
   <div id="ovGrid"></div>
@@ -50,8 +50,8 @@
 
 <div id="approval" hidden>
   <div class="ap-card">
-    <div class="ap-head"><span class="ap-logo" id="apLogo" aria-hidden="true">◆</span><span id="apSource">AI agent</span><span class="ap-remote" id="apRemote" hidden></span><span class="ap-count" id="apCount"></span></div>
-    <div class="ap-context"><b id="apProject"></b><span class="ap-sep" id="apContextSep">·</span><code id="apCwd"></code></div>
+    <div class="ap-head"><span class="ap-logo" id="apLogo" aria-hidden="true">в—†</span><span id="apSource">AI agent</span><span class="ap-remote" id="apRemote" hidden></span><span class="ap-count" id="apCount"></span></div>
+    <div class="ap-context"><b id="apProject"></b><span class="ap-sep" id="apContextSep">В·</span><code id="apCwd"></code></div>
     <div class="ap-tool" id="apTool"></div>
     <div class="ap-desc" id="apDesc"></div>
     <div class="ap-risk" id="apRisk" hidden></div>
@@ -92,7 +92,7 @@
 
 <div id="webviewWarn" hidden role="status" style="position:fixed;top:8px;left:8px;right:8px;z-index:90;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:rgba(24,20,12,.94);border:1px solid rgba(245,158,11,.45);color:#fde68a;font:12.5px/1.35 system-ui,sans-serif">
   <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex:none"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0zM12 9v4M12 17h.01"/></svg>
-  <span style="flex:1" data-i18n="panel.webviewWarn">Outdated WebView — update Android System WebView or Google Chrome so widgets scale properly.</span>
+  <span style="flex:1" data-i18n="panel.webviewWarn">Outdated WebView вЂ” update Android System WebView or Google Chrome so widgets scale properly.</span>
   <button id="webviewWarnClose" type="button" data-i18n-aria="panel.dismissWebview" aria-label="Dismiss WebView notice" style="background:transparent;border:1px solid rgba(253,230,138,.35);color:inherit;border-radius:6px;padding:3px 8px;font:inherit;cursor:pointer;display:flex"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
 </div>
 <script>
@@ -137,6 +137,7 @@
 </script>
 <div id="jsfail" hidden role="alert" style="position:fixed;left:8px;right:8px;bottom:8px;z-index:200;padding:10px 12px;border-radius:10px;background:rgba(60,10,10,.96);border:1px solid rgba(248,113,113,.6);color:#fecaca;font:12px/1.4 monospace;white-space:pre-wrap;word-break:break-word;max-height:60vh;overflow:auto"></div>
 <script>
+// Keep this script ES5 so older WebViews can still report startup errors.
 // Anything that throws while the panel boots leaves a black screen with no clue. Show it instead.
 (function () {
   var box = document.getElementById('jsfail'), lines = [];
@@ -181,6 +182,38 @@
   // visible time for a page that stays unfinished. It is reported at once when the page has finished loading and
   // __pbUp is still false. A slow module graph can still arrive after this fires. The flag turning true means the
   // message is stale, so take it back instead of leaving a working panel reporting a failure for the rest of the session.
+  var bootStart = Date.now(), bootLast = bootStart, bootSeen = 0, triedRecovery = false;
+  function bootCheck() {
+    if (window.__pbUp || window.__pbTooOld) return;
+    var now = Date.now();
+    if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
+    bootLast = now;
+    if (!document.hidden && !triedRecovery && document.readyState === 'interactive' &&
+        typeof window.__pbRecover === 'function') {
+      triedRecovery = true;
+      window.__pbRecover().catch(function (err) {
+        if (!window.__pbUp) window.__pbFail('Panel recovery: ' + err.message);
+      });
+    }
+    // stop() marks the document complete before the replacement module graph finishes.
+    if (document.hidden || ((document.readyState !== 'complete' || window.__pbRecovered) && bootSeen < 40000)) {
+      setTimeout(bootCheck, 2000);
+      return;
+    }
+    window.__pbFail('the panel did not finish booting in ' + Math.round((now - bootStart) / 1000) + 's\nUA: ' + navigator.userAgent);
+    var watch = setInterval(function () {
+      if (!window.__pbUp) return;
+      clearInterval(watch);
+      window.__pbClear('the panel did not finish booting');
+    }, 500);
+  }
+  setTimeout(bootCheck, 8000);
+})();
+</script>
+<script>
+(function () {
+  if (!window.Android || location.href !== 'http://appassets.androidplatform.net/assets/www/index.html' ||
+      !HTMLScriptElement.supports || !HTMLScriptElement.supports('importmap')) return;
   // #1919: some Android WebViews read a script from the APK but never deliver it to the parser.
   // keepalive skips Chromium's code cache lookup. Only retry trusted, packaged files on this origin.
   // A later deferred script or a module dependency can stall even after compat.js ran.
@@ -238,33 +271,7 @@
       Object.values(imports).forEach(url => URL.revokeObjectURL(url));
     }
   }
-  var bootStart = Date.now(), bootLast = bootStart, bootSeen = 0, triedRecovery = false;
-  function bootCheck() {
-    if (window.__pbUp || window.__pbTooOld) return;
-    var now = Date.now();
-    if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
-    bootLast = now;
-    if (!document.hidden && !triedRecovery && window.Android &&
-        location.href === 'http://appassets.androidplatform.net/assets/www/index.html' &&
-        document.readyState === 'interactive' && HTMLScriptElement.supports?.('importmap')) {
-      triedRecovery = true;
-      recoverPanel().catch(err => {
-        if (!window.__pbUp) window.__pbFail('Panel recovery: ' + err.message);
-      });
-    }
-    // stop() marks the document complete before the replacement module graph finishes.
-    if (document.hidden || ((document.readyState !== 'complete' || window.__pbRecovered) && bootSeen < 40000)) {
-      setTimeout(bootCheck, 2000);
-      return;
-    }
-    window.__pbFail('the panel did not finish booting in ' + Math.round((now - bootStart) / 1000) + 's\nUA: ' + navigator.userAgent);
-    var watch = setInterval(function () {
-      if (!window.__pbUp) return;
-      clearInterval(watch);
-      window.__pbClear('the panel did not finish booting');
-    }, 500);
-  }
-  setTimeout(bootCheck, 8000);
+  window.__pbRecover = recoverPanel;
 })();
 </script>
 <script defer src="compat.js"></script>
