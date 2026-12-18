@@ -58,6 +58,8 @@ public sealed class AgentConfig
     public WindowsSessionConfig WindowsSession { get; set; } = new();
     public UpdateConfig Updates { get; set; } = new();
     public ClaudeConfig Claude { get; set; } = new();
+    [JsonPropertyName("copilot")]
+    public CopilotConfig Copilot { get; set; } = new();
     /// <summary>Symbols for the Stocks widget watchlist.</summary>
     public List<string> Stocks { get; set; } = [];
     /// <summary>WorkBuddy sessions and phone approvals (off by default).</summary>
@@ -446,6 +448,14 @@ public sealed class AgentConfig
             "quotaring" => ProviderMatches(w.Str("provider"), id),
             _ => false,
         });
+}
+
+public sealed class CopilotConfig
+{
+    [JsonPropertyName("watchWsl")]
+    public bool WatchWsl { get; set; } = true;
+    [JsonPropertyName("shareSessionTitles")]
+    public bool ShareSessionTitles { get; set; }
 }
 
 public sealed class WeatherConfig
@@ -2293,6 +2303,7 @@ public sealed partial class ConfigStore(string path)
         c.Ping.Host = c.Ping.Host?.Trim() ?? "";
         if (c.Ping.Host.Length > 253 || c.Ping.Host.Any(ch => ch <= ' ' || ch > '~')) c.Ping.Host = PingMonitor.DefaultHost;
         c.Claude ??= new();
+        c.Copilot ??= new();
         c.Claude.TimeoutSec = Math.Clamp(c.Claude.TimeoutSec, 10, 3600);
         // only absolute folders (or ~/…), each once however it is spelled, and never ~/.claude itself: it is read already
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
