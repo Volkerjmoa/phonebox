@@ -33,8 +33,50 @@ public sealed class ProcessAppsTests
     [InlineData(@"C:\Windows\System32\svchost.exe", "Microsoft® Windows® Operating System", null)]
     [InlineData(@"C:\Windows\explorer.exe", "Microsoft® Windows® Operating System", null)]
     [InlineData(@"C:\tool.exe", null, null)]
+    // Store apps: the package name up to the first '_', never the WindowsApps folder that holds every package
+    [InlineData(@"C:\Program Files\WindowsApps\Microsoft.YourPhone_1.24102.106.0_x64__8wekyb3d8bbwe\PhoneExperienceHost.exe", null, "Microsoft.YourPhone")]
+    [InlineData(@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1.0.0_x64__2p2nqsd0c76g0\app\resources\codex.exe", "", "OpenAI.Codex")]
+    [InlineData(@"C:\Program Files\WindowsApps\NoVersion\app.exe", null, "NoVersion")]
+    [InlineData(@"C:\Program Files\WindowsApps\stray.exe", null, null)]
+    // inbox apps all report the OS's product name: that name is no app, so each keeps its own package
+    [InlineData(@"C:\Program Files\WindowsApps\MicrosoftWindows.Client.WebExperience_524.34401.20.0_x64__cw5n1h2txyewy\Dashboard\WidgetBoard.exe",
+        "Microsoft® Windows® Operating System", "MicrosoftWindows.Client.WebExperience")]
+    [InlineData(@"C:\Program Files\WindowsApps\MicrosoftWindows.CrossDevice_1.25.0.0_x64__cw5n1h2txyewy\CrossDeviceResume.exe",
+        "Microsoft Windows Operating System", "MicrosoftWindows.CrossDevice")]
+    [InlineData(@"D:\Tools\Probe\probe.exe", "Microsoft® Windows® Operating System", "Probe")]
+    // shared components and a program directly in Program Files: no folder names an app
+    [InlineData(@"C:\Program Files\Common Files\microsoft shared\ClickToRun\OfficeClickToRun.exe", null, null)]
+    [InlineData(@"C:\Program Files (x86)\Common Files\Adobe\ARM\1.0\AdobeARM.exe", null, null)]
+    [InlineData(@"C:\Program Files\tool.exe", null, null)]
+    [InlineData(@"C:\Program Files (x86)\tool.exe", null, null)]
     public void WindowsAppIsTheProductNameOrTheProgramFolder(string path, string? product, string? expected) =>
         Assert.Equal(expected, ProcessApps.WindowsApp(path, product));
+
+    [Theory]
+    [InlineData("Microsoft® Windows® Operating System", true)]
+    [InlineData("Microsoft Windows Operating System", true)]
+    [InlineData("Microsoft (R) Windows (R) Operating System", true)]
+    [InlineData("Google Chrome", false)]
+    [InlineData("Microsoft Edge WebView2", false)]
+    public void TheOperatingSystemsProductNameIsNoApp(string product, bool os) =>
+        Assert.Equal(os, ProcessApps.IsOsProduct(product));
+
+    [Fact]
+    public void AnAppRowTakesTheIconOfItsMainProgramNotOfTheFirstHelperSeen()
+    {
+        const string Steam = @"C:\Program Files (x86)\Steam";
+        // the program named like the app wins over a helper, whichever came first and whatever its length
+        Assert.True(ProcessApps.BetterIconPath("Steam", Steam + @"\bin\cef\cef.win7x64\steamwebhelper.exe", Steam + @"\steam.exe"));
+        Assert.False(ProcessApps.BetterIconPath("Steam", Steam + @"\steam.exe", Steam + @"\x.exe"));
+        // one word of the app's name counts too: chrome.exe for Google Chrome
+        Assert.True(ProcessApps.BetterIconPath("Google Chrome", @"C:\G\Chrome\Application\a.exe", @"C:\G\Chrome\Application\chrome.exe"));
+        Assert.True(ProcessApps.BetterIconPath("Google Chrome", Framework + "/Google Chrome Helper.app/Contents/MacOS/Google Chrome Helper",
+            Chrome + "/MacOS/Google Chrome"));
+        // no program named like the app: the shorter path
+        Assert.True(ProcessApps.BetterIconPath("Microsoft.YourPhone", @"C:\P\WindowsApps\Y_1\sub\helper.exe", @"C:\P\WindowsApps\Y_1\host.exe"));
+        Assert.False(ProcessApps.BetterIconPath("Microsoft.YourPhone", @"C:\P\WindowsApps\Y_1\host.exe", @"C:\P\WindowsApps\Y_1\sub\helper.exe"));
+        Assert.True(ProcessApps.BetterIconPath("Anything", null, "/x"));
+    }
 
     [Fact]
     public void AppNameReadsThePathTheWayItsPlatformWritesIt()

@@ -58,6 +58,13 @@ test('an app row opens its processes by name and ends them one at a time', async
   await expect(page.locator('#pSheet')).toBeHidden();
 });
 
+test('with Group by app a program that belongs to no app keeps End all', async ({ page }) => {
+  await show(page, { groupByApp: true });
+  await row(page, 'Node.js').click();
+  await expect(page.locator('#pSheet')).toBeVisible();
+  await expect(page.locator('#psAll')).toBeVisible();
+});
+
 test('Group by app keeps ending processes off when the widget does not allow it', async ({ page }) => {
   await show(page, { groupByApp: true, allowKill: false });
   await row(page, 'Slack').click();

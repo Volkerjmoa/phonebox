@@ -2393,7 +2393,8 @@ export function renderSheet() {
   const all = $('psAll');
   if (!all.classList.contains('armed')) all.textContent = d.instances.length > 1 ? t('panel.endAllN', { n: d.instances.length }) : t('panel.end');
   all.disabled = d.locked || !canKill || !d.instances.length;
-  all.hidden = sheet.byApp; // grouped by app: ending stays per process
+  // an app row's processes are ended one at a time; a plain row in the grouped list keeps its End all
+  all.hidden = sheet.byApp && sheet.group.name.indexOf('app:') === 0;
 
   const list = $('psList');
   list.replaceChildren();
@@ -5552,11 +5553,10 @@ export async function loadWork() {
 const groupsByApp = () => anyNeeds('procsApp');
 
 export async function loadProcs() {
-  try {
-    D.procs = await api('/procs?top=200');
-    if (groupsByApp()) D.procsApp = await api('/procs?top=200&group=app');
-    emit('procs');
-  } catch (_) {}
+  try { D.procs = await api('/procs?top=200'); } catch (_) { return; }
+  // a failed per-app answer keeps its last list, but never holds back the plain list's update
+  if (groupsByApp()) { try { D.procsApp = await api('/procs?top=200&group=app'); } catch (_) {} }
+  emit('procs');
 }
 
 let pushRequest = 0, appliedPushRequest = 0;

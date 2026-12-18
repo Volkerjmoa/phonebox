@@ -38,11 +38,53 @@ public static class ProcessApps
         if (parts.Length < 2) return null;
         if (parts[1].Equals("Windows", StringComparison.OrdinalIgnoreCase)) return null;
         product = product?.Trim();
-        if (!string.IsNullOrEmpty(product) && product.Length <= 60) return product;
+        // the inbox apps under WindowsApps all carry the OS's product name; taken as an app it would fold them into one row
+        if (!string.IsNullOrEmpty(product) && product.Length <= 60 && !IsOsProduct(product)) return product;
         var program = Array.FindIndex(parts, p => p.StartsWith("Program Files", StringComparison.OrdinalIgnoreCase));
-        // the folder right under Program Files (or Program Files (x86)), unless the program sits directly in it
-        var folder = program >= 0 && program + 2 < parts.Length ? parts[program + 1] : parts[^2];
-        return folder.Length > 0 && !folder.EndsWith(':') ? folder : null;
+        if (program < 0)
+        {
+            var folder = parts[^2];
+            return folder.EndsWith(':') ? null : folder;
+        }
+        // a program directly in Program Files has no folder of its own that could name it
+        if (program + 2 >= parts.Length) return null;
+        var under = parts[program + 1];
+        // shared components of many vendors, not one app
+        if (under.Equals("Common Files", StringComparison.OrdinalIgnoreCase)) return null;
+        if (under.Equals("WindowsApps", StringComparison.OrdinalIgnoreCase))
+        {
+            // every Store app lives here, so the package folder (Name_Version_Arch__Publisher) names the app, not this one
+            if (program + 3 >= parts.Length) return null;
+            var package = parts[program + 2];
+            var cut = package.IndexOf('_');
+            return cut > 0 ? package[..cut] : package;
+        }
+        return under;
+    }
+
+    /// <summary>"Microsoft® Windows® Operating System" and its spellings: the OS's own files, which belong to no app.</summary>
+    public static bool IsOsProduct(string product) =>
+        product.Contains("Operating System", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/> makes a better icon for an app row than <paramref name="current"/>: the program
+    /// named like the app first (Steam's steam.exe, not steamwebhelper.exe), else the shorter path, which is the main
+    /// program more often than a helper deeper in the folder.
+    /// </summary>
+    public static bool BetterIconPath(string app, string? current, string candidate)
+    {
+        if (current is null) return true;
+        static int Rank(string app, string path)
+        {
+            var file = path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+            if (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) file = file[..^4];
+            var named = file.Equals(app, StringComparison.OrdinalIgnoreCase)
+                || file.Equals(app.Replace(" ", ""), StringComparison.OrdinalIgnoreCase)
+                || app.Split(' ').Any(w => w.Equals(file, StringComparison.OrdinalIgnoreCase));
+            return named ? 0 : 1;
+        }
+        var (a, b) = (Rank(app, candidate), Rank(app, current));
+        return a != b ? a < b : candidate.Length < current.Length;
     }
 
     private static bool IsWindowsPath(string path) =>

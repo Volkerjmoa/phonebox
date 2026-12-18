@@ -67,7 +67,7 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
     public IReadOnlyList<ProcGroup> Snapshot(bool byApp = false)
     {
         Touch();
-        if (!byApp) return _groups;
+        if (!byApp || OperatingSystem.IsLinux()) return _groups; // Linux: nothing to group, the plain list is the answer
         Interlocked.Exchange(ref _lastAppRequest, Environment.TickCount64);
         return _appGroups;
     }
@@ -162,8 +162,10 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
                     {
                         var key = AppOf(p, name);
                         apps.TryGetValue(key, out var b);
-                        // an app row is locked only when none of its processes can be ended
-                        apps[key] = (b.Count + 1, b.Cpu + cpu, b.Mem + mem, b.Count == 0 ? locked : b.Locked && locked);
+                        // an app row is locked only when none of its processes can be ended; a plain row keeps the
+                        // rule of the list by name, so it looks the same whether grouping is on or off
+                        apps[key] = (b.Count + 1, b.Cpu + cpu, b.Mem + mem,
+                            b.Count == 0 ? locked : ProcessApps.IsApp(key) ? b.Locked && locked : b.Locked || locked);
                     }
                 }
                 catch { }
@@ -187,7 +189,12 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
             .ThenByDescending(g => g.MemMb)
             .ToList();
 
-        if (apps is null) return;
+        if (apps is null)
+        {
+            // grouping stopped: drop the last answer so turning it on again never shows a minutes-old list
+            _appGroups = [];
+            return;
+        }
         var byName = _groups.ToDictionary(g => g.Name, StringComparer.OrdinalIgnoreCase);
         _appGroups = apps
             .Select(kv =>
@@ -228,7 +235,16 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
         catch { }
         var app = ProcessApps.AppName(path, product);
         var key = app is null ? name : ProcessApps.Prefix + app;
-        if (app is not null) _appMeta.TryAdd(key, (app, path));
+        if (app is not null && path is not null)
+        {
+            // the row's icon: the main program rather than whichever helper was seen first
+            var current = _appMeta.TryGetValue(key, out var m) ? m.Path : null;
+            if (ProcessApps.BetterIconPath(app, current, path))
+            {
+                _appMeta[key] = (app, path);
+                if (current is not null) _icons.TryRemove(key, out _);
+            }
+        }
         _appOf[p.Id] = (name, key);
         return key;
     }
@@ -311,7 +327,7 @@ public sealed class ProcessMonitor(ILogger<ProcessMonitor> log, SessionMonitor s
     /// row's name) the processes of one app row instead, each with its own name.</summary>
     public ProcDetail Detail(string name, bool byApp = false)
     {
-        byApp |= ProcessApps.IsApp(name);
+        byApp = !OperatingSystem.IsLinux() && (byApp || ProcessApps.IsApp(name)); // Linux: no app rows
         Touch();
         var claudeByPid = sessions.Snapshot().Where(s => s.Pid is not null)
             .GroupBy(s => s.Pid!.Value)
