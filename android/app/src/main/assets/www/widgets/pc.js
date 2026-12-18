@@ -2266,38 +2266,74 @@ W.apps = {
       busy = null; render(true);
     };
     const rank = (a) => { const i = pinned.indexOf(a.name.toLowerCase()); return i < 0 ? pinned.length : i; };
-    const tile = (a) => {
+    // Tiles keep their elements from one paint to the next (app id -> { el, label, icon, failed, a }): a new <img>
+    // paints empty until it decodes again, so rebuilding the grid on a tap blanked every icon (#2052). The grid is put
+    // together again only when the list or its order changes; a tap or a selection only touches the tile's class and label.
+    const tiles = new Map();
+    let listKey = '';
+    const iconEl = (rec) => {
       const img = h('img', 'ap-ico');
       img.loading = 'lazy';
       img.decoding = 'async';
       img.alt = '';
-      const src = `${API}/apps/icon?id=${encodeURIComponent(a.id)}`;
+      const src = `${API}/apps/icon?id=${encodeURIComponent(rec.a.id)}`;
       img.src = src;
       // The first conversion of an icon can outlast the request on a busy computer; show the initial, try once more later.
+      // The next change of the list also tries again (with a new element), as the rebuilt grid did before.
       img.addEventListener('error', () => {
-        const letter = h('span', 'ap-ico ap-letter', a.name.slice(0, 1).toUpperCase());
+        const letter = h('span', 'ap-ico ap-letter', rec.a.name.slice(0, 1).toUpperCase());
         img.replaceWith(letter);
+        rec.icon = letter;
+        rec.failed = true;
         setTimeout(() => {
-          if (!letter.isConnected) return;
+          if (rec.icon !== letter || !letter.isConnected) return;
           const again = h('img', 'ap-ico');
           again.alt = '';
-          again.addEventListener('load', () => { if (letter.isConnected) letter.replaceWith(again); }, { once: true });
+          again.addEventListener('load', () => {
+            if (rec.icon !== letter) return;
+            letter.replaceWith(again);
+            rec.icon = again;
+            rec.failed = false;
+          }, { once: true });
           again.src = src + '&retry=1';
         }, 15_000);
       }, { once: true });
-      const isArmed = armed === a.id;
-      const t = h('button', 'ap-tile' + (busy === a.id ? ' busy' : '') + (isArmed ? ' armed' : ''), img,
-        h('span', 'ap-name', isArmed ? tp('Tap again to open') : a.name));
-      t.title = a.name;
-      t.addEventListener('click', () => {
-        if (!confirm || armed === a.id) { clearTimeout(armTimer); armed = null; open(a); return; }
-        haptic();
-        armed = a.id;
-        clearTimeout(armTimer);
-        armTimer = setTimeout(disarm, 4000);
-        render(true);
-      });
-      return t;
+      return img;
+    };
+    const tileFor = (a) => {
+      let rec = tiles.get(a.id);
+      if (!rec) {
+        rec = { a, failed: false };
+        rec.icon = iconEl(rec);
+        rec.label = h('span', 'ap-name');
+        rec.el = h('button', 'ap-tile', rec.icon, rec.label);
+        // rec.a, not a: the same tile serves the app after a rename in a later scan
+        rec.el.addEventListener('click', () => {
+          const app = rec.a;
+          if (!confirm || armed === app.id) { clearTimeout(armTimer); armed = null; open(app); return; }
+          haptic();
+          armed = app.id;
+          clearTimeout(armTimer);
+          armTimer = setTimeout(disarm, 4000);
+          render(true);
+        });
+        tiles.set(a.id, rec);
+      } else if (rec.failed) {
+        const img = iconEl(rec);
+        rec.icon.replaceWith(img);
+        rec.icon = img;
+        rec.failed = false;
+      }
+      rec.a = a;
+      rec.el.title = a.name;
+      return rec.el;
+    };
+    const paint = (rec) => {
+      const id = rec.a.id, isArmed = armed === id;
+      rec.el.classList.toggle('busy', busy === id);
+      rec.el.classList.toggle('armed', isArmed);
+      const text = isArmed ? tp('Tap again to open') : rec.a.name;
+      if (rec.label.textContent !== text) rec.label.textContent = text;
     };
     const render = (force = false) => {
       const all = data?.apps || [];
@@ -2307,10 +2343,20 @@ W.apps = {
       if (!force && key === lastKey) return;
       lastKey = key;
       head.querySelector('.ap-count').textContent = all.length ? ` ${q ? items.length + '/' : ''}${all.length}` : '';
-      if (!data) { grid.replaceChildren(h('div', 'empty', tp('Loading…'))); return; }
-      if (!data.supported) { grid.replaceChildren(h('div', 'empty', tp('The apps list is available on macOS and Linux for now'))); return; }
-      if (!items.length) { grid.replaceChildren(h('div', 'empty', q ? tpv('No apps match "{q}"', { q: search.value.trim() }) : tp('No apps found'))); return; }
-      grid.replaceChildren(...items.map(tile));
+      const empty = !data ? tp('Loading…') : !data.supported ? tp('The apps list is available on macOS and Linux for now')
+        : !items.length ? (q ? tpv('No apps match "{q}"', { q: search.value.trim() }) : tp('No apps found')) : '';
+      if (empty) { listKey = ''; grid.replaceChildren(h('div', 'empty', empty)); return; }
+      const nextList = JSON.stringify(items.map((a) => [a.id, a.name]));
+      if (nextList !== listKey) {
+        listKey = nextList;
+        const known = new Set(all.map((a) => a.id));
+        for (const id of tiles.keys()) if (!known.has(id)) tiles.delete(id);
+        // the same nodes, moved: a focused tile that stays in the list keeps the keyboard focus
+        const focused = document.activeElement;
+        grid.replaceChildren(...items.map(tileFor));
+        if (focused && focused !== document.activeElement && grid.contains(focused)) focused.focus({ preventScroll: true });
+      }
+      for (const a of items) paint(tiles.get(a.id));
     };
     const tick = every(60_000, async () => { const ok = await load(); render(); return ok; }, 5000);
     return { update: () => { tick(); render(); } };
