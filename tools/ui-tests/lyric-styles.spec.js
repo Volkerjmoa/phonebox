@@ -137,12 +137,15 @@ test('a paused song stops the word that is filling, and it goes on from there wh
   await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
   // the position stands still too, so the same word is still the one that is filling
   const word = await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '');
-  expect((await state()).every((x) => x === 'paused')).toBe(true);
+  expect(word).not.toBe(''); // a word is being sung, so the checks below look at something
+  const paused = await state();
+  expect(paused.length).toBeGreaterThan(0);
+  expect(paused.every((x) => x === 'paused')).toBe(true);
   await page.waitForTimeout(1200);
   expect(await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '')).toBe(word);
   await page.evaluate(() => fetch('/agent/api/media/play', { method: 'POST' }));
   await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
-  await expect.poll(state, { timeout: 4000 }).toContain('running');
+  await expect.poll(async () => { const s = await state(); return s.length > 0 && s.every((x) => x === 'running'); }, { timeout: 4000 }).toBe(true);
 });
 
 test('a lyrics widget on a sub page rests while the page is closed, and plays when it is open', async ({ page }) => {
@@ -177,5 +180,26 @@ test('a line drawn while the song is paused is whole, not stopped at the start o
   await expect.poll(() => page.evaluate(() => { const s = document.querySelector('.w-lyrics .st'); return !!s && s !== window.__oldStage; }), { timeout: 8000 }).toBe(true);
   await expect.poll(() => page.evaluate(() => Number(getComputedStyle(document.querySelector('.w-lyrics .st')).opacity)), { timeout: 3000 }).toBe(1);
   await expect(box).toHaveClass(/\brest\b/);
+});
+
+test('a seek inside the word that is filling starts its fill again from the new place', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' })); // the song stands still, so the numbers do too
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
+  });
+  const first = await read();
+  expect(first).toBeTruthy();
+  // inside the same word: towards the end of it when it has just begun, towards its start when it is nearly over
+  const shift = Math.round(first.el < first.dur / 2 ? (first.dur - first.el) * 0.85 : -first.el * 0.85);
+  expect(Math.abs(shift)).toBeGreaterThan(400);
+  await page.evaluate(async (shift) => {
+    const m = await (await fetch('/agent/api/media')).json();
+    await fetch('/agent/api/media/seek?ms=' + Math.round((m.posMs ?? m.media?.posMs) + shift), { method: 'POST' });
+  }, shift);
+  await expect.poll(async () => { const r = await read(); return r && r.word === first.word ? Math.abs(r.el - (first.el + shift)) < 200 : false; }, { timeout: 8000 }).toBe(true);
 });
 
