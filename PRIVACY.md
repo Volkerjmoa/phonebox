@@ -236,7 +236,8 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   itself when the app is too old to answer or Android turned the app's lock off, if Android has such a lock; it lets go
   of what it took when it is done or stopped. The agent notes the phone's serial number in `usb-reconnect.json` next to
   the config, to stop the script and delete its files when you turn the setting off (at the phone's next connection if
-  it is away).
+  it is away); if Android still has the phone powering the computer then, the agent asks for the port's role back each
+  round until it is back, and only then forgets the phone.
 - **ADB over Wi-Fi** (Settings › Phone connection › Wi-Fi ADB, Android 11 or later): the agent runs `adb pair` or
   `adb connect` with the IP address and port you enter (an address on your network or Tailscale; host names and internet
   addresses are refused), and adb then talks to the phone's Wireless debugging port. The six-digit pairing code goes to

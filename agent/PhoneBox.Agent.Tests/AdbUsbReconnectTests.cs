@@ -22,6 +22,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
     private string Unplugged => Path.Combine(_dir, "unplugged");
     private string Received => Path.Combine(_dir, "received.txt");   // the script as it came in on standard input
     private string Refused => Path.Combine(_dir, "refused");         // the phone refuses the script (adb exits with 1)
+    private string Pending => Path.Combine(_dir, "pending");         // Android keeps the role the script swapped
 
     private string FakeAdb(string serial = "FAKE1", int sdk = 34)
     {
@@ -38,6 +39,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
                 "if \"%~4\"==\"pm\" (echo package:/data/app/base.apk& exit /b 0)",
                 "if \"%a:~0,5%\"==\"cat /\" goto running",
                 "if \"%a:~0,5%\"==\"cat >\" goto receive",
+                $"if \"%a:~0,5%\"==\"p=$(c\" if exist \"%~dp0pending\" echo {AdbReverse.UsbSwapPending}",
                 "exit /b 0",
                 ":running",
                 "if exist \"%~dp0running.txt\" type \"%~dp0running.txt\"",
@@ -60,6 +62,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
             "  pm) echo package:/data/app/base.apk ;;",
             "  'cat /'*) if [ -f \"$dir/running.txt\" ]; then cat \"$dir/running.txt\"; fi ;;",
             "  'cat >'*) if [ -f \"$dir/refused\" ]; then exit 1; fi; cat > \"$dir/received.txt\" ;;",
+            $"  'p=$(c'*) if [ -f \"$dir/pending\" ]; then echo {AdbReverse.UsbSwapPending}; fi ;;",
             "esac",
             "exit 0", ""));
         File.SetUnixFileMode(sh, (UnixFileMode)0b111_101_101);
@@ -238,6 +241,24 @@ public sealed class AdbUsbReconnectTests : IDisposable
     }
 
     [Fact]
+    public async Task APhoneThatStillPowersTheComputerStaysNotedUntilItsRoleIsBack()
+    {
+        var fake = FakeAdb();
+        using (var on = new AdbReverse(Store(fake, on: true), NullLogger<AdbReverse>.Instance)) await Round(on);
+        File.WriteAllText(Pending, "");
+        using var off = new AdbReverse(Store(fake, on: false), NullLogger<AdbReverse>.Instance);
+        await Round(off);
+        await Round(off);
+        Assert.Equal(2, Stopped);                       // asked again each round (StoppingTheScriptAsksBackARoleItsSwapLeft)
+        Assert.Equal(new[] { "FAKE1" }, NotedPhones);   // and still noted, so an agent restarted meanwhile asks too
+        File.Delete(Pending);
+        await Round(off);
+        await Round(off);
+        Assert.Equal(3, Stopped);
+        Assert.Empty(NotedPhones);
+    }
+
+    [Fact]
     public async Task TurnedOnAgainWhileItWasStoppingItStartsAgainAtOnce()
     {
         var fake = FakeAdb();
@@ -324,7 +345,10 @@ public sealed class AdbUsbReconnectTests : IDisposable
           case "$CMDLOCK $1 $2 $3" in
             "1 power set-wakelock acquire") CMDN=$((CMDN + 1)); echo "lock cmd 1 at $T" >> "$PHONEBOX_DIR/calls"; echo "WakeLock{1 held=true, refCount=$CMDN}" ;;
             "1 power set-wakelock release") CMDN=$((CMDN - 1)); echo "lock cmd 0 at $T" >> "$PHONEBOX_DIR/calls" ;;
-            "1 power set-wakelock list") echo "WakeLock{1 held=$([ $CMDN -gt 0 ] && echo true || echo false), refCount=$CMDN}" ;;
+            "1 power set-wakelock list")
+              echo "Wakelocks:"
+              echo "Display -1, wakelock type: PARTIAL_WAKE_LOCK: WakeLock{1a2b held=$([ $CMDN -gt 0 ] && echo true || echo false), refCount=$CMDN}"
+              echo "Display -1, wakelock type: PROXIMITY_SCREEN_OFF_WAKE_LOCK: WakeLock{3c4d held=true, refCount=1}" ;;
             *) echo "Unknown command: $2" >&2; return 255 ;;
           esac
         }
@@ -350,7 +374,9 @@ public sealed class AdbUsbReconnectTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "phone.sh"), Phone.ReplaceLineEndings("\n"));
         File.WriteAllText(Path.Combine(_dir, "phonebox-usb.sh"), AdbReverse.UsbScriptText); // where the agent puts it
         var start = new ProcessStartInfo(shell);
-        run = run?.Replace("/data/local/tmp/", "./").Replace("/proc/sys/kernel/random/boot_id", "./boot") ?? ". ./phonebox-usb.sh";
+        // the stop command's script process lives in ./proc<pid>, and kill only notes what it was asked
+        run = run is null ? ". ./phonebox-usb.sh" : "kill() { echo \"kill $1\" >> ./calls; }; "
+            + run.Replace("/data/local/tmp/", "./").Replace("/proc/sys/kernel/random/boot_id", "./boot").Replace("/proc/$p", "./proc$p");
         foreach (var a in new[] { "-c", "cd \"$TEST_DIR\" && . ./phone.sh && " + run }) start.ArgumentList.Add(a); // RunAsync sets its own folder
         start.Environment["TEST_DIR"] = _dir.Replace('\\', '/');
         File.WriteAllText(Path.Combine(_dir, "boot"), "boot1\n");
@@ -359,6 +385,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
             start.Environment[pair.Split('=')[0]] = pair.Split('=')[1];
         var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(100), CancellationToken.None);
         Assert.Equal((0, ""), (result.ExitCode, result.Error));
+        _output = result.Output;
         var calls = File.Exists(Path.Combine(_dir, "calls")) ? File.ReadAllLines(Path.Combine(_dir, "calls")) : [];
 
         // The wake lock: asked in the form the app's receiver takes, and let go at the end. While the app holds it, asked
@@ -384,6 +411,8 @@ public sealed class AdbUsbReconnectTests : IDisposable
         Assert.False(File.Exists(Path.Combine(_dir, "phonebox-usb.held"))); // let go: nothing noted any more
         return calls;
     }
+
+    private string _output = "";
 
     private string? ScriptLog => File.Exists(Path.Combine(_dir, "phonebox-usb.log")) ? File.ReadAllText(Path.Combine(_dir, "phonebox-usb.log")) : null;
 
@@ -482,19 +511,45 @@ public sealed class AdbUsbReconnectTests : IDisposable
     }
 
     [Theory]
-    [InlineData("boot1", "source", 2)] // Android refuses once: asked again, as the script does
-    [InlineData("boot1", "sink", 1)]   // given back meanwhile: asked once, nothing more
-    [InlineData("boot0", "source", 0)] // noted before the phone restarted: not this swap
-    public async Task StoppingTheScriptAsksBackARoleItsSwapLeft(string noted, string role, int asks)
+    [InlineData("boot1", "sink", 1, false)]   // given back at the first ask
+    [InlineData("boot1", "source", 1, true)]  // refused: noted still, the agent asks again next round
+    [InlineData("boot0", "source", 0, false)] // noted before the phone restarted: not this swap
+    public async Task StoppingTheScriptAsksBackARoleItsSwapLeft(string noted, string role, int asks, bool pending)
     {
         // the script ended while Android kept the other role (AScriptStoppedWhileAndroidKeepsTheRole...): the agent's
-        // stop command, run here on the simulated phone, asks for it itself and then drops the note
+        // stop command, run here on the simulated phone, asks for it itself
         File.WriteAllText(Swap, noted + "\n");
-        if (await RunScript($"ROLE0={role} REFUSE=1", AdbReverse.UsbStopCommand) is not { } calls) return;
+        if (await RunScript($"ROLE0={role} REFUSE={(role == "sink" ? 0 : 1)}", AdbReverse.UsbStopCommand) is not { } calls) return;
         Assert.Equal(asks, calls.Count(c => c == "role sink"));
         Assert.DoesNotContain("role source", calls);
-        Assert.False(File.Exists(Swap));
+        Assert.Equal(pending, File.Exists(Swap));
+        Assert.Equal(pending, _output.Contains(AdbReverse.UsbSwapPending, StringComparison.Ordinal));
         Assert.False(File.Exists(Path.Combine(_dir, "phonebox-usb.sh"))); // and the script's file goes, as always
+    }
+
+    [Fact]
+    public async Task AScriptStillEndingAsksItselfAndTheAgentAsksAfterIt()
+    {
+        // TERM waits for the script's sleep (up to 7 s in a replug) and then its own asks: it can outlast the agent's wait
+        File.WriteAllText(Swap, "boot1\n");
+        File.WriteAllText(Path.Combine(_dir, "phonebox-usb.pid"), "4242\n");
+        Directory.CreateDirectory(Path.Combine(_dir, "proc4242"));
+        File.WriteAllText(Path.Combine(_dir, "proc4242", "cmdline"), "sh\0/data/local/tmp/phonebox-usb.sh\0");
+        if (await RunScript("ROLE0=source REFUSE=99", AdbReverse.UsbStopCommand) is not { } calls) return;
+        Assert.Equal(new[] { "kill 4242" }, calls.Where(c => !c.StartsWith("lock", StringComparison.Ordinal)));
+        Assert.True(File.Exists(Swap));                                  // not asked over the script's own asks
+        Assert.Contains(AdbReverse.UsbSwapPending, _output);
+
+        Directory.Delete(Path.Combine(_dir, "proc4242"), true);          // it ended with the role still refused
+        File.Delete(Path.Combine(_dir, "calls"));
+        if (await RunScript("ROLE0=source REFUSE=1", AdbReverse.UsbStopCommand) is not { } next) return;
+        Assert.Equal(1, next.Count(c => c == "role sink"));
+        Assert.Contains(AdbReverse.UsbSwapPending, _output);
+        File.Delete(Path.Combine(_dir, "calls"));
+        if (await RunScript("ROLE0=source REFUSE=0", AdbReverse.UsbStopCommand) is not { } last) return;
+        Assert.Equal(1, last.Count(c => c == "role sink"));
+        Assert.False(File.Exists(Swap));
+        Assert.DoesNotContain(AdbReverse.UsbSwapPending, _output);
     }
 
     [Fact]

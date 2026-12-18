@@ -59,14 +59,13 @@ hold() {
   answered=0
   case "$($WAKE true 2>/dev/null)" in *"result=1"*) answered=1 ;; esac
   if [ $answered = 1 ] && ! dumpsys power 2>/dev/null | grep -q "'PhoneBox:usb-reconnect'.* DISABLED"; then lock=app; return; fi
-  # asked again every 30 seconds while shared: the other shell may let go of it meanwhile
-  case "$(cmd power set-wakelock list 2>/dev/null)" in
-    *"held=true"*)
-      if [ $answered = 1 ]; then $WAKE false >/dev/null 2>&1; fi
-      lock=shared
-      return
-      ;;
-  esac
+  # Android keeps one such lock for all adb shells, the one "acquire" below takes (display -1, no -d), and "list" says
+  # whether it is held. Asked again every 30 seconds while shared: the other shell may let go of it meanwhile.
+  if cmd power set-wakelock list 2>/dev/null | grep -q '^Display -1, wakelock type: PARTIAL_WAKE_LOCK: WakeLock{[0-9a-f]* held=true'; then
+    if [ $answered = 1 ]; then $WAKE false >/dev/null 2>&1; fi
+    lock=shared
+    return
+  fi
   case "$(cmd power set-wakelock acquire PARTIAL_WAKE_LOCK 2>/dev/null)" in
     *"held=true"*)
       cat "$BOOT" > "$HELD" 2>/dev/null || : > "$HELD"

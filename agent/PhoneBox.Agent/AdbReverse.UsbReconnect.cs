@@ -29,19 +29,21 @@ public sealed partial class AdbReverse
         + "then cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1; fi";
     /// <summary>There while the port has the other role from the script's swap, with the boot it was swapped in (see the script).</summary>
     private const string UsbScriptSwap = "/data/local/tmp/phonebox-usb.swap";
-    private const string UsbPortRole = "dumpsys usb 2>/dev/null | sed -n 's/^ *power_role=//p' | head -n 1";
-    private const string UsbAskRoleBack = "dumpsys usb set-port-roles $port sink device >/dev/null 2>&1";
+    /// <summary>Printed by the stop command while the swap is still noted: the phone stays noted, and the next round asks again.</summary>
+    internal const string UsbSwapPending = "swap-pending";
     /// <summary>
     /// A script stopped while Android still kept the other role leaves its swap noted: the phone would power the computer
-    /// until the cable is pulled, and no script is left to ask the role back. So the role is asked back here, a few times as
-    /// the script does, once the script $p has ended (one still ending asks itself, and keeps the note if it is refused).
-    /// The port is read as the script reads it: nothing from the phone's files goes into the command.
+    /// until the cable is pulled, and no script is left to ask the role back. So once the script $p has ended (one still
+    /// ending asks itself), the role is asked back here, once per round so the command stays within adb's time; the note
+    /// goes when the port has its role back, or when it is from before the phone restarted. The port is read as the
+    /// script reads it: nothing from the phone's files goes into the command.
     /// </summary>
     private const string UsbSwapBack = $"if [ -f {UsbScriptSwap} ] && ! grep -q phonebox-usb.sh /proc/$p/cmdline 2>/dev/null; then "
         + $"if [ x$(cat {UsbScriptSwap}) = x$(cat /proc/sys/kernel/random/boot_id 2>/dev/null) ]; then "
         + "port=$(dumpsys usb 2>/dev/null | sed -n '/usb_ports=/,$s/^ *id=\\([A-Za-z0-9_-]*\\)$/\\1/p' | head -n 1); "
-        + $"if [ x$port != x ]; then {UsbAskRoleBack}; i=0; while [ $i -lt 3 ] && [ x$({UsbPortRole}) = xsource ]; do sleep 1; {UsbAskRoleBack}; i=$((i + 1)); done; fi; "
-        + $"fi; rm -f {UsbScriptSwap}; fi";
+        + "if [ x$port != x ]; then dumpsys usb set-port-roles $port sink device >/dev/null 2>&1; sleep 1; fi; "
+        + $"if [ x$(dumpsys usb 2>/dev/null | sed -n 's/^ *power_role=//p' | head -n 1) != xsource ]; then rm -f {UsbScriptSwap}; fi; "
+        + $"else rm -f {UsbScriptSwap}; fi; fi; if [ -f {UsbScriptSwap} ]; then echo {UsbSwapPending}; fi";
     /// <summary>Stops the script (see StopUsbReconnectAsync); internal for the shell test that runs it on a simulated phone.</summary>
     internal const string UsbStopCommand = $"p=$(cat {UsbScriptPid} 2>/dev/null); if grep -q phonebox-usb.sh /proc/$p/cmdline 2>/dev/null; "
         + "then kill $p; i=0; while [ -d /proc/$p ] && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done; fi; "
@@ -62,6 +64,7 @@ public sealed partial class AdbReverse
     /// <summary>A start that fails is tried again on the next rounds, this many times per connection, then at the next one.</summary>
     internal const int UsbScriptTries = 3;
     private readonly Dictionary<string, int> _usbScriptFailed = []; // failed starts since the phone connected
+    private readonly HashSet<string> _usbSwapPending = []; // stopped, but the role is not back yet (logged once)
     // phones the script was started on, by their USB serial (the only kind it starts on: it stays the same whether or not
     // the phone is remembered for Wi-Fi ADB). The script outlives this agent, so turning the setting off must still find it.
     private readonly string _usbScriptsPath = Path.Combine(cfg.DataDir, "usb-reconnect.json");
@@ -127,8 +130,14 @@ public sealed partial class AdbReverse
                 // port back and lets go of its lock when it ends (a few seconds at most). The files go last, and their
                 // removal is what counts: a script that was still starting, or that this could not stop, sees its own
                 // file gone and ends by itself.
-                // A swapped role the script could not get back is asked back before that (UsbSwapBack).
-                await Adb(adb, ["-s", d, "shell", UsbStopCommand], ct);
+                // A swapped role the script could not get back is asked back before that (UsbSwapBack); while Android
+                // still keeps it, the phone stays noted and the next round asks again.
+                if ((await Adb(adb, ["-s", d, "shell", UsbStopCommand], ct)).Contains(UsbSwapPending, StringComparison.Ordinal))
+                {
+                    if (_usbSwapPending.Add(d)) log.LogInformation("{Device}: the phone still powers the computer: asking for its USB role back", d);
+                    continue;
+                }
+                _usbSwapPending.Remove(d);
                 noted.Remove(d);
                 SaveUsbScripts();
                 // turned on again meanwhile: started again at once, not at the next connection
