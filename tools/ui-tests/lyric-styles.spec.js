@@ -191,15 +191,30 @@ test('a seek inside the word that is filling starts its fill again from the new 
     const e = document.querySelector('.w-lyrics .st .sw.now');
     return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
   });
+  // a place we know: a little into the third word of the first line (9 s in, "beneath"), where its fill has not finished
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
   const first = await read();
-  expect(first).toBeTruthy();
   // inside the same word: towards the end of it when it has just begun, towards its start when it is nearly over
   const shift = Math.round(first.el < first.dur / 2 ? (first.dur - first.el) * 0.85 : -first.el * 0.85);
-  expect(Math.abs(shift)).toBeGreaterThan(400);
+  expect(Math.abs(shift)).toBeGreaterThan(360); // more than the widget lets a fill drift from the song
   await page.evaluate(async (shift) => {
     const m = await (await fetch('/agent/api/media')).json();
     await fetch('/agent/api/media/seek?ms=' + Math.round((m.posMs ?? m.media?.posMs) + shift), { method: 'POST' });
   }, shift);
   await expect.poll(async () => { const r = await read(); return r && r.word === first.word ? Math.abs(r.el - (first.el + shift)) < 200 : false; }, { timeout: 8000 }).toBe(true);
+});
+
+test('a fill that is done is not started again while the song goes on to the next line', async ({ page }) => {
+  await showLyrics(page, { style: 'thread' });
+  // the last word of a line is done long before the next line comes (the demo: "glow" is done by 10.8 s, the next line is at 14 s)
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=10900', { method: 'POST' }));
+  const word = page.locator('.w-lyrics .st .tw.now');
+  await expect(word).toHaveText('glow', { timeout: 8000 });
+  await page.waitForTimeout(400); // the seek is taken in (the player's answer comes a moment after it)
+  await page.evaluate(() => { window.__starts = 0; new MutationObserver((rs) => { for (const r of rs) if (r.attributeName === 'class') window.__starts++; })
+    .observe(document.querySelector('.w-lyrics .st'), { attributes: true, subtree: true, attributeFilter: ['class'] }); });
+  await page.waitForTimeout(1000); // the song is at about 12.5 s by then: still before the next line
+  expect(await page.evaluate(() => window.__starts)).toBe(0);
 });
 
