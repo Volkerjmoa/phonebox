@@ -1014,9 +1014,28 @@ W.sessions = {
     let painted = null;
     const sum = h('span', 'w-sum');
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);
+    // Edition filter tabs: All / China / International. Only WorkBuddy rows carry an edition, so the
+    // tabs only matter (and are only shown) while at least one WorkBuddy session is on screen.
+    let filterEdition = 'all';
+    let update = null; // assigned below; the tabs' click handlers call it to re-render the list
+    const filterBar = h('div', 'wb-filter');
+    filterBar.hidden = true;
+    const filterTab = (key) => {
+      const tab = h('button', 'wb-filter-tab' + (key === filterEdition ? ' on' : ''));
+      tab.type = 'button';
+      tab.addEventListener('click', () => {
+        if (filterEdition === key) return;
+        haptic();
+        filterEdition = key;
+        update();
+      });
+      return tab;
+    };
+    const tabs = { all: filterTab('all'), cn: filterTab('cn'), ai: filterTab('ai') };
+    filterBar.append(tabs.all, tabs.cn, tabs.ai);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
-    box.append(head, list);
+    box.append(head, filterBar, list);
     box.style.setProperty('--c', '#d97757');
 
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
@@ -1049,9 +1068,11 @@ W.sessions = {
       // a clock the user set wrong must not turn a fresh chat into "2h ago". #1693
       const diff = Math.max(0, histNowMs - (r.since || 0));
       const when = !r.since ? '' : diff < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(diff) });
+      const ed = String(r.id || '').startsWith('workbuddy-ai:') ? 'ai' : 'cn';
       const row = h('div', 'sess ' + r.status + ' wb-hist-row',
         h('span', 'st'),
         h('span', 'tl workbuddy', '❖'),
+        h('span', 'wb-ed wb-ed-' + ed, ed === 'ai' ? 'AI' : 'CN'),
         h('span', 'sess-main',
           h('span', 'nm', r.title || tp('Untitled session')),
           h('span', 'sess-meta', histStatus(r.status) + (when ? ' · ' + when : ''))));
@@ -1071,7 +1092,7 @@ W.sessions = {
       // it is history again and must be allowed back in. Only WorkBuddy rows are live candidates — match on the
       // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
       const liveIds = new Set((D.work?.sessions || [])
-        .filter((s) => (s.tool === 'workbuddy' || !s.tool) && String(s.id || '').startsWith('workbuddy:'))
+        .filter((s) => (s.tool === 'workbuddy' || !s.tool) && (String(s.id || '').startsWith('workbuddy:') || String(s.id || '').startsWith('workbuddy-ai:')))
         .map((s) => s.id));
       for (const r of data.items || []) if (!liveIds.has(r.id) && !histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
       // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
@@ -1141,6 +1162,11 @@ W.sessions = {
     const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : '◎';
     const toolTitle = (tool) => tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : 'Codex';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
+    // The edition a WorkBuddy row belongs to, from its id prefix: "cn" or "ai". null for other tools.
+    const editionOf = (s) => {
+      if (s.tool !== 'workbuddy') return null;
+      return String(s.id || '').startsWith('workbuddy-ai:') ? 'ai' : 'cn';
+    };
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
     // titles" is on, Antigravity only while "Show Antigravity chat titles on the phone" is on, and Hermes only while
@@ -1284,9 +1310,9 @@ W.sessions = {
       const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
       const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
-      // the session id carries the "workbuddy:" prefix; the agent wants the bare id, which is
-      // the transcript's file name. Nothing else from the row is sent.
-      const sid = (s.id || '').startsWith('workbuddy:') ? s.id.slice('workbuddy:'.length) : (s.id || '');
+      // the session id carries the "workbuddy:" or "workbuddy-ai:" prefix; the agent wants the bare id,
+      // which is the transcript's file name. Nothing else from the row is sent.
+      const sid = (s.id || '').replace(/^workbuddy(-ai)?:/, '');
       let data = null;
       let gone = false;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
@@ -1341,7 +1367,8 @@ W.sessions = {
       const dismiss = () => { stopConversation(); stopUsage(); backdrop.remove(); document.removeEventListener('keydown', onKey); if (openDetail && openDetail.dismiss === dismiss) openDetail = null; };
       close.addEventListener('click', dismiss);
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
-      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool)), close), title);
+      const edLabel = editionOf(s) === 'ai' ? tp('International edition') : editionOf(s) === 'cn' ? tp('China edition') : null;
+      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool) + (edLabel ? ' · ' + edLabel : '')), close), title);
       const rows = [
         ['Folder', folderOf(s) || null],
         ['Status', statusText(s)],
@@ -1389,8 +1416,7 @@ W.sessions = {
       document.addEventListener('keydown', onKey);
       openDetail = { id: s.id, titleEl: title, hadTitle: !!s.title, dismiss };
     };
-    return {
-      update() {
+    update = () => {
         const sessions = D.work?.sessions;
         // The history fold-out is offered only while the WorkBuddy sessions switch is on. Turning the switch
         // off closes it and drops what it had read, so a later turn-on fetches fresh instead of showing a
@@ -1431,8 +1457,26 @@ W.sessions = {
             light.setAttribute('aria-label', tp(verdict === 'red' ? 'Needs attention' : verdict === 'amber' ? 'Work in progress' : 'All clear'));
           }
         }
+        // Edition filter: count sessions per edition, update tab labels, and filter the list.
+        // The filter bar is hidden when no WorkBuddy session is present (only other tools' rows).
+        const edCounts = { all: sessions.length, cn: 0, ai: 0 };
+        for (const s of sessions) { const ed = editionOf(s); if (ed) edCounts[ed]++; }
+        const hasWb = edCounts.cn + edCounts.ai > 0;
+        filterBar.hidden = !hasWb;
+        // a filter left on an edition that has no sessions any more must not hide every other tool's rows
+        if (!hasWb && filterEdition !== 'all') filterEdition = 'all';
+        if (hasWb) {
+          tabs.all.textContent = tp('All editions') + (edCounts.all ? ' ' + edCounts.all : '');
+          tabs.cn.textContent = tp('China edition') + (edCounts.cn ? ' ' + edCounts.cn : '');
+          tabs.ai.textContent = tp('International edition') + (edCounts.ai ? ' ' + edCounts.ai : '');
+          tabs.all.classList.toggle('on', filterEdition === 'all');
+          tabs.cn.classList.toggle('on', filterEdition === 'cn');
+          tabs.ai.classList.toggle('on', filterEdition === 'ai');
+        }
+        const filtered = filterEdition === 'all' ? sessions
+          : sessions.filter((s) => editionOf(s) === filterEdition);
         const counts = { waiting: 0, busy: 0, shell: 0, idle: 0 };
-        sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
+        filtered.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
         // the statuses that mean a turn is over count together as finished; unknown gets its own
         // fragment so a list of rows never reads as "no open sessions"
         const done = (counts.completed || 0) + (counts.failed || 0) + (counts.stopped || 0);
@@ -1445,8 +1489,8 @@ W.sessions = {
         ].filter(Boolean).join(' · ')
           // rows that are all terminal or unknown are still sessions: the headline
           // names them instead of contradicting the list with "no open sessions"
-          || (sessions.length ? tpv('{n} sessions', { n: sessions.length }) : t('w.noOpenSessions'));
-        const sorted = [...sessions].sort((a, b) => (S_ORDER[a.status] ?? 9) - (S_ORDER[b.status] ?? 9) || b.since - a.since);
+          || (filtered.length ? tpv('{n} sessions', { n: filtered.length }) : t('w.noOpenSessions'));
+        const sorted = [...filtered].sort((a, b) => (S_ORDER[a.status] ?? 9) - (S_ORDER[b.status] ?? 9) || b.since - a.since);
         // How far a session row itself draws a chat's step list: the agent's switch (a "compact"
         // or "full" row needs its per-step data). An older agent sends no field, which reads as
         // off here — the row stays as it was, and the steps keep living in the details panel.
@@ -1478,6 +1522,7 @@ W.sessions = {
               h('span', 'sess-step-subject', st.subject || '—')))) : null;
           const row = h('button', 'sess ' + s.status + (stale ? ' stale' : ''),
             h('span', 'st'), h('span', 'tl ' + s.tool, toolIcon(s.tool)),
+            editionOf(s) ? h('span', 'wb-ed wb-ed-' + editionOf(s), editionOf(s) === 'ai' ? 'AI' : 'CN') : null,
             // inside the name's column, so the bar and the list sit under the meta line across its width
             h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', [
               folderOf(s),
@@ -1501,8 +1546,8 @@ W.sessions = {
           if (s && openDetail.hadTitle && !s.title) { const d = openDetail; openDetail = null; d.dismiss(); }
           else if (s) { openDetail.titleEl.textContent = titleOf(s); openDetail.hadTitle = !!s.title; }
         }
-      },
-    };
+      };
+    return { update };
   },
 };
 
