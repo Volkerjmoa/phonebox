@@ -297,7 +297,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
-            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
+            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
             catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }

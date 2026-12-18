@@ -91,14 +91,14 @@ public sealed class CopilotSessionTests : IDisposable
     [Fact]
     public void AppRowWinsOverStoreForSameId()
     {
-        var s = Assert.Single(CopilotSessions.Merge([Row() with { Project = "app" }], [Row() with { Project = "store" }], false, 0));
+        var s = Assert.Single(CopilotSessions.Merge([Row() with { Project = "app" }], [Row() with { Project = "store" }], false));
         Assert.Equal("app", s.Project);
     }
 
     [Fact]
     public void StoreFillsSessionsMissingFromApp()
     {
-        var rows = CopilotSessions.Merge([Row("app")], [Row("store")], false, 0);
+        var rows = CopilotSessions.Merge([Row("app")], [Row("store")], false);
         Assert.Contains(rows, s => s.Id == "copilot:app");
         Assert.Contains(rows, s => s.Id == "copilot:store");
     }
@@ -108,7 +108,7 @@ public sealed class CopilotSessionTests : IDisposable
     {
         CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT, archived_at TEXT); INSERT INTO sessions VALUES ('archived', '2026-01-01'), ('app', NULL);");
         CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('archived'), ('store');");
-        var rows = CopilotSessions.ReadAll(Host(), _root, 0, tempRoot: _root);
+        var rows = CopilotSessions.ReadAll(Host(), _root, tempRoot: _root);
         Assert.DoesNotContain(rows, s => s.Id == "copilot:archived");
         Assert.Contains(rows, s => s.Id == "copilot:app");
         Assert.Contains(rows, s => s.Id == "copilot:store");
@@ -120,7 +120,7 @@ public sealed class CopilotSessionTests : IDisposable
         Directory.CreateDirectory(Path.Combine(_root, ".copilot"));
         File.WriteAllText(Path.Combine(_root, ".copilot", "data.db"), "not a database");
         CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('store');");
-        Assert.Empty(CopilotSessions.ReadAll(Host(), _root, 0, tempRoot: _root));
+        Assert.Empty(CopilotSessions.ReadAll(Host(), _root, tempRoot: _root));
     }
 
     [Fact]
@@ -128,7 +128,7 @@ public sealed class CopilotSessionTests : IDisposable
     {
         CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('app');");
         File.WriteAllText(Path.Combine(_root, ".copilot", "session-store.db"), "not a database");
-        Assert.Equal("copilot:app", Assert.Single(CopilotSessions.ReadAll(Host(), _root, 0, tempRoot: _root)).Id);
+        Assert.Equal("copilot:app", Assert.Single(CopilotSessions.ReadAll(Host(), _root, tempRoot: _root)).Id);
     }
 
     [Fact]
@@ -138,7 +138,7 @@ public sealed class CopilotSessionTests : IDisposable
         rows.Add(Row("running") with { IsRunning = true, UpdatedAtMs = 1 });
         rows.Add(Row("asking") with { LastActivity = "agent_asking", UpdatedAtMs = 2 });
         rows.Add(Row("archived") with { IsRunning = true, Archived = true });
-        var merged = CopilotSessions.Merge(rows, [], false, 0);
+        var merged = CopilotSessions.Merge(rows, [], false);
         Assert.Equal(10, merged.Count);
         Assert.Equal("copilot:asking", merged[0].Id);
         Assert.Equal("copilot:running", merged[1].Id);
@@ -147,7 +147,7 @@ public sealed class CopilotSessionTests : IDisposable
     }
 
     [Fact]
-    public void MissingDatabasesReturnEmptyList() => Assert.Empty(CopilotSessions.ReadAll(Host(), _root, 2));
+    public void MissingDatabasesReturnEmptyList() => Assert.Empty(CopilotSessions.ReadAll(Host(), _root));
 
     [Fact]
     public void DefaultsReadNothingAndNeverTouchWsl()
@@ -156,7 +156,7 @@ public sealed class CopilotSessionTests : IDisposable
         CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('store');");
         var called = false;
         IReadOnlyList<WslHomes.Entry> Running() { called = true; return []; }
-        Assert.Empty(CopilotSessions.ReadAll(new(), _root, 0, Running, true, _root));
+        Assert.Empty(CopilotSessions.ReadAll(new(), _root, Running, true, _root));
         Assert.False(called);
         Assert.Empty(Directory.GetDirectories(_root, "pb-copilot-*"));
     }
@@ -168,9 +168,9 @@ public sealed class CopilotSessionTests : IDisposable
         CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('local');");
         CreateDb(wslHome, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wsl');");
         IReadOnlyList<WslHomes.Entry> Running() => throw new InvalidOperationException("must not be called");
-        Assert.Equal("copilot:local", Assert.Single(CopilotSessions.ReadAll(new() { Sessions = true }, _root, 0, Running, true, _root)).Id);
-        Assert.Equal("copilot:local", Assert.Single(CopilotSessions.ReadAll(new() { Sessions = true, WatchWsl = true }, _root, 0, Running, false, _root)).Id);
-        Assert.Empty(CopilotSessions.ReadAll(new() { Sessions = false, WatchWsl = true }, _root, 0, Running, false, _root));
+        Assert.Equal("copilot:local", Assert.Single(CopilotSessions.ReadAll(new() { Sessions = true }, _root, Running, true, _root)).Id);
+        Assert.Equal("copilot:local", Assert.Single(CopilotSessions.ReadAll(new() { Sessions = true, WatchWsl = true }, _root, Running, false, _root)).Id);
+        Assert.Empty(CopilotSessions.ReadAll(new() { Sessions = false, WatchWsl = true }, _root, Running, false, _root));
     }
 
     [Fact]
@@ -179,7 +179,7 @@ public sealed class CopilotSessionTests : IDisposable
         CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('local');");
         var wslHome = Path.Combine(_root, "wsl");
         CreateDb(wslHome, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wsl');");
-        var rows = CopilotSessions.ReadAll(new() { WatchWsl = true }, _root, 0,
+        var rows = CopilotSessions.ReadAll(new() { WatchWsl = true }, _root,
             () => [new("one", "root", wslHome)], true, _root);
         Assert.Equal("copilot:wsl", Assert.Single(rows).Id);
     }
@@ -191,7 +191,7 @@ public sealed class CopilotSessionTests : IDisposable
         var home2 = Path.Combine(_root, "two");
         CreateDb(home1, "session-store.db", "CREATE TABLE sessions (id TEXT, summary TEXT); INSERT INTO sessions VALUES ('one', 'private');");
         CreateDb(home2, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('two');");
-        var rows = CopilotSessions.ReadAll(new() { WatchWsl = true }, Path.Combine(_root, "local"), 0,
+        var rows = CopilotSessions.ReadAll(new() { WatchWsl = true }, Path.Combine(_root, "local"),
             () => [new("one", "root1", home1), new("two", "root2", home2)], true, _root);
         Assert.Contains(rows, s => s.Id == "copilot:one" && s.Title == null && s.Name != "private");
         Assert.Contains(rows, s => s.Id == "copilot:two");
@@ -199,50 +199,105 @@ public sealed class CopilotSessionTests : IDisposable
     }
 
     [Fact]
-    public void StoreCacheRespectsCadenceTitlesAndRunningWsl()
+    public void EverySwitchCombinationReadsOnlyItsSources()
     {
         var wsl = Path.Combine(_root, "wsl");
+        CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('local');");
+        CreateDb(wsl, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wsl');");
+        IReadOnlyList<WslHomes.Entry> Running() => [new("one", "user", wsl)];
+        Assert.Empty(CopilotSessions.ReadAll(new(), _root, Running, true, _root));
+        Assert.Equal("copilot:local", Assert.Single(CopilotSessions.ReadAll(new() { Sessions = true }, _root, Running, true, _root)).Id);
+        Assert.Equal("copilot:wsl", Assert.Single(CopilotSessions.ReadAll(new() { WatchWsl = true }, _root, Running, true, _root)).Id);
+        var both = CopilotSessions.ReadAll(new() { Sessions = true, WatchWsl = true }, _root, Running, true, _root);
+        Assert.Equal(2, both.Count);
+        Assert.Contains(both, s => s.Id == "copilot:local");
+        Assert.Contains(both, s => s.Id == "copilot:wsl");
+    }
+
+    [Fact]
+    public void DesktopRowWinsOverStoreRowFromDatabases()
+    {
+        CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT, title TEXT, cwd TEXT, updated_at TEXT); INSERT INTO sessions VALUES ('dup', 'app-title', '/work/app', '2026-01-01T00:00:00Z');");
+        CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT, summary TEXT, updated_at TEXT); INSERT INTO sessions VALUES ('dup', 'store-title', '2026-01-01T00:00:00Z'), ('only', 'only-title', '2026-01-01T00:00:00Z');");
+        var rows = CopilotSessions.ReadAll(Host(titles: true), _root, tempRoot: _root);
+        Assert.Equal("app-title", Assert.Single(rows, s => s.Id == "copilot:dup").Name);
+        Assert.Equal("only-title", Assert.Single(rows, s => s.Id == "copilot:only").Name);
+    }
+
+    [Fact]
+    public void StampCacheAvoidsReopeningAndTracksChangesTitlesAndRunningWsl()
+    {
+        var wsl = Path.Combine(_root, "wsl");
+        var storePath = Path.Combine(_root, ".copilot", "session-store.db");
         CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT, summary TEXT); INSERT INTO sessions VALUES ('local', 'secret');");
         CreateDb(wsl, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('wsl');");
         var cache = new CopilotSessions.StoreCache();
         var cfg = new CopilotConfig { Sessions = true, WatchWsl = true, ShareSessionTitles = true };
         IReadOnlyList<WslHomes.Entry> Running() => [new("one", "user", wsl)];
-        var first = CopilotSessions.ReadAll(cfg, _root, 1000, Running, true, _root, cache);
+        var first = CopilotSessions.ReadAll(cfg, _root, Running, true, _root, cache);
         Assert.Equal("secret", Assert.Single(first, s => s.Id == "copilot:local").Title);
-        using (var c = new SqliteConnection($"Data Source={Path.Combine(_root, ".copilot", "session-store.db")}"))
+        Assert.Contains(first, s => s.Id == "copilot:wsl");
+
+        // Same file stamps: the cached rows are served without reopening the store, even while it is exclusively locked.
+        using (var locked = new SqliteConnection($"Data Source={storePath};Pooling=false"))
+        {
+            locked.Open();
+            using var cmd = locked.CreateCommand();
+            cmd.CommandText = "BEGIN EXCLUSIVE"; cmd.ExecuteNonQuery();
+            var hit = CopilotSessions.ReadAll(cfg, _root, Running, true, _root, cache);
+            Assert.Equal("secret", Assert.Single(hit, s => s.Id == "copilot:local").Title);
+            Assert.Contains(hit, s => s.Id == "copilot:wsl");
+            cmd.CommandText = "ROLLBACK"; cmd.ExecuteNonQuery();
+        }
+
+        using (var c = new SqliteConnection($"Data Source={storePath};Pooling=false"))
         {
             c.Open(); using var cmd = c.CreateCommand();
             cmd.CommandText = "INSERT INTO sessions VALUES ('new', 'new title')"; cmd.ExecuteNonQuery();
         }
         cfg.ShareSessionTitles = false;
         cfg.WatchWsl = false;
-        var cached = CopilotSessions.ReadAll(cfg, _root, 30000, Running, true, _root, cache);
-        Assert.Null(Assert.Single(cached, s => s.Id == "copilot:local").Title);
-        var refreshed = CopilotSessions.ReadAll(cfg, _root, 31000, Running, true, _root, cache);
+        var refreshed = CopilotSessions.ReadAll(cfg, _root, Running, true, _root, cache);
         Assert.Contains(refreshed, s => s.Id == "copilot:new" && s.Title == null);
+        Assert.All(refreshed, s => Assert.Null(s.Title));
+        Assert.DoesNotContain(refreshed, s => s.Id == "copilot:wsl");
+
         cfg.ShareSessionTitles = true;
         cfg.WatchWsl = true;
-        var enabled = CopilotSessions.ReadAll(cfg, _root, 31001, Running, true, _root, cache);
+        var enabled = CopilotSessions.ReadAll(cfg, _root, Running, true, _root, cache);
+        Assert.Equal("new title", Assert.Single(enabled, s => s.Id == "copilot:new").Title);
         Assert.Contains(enabled, s => s.Id == "copilot:wsl");
-        Assert.All(enabled, s => Assert.Null(s.Title));
-        var later = CopilotSessions.ReadAll(cfg, _root, 61000, () => [], true, _root, cache);
+
+        var later = CopilotSessions.ReadAll(cfg, _root, () => [], true, _root, cache);
         Assert.DoesNotContain(later, s => s.Id == "copilot:wsl");
-        Assert.Equal("secret", Assert.Single(later, s => s.Id == "copilot:local").Title);
+        Assert.Equal("new title", Assert.Single(later, s => s.Id == "copilot:new").Title);
     }
 
     [Fact]
-    public void AppRefreshesWhileStoreRowsRemainCached()
+    public void AppCacheUsesStampsAndSeesLiveUpdates()
     {
+        var appPath = Path.Combine(_root, ".copilot", "data.db");
         CreateDb(_root, "data.db", "CREATE TABLE sessions (id TEXT, is_running INTEGER); INSERT INTO sessions VALUES ('app', 0);");
         CreateDb(_root, "session-store.db", "CREATE TABLE sessions (id TEXT); INSERT INTO sessions VALUES ('store');");
         var cache = new CopilotSessions.StoreCache();
-        Assert.Equal("idle", Assert.Single(CopilotSessions.ReadAll(Host(), _root, 1000, tempRoot: _root, cache: cache), s => s.Id == "copilot:app").Status);
-        using (var c = new SqliteConnection($"Data Source={Path.Combine(_root, ".copilot", "data.db")}"))
+        Assert.Equal("idle", Assert.Single(CopilotSessions.ReadAll(Host(), _root, tempRoot: _root, cache: cache), s => s.Id == "copilot:app").Status);
+
+        // Unchanged stamp: cache hit without reopening the app database under an exclusive lock.
+        using (var locked = new SqliteConnection($"Data Source={appPath};Pooling=false"))
+        {
+            locked.Open();
+            using var cmd = locked.CreateCommand();
+            cmd.CommandText = "BEGIN EXCLUSIVE"; cmd.ExecuteNonQuery();
+            Assert.Equal("idle", Assert.Single(CopilotSessions.ReadAll(Host(), _root, tempRoot: _root, cache: cache), s => s.Id == "copilot:app").Status);
+            cmd.CommandText = "ROLLBACK"; cmd.ExecuteNonQuery();
+        }
+
+        using (var c = new SqliteConnection($"Data Source={appPath};Pooling=false"))
         {
             c.Open(); using var cmd = c.CreateCommand();
             cmd.CommandText = "UPDATE sessions SET is_running=1"; cmd.ExecuteNonQuery();
         }
-        var rows = CopilotSessions.ReadAll(Host(), _root, 2000, tempRoot: _root, cache: cache);
+        var rows = CopilotSessions.ReadAll(Host(), _root, tempRoot: _root, cache: cache);
         Assert.Equal("busy", Assert.Single(rows, s => s.Id == "copilot:app").Status);
         Assert.Contains(rows, s => s.Id == "copilot:store");
     }

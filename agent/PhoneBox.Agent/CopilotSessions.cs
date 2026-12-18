@@ -4,14 +4,16 @@ internal static class CopilotSessions
 {
     internal sealed class StoreCache
     {
-        private readonly Dictionary<string, (long At, IReadOnlyList<CopilotSessionData> Rows)> _entries = new(StringComparer.Ordinal);
+        private readonly record struct Stamp(long DbTicks, long DbLength, long WalTicks, long WalLength);
+        private sealed record Entry(Stamp Stamp, bool Store, bool Titles, IReadOnlyList<CopilotSessionData> Rows);
+        private readonly Dictionary<string, Entry> _entries = new(StringComparer.Ordinal);
 
         internal void Clear() => _entries.Clear();
 
         internal void HideTitles()
         {
             foreach (var (path, entry) in _entries.ToArray())
-                _entries[path] = (entry.At, entry.Rows.Select(row => row with { Title = null }).ToArray());
+                _entries[path] = entry with { Titles = false, Rows = entry.Rows.Select(row => row with { Title = null }).ToArray() };
         }
 
         internal void Retain(IReadOnlySet<string> keep)
@@ -19,18 +21,29 @@ internal static class CopilotSessions
             foreach (var path in _entries.Keys.Where(path => !keep.Contains(path)).ToArray()) _entries.Remove(path);
         }
 
-        internal CopilotSourceRead Read(string path, string temp, bool includeTitle, long nowMs)
+        internal CopilotSourceRead Read(string path, string temp, bool store, bool includeTitle)
         {
-            if (_entries.TryGetValue(path, out var entry) && nowMs >= entry.At && nowMs - entry.At < 30_000)
-                return new(entry.Rows, true);
-            var result = CopilotDb.ReadStoreSource(path, temp, includeTitle);
-            if (result.Available) _entries[path] = (nowMs, result.Rows);
+            var before = StampOf(path);
+            if (_entries.TryGetValue(path, out var hit) && hit.Store == store && hit.Titles == includeTitle && hit.Stamp == before)
+                return new(hit.Rows, true);
+            var result = store ? CopilotDb.ReadStoreSource(path, temp, includeTitle) : CopilotDb.ReadAppSource(path, temp, includeTitle);
+            if (!result.Available) { _entries.Remove(path); return result; }
+            var after = StampOf(path);
+            if (after == before) _entries[path] = new Entry(before, store, includeTitle, result.Rows);
             else _entries.Remove(path);
             return result;
         }
+
+        private static Stamp StampOf(string path)
+        {
+            var db = new FileInfo(path);
+            var wal = new FileInfo(path + "-wal");
+            return new Stamp(db.Exists ? db.LastWriteTimeUtc.Ticks : 0, db.Exists ? db.Length : -1,
+                wal.Exists ? wal.LastWriteTimeUtc.Ticks : 0, wal.Exists ? wal.Length : -1);
+        }
     }
 
-    internal static IReadOnlyList<AgentSession> ReadAll(CopilotConfig cfg, string home, long nowMs,
+    internal static IReadOnlyList<AgentSession> ReadAll(CopilotConfig cfg, string home,
         Func<IReadOnlyList<WslHomes.Entry>>? running = null, bool isWindows = false, string? tempRoot = null, StoreCache? cache = null)
     {
         if (!cfg.Sessions && !(isWindows && cfg.WatchWsl))
@@ -42,7 +55,7 @@ internal static class CopilotSessions
         var app = new List<CopilotSessionData>();
         var store = new List<CopilotSessionData>();
         var temp = tempRoot ?? Path.GetTempPath();
-        var keepStorePaths = new HashSet<string>(StringComparer.Ordinal);
+        var keepPaths = new HashSet<string>(StringComparer.Ordinal);
         var homes = new List<string>();
         if (cfg.Sessions) homes.Add(home);
         if (isWindows && cfg.WatchWsl)
@@ -56,29 +69,37 @@ internal static class CopilotSessions
         }
         foreach (var sourceHome in homes.Distinct(StringComparer.OrdinalIgnoreCase))
         {
-            var appPath = Path.Combine(sourceHome, ".copilot", "data.db");
-            var storePath = Path.Combine(sourceHome, ".copilot", "session-store.db");
-            var hasAppFile = File.Exists(appPath);
-            var appRead = hasAppFile ? CopilotDb.ReadAppSource(appPath, temp, cfg.ShareSessionTitles) : new CopilotSourceRead([], true);
-            if (!appRead.Available)
+            try
             {
-                // The app database is the archive authority. Without it, a store row could resurrect an
-                // archived session; leave this home's rows out until the app database can be read again.
-                continue;
+                var appPath = Path.Combine(sourceHome, ".copilot", "data.db");
+                var storePath = Path.Combine(sourceHome, ".copilot", "session-store.db");
+                var hasAppFile = File.Exists(appPath);
+                if (hasAppFile) keepPaths.Add(appPath);
+                var appRead = hasAppFile
+                    ? (cache is null ? CopilotDb.ReadAppSource(appPath, temp, cfg.ShareSessionTitles)
+                        : cache.Read(appPath, temp, store: false, cfg.ShareSessionTitles))
+                    : new CopilotSourceRead([], true);
+                if (!appRead.Available)
+                {
+                    // The app database is the archive authority. Without it, a store row could resurrect an
+                    // archived session; leave this home's rows out until the app database can be read again.
+                    continue;
+                }
+                app.AddRange(appRead.Rows);
+                if (!File.Exists(storePath)) continue;
+                keepPaths.Add(storePath);
+                var storeRead = cache is null ? CopilotDb.ReadStoreSource(storePath, temp, cfg.ShareSessionTitles)
+                    : cache.Read(storePath, temp, store: true, cfg.ShareSessionTitles);
+                if (storeRead.Available) store.AddRange(storeRead.Rows);
             }
-            app.AddRange(appRead.Rows);
-            if (!File.Exists(storePath)) continue;
-            keepStorePaths.Add(storePath);
-            var storeRead = cache is null ? CopilotDb.ReadStoreSource(storePath, temp, cfg.ShareSessionTitles)
-                : cache.Read(storePath, temp, cfg.ShareSessionTitles, nowMs);
-            if (storeRead.Available) store.AddRange(storeRead.Rows);
+            catch (Exception) { /* one unreadable home must not stop the other sources */ }
         }
-        cache?.Retain(keepStorePaths);
-        return Merge(app, store, cfg.ShareSessionTitles, nowMs);
+        cache?.Retain(keepPaths);
+        return Merge(app, store, cfg.ShareSessionTitles);
     }
 
     internal static IReadOnlyList<AgentSession> Merge(IReadOnlyList<CopilotSessionData> app,
-        IReadOnlyList<CopilotSessionData> store, bool shareTitles, long nowMs)
+        IReadOnlyList<CopilotSessionData> store, bool shareTitles)
     {
         var sessions = new Dictionary<string, CopilotSessionData>(StringComparer.Ordinal);
         foreach (var row in app.Concat(store)) sessions.TryAdd(row.Id, row);
