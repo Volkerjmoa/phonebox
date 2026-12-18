@@ -51,6 +51,10 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
     public IReadOnlyList<DeviceBattery> Snapshot()
     {
         Interlocked.Exchange(ref _lastRequest, Environment.TickCount64);
+#if !WINDOWS
+        if (OperatingSystem.IsLinux() && LinuxReceiversEnabled() && _linuxDevices is { Count: > 0 } receivers)
+            return SortDevices(_devices.Concat(receivers));
+#endif
         return _devices;
     }
 
@@ -159,6 +163,26 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                     }, ct);
                 }
 #else
+                if (OperatingSystem.IsLinux() && (_linuxTask == null || _linuxTask.IsCompleted))
+                {
+                    if (!LinuxReceiversEnabled())
+                    {
+                        _linuxDevices = [];
+                        _linuxReader.Reset();
+                    }
+                    else
+                    {
+                        _linuxTask = Task.Run(() =>
+                        {
+                            try
+                            {
+                                var devices = _linuxReader.Scan(() => !ct.IsCancellationRequested && LinuxReceiversEnabled());
+                                _linuxDevices = LinuxReceiversEnabled() ? devices : [];
+                            }
+                            catch (Exception ex) { log.LogDebug("Linux receivers: {Msg}", ex.Message); }
+                        }, ct);
+                    }
+                }
                 try { _devices = await Task.Run(Read, ct); }
                 catch (Exception ex) { log.LogDebug("batteries: {Msg}", ex.Message); }
 #endif
@@ -289,7 +313,6 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
             if (path.EndsWith("DisplayDevice") || path.Contains("line_power")) continue;
             if (LinuxDevice(path, Sh.Run("upower", "-i", path) ?? "") is { } device) list.Add(device);
         }
-        if (OperatingSystem.IsLinux()) LinuxReceivers.Scan(list);
         return list;
     }
 
