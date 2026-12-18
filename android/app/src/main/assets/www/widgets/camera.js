@@ -375,20 +375,23 @@ W.camera = {
       };
 
       // keys and text go one after another, in the order they were typed
-      let chain = Promise.resolve();
+      let chain = Promise.resolve(), typing = 0;
+      // one that failed: what follows it was worked out from text the computer may not have
+      const lost = () => { typing++; reseed(); };
       const post = (query) => {
+        const mine = typing;
         chain = chain.then(async () => {
-          if (over) return;
+          if (over || mine !== typing) return;
           try {
             const r = await fetch(`${API}/dictate?${wq}&${query}`, { method: 'POST', cache: 'no-store', headers: PANEL_HEADERS });
-            if (!r.ok) { let error = 'HTTP ' + r.status; try { error = (await r.json()).error || error; } catch (_) {} toast(error); }
-          } catch (_) { toast(t('w.offline')); }
+            if (!r.ok) { lost(); await failed(r); }
+          } catch (_) { lost(); toast(t('w.offline')); }
         });
       };
       const held = new Set(); // Ctrl, Alt, Shift, Win held for the next key
       const modButtons = new Map();
       const release = () => { held.clear(); for (const b of modButtons.values()) b.classList.remove('on'); };
-      const press = (key) => { post(`key=${encodeURIComponent(key)}${held.size ? '&mods=' + [...held].join(',') : ''}`); release(); };
+      const press = (key) => { if (held.size) jumped = true; post(`key=${encodeURIComponent(key)}${held.size ? '&mods=' + [...held].join(',') : ''}`); release(); };
       const type = (text) => {
         for (const [i, part] of text.split('\n').entries()) {
           if (i > 0) press('enter');
@@ -405,9 +408,10 @@ W.camera = {
       const field = h('textarea', 'cam-type');
       field.setAttribute('autocapitalize', 'off');
       field.setAttribute('aria-label', tp('Keyboard'));
-      let before = SEED, composing = false;
+      let before = SEED, composing = false, jumped = false; // jumped: a shortcut, after which the cursor may be anywhere
       field.value = SEED;
-      const reseed = () => { field.value = SEED; before = SEED; };
+      // forgets the text so far: a correction would erase whatever is before the cursor now
+      const reseed = () => { field.value = SEED; before = SEED; jumped = false; };
       const typed = () => {
         const now = field.value;
         // compared by whole characters: an emoji is two UTF-16 units, and half of one cannot be sent
@@ -418,7 +422,7 @@ W.camera = {
         for (let i = same; i < was.length; i++) press('backspace');
         if (added) type(added);
         before = now;
-        if (!composing && (now.length < SEED.length || now.length > 40 || now.includes('\n'))) reseed();
+        if (jumped || (!composing && (now.length < SEED.length || now.length > 40 || now.includes('\n')))) reseed();
       };
       field.addEventListener('input', typed);
       field.addEventListener('compositionstart', () => { composing = true; });
@@ -434,11 +438,11 @@ W.camera = {
         b.addEventListener('click', (e) => { e.stopPropagation(); haptic(); act(b); field.focus(); });
         return b;
       };
-      for (const [label, key] of [['Esc', 'esc'], ['Tab', 'tab']]) keyRow.append(keyButton(tp(label), () => press(key)));
+      for (const [label, key] of [['Esc', 'esc'], ['Tab', 'tab']]) keyRow.append(keyButton(tp(label), () => { press(key); reseed(); }));
       for (const [label, mod] of [['Ctrl', 'ctrl'], ['Alt', 'alt'], ['Shift', 'shift'], ['Win', 'win']]) {
         const b = keyButton(tp(label), () => {
           // Win twice is the Win key on its own (the Start menu)
-          if (mod === 'win' && held.has('win') && held.size === 1) { release(); post('key=win'); return; }
+          if (mod === 'win' && held.has('win') && held.size === 1) { release(); post('key=win'); reseed(); return; }
           if (held.has(mod)) held.delete(mod); else held.add(mod);
           b.classList.toggle('on', held.has(mod));
         });
@@ -446,7 +450,7 @@ W.camera = {
         keyRow.append(b);
       }
       for (const [label, key] of [['←', 'left'], ['↑', 'up'], ['↓', 'down'], ['→', 'right'], ['Del', 'delete'], ['Enter', 'enter']])
-        keyRow.append(keyButton(/^\w/.test(label) ? tp(label) : label, () => press(key)));
+        keyRow.append(keyButton(/^\w/.test(label) ? tp(label) : label, () => { press(key); reseed(); }));
 
       const barButton = (name, label, act) => {
         const b = h('button', 'cam-btn', icon(name), label ? h('span', null, label) : null);
@@ -510,14 +514,14 @@ W.camera = {
         lean = { x, y };
         knob.style.transform = `translate(${x * REACH}px, ${y * REACH}px)`;
       };
-      const letGo = (e) => {
-        if (e.pointerId !== leanId) return;
+      const upright = () => {
         lean = null; leanId = null; last = 0;
         knob.style.transform = '';
         if (spin) { cancelAnimationFrame(spin); spin = 0; }
       };
+      const letGo = (e) => { if (e.pointerId === leanId) upright(); };
       stick.addEventListener('pointerdown', (e) => {
-        if (leanId !== null) return;
+        if (leanId !== null || !picture()) return;
         leanId = e.pointerId;
         try { stick.setPointerCapture(e.pointerId); } catch (_) {}
         tilt(e);
@@ -538,7 +542,12 @@ W.camera = {
         const b = h('button', 'cam-pad-btn', mouseButton(side));
         b.type = 'button';
         b.setAttribute('aria-label', label);
-        b.addEventListener('pointerdown', (e) => { e.preventDefault(); try { b.setPointerCapture(e.pointerId); } catch (_) {} b.classList.add('on'); haptic(); down(); });
+        b.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          if (!picture()) return;
+          try { b.setPointerCapture(e.pointerId); } catch (_) {}
+          b.classList.add('on'); haptic(); reseed(); down();
+        });
         const end = () => { if (!b.classList.contains('on')) return; b.classList.remove('on'); up?.(); };
         b.addEventListener('pointerup', end);
         b.addEventListener('pointercancel', end);
@@ -588,6 +597,7 @@ W.camera = {
           if (text.length > 100000) { toast(tp('The text is too long to paste')); return; }
           try {
             const r = await sendText(text);
+            reseed();
             if (r.ok) toast(tp('Pasted on the computer')); else await failed(r);
           } catch (_) { toast(t('w.offline')); }
         });
@@ -710,14 +720,18 @@ W.camera = {
       const SLOP = 10, HOLD_MS = 550;
       const flush = () => { frame = 0; if (pending) { moveTo(pending); pending = null; } };
       const queue = (p) => { pending = p; if (!frame) frame = requestAnimationFrame(flush); };
-      const click = (p, rightClick) => { moveTo(p); link.send({ type: rightClick ? 'rightClick' : 'click' }); };
+      const click = (p, rightClick) => { reseed(); moveTo(p); link.send({ type: rightClick ? 'rightClick' : 'click' }); };
       const stopHold = () => { clearTimeout(holdTimer); holdTimer = 0; };
-      // another display: a finger still down was on the one before, so it neither clicks nor drags here
+      // another display: fingers still down were on the one before, so nothing they started goes on here
       dropGesture = () => {
-        stopHold();
-        start = null; pending = null;
+        stopHold(); stopFling(); upright();
+        start = null; pending = null; cancelled = true; gesture = 'done';
+        flicks.length = 0; wheel.x = 0; wheel.y = 0;
         if (frame) { cancelAnimationFrame(frame); frame = 0; }
-        if (dragging) { dragging = false; link.send({ type: 'mouseup' }); }
+        if (wheelFrame) { cancelAnimationFrame(wheelFrame); wheelFrame = 0; }
+        if (dragging || pressing) link.send({ type: 'mouseup' });
+        dragging = false; pressing = false;
+        leftPad.classList.remove('on');
       };
       // the field keeps the phone's keyboard up while the picture is used; a touch elsewhere would close it
       view.addEventListener('touchstart', (e) => { if (!e.target.closest('.cam-tools, .cam-pad, .cam-meter')) e.preventDefault(); }, { passive: false });
@@ -737,7 +751,7 @@ W.camera = {
           }, HOLD_MS);
         } else if (fingers.size === 2) {
           pair = true; travel = 0; stopHold();
-          gesture = null; spread = 0; shift = { x: 0, y: 0 }; flicks.length = 0;
+          gesture = cancelled ? 'done' : null; spread = 0; shift = { x: 0, y: 0 }; flicks.length = 0;
           if (dragging) { link.send({ type: 'mouseup' }); dragging = false; }
         }
       });
@@ -775,13 +789,13 @@ W.camera = {
         if (!moved && Math.hypot(e.clientX - start.x, e.clientY - start.y) < SLOP) return;
         moved = true; stopHold();
         const p = spot(e);
-        if (!dragging && start.at) { moveTo(start.at); link.send({ type: 'mousedown' }); dragging = true; }
+        if (!dragging && start.at) { reseed(); moveTo(start.at); link.send({ type: 'mousedown' }); dragging = true; }
         if (dragging && p) queue(p);
       });
       const lift = (e) => {
         if (!fingers.delete(e.pointerId)) return;
         if (e.type === 'pointercancel') cancelled = true;
-        if (pair && gesture === 'scroll' && fingers.size === 1) { gesture = 'done'; fling(axis); }
+        if (pair && gesture === 'scroll' && fingers.size === 1) { gesture = 'done'; if (!cancelled) fling(axis); }
         if (fingers.size > 0) return;
         stopHold();
         if (dragging) {

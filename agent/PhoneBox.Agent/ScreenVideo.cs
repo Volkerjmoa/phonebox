@@ -129,7 +129,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
     }
 
     /// <summary>Streams until the panel hangs up, or until the screen may no longer be shown to it (<paramref name="stillAuthorized"/>:
-    /// the phone or browser itself was disconnected).</summary>
+    /// the phone itself was disconnected).</summary>
     public async Task Stream(HttpResponse res, string? deviceId, string? widgetKey, CameraRoute route, int display, int level,
         Func<bool> stillAuthorized, CancellationToken ct)
     {
@@ -142,7 +142,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
         }
         try
         {
-            if (CameraFeeds.FindFfmpeg(config.Get().Cameras.Ffmpeg) is not { } ffmpeg || await Encoder(ffmpeg) is not { } encoder)
+            if (CameraFeeds.FindFfmpeg(config.Get().Cameras.Ffmpeg) is not { } ffmpeg || await Encoder(ffmpeg).WaitAsync(ct) is not { } encoder)
             {
                 res.StatusCode = 503;
                 await res.WriteAsJsonAsync(new { state = "no-video" }, ct);
@@ -154,6 +154,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             var output = area is { } a ? DisplayLayout.CaptureOutput(a) : null;
             // a display moved or unplugged ends the stream too: taps are read on the layout of now, the next stream shows it
             bool MayShow() => Allowed(deviceId, widgetKey, route).Status == 200 && stillAuthorized() && DisplayLayout.Area(display) == shown;
+            DisplayLayout.Show(deviceId, display, shown ?? DisplayLayout.Area(0));
             res.ContentType = "video/mp4";
             res.Headers.CacheControl = "no-store";
             res.Headers["X-Content-Type-Options"] = "nosniff";
@@ -190,7 +191,7 @@ public sealed class ScreenVideo(ConfigStore config, CameraFeeds cameras, ILogger
             try { while (await p.StandardError.ReadLineAsync() is { } line) if (line.Length > 0) lastError = line.Length > 500 ? line[..500] : line; }
             catch { }
         });
-        // turning the screen switch (or Wi-Fi sharing) off, or disconnecting the phone or browser, ends the stream within a second
+        // turning the screen switch (or Wi-Fi sharing) off, or disconnecting the phone, ends the stream within a second
         var watch = Task.Run(async () =>
         {
             try

@@ -31,6 +31,23 @@ public static partial class DisplayLayout
         return new DisplayRect(left, top, right - left, bottom - top);
     }
 
+    // what each phone's picture of a display was captured from: a tap on it means nothing on another layout
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(string, int), DisplayRect> Shown = new();
+
+    internal static void Show(string? deviceId, int display, DisplayRect? area)
+    {
+        if (area is not { } a) return;
+        if (Shown.Count > 64) Shown.Clear(); // a few phones and displays at most; never grows without bound
+        Shown[(deviceId ?? "", display)] = a;
+    }
+
+    /// <summary>The area a tap on this phone's picture of the display falls on (the whole desktop for an unplugged one, like
+    /// its picture), or null when the displays changed since that picture.</summary>
+    internal static DisplayRect? Touched(string? deviceId, int display) =>
+        (Area(display) ?? Area(0)) is { } now && (!Shown.TryGetValue((deviceId ?? "", display), out var then) || then == now) ? now : null;
+
+    internal static void ForgetShown() => Shown.Clear();
+
     /// <summary>x and y run from 0 to 1 across the area.</summary>
     internal static (int X, int Y) Point(DisplayRect area, double x, double y) =>
         (area.X + (int)Math.Round(Math.Clamp(x, 0, 1) * Math.Max(area.Width - 1, 0)),

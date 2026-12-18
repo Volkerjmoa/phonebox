@@ -880,7 +880,8 @@ setting would keep the screen on anyway. It saves the phone's original value and
 off or choose another phone. If **Keep awake** is enabled, PhoneBox then applies its normal charging setting to
 the selected phone.
 
-The phone app holds no `WAKE_LOCK` permission, so the phone relights through the agent's wake key or when USB power
+The phone app never wakes the screen itself (its `WAKE_LOCK` permission is only for the Wi-Fi lock that keeps the
+Camera widget's enlarged screen smooth), so the phone relights through the agent's wake key or when USB power
 returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch it.
 
 ### Direct Wi-Fi standby on Android

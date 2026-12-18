@@ -9,7 +9,7 @@ export const canPlayNative = () => !!(bridge && bridge.screenVideo && bridge.scr
 // between, so each frame shows as soon as it is decoded. The panel lets that spot through (html.pb-native-video).
 // restart(path) swaps the stream on the same layer, the last frame staying until the new one: no black between levels
 export function nativeScreenVideo(path, box, { onLive, onEnd, onStats }) {
-  let stopped = false, ended = false, live = false;
+  let stopped = false, ended = false, live = false, run = 0;
   const rect = () => { const r = box.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; };
   const place = () => { if (!stopped) bridge.screenVideoPlace?.(...rect()); };
   const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(place) : null;
@@ -17,6 +17,7 @@ export function nativeScreenVideo(path, box, { onLive, onEnd, onStats }) {
     if (stopped) return;
     let e = null;
     try { e = JSON.parse(json); } catch (_) { return; }
+    if (e.run !== run) return; // late news of the stream shown before this one
     if (e.state === 'live') {
       document.documentElement.classList.add('pb-native-video');
       live = true;
@@ -37,13 +38,14 @@ export function nativeScreenVideo(path, box, { onLive, onEnd, onStats }) {
   window.onScreenVideo = handler;
   watch?.observe(box);
   addEventListener('resize', place);
-  let started = false;
-  try { started = bridge.screenVideo(path, ...rect()); } catch (_) {}
-  if (!started) setTimeout(finish);
-  const restart = (next) => {
-    if (stopped) return false;
-    try { return bridge.screenVideo(next, ...rect()); } catch (_) { return false; }
+  const play = (from) => {
+    let n = 0;
+    try { n = bridge.screenVideo(from, ...rect()); } catch (_) {}
+    if (n) run = n;
+    return !!n;
   };
+  if (!play(path)) setTimeout(finish);
+  const restart = (next) => !stopped && play(next);
   return { stop: finish, restart, place };
 }
 

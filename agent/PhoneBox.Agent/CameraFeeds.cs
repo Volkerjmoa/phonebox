@@ -163,6 +163,8 @@ public sealed partial class CameraFeeds : IDisposable
         public long FrameSeq;
         /// <summary>The last picture each asker (phone + widget) got.</summary>
         public readonly Dictionary<string, long> Served = new(StringComparer.Ordinal);
+        /// <summary>When each asker last asked.</summary>
+        public readonly Dictionary<string, long> AskedAt = new(StringComparer.Ordinal);
         public bool GotFrame;
         public string State = "starting";
     }
@@ -201,6 +203,7 @@ public sealed partial class CameraFeeds : IDisposable
     {
         var now = _now();
         ICameraRun? stale = null;
+        List<ICameraRun> left = [];
         try
         {
             lock (_gate)
@@ -228,6 +231,16 @@ public sealed partial class CameraFeeds : IDisposable
                     stale = old.Run;
                     _feeds.Remove(key);
                 }
+                var asker = (deviceId ?? "") + "\n" + widgetKey;
+                // this widget went to another display: the one before makes room at once, unless somebody else still watches
+                // it. Only for a phone that says which one it is: without a name two of them look like one
+                if (source.Kind == DesktopKind && !string.IsNullOrEmpty(deviceId))
+                    foreach (var (other, f) in _feeds.Where(x => x.Key != key && x.Value.Source.Id == id).ToList())
+                        if (f.AskedAt.Remove(asker) && f.AskedAt.Values.All(at => now - at >= KeepMs))
+                        {
+                            if (f.Run is { } run) left.Add(run);
+                            _feeds.Remove(other);
+                        }
                 if (!_feeds.TryGetValue(key, out var feed))
                 {
                     // a tab runs no ffmpeg: tabs and decoders are counted apart, so a shared tab never makes an RTSP camera "busy"
@@ -237,22 +250,24 @@ public sealed partial class CameraFeeds : IDisposable
                     _feeds[key] = feed = new Feed(source, area);
                 }
                 feed.WantedUntil = now + KeepMs;
+                if (feed.AskedAt.Count > 64) feed.AskedAt.Clear();
+                feed.AskedAt[asker] = now;
                 // a tab's pictures come from the /cast page (PushTab), never from an ffmpeg
                 if (source.Kind == TabKind) { if (!feed.GotFrame || now - feed.FrameAt > FreshMs) feed.State = "tab-waiting"; }
                 else if (feed.Run is null && now >= feed.RetryAt) StartLocked(feed, now);
                 if (feed.Frame is { } jpeg && now - feed.FrameAt <= FreshMs)
                 {
                     // this phone's widget already has this picture: 204, nothing to download or decode again
-                    var asker = (deviceId ?? "") + "\n" + widgetKey;
                     if (!fresh && feed.Served.TryGetValue(asker, out var had) && had == feed.FrameSeq) return (204, null, "live");
                     if (feed.Served.Count > 64) feed.Served.Clear(); // a few phones and widgets at most; never grows without bound
                     feed.Served[asker] = feed.FrameSeq;
+                    if (source.Kind == DesktopKind) DisplayLayout.Show(deviceId, display, feed.Area ?? DisplayLayout.Area(0));
                     return (200, jpeg, "live");
                 }
                 return (503, null, feed.State);
             }
         }
-        finally { stale?.Dispose(); }
+        finally { stale?.Dispose(); foreach (var run in left) run.Dispose(); }
     }
 
     /// <summary>

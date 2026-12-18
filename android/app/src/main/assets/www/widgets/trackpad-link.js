@@ -59,6 +59,7 @@ export function trackpadLink() {
     },
     close() {
       closed = true;
+      bridge?.trackpadDrop?.();
       // what was still waiting must not click on a computer nobody is looking at any more; only a button already
       // pressed there is still let go of
       let down = false;

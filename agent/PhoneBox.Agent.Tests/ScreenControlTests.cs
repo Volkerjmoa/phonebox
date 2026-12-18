@@ -1,3 +1,4 @@
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
@@ -18,6 +19,7 @@ public sealed class ScreenControlTests : IDisposable
     {
         KeySender.TestMouseSink = call => _calls.Add(call);
         DisplayLayout.Fake = () => [Main, Left];
+        DisplayLayout.ForgetShown();
         CameraFeeds.ControlSupported = true; // these run on every system
     }
 
@@ -25,6 +27,7 @@ public sealed class ScreenControlTests : IDisposable
     {
         KeySender.TestMouseSink = null;
         DisplayLayout.Fake = null;
+        DisplayLayout.ForgetShown();
         CameraFeeds.ControlSupported = OperatingSystem.IsWindows();
         File.Delete(_path);
         File.Delete(_path + ".bak");
@@ -163,6 +166,54 @@ public sealed class ScreenControlTests : IDisposable
         Assert.Equal(["mouseDown", "mouseUp"], _calls.Select(c => c.Action));
     }
 
+    private static async Task<int> Post(ConfigStore store, string device, string type)
+    {
+        var ctx = new Microsoft.AspNetCore.Http.DefaultHttpContext
+        {
+            RequestServices = new Microsoft.Extensions.DependencyInjection.ServiceCollection().AddSingleton(store).BuildServiceProvider(),
+        };
+        var body = System.Text.Encoding.UTF8.GetBytes($"{{\"type\":\"{type}\"}}");
+        ctx.Request.Method = "POST";
+        ctx.Request.Headers["X-PhoneBox-Device"] = device;
+        ctx.Request.ContentLength = body.Length;
+        ctx.Request.Body = new MemoryStream(body);
+        await TrackpadHandler.HandleEndpoint(ctx);
+        return ctx.Response.StatusCode;
+    }
+
+    [Fact]
+    public async Task OverUsbToo_OnlyThePhoneHoldingTheButtonLetsGoOfIt()
+    {
+        // every event is a POST of its own there
+        var store = Store();
+        Assert.Equal(200, await Post(store, "a", "mousedown"));
+        CameraFeeds.ControlSupported = false;
+        Assert.Equal(403, await Post(store, "a", "click"));
+        Assert.Equal(403, await Post(store, "b", "mouseup"));
+        Assert.Equal(200, await Post(store, "a", "mouseup"));
+        Assert.Equal(403, await Post(store, "a", "mouseup"));
+        Assert.Equal(["mouseDown", "mouseUp"], _calls.Select(c => c.Action));
+    }
+
+    [Fact]
+    public void ATapOnAPictureOfTheOldDisplaysDoesNothing()
+    {
+        void Send(string type, string phone = "a") => TrackpadHandler.Execute(new TrackpadPayload(type, null, 0.5, 0.5, 2), deviceId: phone);
+        DisplayLayout.Show("a", 2, Left);
+        Send("moveto"); Send("click");
+        Assert.Equal(2, _calls.Count);
+        var moved = Left with { X = 2560, Y = 0 };
+        DisplayLayout.Fake = () => [Main, moved];
+        Send("moveto"); Send("mousedown"); Send("rightClick"); Send("click");
+        Assert.Equal(2, _calls.Count);
+        // another phone, whose picture is of now, is not held back
+        Send("moveto", "b"); Send("click", "b");
+        Assert.Equal(4, _calls.Count);
+        DisplayLayout.Show("a", 2, moved);
+        Send("moveto"); Send("click");
+        Assert.Equal(6, _calls.Count);
+    }
+
     [Fact]
     public void APasswordManagersCopyStaysOnTheComputer()
     {
@@ -227,7 +278,12 @@ public sealed class ScreenControlTests : IDisposable
         Assert.Equal(ScreenVideo.Ran.Refused, ran);
     }
 
-    // a program that keeps running and writes nothing, like an ffmpeg that hangs
+    // writes once, so it surely ran, and hangs
+    private static readonly (string File, string[] Args) Stalls = OperatingSystem.IsWindows()
+        ? ("powershell.exe", ["-NoProfile", "-Command", "[Console]::Out.Write('x'); [Console]::Out.Flush(); Start-Sleep 60"])
+        : ("sh", ["-c", "printf x; sleep 60"]);
+
+    // a program that keeps running and writes nothing
     private static readonly (string File, string[] Args) Silent = OperatingSystem.IsWindows()
         ? ("powershell.exe", ["-NoProfile", "-Command", "Start-Sleep 60"]) : ("sleep", ["60"]);
 
@@ -240,8 +296,39 @@ public sealed class ScreenControlTests : IDisposable
         var store = Store();
         using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
             () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
-        var ran = Video(store, feeds).Run(Silent.File, Silent.Args, new Microsoft.AspNetCore.Http.DefaultHttpContext().Response, () => true, default);
-        Assert.Equal(ScreenVideo.Ran.Failed, await ran.WaitAsync(TimeSpan.FromSeconds(20)));
+        var video = Video(store, feeds);
+        video.StartMs = 40_000;
+        var ran = video.Run(Stalls.File, Stalls.Args, new Microsoft.AspNetCore.Http.DefaultHttpContext().Response, () => true, default);
+        Assert.Equal(ScreenVideo.Ran.Sent, await ran.WaitAsync(TimeSpan.FromSeconds(45)));
+    }
+
+    [Fact]
+    public async Task AViewerThatLeavesDuringTheEncoderProbeFreesItsPlace()
+    {
+        var ffmpeg = Path.GetTempFileName();
+        using var probing = new ManualResetEventSlim();
+        try
+        {
+            var store = Store();
+            using var feeds = new CameraFeeds(store, NullLogger<CameraFeeds>.Instance, (_, _, _, _) => new Run(),
+                () => 1_000_000, () => ffmpeg, timer: false, desktopSupported: true);
+            store.Get().Cameras.Ffmpeg = ffmpeg;
+            var video = Video(store, feeds);
+            video.Probe = (_, _) => { probing.Wait(); return false; };
+            Task Watch(CancellationToken ct) => video.Stream(new Microsoft.AspNetCore.Http.DefaultHttpContext().Response, null, "p/s",
+                CameraRoute.Usb, 1, 0, () => true, ct);
+            using var gone = new CancellationTokenSource();
+            var first = Enumerable.Range(0, ScreenVideo.MaxStreams).Select(_ => Watch(gone.Token)).ToArray();
+            gone.Cancel();
+            foreach (var t in first) await Assert.ThrowsAnyAsync<OperationCanceledException>(() => t.WaitAsync(TimeSpan.FromSeconds(10)));
+            // the next one waits for the same probe instead of being told "busy"
+            var next = Watch(default);
+            await Task.Delay(100);
+            Assert.False(next.IsCompleted);
+            probing.Set();
+            await next.WaitAsync(TimeSpan.FromSeconds(10));
+        }
+        finally { probing.Set(); File.Delete(ffmpeg); }
     }
 
     [Fact]
@@ -272,6 +359,24 @@ public sealed class ScreenControlTests : IDisposable
         // an unplugged display shows the whole desktop: the feed that already runs for it
         Assert.Equal("starting", feeds.Frame(null, "p/s", display: 9).State);
         Assert.Equal([Left, null], areas);
+    }
+
+    [Fact]
+    public void ADisplayNobodyWatchesAnyMoreIsLetGoOfAtOnce()
+    {
+        var runs = new List<Run>();
+        using var feeds = new CameraFeeds(Store(), NullLogger<CameraFeeds>.Instance, (_, _, _, _) =>
+        {
+            var r = new Run();
+            runs.Add(r);
+            return r;
+        }, () => 1_000_000, () => "ffmpeg", timer: false, desktopSupported: true);
+        feeds.Frame("a", "p/s", display: 1);
+        feeds.Frame("a", "p/s", display: 2);
+        Assert.True(runs[0].Disposed);
+        feeds.Frame("b", "p/s", display: 2);
+        feeds.Frame("a", "p/s", display: 1);
+        Assert.False(runs[1].Disposed); // the other phone still shows it
     }
 
     [Fact]

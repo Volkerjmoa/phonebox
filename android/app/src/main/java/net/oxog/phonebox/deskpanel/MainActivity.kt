@@ -1272,8 +1272,12 @@ class MainActivity : Activity(), SensorEventListener {
     private var screenLast: ScreenVideoPlayer? = null // the one stopped before, perhaps still letting go of the surface
     private var screenRun = 0 // a player's late events are dropped once another started or the panel stopped it
 
-    private fun startScreenVideo(path: String, box: FloatArray) {
+    private val screenAsked = java.util.concurrent.atomic.AtomicInteger()
+    private var screenFor = 0 // which of the panel's requests plays, told with every event
+
+    private fun startScreenVideo(asked: Int, path: String, box: FloatArray) {
         endScreenPlayer()
+        screenFor = asked
         screenPath = path
         screenBox = box
         val view = screenSurface ?: SurfaceView(this).also { sv ->
@@ -1312,6 +1316,7 @@ class MainActivity : Activity(), SensorEventListener {
         if (screenPlayer != null) return
         try { screenWifi?.acquire() } catch (_: Exception) {}
         val run = ++screenRun
+        val asked = screenFor
         screenPlayer = ScreenVideoPlayer(
             open = {
                 val r = try { link.request("GET", path, 10_000) } catch (_: Exception) { null }
@@ -1324,20 +1329,22 @@ class MainActivity : Activity(), SensorEventListener {
                     if (run != screenRun || destroyed) return@runOnUiThread
                     screenSize = w to h
                     placeScreenVideo()
-                    screenVideoEvent("""{"state":"live","width":$w,"height":$h}""")
+                    screenVideoEvent("""{"run":$asked,"state":"live","width":$w,"height":$h}""")
                 }
             },
             onEnd = { wasLive ->
                 runOnUiThread {
                     if (run != screenRun || destroyed) return@runOnUiThread
+                    screenPlayer?.let { screenLast = it }
                     screenPlayer = null
-                    screenVideoEvent("""{"state":"end","live":$wasLive}""")
+                    releaseScreenWifi()
+                    screenVideoEvent("""{"run":$asked,"state":"end","live":$wasLive}""")
                 }
             },
             onStats = { st ->
                 runOnUiThread {
                     if (run != screenRun || destroyed) return@runOnUiThread
-                    screenVideoEvent("""{"state":"stats","fps":${st.fps},"skipped":${st.skipped},"kbps":${st.kbps},"decodeMs":${st.decodeMs},"lagMs":${st.lagMs}}""")
+                    screenVideoEvent("""{"run":$asked,"state":"stats","fps":${st.fps},"skipped":${st.skipped},"kbps":${st.kbps},"decodeMs":${st.decodeMs},"lagMs":${st.lagMs}}""")
                 }
             },
             before = screenLast,
@@ -1350,6 +1357,10 @@ class MainActivity : Activity(), SensorEventListener {
         screenRun++
         screenPlayer?.let { it.stop(); screenLast = it }
         screenPlayer = null
+        releaseScreenWifi()
+    }
+
+    private fun releaseScreenWifi() {
         try { screenWifi?.takeIf { it.isHeld }?.release() } catch (_: Exception) {}
     }
 
@@ -1530,13 +1541,21 @@ class MainActivity : Activity(), SensorEventListener {
             link.sendTrackpad(type, cleanDx, cleanDy, cleanDelta)
         }
 
-        /** The Camera widget's enlarged picture of the computer's screen, decoded by the app in that box (CSS px). */
+        /** Drops the pointer events still waiting, except the release of a button already pressed. */
         @JavascriptInterface
-        fun screenVideo(key: String, path: String, left: Float, top: Float, width: Float, height: Float): Boolean {
+        fun trackpadDrop(key: String) { if (ok(key)) link.dropTrackpad() }
+
+        /**
+         * The Camera widget's enlarged picture of the computer's screen, decoded by the app in that box (CSS px). The
+         * answer is the "run" its events carry, 0 when refused.
+         */
+        @JavascriptInterface
+        fun screenVideo(key: String, path: String, left: Float, top: Float, width: Float, height: Float): Int {
             val box = floatArrayOf(left, top, width, height)
-            if (!ok(key) || !path.startsWith("/api/camera/video?") || !box.all { it.isFinite() }) return false
-            runOnUiThread { if (!destroyed && hasWeb) startScreenVideo(path, box) }
-            return true
+            if (!ok(key) || !path.startsWith("/api/camera/video?") || !box.all { it.isFinite() }) return 0
+            val asked = screenAsked.incrementAndGet()
+            runOnUiThread { if (!destroyed && hasWeb) startScreenVideo(asked, path, box) }
+            return asked
         }
 
         @JavascriptInterface
@@ -1573,8 +1592,9 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun postClipboard(key: String, requestId: Int, pathAndQuery: String, text: String): Boolean {
             if (!ok(key) || destroyed || !ClipboardPaste.accepted(requestId, pathAndQuery, text)) return false
+            val computer = link.activePc()?.id
             Thread({
-                val (status, body) = try {
+                val (status, body) = if (computer != link.activePc()?.id) 503 to "" else try {
                     val reply = link.request("POST", pathAndQuery, ClipboardPaste.requestBody(text), "application/json", 10_000)
                     reply.code to reply.body.bufferedReader(Charsets.UTF_8).use { it.readText().take(4096) }
                 } catch (_: Exception) { 502 to "" }

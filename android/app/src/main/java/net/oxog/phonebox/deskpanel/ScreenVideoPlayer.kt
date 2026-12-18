@@ -13,6 +13,23 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 
+/** A surface takes one decoder at a time: a player's turn comes once every player before it has let go of it. */
+internal class SurfaceTurn(@Volatile private var before: SurfaceTurn?) {
+    private val over = CountDownLatch(1)
+
+    fun end() = over.countDown()
+
+    /** False when one before still holds the surface: it then stays in the way of the players after this one too. */
+    fun await(millis: Long): Boolean = freeBy(System.nanoTime() + millis * 1_000_000)
+
+    private fun freeBy(until: Long): Boolean {
+        val b = before ?: return true
+        if (!b.over.await(until - System.nanoTime(), TimeUnit.NANOSECONDS) || !b.freeBy(until)) return false
+        before = null
+        return true
+    }
+}
+
 /**
  * The computer's screen from the agent's /api/camera/video (H.264 in fragmented MP4, one frame a fragment) decoded
  * straight onto a surface, each frame shown as soon as it is out: the WebView's own player kept every frame waiting
@@ -39,9 +56,7 @@ internal class ScreenVideoPlayer(
     @Volatile private var input: InputStream? = null
     @Volatile private var live = false
     private val thread = Thread({ run() }, "screen-video")
-    private val released = CountDownLatch(1)
-    // the player that had this surface: a surface takes one decoder at a time
-    private var before: ScreenVideoPlayer? = before
+    private val turn: SurfaceTurn = SurfaceTurn(before?.turn)
 
     fun start() = thread.start()
 
@@ -82,8 +97,7 @@ internal class ScreenVideoPlayer(
                         size = avc.width to avc.height
                         lengthSize = avc.lengthSize
                         timescale = avc.timescale
-                        awaitBefore()
-                        if (stopped) return
+                        if (!turn.await(2_000) || stopped) return
                         codec = decoder(avc)
                         val c = codec
                         drain = Thread({ drain(c, size) }, "screen-video-out").also { it.start() }
@@ -105,20 +119,9 @@ internal class ScreenVideoPlayer(
             drain?.interrupt()
             try { drain?.join(1000) } catch (_: InterruptedException) {}
             codec?.let { c -> try { c.stop() } catch (_: Exception) {}; try { c.release() } catch (_: Exception) {} }
-            awaitBefore() // stopped before its turn came: the next one waits for that player too
-            released.countDown()
+            turn.end()
             try { input?.close() } catch (_: Exception) {}
             onEnd(live)
-        }
-    }
-
-    private fun awaitBefore() {
-        val player = before ?: return
-        before = null
-        val until = System.nanoTime() + 2_000_000_000L
-        while (true) {
-            try { player.released.await(until - System.nanoTime(), TimeUnit.NANOSECONDS); return }
-            catch (_: InterruptedException) {} // stop(): the surface still has to be free for the next player
         }
     }
 
