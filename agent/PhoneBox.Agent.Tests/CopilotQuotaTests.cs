@@ -145,6 +145,35 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Equal("copilot", JsonDocument.Parse(cache).RootElement.GetProperty("id").GetString());
     }
 
+    [Theory]
+    [InlineData("\r")]
+    [InlineData("\n")]
+    public async Task MalformedFirstTokenDoesNotBlockValidFallback(string separator)
+    {
+        var malformed = "bad-secret" + separator + "injected";
+        const string valid = "valid-secret";
+        var seen = new List<string?>();
+        var quota = NewQuota(new Handler(req =>
+        {
+            seen.Add(req.Headers.Authorization!.Parameter);
+            return new(HttpStatusCode.OK) { Content = new StringContent(Sample) };
+        }));
+        File.WriteAllText(quota.ConfigPath, JsonSerializer.Serialize(new
+        {
+            authTokens = new Dictionary<string, string> { ["https://github.com:alice"] = malformed, ["https://github.com:alice:github"] = valid }
+        }));
+
+        var result = await quota.TickAsync(1000, CancellationToken.None);
+        Assert.Null(result!.Error);
+        Assert.Equal(new[] { valid }, seen);
+        var cache = File.ReadAllText(quota.LastGoodPath);
+        foreach (var secret in new[] { malformed, valid, "bad-secret", "injected" })
+        {
+            Assert.DoesNotContain(secret, result.Error ?? "");
+            Assert.DoesNotContain(secret, cache);
+        }
+    }
+
     [Fact]
     public async Task UnreadableResponseKeepsLastGoodCache()
     {

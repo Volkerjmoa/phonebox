@@ -64,7 +64,8 @@ internal sealed class CopilotQuota
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, endpoint);
-                request.Headers.Authorization = new AuthenticationHeaderValue("token", token);
+                try { request.Headers.Authorization = new AuthenticationHeaderValue("token", token); }
+                catch (FormatException) { continue; }
                 request.Headers.Accept.ParseAdd("application/json");
                 request.Headers.TryAddWithoutValidation("Editor-Version", "vscode/1.96.2");
                 request.Headers.TryAddWithoutValidation("Editor-Plugin-Version", "copilot-chat/0.26.7");
