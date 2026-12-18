@@ -2111,11 +2111,33 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-ring.unk .tn-fill { stroke: var(--muted); }
 .tn-ring > b { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: grid; place-items: center; font-size: 13px; font-weight: 500; }
 .tn-pool.small .tn-ring > b { font-size: 10px; }
+.tn-health.unk { border-color: var(--line); background: transparent; }
+.tn-health.unk .mq-dot { background: var(--muted); }
+.tn-note { color: var(--muted); font-size: 12px; }
+/* the alerts and the disks: a list that scrolls when it is longer than the tile */
+.tn-list { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 6px; overflow: hidden auto; }
+.tn-alert { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
+.tn-alert .mq-dot { width: 7px; height: 7px; margin-top: 5px; flex: none; background: var(--muted); }
+.tn-alert.warn .mq-dot { background: var(--warn); }
+.tn-alert.err .mq-dot { background: var(--err); }
+.tn-alert-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.tn-msg { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
+.tn-disk { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.tn-disk + .tn-disk { padding-top: 6px; border-top: 1px solid var(--line); }
+.tn-disk-text { flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.tn-disk-text .kp-info { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tn-temp { display: flex; flex-direction: column; align-items: flex-end; flex: none; }
+.tn-temp b { font-size: 18px; font-weight: 500; color: var(--ok); }
+.tn-temp.warn b { color: var(--warn); }
+.tn-temp.err b { color: var(--err); }
+.tn-temp.unk b { color: var(--muted); }
 /* a 3 × 2 tile: the head, the health and the meters' values; the pools without their detail lines */
 @container (max-height: 120px) or (max-width: 180px) {
   .tn-card { gap: 4px; }
   /* the boot pool stays when it is the server's only pool */
-  .tn-card > .kp-info, .tn-s, .tn-pool .kp-info, .tn-pool.small:not(:only-child) { display: none; }
+  .tn-card > .kp-info, .tn-s, .tn-pool .kp-info, .tn-pool.small:not(:only-child), .tn-list .kp-info { display: none; }
+  .tn-msg { -webkit-line-clamp: 1; font-size: 12px; }
+  .tn-temp b { font-size: 15px; }
   .tn-v { font-size: 15px; }
   .tn-ring { width: 36px; height: 36px; }
   .tn-ring > b { font-size: 10px; }

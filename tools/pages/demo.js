@@ -27,7 +27,7 @@
     ['screenoff', 'Screen Off', '🌙', '#8b5cf6'], ['lock', 'Lock', '🔒', '#ef4444'], ['settings', 'Settings', '⚙️', '#94a3b8'],
   ].map(([id, label, icon, color]) => ({ id, label, icon, color, cmd: id === 'mute' ? 'builtin:mute' : 'demo', args: null, toggle: false }));
   const PAGES = ['home', 'dashboard', 'ai', 'work', 'system', 'procs', 'deck', 'music', 'status', 'ambient', 'world', 'daily', 'markets', 'feeds', 'focus', 'calm', 'clock', 'automation', 'planner', 'nightstand', 'weekend', 'focuswork',
-    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather'];
+    'codexbar', 'devops', 'audio-deck', 'stream-deck', 'meeting-deck', 'development-deck', 'music-deck', 'system-deck', 'desktop', 'music-visualizer', 'hermes', 'second-brain', 'weather', 'truenas'];
 
   let catalog = null;
   async function loadCatalog() {
@@ -1396,6 +1396,17 @@
         boot: { name: 'boot-pool', status: 'ONLINE', healthy: true, warning: false, used: 24834400256, size: 238370684928, layout: 'DISK', vdevs: 1, disks: 1, errors: 0, scan: scan('SCRUB', 'FINISHED', t - 3 * 86400000, null) },
         live: { cpu: Math.round((12 + 6 * wave(0)) * 10) / 10, cpuTemp: 58 + Math.round(2 * wave(1)), memTotal: 33518276608, memAvailable: 7038345216, arc: 5868065416,
           rx: Math.round(110000 + 90000 * wave(2)), tx: Math.round(150000 + 120000 * wave(3)), at: t - 1000 },
+        alerts: [
+          { level: 'WARNING', klass: 'SSHLoginFailures', text: '3 SSH login failures in the last 24 hours', at: t - 2 * 3600000 },
+          { level: 'INFO', klass: 'HasUpdate', text: 'An update is available. Go to System › Update to download and apply it.', at: t - 26 * 3600000 },
+        ],
+        disks: [
+          { name: 'sda', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 36, min: 35, max: 37 },
+          { name: 'sdb', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 37, min: 36, max: 38 },
+          { name: 'sdc', type: 'HDD', model: 'WDC WD60EFPX', size: 6001175126016, pool: 'tank', temp: 47, min: 45, max: 48 },
+          { name: 'nvme0n1', type: 'SSD', model: 'Samsung SSD 980 1TB', size: 1000204886016, pool: 'fast', temp: 44, min: 43, max: 47 },
+          { name: 'sdd', type: 'SSD', model: 'CT240BX500SSD1', size: 240057409536, pool: 'boot-pool', temp: 31, min: 30, max: 31 },
+        ],
       }) });
     }    // Bambu Lab printers: the agent's last report of each printer (made up; never an address, a serial number or a code)
     if (path === '/api/bambu') {

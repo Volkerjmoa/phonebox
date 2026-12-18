@@ -15,7 +15,21 @@ namespace PhoneBox.Agent;
 /// the server last said. Never the address, the user name, the key or the system serial.
 /// </summary>
 public sealed record TrueNasServerStatus(string Name, string State, string? ErrorKind, long? Updated,
-    TrueNasInfo? Info, IReadOnlyList<TrueNasPool>? Pools, TrueNasPool? Boot, TrueNasLive? Live);
+    TrueNasInfo? Info, IReadOnlyList<TrueNasPool>? Pools, TrueNasPool? Boot, TrueNasLive? Live,
+    IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null);
+
+/// <summary>
+/// One alert from <c>alert.list</c> that is not dismissed: its level (INFO to EMERGENCY), its class, the text TrueNAS
+/// shows and when it last occurred (unix ms).
+/// </summary>
+public sealed record TrueNasAlert(string Level, string? Klass, string? Text, long? At);
+
+/// <summary>
+/// One disk from <c>disk.query</c>: its device name, type, model, size and pool, and its temperature from the stored
+/// <c>disktemp</c> graph (the last reading and the last hour's lowest and highest, in °C). Never its serial number or
+/// identifier, and never a SMART query: reading the graph does not wake a sleeping disk.
+/// </summary>
+public sealed record TrueNasDisk(string Name, string? Type, string? Model, long? Size, string? Pool, double? Temp, double? Min, double? Max);
 
 /// <summary>
 /// The server from <c>system.info</c>: its name, version and uptime (as of <paramref name="UptimeAt"/>, unix ms, so the
@@ -157,6 +171,58 @@ internal static class TrueNasReport
             }
         return new TrueNasLive(cpu, temp, total, available, arc, rx, tx, now);
     }
+
+    private static readonly string[] Levels = ["EMERGENCY", "ALERT", "CRITICAL", "ERROR", "WARNING", "NOTICE", "INFO"];
+
+    /// <summary>The alerts from <c>alert.list</c> that are not dismissed, the most severe first, then the newest; at most 20.</summary>
+    internal static List<TrueNasAlert> Alerts(JsonElement list)
+    {
+        var alerts = new List<TrueNasAlert>();
+        if (list.ValueKind != JsonValueKind.Array) return alerts;
+        foreach (var a in list.EnumerateArray())
+        {
+            if (a.ValueKind != JsonValueKind.Object || Bool(a, "dismissed") == true) continue;
+            var level = Text(a, "level", 16) is { } l && Levels.Contains(l) ? l : "INFO";
+            alerts.Add(new TrueNasAlert(level, Text(a, "klass", 64), Text(a, "formatted", 400) ?? Text(a, "text", 400),
+                Date(a, "last_occurrence") ?? Date(a, "datetime")));
+        }
+        return alerts.OrderBy(a => Array.IndexOf(Levels, a.Level)).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
+    }
+
+    /// <summary>
+    /// The disks from <c>disk.query</c> with the temperatures from <c>reporting.netdata_get_data</c> on the <c>disktemp</c>
+    /// graph. The graph names a disk by its type, model and identifier, which ends with the disk's own identifier; that
+    /// match is made here, so the identifier (which holds the serial number) never leaves the agent. At most 32 disks.
+    /// </summary>
+    internal static List<TrueNasDisk> Disks(JsonElement disks, JsonElement? temps)
+    {
+        var series = new List<(string Id, double? Temp, double? Min, double? Max)>();
+        if (temps is { ValueKind: JsonValueKind.Array } ts)
+            foreach (var g in ts.EnumerateArray())
+            {
+                if (g.ValueKind != JsonValueKind.Object || g.TryGetProperty("identifier", out var idEl) is false || idEl.ValueKind != JsonValueKind.String) continue;
+                double? last = null;
+                if (g.TryGetProperty("data", out var rows) && rows.ValueKind == JsonValueKind.Array)
+                    foreach (var r in rows.EnumerateArray())
+                        if (r.ValueKind == JsonValueKind.Array && r.GetArrayLength() > 1 && Num(r[1]) is { } v) last = v;
+                double? Agg(string k) => g.TryGetProperty("aggregations", out var ag) && ag.ValueKind == JsonValueKind.Object
+                    && ag.TryGetProperty(k, out var o) && o.ValueKind == JsonValueKind.Object ? Num(o, "temperature_value") : null;
+                series.Add((idEl.GetString() ?? "", Temp(last), Temp(Agg("min")), Temp(Agg("max"))));
+            }
+        var list = new List<TrueNasDisk>();
+        if (disks.ValueKind != JsonValueKind.Array) return list;
+        foreach (var d in disks.EnumerateArray())
+        {
+            if ((Text(d, "devname", 32) ?? Text(d, "name", 32)) is not { } name) continue;
+            var id = d.ValueKind == JsonValueKind.Object && d.TryGetProperty("identifier", out var i) && i.ValueKind == JsonValueKind.String ? i.GetString() : null;
+            var t = string.IsNullOrEmpty(id) ? default : series.FirstOrDefault(s => s.Id.EndsWith(id, StringComparison.Ordinal));
+            list.Add(new TrueNasDisk(name, Text(d, "type", 16), Text(d, "model", 64), Long(d, "size"), Text(d, "pool", 128), t.Temp, t.Min, t.Max));
+        }
+        return list.OrderBy(x => x.Pool is null).ThenBy(x => x.Pool, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(32).ToList();
+    }
+
+    private static double? Temp(double? c) => c is > -40 and < 150 ? Math.Round(c.Value, 1) : null;
 
     private static long? Parsed(JsonElement d, string name) =>
         d.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Object ? Long(v, "parsed") : null;
@@ -444,11 +510,19 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     internal const string Off = "off", Connecting = "connecting", Connected = "connected", Error = "error";
     private static readonly SemaphoreSlim TestGate = new(1, 1);
 
+    /// <summary>The views a server's widgets show: each one adds its own reads.</summary>
+    [Flags]
+    internal enum Views { None = 0, Overview = 1, Pools = 2, Alerts = 4, Disks = 8 }
+
+    /// <summary>How often the disks' temperatures are read: the graph gets a reading a minute, a disk warms slowly.</summary>
+    internal TimeSpan DisksEvery { get; init; } = TimeSpan.FromMinutes(5);
+
     private sealed class Link
     {
-        /// <summary>The server's address, port, user, key and pin this link uses; <see cref="LiveFeed"/> whether it subscribes to the live feed.</summary>
+        /// <summary>The server's address, port, user, key and pin this link uses; <see cref="Shows"/> the views it reads for.</summary>
         public required string Signature;
-        public required bool LiveFeed;
+        public required Views Shows;
+        public long DisksRead;
         public required CancellationTokenSource Stop;
         private readonly object _gate = new();
         private bool _ended;
@@ -461,6 +535,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         public volatile IReadOnlyList<TrueNasPool>? Pools;
         public volatile TrueNasPool? Boot;
         public volatile TrueNasLive? Live;
+        public volatile IReadOnlyList<TrueNasAlert>? Alerts;
+        public volatile IReadOnlyList<TrueNasDisk>? Disks;
     }
 
     private readonly ConcurrentDictionary<string, Link> _links = new(StringComparer.OrdinalIgnoreCase);
@@ -489,18 +565,19 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             if (link.Signature != Signature(s)) return new TrueNasServerStatus(s.Name!, Connecting, null, null, null, null, null, null);
             var at = Interlocked.Read(ref link.Updated);
             var live = link.Live is { } l && now - l.At <= LiveStale.TotalMilliseconds ? l : null;
-            return new TrueNasServerStatus(s.Name!, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live);
+            return new TrueNasServerStatus(s.Name!, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
+                link.Alerts, link.Disks);
         }).ToList();
     }
 
     /// <summary>
-    /// The servers a TrueNAS widget on an enabled page (or in an enabled Smart Stack) shows, and whether an overview shows
-    /// it (only then is the live feed asked for). A widget with no server name shows the first server. With no such widget,
-    /// no server is connected.
+    /// The servers a TrueNAS widget on an enabled page (or in an enabled Smart Stack) shows, and the views that show each
+    /// (the live feed only for an overview, the alerts and the disks only for their views). A widget with no server name
+    /// shows the first server. With no such widget, no server is connected.
     /// </summary>
-    internal static Dictionary<string, (TrueNasServer Server, bool Live)> Shown(AgentConfig c)
+    internal static Dictionary<string, (TrueNasServer Server, Views Views)> Shown(AgentConfig c)
     {
-        var shown = new Dictionary<string, (TrueNasServer, bool)>(StringComparer.OrdinalIgnoreCase);
+        var shown = new Dictionary<string, (TrueNasServer, Views)>(StringComparer.OrdinalIgnoreCase);
         var servers = c.TrueNas.Servers;
         if (servers.Count == 0) return shown;
         foreach (var w in c.Widgets(enabledPagesOnly: true).Where(w => w.Type == WidgetType))
@@ -508,8 +585,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var want = (w.Str("server") ?? "").Trim();
             var s = want.Length == 0 ? servers[0] : servers.FirstOrDefault(x => string.Equals(x.Name, want, StringComparison.OrdinalIgnoreCase));
             if (s is null) continue;
-            var live = w.Str("show") != "pools"; // as the phone draws it: anything but "pools" is the overview
-            shown[s.Name!] = (s, live || (shown.TryGetValue(s.Name!, out var before) && before.Item2));
+            // as the phone draws it: anything it does not know is the overview
+            var view = w.Str("show") switch { "pools" => Views.Pools, "alerts" => Views.Alerts, "disks" => Views.Disks, _ => Views.Overview };
+            shown[s.Name!] = (s, view | (shown.TryGetValue(s.Name!, out var before) ? before.Item2 : Views.None));
         }
         return shown;
     }
@@ -525,21 +603,21 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 var all = config.Get();
                 var wanted = all.TrueNas.Enabled ? Shown(all) : [];
                 foreach (var (key, link) in _links)
-                    // a changed server, or an overview added or taken away (the live feed is asked for when connecting)
-                    if (!wanted.TryGetValue(key, out var w) || Signature(w.Server) != link.Signature || w.Live != link.LiveFeed)
+                    // a changed server, or a view added or taken away (the live feed is asked for when connecting)
+                    if (!wanted.TryGetValue(key, out var w) || Signature(w.Server) != link.Signature || w.Views != link.Shows)
                     {
                         link.Cancel();
                         _links.TryRemove(key, out _);
                     }
-                foreach (var (key, (server, live)) in wanted)
+                foreach (var (key, (server, views)) in wanted)
                 {
                     if (_links.ContainsKey(key)) continue;
-                    var link = new Link { Signature = Signature(server), LiveFeed = live, Stop = CancellationTokenSource.CreateLinkedTokenSource(ct) };
+                    var link = new Link { Signature = Signature(server), Shows = views, Stop = CancellationTokenSource.CreateLinkedTokenSource(ct) };
                     _links[key] = link;
                     var token = link.Stop.Token;
                     _ = Task.Run(async () =>
                     {
-                        try { await RunAsync(server, live, link, token); }
+                        try { await RunAsync(server, link, token); }
                         finally { link.End(); }
                     }, CancellationToken.None);
                 }
@@ -555,8 +633,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     }
 
     /// <summary>One server: connect, log in, read every minute until the connection drops; wait longer each time it fails.</summary>
-    private async Task RunAsync(TrueNasServer s, bool live, Link link, CancellationToken ct)
+    private async Task RunAsync(TrueNasServer s, Link link, CancellationToken ct)
     {
+        var live = link.Shows.HasFlag(Views.Overview);
         var wait = FirstRetry;
         while (!ct.IsCancellationRequested)
         {
@@ -582,7 +661,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 var reported = link.ErrorKind is not null;
                 while (!ct.IsCancellationRequested)
                 {
-                    await ReadAsync(rpc, link, ct);
+                    await ReadAsync(rpc, link, DisksEvery, ct);
                     if (reported) { log.LogInformation("TrueNAS server {Name}: connected", s.Name); reported = false; }
                     link.ErrorKind = null;
                     link.State = Connected;
@@ -610,13 +689,50 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     }
 
     /// <summary>
+    /// The disks and the last hour of their <c>disktemp</c> graph, which smartd fills in on its own schedule. Never
+    /// <c>disk.temperatures</c> or another SMART query: those can wake a sleeping disk.
+    /// </summary>
+    private static async Task<List<TrueNasDisk>> ReadDisksAsync(TrueNasRpc rpc, CancellationToken ct)
+    {
+        var disks = await rpc.CallAsync("disk.query", [
+            Array.Empty<object>(),
+            new Dictionary<string, object>
+            {
+                ["extra"] = new Dictionary<string, object> { ["pools"] = true },
+                ["select"] = new[] { "name", "devname", "identifier", "type", "model", "size", "pool" },
+            },
+        ], ct);
+        JsonElement? temps = null;
+        try
+        {
+            var graphs = await rpc.CallAsync("reporting.netdata_graphs", [], ct);
+            var ids = graphs.ValueKind == JsonValueKind.Array
+                ? graphs.EnumerateArray().Where(g => TrueNasReport.Text(g, "name", 32) == "disktemp")
+                    .SelectMany(g => g.TryGetProperty("identifiers", out var i) && i.ValueKind == JsonValueKind.Array ? i.EnumerateArray() : Enumerable.Empty<JsonElement>())
+                    .Where(i => i.ValueKind == JsonValueKind.String).Select(i => i.GetString()!).Take(32).ToArray()
+                : [];
+            if (ids.Length > 0)
+                temps = await rpc.CallAsync("reporting.netdata_get_data", [
+                    ids.Select(id => new Dictionary<string, object> { ["name"] = "disktemp", ["identifier"] = id }).ToArray(),
+                    new Dictionary<string, object> { ["unit"] = "HOUR" },
+                ], ct);
+        }
+        catch (TrueNasFailure f) when (Optional(f)) { /* the disks show without a temperature */ }
+        return TrueNasReport.Disks(disks, temps);
+    }
+
+    /// <summary>
     /// An optional read that may be left out: one the key's role may not make or this version does not have. A lost
     /// connection or a timeout is not: it fails the round, which is then retried.
     /// </summary>
     private static bool Optional(TrueNasFailure f) => f.Kind is "role" or "version";
 
-    /// <summary>One round of reads: the system, the pools with their root datasets' space, and the boot pool.</summary>
-    private static async Task ReadAsync(TrueNasRpc rpc, Link link, CancellationToken ct)
+    /// <summary>
+    /// One round of reads: the system, the pools with their root datasets' space, and the boot pool; the alerts when an
+    /// alerts view shows the server; the disks and their stored temperatures when a disks view does, every
+    /// <paramref name="disksEvery"/>. A read the key's role may not make leaves that view empty; the rest still shows.
+    /// </summary>
+    private static async Task ReadAsync(TrueNasRpc rpc, Link link, TimeSpan disksEvery, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var info = await rpc.CallAsync("system.info", [], ct);
@@ -640,6 +756,17 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         TrueNasPool? boot = null;
         try { boot = TrueNasReport.Pool(await rpc.CallAsync("boot.get_state", [], ct)); }
         catch (TrueNasFailure f) when (Optional(f)) { /* a key whose role may not read it sees no boot pool; the rest still shows */ }
+        if (link.Shows.HasFlag(Views.Alerts))
+        {
+            try { link.Alerts = TrueNasReport.Alerts(await rpc.CallAsync("alert.list", [], ct)); }
+            catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; }
+        }
+        if (link.Shows.HasFlag(Views.Disks) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
+        {
+            try { link.Disks = await ReadDisksAsync(rpc, ct); }
+            catch (TrueNasFailure f) when (Optional(f)) { link.Disks = null; }
+            Interlocked.Exchange(ref link.DisksRead, now);
+        }
         link.Info = TrueNasReport.Info(info, now);
         link.Pools = TrueNasReport.Pools(pools, datasets);
         link.Boot = boot;
