@@ -3,7 +3,8 @@ namespace PhoneBox.Agent;
 public sealed partial class QuotaMonitor
 {
     internal CopilotQuota Copilot { get; init; } = new();
-    private volatile QuotaProvider? _copilot;
+    private sealed record CopilotReading(CopilotAccount? Account, QuotaProvider Provider);
+    private volatile CopilotReading? _copilot;
     private long _nextCopilot;
     private int _copilotFailures;
     private bool _copilotLoaded;
@@ -12,7 +13,14 @@ public sealed partial class QuotaMonitor
     {
         if (_copilotLoaded) return;
         _copilotLoaded = true;
-        _copilot ??= Copilot.LoadCache();
+        if (Copilot.LoadCache() is { } cached) _copilot ??= new(cached.Account, cached.Provider);
+    }
+
+    private QuotaProvider? CopilotSnapshot()
+    {
+        var reading = _copilot;
+        return reading is not null && CopilotQuota.SameAccount(reading.Account, CopilotQuota.ReadAccounts(Copilot.DataDbPath).FirstOrDefault())
+            ? reading.Provider : null;
     }
 
     internal async Task CopilotTickAsync(long nowMs, CancellationToken ct)
@@ -29,14 +37,14 @@ public sealed partial class QuotaMonitor
         if (ok)
         {
             _copilotFailures = 0;
-            _copilot = reading;
+            _copilot = new(Copilot.Account, reading!);
         }
         else if (reading?.Error == "Reconnectez GitHub Copilot")
-            _copilot = reading with { Limits = [], Extra = null };
+            _copilot = new(Copilot.Account, reading with { Limits = [], Extra = null });
         else if (reading is { UpdatedAt: not null })
-            _copilot = reading with { Error = null };
-        else if (_copilot is not { Error: null, UpdatedAt: not null })
-            _copilot = reading;
+            _copilot = new(Copilot.Account, reading with { Error = null });
+        else if (reading is not null)
+            _copilot = new(Copilot.Account, reading);
         var elapsed = Copilot.LastRetryAfter is null ? 0 : Math.Max(0, Environment.TickCount64 - started);
         _nextCopilot = nowMs + elapsed + (long)CopilotDelay(ok, _copilotFailures, Copilot.LastRetryAfter).TotalMilliseconds;
     }

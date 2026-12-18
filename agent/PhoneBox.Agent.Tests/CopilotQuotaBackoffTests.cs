@@ -128,6 +128,30 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         Assert.Equal(0, handler.Calls);
     }
 
+    [Theory]
+    [InlineData(HttpStatusCode.ServiceUnavailable)]
+    [InlineData(HttpStatusCode.Unauthorized)]
+    public async Task AccountSwitchRemovesPreviousQuotaFromSnapshotAndFailures(HttpStatusCode status)
+    {
+        var (monitor, _, handler) = Setup("quotas", true);
+        await monitor.CopilotTickAsync(Now, default);
+        Assert.Single(Assert.Single(monitor.Snapshot(Now), p => p.Id == "copilot").Limits);
+        using (var c = new SqliteConnection($"Data Source={Path.Combine(_dir, "data.db")}"))
+        {
+            c.Open(); using var cmd = c.CreateCommand();
+            cmd.CommandText = "INSERT INTO accounts VALUES ('2','bob','github.com',1); UPDATE accounts SET is_default=0 WHERE id='1'"; cmd.ExecuteNonQuery();
+        }
+        var beforeTick = monitor.Snapshot(Now + 1).FirstOrDefault(p => p.Id == "copilot");
+        Assert.True(beforeTick is null || beforeTick.Limits.Count == 0);
+        File.WriteAllText(Path.Combine(_dir, "config.json"), """{"authTokens":{"https://github.com:bob":"synthetic-bob"}}""");
+        handler.Status = status;
+        await monitor.CopilotTickAsync(Now + 180_000, default);
+        var after = Assert.Single(monitor.Snapshot(Now + 180_000), p => p.Id == "copilot");
+        Assert.Empty(after.Limits);
+        Assert.NotNull(after.Error);
+        Assert.Equal(2, handler.Calls);
+    }
+
     private static string Config(string type, bool enabled) => $$$"""{"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"{{{type}}}","enabled":{{{enabled.ToString().ToLowerInvariant()}}},"x":0,"y":0,"w":4,"h":4,"options":{"provider":"copilot","providers":["copilot"]}}]}]}""";
 
     private (QuotaMonitor, ConfigStore, Handler) Setup(string type, bool enabled)

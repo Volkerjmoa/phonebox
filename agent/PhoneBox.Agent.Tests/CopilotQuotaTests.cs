@@ -166,7 +166,9 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Equal(new[] { "secret-one", "secret-two" }, seen);
         var cache = File.ReadAllText(quota.LastGoodPath);
         Assert.DoesNotContain("secret", cache);
-        Assert.Equal("copilot", JsonDocument.Parse(cache).RootElement.GetProperty("id").GetString());
+        using var doc = JsonDocument.Parse(cache);
+        Assert.Equal("copilot", doc.RootElement.GetProperty("provider").GetProperty("id").GetString());
+        Assert.Equal("alice", doc.RootElement.GetProperty("account").GetProperty("login").GetString());
     }
 
     [Theory]
@@ -244,6 +246,40 @@ public sealed class CopilotQuotaTests : IDisposable
         var result = await next.TickAsync(2000, CancellationToken.None);
         Assert.Equal("Reconnectez GitHub Copilot", result!.Error);
         Assert.Equal(50.1, Assert.Single(result.Limits).Percent, 5);
+    }
+
+    [Theory]
+    [InlineData("id", "UPDATE accounts SET is_default = CASE WHEN id='1' THEN 1 ELSE 0 END")]
+    [InlineData("login", "UPDATE accounts SET login='bob' WHERE id='2'")]
+    [InlineData("host", "UPDATE accounts SET host='example.com' WHERE id='2'")]
+    public async Task ChangedAccountCannotUseLastGoodQuota(string _, string update)
+    {
+        var calls = 0;
+        var quota = NewQuota(new Handler(_ => new(++calls == 1 ? HttpStatusCode.OK : HttpStatusCode.ServiceUnavailable) { Content = new StringContent(Sample) }), _ => "fixture-token");
+        Assert.Single((await quota.TickAsync(1000, default))!.Limits);
+        using (var c = new SqliteConnection($"Data Source={quota.DataDbPath}"))
+        {
+            c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = update; cmd.ExecuteNonQuery();
+        }
+        var current = await quota.TickAsync(1001, default);
+        Assert.Empty(current!.Limits);
+        Assert.NotNull(current.Error);
+        Assert.Equal(2, calls);
+        var restarted = new CopilotQuota { DataDbPath = quota.DataDbPath, ConfigPath = quota.ConfigPath, LastGoodPath = quota.LastGoodPath,
+            ReadCredential = _ => null, ReadMacKeychain = _ => null };
+        Assert.Null(restarted.LoadCache());
+    }
+
+    [Theory]
+    [InlineData("{")]
+    [InlineData("{}")]
+    [InlineData("{\"id\":\"copilot\",\"updatedAt\":1}")]
+    [InlineData("{\"account\":null,\"provider\":{\"id\":\"copilot\",\"updatedAt\":1}}")]
+    public void InvalidOrLegacyCacheIsIgnored(string json)
+    {
+        var quota = NewQuota(new Handler(_ => new(HttpStatusCode.ServiceUnavailable)));
+        File.WriteAllText(quota.LastGoodPath, json);
+        Assert.Null(quota.LoadCache());
     }
 
     [Theory]

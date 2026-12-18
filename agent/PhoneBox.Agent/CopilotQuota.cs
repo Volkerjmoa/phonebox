@@ -13,6 +13,7 @@ public sealed record CopilotAccount(string Id, string Login, string Host, bool I
 
 internal sealed class CopilotQuota
 {
+    internal sealed record CachedQuota(CopilotAccount Account, QuotaProvider Provider);
     private static readonly string CopilotDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".copilot");
     internal string DataDbPath { get; init; } = Path.Combine(CopilotDir, "data.db");
     internal string ConfigPath { get; init; } = Path.Combine(CopilotDir, "config.json");
@@ -23,6 +24,7 @@ internal sealed class CopilotQuota
 
     private HttpClient? _http;
     private QuotaProvider? _last;
+    internal CopilotAccount? Account { get; private set; }
     private bool _loaded;
     private long _next;
     private int _failures;
@@ -30,11 +32,19 @@ internal sealed class CopilotQuota
 
     internal async Task<QuotaProvider?> TickAsync(long nowMs, CancellationToken ct, bool scheduled = true)
     {
-        if (!_loaded) { _loaded = true; _last = LoadCache(); }
+        var accounts = ReadAccounts(DataDbPath);
+        var account = accounts.FirstOrDefault();
+        if (!_loaded || !SameAccount(Account, account))
+        {
+            _loaded = true;
+            Account = account;
+            _last = LoadCache(account)?.Provider;
+            _next = 0;
+            _failures = 0;
+        }
         if (scheduled && nowMs < _next) return _last;
         LastRetryAfter = null;
-        var accounts = ReadAccounts(DataDbPath);
-        if (accounts.FirstOrDefault() is not { } account) return Error("GitHub Copilot non connecté");
+        if (account is null) return Error("GitHub Copilot non connecté");
         string endpoint;
         try { endpoint = EndpointFor(account.Host); }
         catch (ArgumentException) { return Error("Hôte GitHub Copilot invalide"); }
@@ -89,7 +99,7 @@ internal sealed class CopilotQuota
                 _last = parsed;
                 _failures = 0;
                 _next = nowMs + 180_000;
-                SaveCache(parsed);
+                SaveCache(account, parsed);
                 return parsed;
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -105,23 +115,31 @@ internal sealed class CopilotQuota
 
     private QuotaProvider Error(string message) => _last = (_last ?? new QuotaProvider("copilot", "GitHub Copilot", "GitHub Copilot", [], null, null, null)) with { Error = message };
 
-    internal QuotaProvider? LoadCache()
+    internal static bool SameAccount(CopilotAccount? a, CopilotAccount? b) => a is null ? b is null : b is not null &&
+        string.Equals(a.Id, b.Id, StringComparison.Ordinal) && string.Equals(a.Login, b.Login, StringComparison.OrdinalIgnoreCase) &&
+        string.Equals(a.Host, b.Host, StringComparison.OrdinalIgnoreCase);
+
+    internal CachedQuota? LoadCache() => LoadCache(ReadAccounts(DataDbPath).FirstOrDefault());
+
+    private CachedQuota? LoadCache(CopilotAccount? account)
     {
+        if (account is null || string.IsNullOrWhiteSpace(account.Id) || string.IsNullOrWhiteSpace(account.Login) || string.IsNullOrWhiteSpace(account.Host)) return null;
         try
         {
-            var cached = JsonSerializer.Deserialize<QuotaProvider>(File.ReadAllText(LastGoodPath), ConfigStore.WriteOpts);
-            return cached is { Id: "copilot", UpdatedAt: not null } ? cached with { Error = null } : null;
+            var cached = JsonSerializer.Deserialize<CachedQuota>(File.ReadAllText(LastGoodPath), ConfigStore.WriteOpts);
+            return cached is { Account: not null, Provider: { Id: "copilot", UpdatedAt: not null } } && SameAccount(cached.Account, account)
+                ? cached with { Provider = cached.Provider with { Error = null } } : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return null; }
     }
 
-    private void SaveCache(QuotaProvider provider)
+    private void SaveCache(CopilotAccount account, QuotaProvider provider)
     {
         var tmp = $"{LastGoodPath}.{Guid.NewGuid():N}.tmp";
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(LastGoodPath))!);
-            AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(provider, ConfigStore.WriteOpts));
+            AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(new CachedQuota(account, provider), ConfigStore.WriteOpts));
             File.Move(tmp, LastGoodPath, overwrite: true);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
