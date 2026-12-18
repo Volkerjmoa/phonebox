@@ -21,9 +21,9 @@ internal static class CopilotDb
             else Directory.CreateDirectory(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
             var copy = Path.Combine(directory, Path.GetFileName(sourceDbPath));
             // shortcut: sequential copies can race source writes, use an atomic snapshot when available.
-            AppPaths.CopyPrivate(sourceDbPath, copy);
+            CopySnapshotFile(sourceDbPath, copy);
             foreach (var suffix in new[] { "-wal", "-shm" })
-                if (File.Exists(sourceDbPath + suffix)) AppPaths.CopyPrivate(sourceDbPath + suffix, copy + suffix);
+                if (File.Exists(sourceDbPath + suffix)) CopySnapshotFile(sourceDbPath + suffix, copy + suffix);
             return copy;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
@@ -31,6 +31,13 @@ internal static class CopilotDb
             if (directory is not null) DeleteSnapshot(directory);
             return null;
         }
+    }
+
+    private static void CopySnapshotFile(string source, string destination)
+    {
+        using var input = File.OpenRead(source);
+        using var output = AppPaths.CreateNewPrivate(destination);
+        input.CopyTo(output);
     }
 
     internal static IReadOnlyList<CopilotSessionData> ReadStoreSnapshot(string sourceDbPath, string tempRoot, bool includeTitle)
