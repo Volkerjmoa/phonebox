@@ -142,7 +142,6 @@ jobs:
           cache: true
           cache-dependency-path: agent/**/*.csproj
       - name: Unit tests
-        if: matrix.rid != 'win-arm64'
         run: dotnet test agent/PhoneBox.Agent.Tests --nologo
       - name: Local packaging staging cleanup
         if: matrix.rid == 'win-x64'
