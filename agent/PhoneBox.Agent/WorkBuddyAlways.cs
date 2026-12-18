@@ -43,9 +43,13 @@ public static class WorkBuddyAlways
     internal static bool IsAlwaysTool(string tool) => tool is "Read" or "Glob" or "Grep" or "LS" or "TodoWrite";
 
     /// <summary>Whether this workspace + tool was allowed always before.</summary>
-    public static bool IsAlways(string cwd, string tool, string? homeDir = null)
+    public static bool IsAlways(string cwd, string tool, string? homeDir = null) =>
+        IsAlways(cwd, tool, WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>Whether this workspace + tool was allowed always before, for an edition resolver.</summary>
+    public static bool IsAlways(string cwd, string tool, IConfigPathResolver resolver)
     {
-        if (!Rememberable(cwd, tool) || StorePath(homeDir) is not { } file) return false;
+        if (!Rememberable(cwd, tool) || StorePath(resolver) is not { } file) return false;
         var key = Key(cwd, tool)!;
         lock (Gate)
         {
@@ -57,9 +61,13 @@ public static class WorkBuddyAlways
     /// <summary>Remembers the workspace + tool the phone allowed always, for the next request. Returns false when
     /// nothing was remembered: a request that may not be, a file that could not be read (an existing file is never
     /// replaced by one that lost its entries), or one that could not be written.</summary>
-    public static bool Remember(string cwd, string tool, string? homeDir = null)
+    public static bool Remember(string cwd, string tool, string? homeDir = null) =>
+        Remember(cwd, tool, WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>Remembers for an edition resolver.</summary>
+    public static bool Remember(string cwd, string tool, IConfigPathResolver resolver)
     {
-        if (!Rememberable(cwd, tool) || StorePath(homeDir) is not { } file) return false;
+        if (!Rememberable(cwd, tool) || StorePath(resolver) is not { } file) return false;
         var key = Key(cwd, tool)!;
         lock (Gate)
         {
@@ -73,11 +81,17 @@ public static class WorkBuddyAlways
     /// <summary>Everything remembered, newest first, for the settings page.</summary>
     public static IReadOnlyList<Remembered> All(string? homeDir = null) => TryAll(homeDir) ?? [];
 
+    /// <summary>Everything remembered for an edition resolver.</summary>
+    public static IReadOnlyList<Remembered> All(IConfigPathResolver resolver) => TryAll(resolver) ?? [];
+
     /// <summary>Everything remembered, newest first; null when the file is there but cannot be read, so the settings
     /// page can say so instead of showing an empty list.</summary>
-    internal static IReadOnlyList<Remembered>? TryAll(string? homeDir = null)
+    internal static IReadOnlyList<Remembered>? TryAll(string? homeDir = null) => TryAll(WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>Everything remembered for an edition resolver, newest first; null when unreadable.</summary>
+    internal static IReadOnlyList<Remembered>? TryAll(IConfigPathResolver resolver)
     {
-        if (StorePath(homeDir) is not { } file) return [];
+        if (StorePath(resolver) is not { } file) return [];
         lock (Gate)
         {
             if (!Load(file)) return null;
@@ -88,9 +102,12 @@ public static class WorkBuddyAlways
 
     /// <summary>Forgets one remembered pair by its key (see <see cref="All"/>). True once it is not in the file: also
     /// for a key that was not there; false when the file could not be read or changed.</summary>
-    public static bool Forget(string key, string? homeDir = null)
+    public static bool Forget(string key, string? homeDir = null) => Forget(key, WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>Forgets one remembered pair for an edition resolver.</summary>
+    public static bool Forget(string key, IConfigPathResolver resolver)
     {
-        if (StorePath(homeDir) is not { } file) return true;
+        if (StorePath(resolver) is not { } file) return true;
         lock (Gate)
         {
             if (!Load(file)) return false;
@@ -100,9 +117,12 @@ public static class WorkBuddyAlways
     }
 
     /// <summary>Forgets everything: the file is deleted. Returns false only when it could not be deleted.</summary>
-    public static bool Clear(string? homeDir = null)
+    public static bool Clear(string? homeDir = null) => Clear(WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>Forgets everything for an edition resolver.</summary>
+    public static bool Clear(IConfigPathResolver resolver)
     {
-        if (StorePath(homeDir) is not { } file) return true;
+        if (StorePath(resolver) is not { } file) return true;
         lock (Gate)
         {
             _entries = [];
@@ -113,11 +133,14 @@ public static class WorkBuddyAlways
     /// <summary>The settings page's list (GET /api/workbuddy/always, local only): each pair with the workspace's name as
     /// the panel shows it (WorkBuddy's own name for it, otherwise the folder name) and its full path. Null when the file
     /// cannot be read: the route answers with an error, and the page shows one.</summary>
-    public static object? ForSettings(string? homeDir = null) => TryAll(homeDir) is { } all ? new
+    public static object? ForSettings(string? homeDir = null) => ForSettings(WorkBuddyDb.Resolver(homeDir));
+
+    /// <summary>The settings page's list for an edition resolver.</summary>
+    public static object? ForSettings(IConfigPathResolver resolver) => TryAll(resolver) is { } all ? new
     {
         entries = all.Select(e => new
         {
-            key = e.Key, name = ClaudeHook.ProjectName(e.Path, homeDir), path = e.Path, tool = e.Tool, allowedAt = e.AllowedAt,
+            key = e.Key, name = ClaudeHook.ProjectName(e.Path, resolver.DataRoot), path = e.Path, tool = e.Tool, allowedAt = e.AllowedAt,
         }),
     } : null;
 
@@ -126,6 +149,10 @@ public static class WorkBuddyAlways
     /// (already forgotten) is fine.</summary>
     public static bool ForgetFromSettings(string? key, string? homeDir = null) =>
         key is null ? Clear(homeDir) : Forget(key, homeDir);
+
+    /// <summary>The settings page's Forget for an edition resolver.</summary>
+    public static bool ForgetFromSettings(string? key, IConfigPathResolver resolver) =>
+        key is null ? Clear(resolver) : Forget(key, resolver);
 
     // the stamp cache like WorkBuddyNames.Load: the hook runs on every permission request, so the file is re-read only
     // when it changed. Called under the gate. False when the file is there but could not be read (locked, no access):
