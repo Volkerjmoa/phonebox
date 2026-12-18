@@ -888,6 +888,53 @@ to use** only; with no phone chosen it does nothing.
   standby for Windows lock is only available to the phone chosen in **Phone to use** over USB or Wi-Fi ADB, so a panel that connects
   only over the agent's Wi-Fi port is not covered.
 
+## Linux packages (.deb and .rpm)
+
+Each [release](https://github.com/ersinkoc/phonebox/releases/latest) has the agent as a `.deb` for Debian and Ubuntu and
+an `.rpm` for Fedora and openSUSE, for x64 and ARM64, as an alternative to `setup.sh`. Download the one for your system and
+install it with your package manager, which also pulls in adb:
+
+```sh
+sudo apt install ./PhoneBox-<version>-linux-x64.deb          # Debian, Ubuntu (linux-arm64.deb on ARM)
+sudo dnf install ./PhoneBox-<version>-linux-x86_64.rpm       # Fedora (linux-aarch64.rpm on ARM); openSUSE: sudo zypper install
+```
+
+The agent goes into `/usr/lib/phonebox` (`phonebox-agent` on your `PATH`), with a systemd user service and a PhoneBox
+launcher in the applications menu. The service is not turned on for anyone by the package: each person who uses PhoneBox
+turns it on for themselves, without sudo, and it then starts at every login:
+
+```sh
+systemctl --user enable --now phonebox
+```
+
+The settings are at http://127.0.0.1:8765 (the default port; if you saved another one in Settings, use that). While the
+service runs, the PhoneBox launcher opens them too, at whatever port the agent uses; with the
+service off, the launcher starts the agent without opening anything. The phone app comes from the same release
+(see [Installation](SETUP.md)). Settings and data stay where `setup.sh` puts them, in `~/.config/PhoneBox` and
+`~/.local/share/PhoneBox`.
+
+PhoneBox does not update an agent installed this way: when a new release is out, Settings › Updates says so in place of
+the update button. There is no package repository, so `apt upgrade` or `dnf upgrade` will not offer it: download the
+new release's package and install it the same way as above, then restart the agent, which otherwise keeps running the old
+version until your next login. PhoneBox still updates the phone app.
+
+```sh
+systemctl --user try-restart phonebox   # the service, if it runs (it stays off if you never turned it on)
+```
+
+If you started the agent from the launcher instead, quit it with `pkill -x phonebox-agent` (the name it runs under from the launcher) and open the launcher again.
+
+If you installed with `setup.sh` before, run the uninstall script first (without `--purge`, so your settings stay): its
+service in `~/.config/systemd/user` would otherwise start the old agent in place of the package's.
+
+To remove PhoneBox, turn the service off, then remove the package. Your settings stay; delete the two folders above to
+remove them too.
+
+```sh
+systemctl --user disable --now phonebox
+sudo apt remove phonebox      # or: sudo dnf remove phonebox, sudo zypper remove phonebox
+```
+
 ## Shortcut keys on Arch and Hyprland
 
 The default Linux keys name GNOME programs. The Terminal key falls back to a terminal that is installed, but the

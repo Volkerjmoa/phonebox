@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Panel: no night screen before the first settings arrive**: on a phone that has never had settings, the default night schedule (00:30 to 07:30) no longer blacks out the panel for its first second, and new settings that turn the night screen off take effect at once instead of at the next tick. It took the first touches after midnight, which also broke the notification tests in CI.
+
+- **Shortcuts: mute, screens and phone mic keys keep no hidden state key or off action**: these keys read their on / off state from the computer, so choosing one in the key editor now clears a state key, off command and off arguments left from another command (the editor hides them, but the agent still used them), and saving drops them the same way. On Windows, a screen cover asked to close before its window was made stays closed.
+
 ## 0.11.7 — 2026-12-17
 
 **New widget:** Games, in the Computer category: the game in front on the computer with live FPS, frame times, play time and the computer's hardware, from the PhoneBox Games Tab collector.
