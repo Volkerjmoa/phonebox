@@ -32,15 +32,22 @@ public sealed partial class QuotaMonitor
         // received by GitHub cannot be taken back) and its answer is never cached, even if the switch is back on by then.
         using var consent = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var gate = new Lock();
-        bool withdrawn = false, requested = false;
+        bool withdrawn = false, requested = false, done = false;
+        QuotaProvider? result = null, previous = null, published = null;
+        // Puts the earlier reading back when this tick's answer was published but consent was withdrawn around then.
+        void Unpublish() { if (published is not null) Interlocked.CompareExchange(ref _copilot, previous, published); }
         void OnReplaced(AgentConfig cfg)
         {
             if (cfg.ShowCopilotQuota()) return;
-            lock (gate) withdrawn = true;
-            _ = consent.CancelAsync(); // this runs under the settings lock, so cancellation callbacks run elsewhere
+            lock (gate)
+            {
+                if (done) { Unpublish(); return; } // a save already in flight when the tick ended
+                withdrawn = true;
+                // under the settings lock: CancelAsync runs the callbacks elsewhere; consent is disposed only after done
+                _ = consent.CancelAsync();
+            }
         }
         if (config is not null) config.Replaced += OnReplaced;
-        QuotaProvider? result = null;
         try
         {
             if (!IsCopilotEnabled()) return; // the switch may have changed before the subscription
@@ -86,14 +93,21 @@ public sealed partial class QuotaMonitor
         }
         finally
         {
-            if (config is not null) config.Replaced -= OnReplaced;
             lock (gate)
             {
-                if (!withdrawn && result is not null) _copilot = result;
+                if (!withdrawn && result is not null)
+                {
+                    previous = _copilot;
+                    _copilot = published = result;
+                }
                 // Monotonic and measured from completion: failures, clock changes and manual refreshes cannot shorten it.
                 // A tick that neither sent the request nor has an answer leaves the schedule and the reading as they were.
                 if (requested || result is not null) _copilotLastPoll = CopilotClock.GetTimestamp();
+                done = true;
             }
+            if (config is not null) config.Replaced -= OnReplaced;
+            // a save that turned Copilot off just before the listener went may not have reached it
+            if (published is not null && !IsCopilotEnabled()) Unpublish();
         }
     }
 
