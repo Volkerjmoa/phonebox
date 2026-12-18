@@ -11,7 +11,9 @@ internal sealed class PortableDeckNative(
     Func<bool, (string Kind, string Path)?>? findPlayer = null,
     PulseDeckAudio? pulse = null,
     KdeBrightness? brightness = null,
-    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null) : IDeckNative
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? captureStarter = null,
+    Func<string?>? pipeWireDefaultSink = null,
+    Func<IReadOnlyList<string>, PortableDeckNative.Capture?>? pipeWireCaptureStarter = null) : IDeckNative
 {
     private const long PlayerCacheTtlMs = 15_000;
     private readonly Lock _gate = new();
@@ -206,30 +208,85 @@ internal sealed class PortableDeckNative(
     public IReadOnlyList<DeckItem> MidiPorts() => [];
     public void Midi(int port, string message, int value) => throw new NotSupportedException("Native MIDI requires Windows");
 
-    public string? ListenUnavailableReason()
+    private (long At, PipeWireTarget Target)? _pwDefaultCache;
+    private int _pwDefaultGeneration;
+
+    private readonly record struct PipeWireTarget(string? Sink, bool ConnectionFailed = false);
+
+    public void InvalidateListenTarget()
+    {
+        lock (_gate)
+        {
+            _pwDefaultCache = null;
+            _pwDefaultGeneration++;
+        }
+    }
+
+    public string? ListenUnavailableReason() => ListenUnavailableReasonAsync(CancellationToken.None).GetAwaiter().GetResult();
+
+    public async Task<string?> ListenUnavailableReasonAsync(CancellationToken ct)
     {
         if (!OperatingSystem.IsLinux())
             return "Listen to PC audio is only available on Windows and Linux (PipeWire).";
-        if (pulse is null || (captureStarter is null && Sh.Which("parec") is null))
-            return "Listen to PC audio on Linux requires PipeWire with pulseaudio-utils (pactl and parec). Install pulseaudio-utils and try again.";
-        if (pulse.DefaultMonitor() is null)
-            return "Listen to PC audio on Linux could not find the default PipeWire output monitor (pactl). Install pulseaudio-utils and ensure PipeWire is running.";
-        return null;
+
+        var hasPwTools = HasPipeWireTools();
+        var hasPulseTools = HasPulseTools();
+        if (!hasPwTools && !hasPulseTools)
+            return "Listen to PC audio on Linux requires PipeWire (pw-cat and wpctl) or pulseaudio-utils (pactl and parec).";
+
+        var target = hasPwTools ? await ProbePipeWireTargetAsync(ct) : default;
+        if (target.Sink is not null) return null;
+        if (hasPulseTools && pulse!.DefaultMonitor() is not null)
+            return null;
+        if (target.ConnectionFailed)
+            return "Listen to PC audio could not connect to PipeWire. Make sure PipeWire is running.";
+
+        return "Listen to PC audio on Linux could not find the default PipeWire output monitor.";
     }
 
     /// <summary>
-    /// Linux "Listen to PC audio": the default output's monitor through parec (PipeWire only, never moved or first
-    /// linked to a microphone), as 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet without data every
-    /// half second keeps the phone's player waiting, as on Windows. A slow phone gets the newest audio: as on Windows, a
-    /// small queue drops its oldest packet when full, so the delay can't build up. The capture is stopped as soon as the
+    /// Linux "Listen to PC audio": prefers native PipeWire (pw-cat --record on the default output sink) when available,
+    /// falling back to parec on the default output's Pulse monitor (PipeWire only, never a microphone) if pw-cat is
+    /// unavailable or exits immediately with no data, as 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet
+    /// without data every half second keeps the phone's player waiting, as on Windows. A slow phone gets the newest audio:
+    /// a small queue drops its oldest packet when full, so the delay can't build up. The capture is stopped as soon as the
     /// phone leaves (the token), not when a read next returns. ControlDeck.Listen checks the opt-in and the widget first.
     /// </summary>
     public async IAsyncEnumerable<DeckAudioPacket> Listen([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        if (pulse?.DefaultMonitor() is not { } target || startCapture(ListenArgs(target.Monitor)) is not { } capture) yield break;
+        if (HasPipeWireTools() && (await ProbePipeWireTargetAsync(ct)).Sink is { } pwSink)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (startPipeWireCapture(PipeWireListenArgs(pwSink)) is { } pwCapture)
+            {
+                var sawBytes = false;
+                await foreach (var packet in StreamCaptureAsync(pwCapture, () => sawBytes = true, ct))
+                    yield return packet;
+                if (sawBytes || ct.IsCancellationRequested) yield break;
+            }
+            // pw-cat failed to start or exited immediately with no data (e.g. older PipeWire without --raw or
+            // stream.capture.sink): fall back to parec on the Pulse monitor when available.
+        }
+        ct.ThrowIfCancellationRequested();
+        if (HasPulseTools() && pulse?.DefaultMonitor() is { } target)
+        {
+            ct.ThrowIfCancellationRequested();
+            if (startCapture(ListenArgs(target.Monitor)) is { } pulseCapture)
+            {
+                await foreach (var packet in StreamCaptureAsync(pulseCapture, null, ct))
+                    yield return packet;
+            }
+        }
+    }
+
+    private async IAsyncEnumerable<DeckAudioPacket> StreamCaptureAsync(
+        Capture capture,
+        Action? onDataRead,
+        [System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
+    {
         var stopped = 0;
         void Stop() { if (Interlocked.Exchange(ref stopped, 1) == 0) capture.Stop(); }
-        // parec is killed when the phone leaves, which also ends a read that does not honour cancellation
+        // capture process is killed when the phone leaves, which also ends a read that does not honour cancellation
         using var leaving = ct.Register(Stop);
         var queue = System.Threading.Channels.Channel.CreateBounded<(DeckAudioPacket Packet, long At)>(
             new System.Threading.Channels.BoundedChannelOptions(ListenQueue) { FullMode = System.Threading.Channels.BoundedChannelFullMode.DropOldest, SingleReader = true, SingleWriter = true });
@@ -246,6 +303,7 @@ internal sealed class PortableDeckNative(
                     {
                         var n = await capture.Output.ReadAsync(buffer.AsMemory(filled), ct);
                         if (n <= 0) return; // the output went away
+                        onDataRead?.Invoke();
                         filled += n;
                     }
                     if (buffer.AsSpan().ContainsAnyExcept((byte)0)) { heard = Environment.TickCount64; queue.Writer.TryWrite((new(ListenRate, 2, 16, "Pcm", Convert.ToBase64String(buffer)), ListenClock())); }
@@ -290,15 +348,108 @@ internal sealed class PortableDeckNative(
         "--property=node.dont-reconnect=true", "--property=node.dont-fallback=true", $"--device={monitor}",
     ];
 
+    internal static IReadOnlyList<string> PipeWireListenArgs(string sinkName) =>
+    [
+        "--record", "--raw", "--format=s16", $"--rate={ListenRate}", "--channels=2", "--latency=40ms",
+        $"--target={sinkName}",
+        "-P", "{ stream.capture.sink=true node.dont-reconnect=true node.dont-fallback=true application.name=\"PhoneBox\" node.description=\"PhoneBox listening\" }",
+        "-",
+    ];
+
     /// <summary>A running capture: its output and how to stop it.</summary>
     internal sealed record Capture(Stream Output, Action Stop);
 
     private readonly Func<IReadOnlyList<string>, Capture?> startCapture = captureStarter ?? StartParec;
+    private readonly Func<IReadOnlyList<string>, Capture?> startPipeWireCapture = pipeWireCaptureStarter ?? StartPwCat;
 
-    private static Capture? StartParec(IReadOnlyList<string> args)
+    private bool HasPipeWireTools()
     {
-        if (Sh.Which("parec") is not { } parec) return null;
-        var psi = new ProcessStartInfo(parec) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppPaths.NeutralCwd };
+        // When a test injects only the Pulse captureStarter (LinuxListenTests), stay on the Pulse/parec path.
+        if (pipeWireDefaultSink is null && pipeWireCaptureStarter is null && captureStarter is not null)
+            return false;
+        var hasRecorder = pipeWireCaptureStarter is not null || Sh.Which("pw-cat") is not null;
+        var hasInspector = pipeWireDefaultSink is not null || Sh.Which("wpctl") is not null;
+        return hasRecorder && hasInspector;
+    }
+
+    private bool HasPulseTools() => pulse is not null && (captureStarter is not null || Sh.Which("parec") is not null);
+
+    private async Task<PipeWireTarget> ProbePipeWireTargetAsync(CancellationToken ct)
+    {
+        // a probe that finishes after the target was invalidated saw a default that may already be gone (the silence sink
+        // removed by its last lease): probe again instead of handing that name to the capture. Bounded, so a default
+        // that keeps changing cannot hold a listener forever
+        const int maxAttempts = 4;
+        PipeWireTarget target = default;
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
+        {
+            ct.ThrowIfCancellationRequested();
+            var now = Environment.TickCount64;
+            int generation;
+            lock (_gate)
+            {
+                if (_pwDefaultCache is { } cached && now - cached.At < 2000)
+                    return cached.Target;
+                generation = _pwDefaultGeneration;
+            }
+            target = await InspectPipeWireTargetAsync(ct);
+            ct.ThrowIfCancellationRequested();
+            lock (_gate)
+            {
+                if (generation == _pwDefaultGeneration)
+                {
+                    _pwDefaultCache = (Environment.TickCount64, target);
+                    return target;
+                }
+            }
+        }
+        // the budget is spent and every probe overlapped an invalidation: that sink may already be gone, so name none and
+        // let the capture use the default (or the Pulse path) rather than a removed sink; the connection flag still holds
+        return target with { Sink = null };
+    }
+
+    private async Task<PipeWireTarget> InspectPipeWireTargetAsync(CancellationToken ct)
+    {
+        PipeWireTarget target = default;
+        if (pipeWireDefaultSink is not null)
+        {
+            var custom = pipeWireDefaultSink();
+            target = new(!string.IsNullOrWhiteSpace(custom) && !custom.StartsWith('-') ? custom.Trim() : null);
+        }
+        else if (Sh.Which("wpctl") is { } wpctl)
+        {
+            try
+            {
+                var psi = new ProcessStartInfo(wpctl)
+                {
+                    UseShellExecute = false,
+                    RedirectStandardOutput = true,
+                    RedirectStandardError = true,
+                    WorkingDirectory = AppPaths.NeutralCwd,
+                };
+                psi.Environment["LC_ALL"] = "C";
+                psi.ArgumentList.Add("inspect");
+                psi.ArgumentList.Add("@DEFAULT_AUDIO_SINK@");
+                var res = await ToolProcess.RunAsync(psi, TimeSpan.FromMilliseconds(3000), ct);
+                if (res.ExitCode == 0)
+                    target = new(LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(res.Output));
+                else if (res.Error.Contains("connect to PipeWire", StringComparison.OrdinalIgnoreCase))
+                    target = new(null, ConnectionFailed: true);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch { }
+        }
+        return target;
+    }
+
+    private static Capture? StartPwCat(IReadOnlyList<string> args) => StartCaptureProcess("pw-cat", args);
+
+    private static Capture? StartParec(IReadOnlyList<string> args) => StartCaptureProcess("parec", args);
+
+    private static Capture? StartCaptureProcess(string tool, IReadOnlyList<string> args)
+    {
+        if (Sh.Which(tool) is not { } path) return null;
+        var psi = new ProcessStartInfo(path) { UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, WorkingDirectory = AppPaths.NeutralCwd };
         foreach (var a in args) psi.ArgumentList.Add(a);
         Process? process;
         // parec removed since it was found, or not startable: no capture, and Listen ends its stream as when unavailable
