@@ -280,7 +280,7 @@ W.lyrics = {
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, stageFill = null, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let destroyed = false, lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
+    let destroyed = false, lastPos = -1, seekSeenAt = null, jumped = false, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
@@ -450,7 +450,7 @@ W.lyrics = {
     const position = () => {
       let pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset) + STAGE_LEAD_MS;
       // a seek, from here or from another widget, is a jump: the hold on the position (below) must not keep the old line
-      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; }
+      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; jumped = true; }
       if (media.playing && pos < lastPos && lastPos - pos < 1500) pos = lastPos;
       lastPos = pos;
       return pos;
@@ -484,8 +484,9 @@ W.lyrics = {
       markSeekable();
       // the fill runs by itself once started: a seek or a change of speed inside the word that is filling has to start it again
       const now = performance.now();
-      const moved = !!(fill && stageFill && (fill.dur !== stageFill.dur
+      const moved = !!(fill && stageFill && (jumped || fill.dur !== stageFill.dur
         || Math.abs(fill.el - Math.min(stageFill.dur, stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS)); // a fill that is done stays done
+      jumped = false; // (a seek is a jump, however small: the fill starts again at its new place)
       let started = true;
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }

@@ -212,9 +212,27 @@ test('a fill that is done is not started again while the song goes on to the nex
   const word = page.locator('.w-lyrics .st .tw.now');
   await expect(word).toHaveText('glow', { timeout: 8000 });
   await page.waitForTimeout(400); // the seek is taken in (the player's answer comes a moment after it)
-  await page.evaluate(() => { window.__starts = 0; new MutationObserver((rs) => { for (const r of rs) if (r.attributeName === 'class') window.__starts++; })
-    .observe(document.querySelector('.w-lyrics .st'), { attributes: true, subtree: true, attributeFilter: ['class'] }); });
-  await page.waitForTimeout(1000); // the song is at about 12.5 s by then: still before the next line
+  // a restart takes `now` off the word and puts it back; the line moving on (the word becomes past) is not one, whenever it comes
+  await page.evaluate(() => { window.__starts = 0; new MutationObserver((rs) => { for (const r of rs) {
+    if (r.target.textContent === 'glow' && / now\b/.test(' ' + r.oldValue) && /\bnow\b/.test(r.target.className)) window.__starts++;
+  } }).observe(document.querySelector('.w-lyrics .st'), { attributes: true, subtree: true, attributeFilter: ['class'], attributeOldValue: true }); });
+  await page.waitForTimeout(1000);
   expect(await page.evaluate(() => window.__starts)).toBe(0);
 });
 
+test('a small seek inside the filling word starts its fill again too, even while the song is paused', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')), dur: parseFloat(e.style.getPropertyValue('--dur')) };
+  });
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === 'beneath' && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
+  const first = await read();
+  // 150 ms on: less than the widget lets a fill drift, so only the seek itself says the fill has to move
+  await page.evaluate(async () => { const ms = 9150; (await import('/panel/main.js')).seekMedia(ms); await fetch('/agent/api/media/seek?ms=' + ms, { method: 'POST' }); });
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && Math.abs(r.el - (first.el + 150)) < 60; }, { timeout: 8000 }).toBe(true);
+});
