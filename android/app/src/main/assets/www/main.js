@@ -190,7 +190,7 @@ const evOffer = (e) => {          // one event from the stream or a state answer
 export let pushVersion = null;
 
 /** Latest data from the agent and the web; widgets read from here. */
-export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
+export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, procsApp: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
 export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [], cpuclock: [], cpuclockavg: [] };
@@ -2323,7 +2323,7 @@ export function fillIcon(box, g) {
   }
 }
 
-export let sheet = null;   // { group, detail, canKill }
+export let sheet = null;   // { group, detail, canKill, byApp }
 
 /** Two-tap confirmation: the first tap arms the button, the second one runs the action. */
 export function armButton(btn, armedText, action) {
@@ -2345,8 +2345,8 @@ export function armButton(btn, armedText, action) {
   });
 }
 
-export function openSheet(g, canKill) {
-  sheet = { group: g, detail: null, canKill };
+export function openSheet(g, canKill, byApp = false) {
+  sheet = { group: g, detail: null, canKill, byApp };
   fillIcon($('psIco'), g);
   $('psTitle').textContent = g.title;
   $('psSub').textContent = t('w.loading');
@@ -2377,7 +2377,7 @@ function closeCameraView() {
 export async function loadSheet() {
   if (!sheet) return;
   try {
-    const d = await api('/procs/detail?name=' + encodeURIComponent(sheet.group.name));
+    const d = await api('/procs/detail?name=' + encodeURIComponent(sheet.group.name) + (sheet.byApp ? '&group=app' : ''));
     if (!sheet || d.name !== sheet.group.name) return;
     sheet.detail = d;
     renderSheet();
@@ -2393,13 +2393,14 @@ export function renderSheet() {
   const all = $('psAll');
   if (!all.classList.contains('armed')) all.textContent = d.instances.length > 1 ? t('panel.endAllN', { n: d.instances.length }) : t('panel.end');
   all.disabled = d.locked || !canKill || !d.instances.length;
+  all.hidden = sheet.byApp; // grouped by app: ending stays per process
 
   const list = $('psList');
   list.replaceChildren();
   if (!d.instances.length) { list.appendChild(h('div', 'empty', t('panel.noInstances'))); return; }
   for (const i of d.instances) {
-    const primary = i.session ? '✳ ' + i.session : i.window || i.args || d.title;
-    const secondary = [i.session ? i.args : i.window ? i.args : null,
+    const primary = i.session ? '✳ ' + i.session : i.window || i.name || i.args || d.title;
+    const secondary = [i.session || i.window || i.name ? i.args : null,
       i.startedAt ? (Date.now() - i.startedAt < 60_000 ? t('panel.justStarted') : t('panel.startedAgo', { dur: shortDur(Date.now() - i.startedAt) })) : null]
       .filter(Boolean).join(' · ');
     const btn = h('button', 'ps-btn danger', t('panel.end'));
@@ -5547,8 +5548,15 @@ export async function loadWork() {
   } catch (_) {}
 }
 
+// a Processes widget with Group by app on (#1659) is drawn from its own list, one row per app
+const groupsByApp = () => anyNeeds('procsApp');
+
 export async function loadProcs() {
-  try { D.procs = await api('/procs?top=200'); emit('procs'); } catch (_) {}
+  try {
+    D.procs = await api('/procs?top=200');
+    if (groupsByApp()) D.procsApp = await api('/procs?top=200&group=app');
+    emit('procs');
+  } catch (_) {}
 }
 
 let pushRequest = 0, appliedPushRequest = 0;
