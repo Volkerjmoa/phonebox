@@ -179,7 +179,8 @@ export function createStage(look, env) {
       // (those and the Indic scripts, Thai, Khmer, Myanmar) gets looser type: no tight spacing or line height, no capitals
       const sc = (i >= 0 && env.scriptOf && env.scriptOf(i)) || {};
       root.classList.toggle('cx', !!sc.complex);
-      if (sc.rtl) root.setAttribute('dir', 'rtl'); else root.removeAttribute('dir');
+      // set both ways: an English line in a right-to-left interface must not inherit the interface's direction (the title card, with no line, does)
+      if (i < 0) root.removeAttribute('dir'); else root.setAttribute('dir', sc.rtl ? 'rtl' : 'ltr');
       const el = BUILD[look]();
       if (root.firstChild !== el) root.replaceChildren(el); // the same element is not taken out and put back: its animations would start again
       // sizes that need the layout are worked out once it is attached
