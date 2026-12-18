@@ -3050,6 +3050,8 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 /* long words wrap rather than run off the widget */
 .w-lyrics.staged .st .sg-cur, .w-lyrics.staged .st .ne-line, .w-lyrics.staged .st .sc-l { overflow-wrap: break-word; }
 .w-lyrics.staged .st[dir="rtl"] .th-b, .w-lyrics.staged .st[dir="rtl"] .sc-l { text-align: right; }
+/* the looks are made for a dark stage: on the White theme's white card they get one of their own, so their light type can be read */
+body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: transparent; --dim: #8d8a94; }
 /* LRCLIB's credit stays, small and faint in its corner, above the look */
 .w-lyrics.staged .ly-credit { z-index: 3; opacity: .55; }
 /* reduced motion: the widget stays the list (widgets/lyrics.js), so the looks need no still version */
