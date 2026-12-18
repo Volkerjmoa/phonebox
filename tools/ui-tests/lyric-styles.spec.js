@@ -112,6 +112,10 @@ test('nothing is drawn while the app is idle, and it goes on when the app is bac
   await expect(box).not.toHaveClass(/\brest\b/);
   await page.evaluate(() => window.onAppPause(true));
   await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
+  // the word that is filling waits where it is, and picks up from there when the app is back
+  const states = await page.evaluate(() => [...document.querySelectorAll('.w-lyrics .st .now')].map((e) => getComputedStyle(e).animationPlayState));
+  expect(states.length).toBeGreaterThan(0);
+  expect(states.every((x) => x === 'paused')).toBe(true);
   // the stage is left alone: no word is lit and no line is drawn while nobody can see it
   const changes = await page.evaluate(() => new Promise((resolve) => {
     let n = 0;

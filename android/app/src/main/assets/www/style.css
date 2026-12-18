@@ -2951,7 +2951,7 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-lyrics.staged .st .ly-dots i { width: .3em; height: .3em; }
 /* nothing to see (the song is paused, the night screen is up, the widget is off screen): no animation runs, the word that is filling
    waits where it is. An endless animation costs a phone a frame on every refresh of its screen. */
-.w-lyrics.staged.rest * { animation-play-state: paused; }
+.w-lyrics.staged.rest * { animation-play-state: paused !important; } /* the fill rules set `animation` whole, which would start it again */
 /* the word being sung fills with light from left to right as it's sung */
 .w-lyrics.staged .sw.now, .w-lyrics.staged .cw.now {
   color: transparent; -webkit-background-clip: text; background-clip: text;
