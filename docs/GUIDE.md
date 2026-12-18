@@ -1665,6 +1665,12 @@ off by default). They answer on their own HID++ 2.0 collection: PhoneBox asks th
 cable, for the battery level and the charging state. Nothing is changed on the device, and G HUB keeps working. A
 mouse that reports only its battery voltage gets a level computed from it, the way the other open-source readers do.
 
+VGN wireless mice (the Dragonfly 3 and F1 V5 families, the 3 MINI and the 3 RT+) can be shown there as well (a fourth
+switch in the same place, also off by default). Their 2.4 GHz dongle answers on a vendor HID collection: PhoneBox asks
+it for the device info, and the answer carries the battery level. Nothing is changed on the mouse, and it answers only
+while it is switched on; the level comes with no charging state. The widget names a mouse the way VGN sells it
+(蜻蜓3 Turbo+, 蜻蜓F1 V5 Turbo+…), not by the English product string its dongle reports.
+
 ## Security & privacy
 
 - The agent listens on `127.0.0.1` only. Requests with a foreign `Host` header (DNS rebinding) or a cross-site
