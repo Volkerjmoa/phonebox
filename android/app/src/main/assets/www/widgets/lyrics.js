@@ -326,6 +326,7 @@ W.lyrics = {
           art: () => cover.url, title: () => media?.title || '', artist: () => media?.artist || '',
           seek: (i) => seekLine(i), // does nothing while the player cannot be moved
         });
+        stage.setSeekable(canSeek());
         list.replaceChildren(stage.el);
         if (look === 'scroll') {
           // behind the words: the cover itself, dimmed and drifting slowly
@@ -386,6 +387,7 @@ W.lyrics = {
       if (on === seekable) return;
       seekable = on;
       box.classList.toggle('seekable', on);
+      if (stage) stage.setSeekable(on);
       // a line without words (a music gap) stays a tap target only: as a button it would have nothing to say
       for (const r of rows) {
         if (on && !r.classList.contains('gap')) { r.tabIndex = 0; r.setAttribute('role', 'button'); } else { r.removeAttribute('tabindex'); r.removeAttribute('role'); }
@@ -476,6 +478,8 @@ W.lyrics = {
         }
         if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
       }
+      stage.setPlaying(!!media.playing); // a paused song stops the word that is filling
+      markSeekable();
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
       if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
