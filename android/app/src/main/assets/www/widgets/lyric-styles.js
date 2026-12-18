@@ -35,7 +35,7 @@ export function createStage(look, env) {
   const { h, lines } = env;
   const root = h('div', `st st-${look} ${env.center ? 'center' : 'left'}`);
   root.setAttribute('aria-live', 'polite');
-  let spans = [], index = -2, sung = 0, fill = null, extra = null;
+  let spans = [], index = -2, sung = 0, fill = null, extra = null, seekable = false;
   const shell = {}; // what a style keeps from one line to the next, so its list keeps gliding
 
   const dots = () => h('span', 'ly-dots', h('i'), h('i'), h('i'));
@@ -55,6 +55,15 @@ export function createStage(look, env) {
       frag.append(el, i < gs.length - 1 && !g.glue ? ' ' : '');
     });
     return frag;
+  };
+
+  /** A line is a button while the player can be moved (the widget says when), as the list's lines are. */
+  const markSeekable = () => {
+    const S = shell.scroll;
+    if (!S) return;
+    S.lis.forEach((li, i) => {
+      if (seekable && env.seek && lines[i].text) { li.tabIndex = 0; li.setAttribute('role', 'button'); } else { li.removeAttribute('tabindex'); li.removeAttribute('role'); }
+    });
   };
 
   const BUILD = {
@@ -130,11 +139,15 @@ export function createStage(look, env) {
         const lis = lines.map((l, i) => {
           const li = h('li', 'sc-l' + (l.text ? '' : ' gap'));
           if (!l.text) li.append(dots()); else li.append(l.text);
-          if (env.seek && l.text) li.addEventListener('click', () => env.seek(i));
+          if (env.seek && l.text) {
+            li.addEventListener('click', () => env.seek(i));
+            li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); env.seek(i); } });
+          }
           ol.append(li);
           return li;
         });
         shell.scroll = { ol, head, lis, live: -1, root: h('div', 'sc', ol) };
+        markSeekable();
       }
       const S = shell.scroll;
       S.head.className = 'sc-l head' + (index < 0 ? ' on' : '');
@@ -180,6 +193,12 @@ export function createStage(look, env) {
         if (st === 'now') markNow(s.el); // the vars first, then the class that starts the animation
         s.el.className = `${s.cls} ${st}`;
       }
+    },
+    /** The player can be moved, or cannot (any more): Scroll's lines are buttons, or not. */
+    setSeekable(on) {
+      if (on === seekable) return;
+      seekable = on;
+      markSeekable();
     },
     /** The box changed size: Scroll finds its line again. */
     resize() { if (extra) extra(); },
