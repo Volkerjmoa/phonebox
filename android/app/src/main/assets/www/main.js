@@ -2135,6 +2135,7 @@ export const Q_STYLE = {
   cline: { color: '#7dd3fc', light: '#075985', logo: '⬡' },
   vibe: { color: '#9b59b6', light: '#6c3483', logo: '◇' },
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
+  kilo: { color: '#f8f674', light: '#5f5c00', logo: '●' },
 };
 
 export function fmtReset(ts, dateOnly = false) {
