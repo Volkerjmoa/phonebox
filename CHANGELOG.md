@@ -3,7 +3,6 @@
 ## Unreleased
 
 - **Application mixer: choose each app's output** ([#2006](https://github.com/ersinkoc/phonebox/issues/2006), [#2009](https://github.com/ersinkoc/phonebox/pull/2009), thanks @DannyShields): with the new option on (off by default), tap an app's output to send it to another device, on Windows (with SoundVolumeView set up) and Linux. The row shows the output the app really uses.
-- **GitHub widget: review-inbox counters (#1808)**: five new boolean options (all off by default) for To review (me / team), My PRs, Needs me, CI failed and Mentions counters, plus a Layout option: Lists (default) / Counters / Counters+lists. Counters are not tappable; PR list rows stay tappable. The mentions counter does not alter the bell (unread) count. If the GitHub login lacks the read scope to list the viewer's teams, the To review counter says "unavailable" instead of 0.
 
 - **Camera widget: control this computer from its screen** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), thanks @rminzao): a Camera widget showing this computer's screen gets a **control** option, off by default. With it on, in the phone app's enlarged view (not the browser panel), the phone's touches move and click the mouse, and it can type, paste and scroll, on Windows. Live video replaces the pictures where the phone can decode it. Over Wi-Fi it works only when the screen may be shown there, and a clipboard copy a password manager marks as private is never read.
 
@@ -94,6 +93,7 @@
 - **Settings › Pages: a widget that fits only upright goes there (#1939)**: in the Upright editor of a page with its own upright layout, a widget with room upright but none in landscape was refused with "No free space". It is now added to Upright only, left off landscape (the landscape editor lists it to place later), and a message says so; a copy of it stays upright-only. Translated into all 25 languages. Thanks @Wesleycoo007 for the report.
 - **Settings › Pages: sub pages in one group (#1818)**: sub pages are listed under a **Sub pages** heading that folds; up to three start open, and the choice is remembered. Each sub page row shows the keys that open it, or a warning when no key does. Translated into all 25 languages. Thanks @jvnvn.
 - **Now playing: reorder the phone's media players (#1794)**: the bar of the phone's media players can be put in your own order by dragging, with a Reset order button; the order is kept on the panel and nothing is sent to the computer.
+- **Listen to PC audio on Linux: silence the computer speakers (#1727)**: a new option on the Now playing widget's Listen switch, off by default, that mutes the computer's speakers while the phone listens and restores them after. When the capture tools (`pactl`, `parec`) are missing, Listen answers with a clear error and leaves the speakers alone.
 - **Device batteries: Logitech wireless mice, keyboards and headsets (#1707)**: on Windows, a Logitech device that speaks HID++ 2.0, behind its receiver or on its cable, shows its battery level and charging state on the Device batteries widget. Off by default (Settings › General › Device batteries › Read Logitech device batteries); only the battery is asked for, nothing is changed on the device, and G HUB keeps working. A device that reports only a voltage (the G502 LIGHTSPEED) gets a percentage from the usual Li-ion curve. Translated into all 25 languages. Thanks @GooDAnDReaDY.
 - **Linux: notifications show their picture (#1829)**: a mirrored notification shows a small picture in the toast and in the Notifications widget, the app's icon or the picture the notification names (`image-path`). With **Title only**, a notification's own picture (a sender's photo, for example) stays off the phone together with its text; the app's icon is still sent. The picture must be a small local PNG and is never saved on the phone. Thanks @sammyyakk.
 - **Linux: first-run shortcut keys only for installed programs (#1898)**: on a first run the default settings leave out the starter keys whose program is not installed, so the Calculator, Settings and System Monitor keys no longer appear and do nothing on desktops other than GNOME or Debian-based ones. Links, `xdg-open` and the built-in keys are always kept, and an existing install is not changed. An interrupted first run no longer leaves an empty settings file behind (#1911). Thanks @sammyyakk.
@@ -3048,6 +3048,7 @@ recorded proof.
 - Preserve the original look for existing layouts, keep explicit zero/false values, bound imported settings and
   retain device safe areas. Page sharing and duplication preserve appearance.
 
+
 ## 0.8.0 — 2026-11-10
 
 - Add 58 Control Deck widget types and six templates, bringing the catalog to 113 widgets and 30 templates.
@@ -3063,6 +3064,7 @@ recorded proof.
   accounts and hardware require setup; Windows native features do not imply Linux/macOS parity.
 - Add desktop binding/profile setup, dependency feedback and ID-only phone control requests. Prevent an ambiguous
   submitted control POST from being automatically retried over Wi-Fi.
+
 
 ## 0.7.3 — 2026-11-10
 

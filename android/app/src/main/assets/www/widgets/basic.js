@@ -2082,10 +2082,10 @@ W.github = {
         
         // notifications get up to half the rows, and only rows the two pull request lists (one row each at least) leave
         // over: a short widget shows no notification rows rather than clipping its pull requests
-        // For counters+lists layout with counters shown, adjust available height
+        // When the counter row is shown (any layout that also shows the lists), its height comes off the lists
         const counterRowHeight = counterRow.offsetHeight || 25;
-        const isCountersPlusListsWithCounters = effectiveLayout === 'counters+lists' && hasCounters && counterRow.style.display !== 'none';
-        const listAvailableHeight = isCountersPlusListsWithCounters ? box.clientHeight - counterRowHeight - 40 : null;
+        const countersShownAboveLists = hasCounters && effectiveLayout !== 'counters';
+        const listAvailableHeight = countersShownAboveLists ? box.clientHeight - counterRowHeight - 40 : null;
         
         const withNotes = listAvailableHeight !== null ? Math.floor(listAvailableHeight / 25) : Math.floor((box.clientHeight - 118) / 25);
         const nNotes = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotes / 2), withNotes - 2)) : 0;
