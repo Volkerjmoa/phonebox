@@ -1,6 +1,7 @@
 // WasapiLoopbackCapture is marked obsolete in NAudio 3 in favour of a builder, but system-wide loopback of the
 // default output device is exactly what it does, with the simplest lifecycle.
 #pragma warning disable CS0618
+using System.Text.RegularExpressions;
 #if WINDOWS
 using NAudio.CoreAudioApi;
 using NAudio.Wave;
@@ -42,7 +43,10 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     public int[]? Frame() => _frame;
 
     public bool Shown() => config.Get().Widgets(enabledPagesOnly: true)
-        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true));
+        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true && !IsWebAddress(w.Str("url"))));
+
+    // A Custom HTML widget with a web page address shows that page instead of its HTML and never gets the spectrum (pc.js httpUrl)
+    private static bool IsWebAddress(string? url) => url is not null && Regex.IsMatch(url.Trim(), @"^https?://\S+$", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The shown player's process ids (loudest first; empty while nothing plays), set at start-up from Now Playing. In

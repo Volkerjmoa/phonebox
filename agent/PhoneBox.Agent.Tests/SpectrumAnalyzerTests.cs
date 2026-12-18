@@ -188,6 +188,9 @@ public sealed class SpectrumAnalyzerTests : IDisposable
         using var enabledHtml = Analyzer("""[{"id":"h","type":"html","x":0,"y":0,"w":3,"h":2,"options":{"spectrum":true}}]""");
         Assert.True(enabledHtml.Shown());
 
+        using var webAddress = Analyzer("""[{"id":"h","type":"html","x":0,"y":0,"w":3,"h":2,"options":{"spectrum":true,"url":"https://example.com/viz"}}]""");
+        Assert.False(webAddress.Shown());
+
         using var enabledStackCard = Analyzer("""[{"id":"st","type":"stack","x":0,"y":0,"w":4,"h":4,"options":{"widgets":[{"id":"h","type":"html","options":{"spectrum":true}}]}}]""");
         Assert.True(enabledStackCard.Shown());
 
