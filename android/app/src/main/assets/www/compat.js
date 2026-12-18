@@ -4,7 +4,6 @@
 // Note 7 are stuck on (the system WebView cannot always be updated there). Without these the module throws on the
 // first call and the whole panel stays black. Loaded as a classic script before i18n.js and main.js.
 (function () {
-  window.__pbCompat = true; // the first deferred script reached the renderer
   // Element.replaceChildren — Chromium 86. Used all over the panel's render paths.
   var proto = window.Element && window.Element.prototype;
   if (proto && typeof proto.replaceChildren !== 'function') {

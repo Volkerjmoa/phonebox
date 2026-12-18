@@ -183,8 +183,16 @@
   // message is stale, so take it back instead of leaving a working panel reporting a failure for the rest of the session.
   // #1919: some Android WebViews read a script from the APK but never deliver it to the parser.
   // keepalive skips Chromium's code cache lookup. Only retry trusted, packaged files on this origin.
+  // A later deferred script or a module dependency can stall even after compat.js ran.
+  // Track execution via load events: resource timing alone only tells us which files arrived.
+  const executed = new WeakSet();
+  function loaded(e) {
+    if (e.target.tagName === 'SCRIPT') executed.add(e.target);
+  }
+  document.addEventListener('load', loaded, true);
+  document.addEventListener('DOMContentLoaded', () => document.removeEventListener('load', loaded, true), { once: true });
   async function recoverPanel() {
-    const sources = [...document.querySelectorAll('script[defer][src]')].map(el => el.getAttribute('src'));
+    const sources = [...document.querySelectorAll('script[defer][src]')].filter(el => !executed.has(el));
     const modules = new Map();
     async function read(name) {
       if (!/^(widgets\/)?[\w.-]+\.js$/.test(name)) throw new Error('Bad panel asset');
@@ -213,13 +221,14 @@
       node.remove();
     }
     await visit('main.js');
-    const classic = await Promise.all(sources.map(read));
-    if (window.__pbCompat || window.__pbUp) return; // the regular scripts won the race
+    const classic = await Promise.all(sources.map(el => read(el.getAttribute('src'))));
+    if (window.__pbUp || document.readyState !== 'interactive') return; // the regular scripts won the race
     window.stop();
     window.__pbRecovered = true;
     const imports = {};
     try {
-      for (const text of classic) inject(text);
+      // A deferred script can finish while its replacement is being fetched.
+      classic.forEach((text, i) => { if (!executed.has(sources[i])) inject(text); });
       for (const [name, text] of modules) {
         imports['panel:' + name] = URL.createObjectURL(new Blob([text], { type: 'text/javascript' }));
       }
@@ -235,7 +244,7 @@
     var now = Date.now();
     if (!document.hidden) bootSeen += now - bootLast; // time with the page hidden does not count against the cap
     bootLast = now;
-    if (!document.hidden && !window.__pbCompat && !triedRecovery && window.Android &&
+    if (!document.hidden && !triedRecovery && window.Android &&
         location.href === 'http://appassets.androidplatform.net/assets/www/index.html' &&
         document.readyState === 'interactive' && HTMLScriptElement.supports?.('importmap')) {
       triedRecovery = true;
