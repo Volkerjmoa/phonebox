@@ -655,6 +655,15 @@ timeline in Now playing) gets the words as a page, with a note that the lines ca
 moves the lines earlier (positive) or later when a song's timing is off.
 *Timing offset per player* does the same for one player only, one `Name=ms` per line, where the name is the one **Now playing** shows for that player (for example `Spotify=-200` or `Apple Music=1000`): a song from that player uses its own value instead of the general offset, so a player that needs a lead does not shift the others. Names are not case sensitive; a player with no line, or a line without a number, uses the general offset. Values are held to ±5000 ms, like the general offset.
 
+**Lyric style** is an optional look for the timed lines, off by default (the list as before): **Thread** (chat bubbles, the
+words typing themselves in), **Sing** (one big line, each word filling with light as it is sung), **Neon** (glowing tubes)
+and **Scroll** (the whole song gliding, the sung line in focus, the cover softly behind it). The cover's colours tint the
+look, the words light one after the other (LRCLIB times lines, not words, so the time of each word is an estimate from its
+length), and any script works, including right-to-left lines. The looks use system fonts and move a lot, so they need the
+phone's graphics chip: with **Reduced motion**, the **e-ink** theme, **Graphics: Safe**, or a phone with no hardware
+acceleration, the widget shows the list instead, whatever the option says. LRCLIB stays credited in the corner. Untimed lyrics
+and players with no position are a page, as before. The looks are adapted from [backlit](https://github.com/VedSoni-dev/backlit) (MIT).
+
 ## Layout editor & settings
 
 Double-click the tray icon on Windows (or open <http://127.0.0.1:8765>):
