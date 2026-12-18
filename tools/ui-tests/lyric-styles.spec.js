@@ -1,6 +1,8 @@
 // The Synced lyrics widget's Lyric styles (Thread, Sing, Poster, Flash, Neon, Vinyl, Scroll) against the web demo's made-up song. A style needs a graphics
 // chip and is never drawn with reduced motion, the e-ink theme or Graphics: Safe: those get the list, whatever the option says.
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
 
 async function showLyrics(page, options, { display = {}, hw = '1', safe = false } = {}) {
   await page.addInitScript(({ hw, safe }) => {
@@ -111,9 +113,68 @@ test('Flash shows one word at a time', async ({ page }) => {
 
 test('Vinyl turns while the song plays, and the label is the cover', async ({ page }) => {
   await showLyrics(page, { style: 'vinyl' });
-  const rec = page.locator('.w-lyrics .vy-rec');
-  await expect(rec).toHaveClass(/\bon\b/);
   await expect(page.locator('.w-lyrics .vy-label')).toBeVisible();
   const turning = await page.locator('.w-lyrics .vy-disc').evaluate((e) => getComputedStyle(e).animationPlayState);
   expect(turning).toBe('running');
 });
+
+test('no look takes its size from container units alone: a pixel size comes first, the container one only inside @supports', () => {
+  // Chromium before 105 takes in a `cqw` size that has var() in it and drops it when it is computed, so the type would be the
+  // widget's own: every such size needs a plain one before it (as the clock has).
+  const css = fs.readFileSync(path.join(__dirname, '..', '..', 'android', 'app', 'src', 'main', 'assets', 'www', 'style.css'), 'utf8');
+  let outside = '', depth = 0, i = 0;
+  // take out the @supports (font-size: 1cqh) blocks, with their braces
+  while (i < css.length) {
+    const at = css.indexOf('@supports (font-size: 1cqh)', i);
+    if (at < 0) { outside += css.slice(i); break; }
+    outside += css.slice(i, at);
+    let j = css.indexOf('{', at); depth = 1; j++;
+    while (j < css.length && depth) { if (css[j] === '{') depth++; else if (css[j] === '}') depth--; j++; }
+    i = j;
+  }
+  const bad = [];
+  for (const rule of outside.split('\n').filter((l) => /\.w-lyrics\.staged/.test(l))) {
+    for (const decl of rule.slice(rule.indexOf('{') + 1).split(';')) if (/[0-9]cq[a-z]+\b/.test(decl) && /var\(/.test(decl)) bad.push(decl.trim());
+  }
+  expect(bad).toEqual([]);
+});
+
+test('nothing is drawn while the app is idle, and it goes on when the app is back', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await expect(box).not.toHaveClass(/\brest\b/);
+  await page.evaluate(() => window.onAppPause(true));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
+  // the word that is filling waits where it is, and picks up from there when the app is back
+  const states = await page.evaluate(() => [...document.querySelectorAll('.w-lyrics .st .now')].map((e) => getComputedStyle(e).animationPlayState));
+  expect(states.length).toBeGreaterThan(0);
+  expect(states.every((x) => x === 'paused')).toBe(true);
+  // the stage is left alone: no word is lit and no line is drawn while nobody can see it
+  const changes = await page.evaluate(() => new Promise((resolve) => {
+    let n = 0;
+    const mo = new MutationObserver((list) => { n += list.length; });
+    mo.observe(document.querySelector('.w-lyrics .st'), { subtree: true, childList: true, attributes: true });
+    setTimeout(() => { mo.disconnect(); resolve(n); }, 1500);
+  }));
+  expect(changes).toBe(0);
+  await page.evaluate(() => window.onAppPause(false));
+  await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
+});
+
+test('a paused song stops the word that is filling, and it goes on from there when the song plays again', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  const state = () => page.evaluate(() => [...document.querySelectorAll('.w-lyrics .st .sw.now')].map((e) => getComputedStyle(e).animationPlayState));
+  await expect(box).not.toHaveClass(/\brest\b/);
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  // the position stands still too, so the same word is still the one that is filling
+  const word = await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '');
+  expect((await state()).every((x) => x === 'paused')).toBe(true);
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '')).toBe(word);
+  await page.evaluate(() => fetch('/agent/api/media/play', { method: 'POST' }));
+  await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
+  await expect.poll(state, { timeout: 4000 }).toContain('running');
+});
+

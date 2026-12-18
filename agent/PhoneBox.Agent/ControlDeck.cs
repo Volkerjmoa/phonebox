@@ -835,7 +835,7 @@ public sealed partial class ControlDeck : BackgroundService
         });
         try
         {
-            if (_native.ListenUnavailableReason() is { } unavailable)
+            if (await _native.ListenUnavailableReasonAsync(listening.Token) is { } unavailable)
             {
                 _log.LogWarning("listen to PC audio: {Msg}", unavailable);
                 response.StatusCode = 503;
@@ -844,16 +844,33 @@ public sealed partial class ControlDeck : BackgroundService
                 return;
             }
             if (silence) await _silenceRecovery.WaitAsync(listening.Token);
-            await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token) : null;
+            var acquired = default(IAsyncDisposable);
+            try { if (silence) acquired = await _silenceSink.AcquireAsync(listening.Token, _native.InvalidateListenTarget); }
+            // recovery inside a failed acquisition can restore the speakers and remove the virtual sink without a lease
+            finally { if (silence) _native.InvalidateListenTarget(); }
+            await using var silentLease = acquired;
             if (!StillWanted()) { response.StatusCode = 403; return; }
-            response.ContentType = "application/x-ndjson";
+            var sentAny = false;
             await foreach (var packet in _native.Listen(device, listening.Token).WithCancellation(listening.Token))
             {
                 if (!StillWanted()) break;
+                if (!sentAny)
+                {
+                    response.ContentType = "application/x-ndjson";
+                    sentAny = true;
+                }
                 // the listening token, not only the request's: a phone that stops reading must not keep the capture
                 // waiting on a blocked write once the opt-in is off
                 await response.WriteAsync(JsonSerializer.Serialize(packet, new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase }) + "\n", listening.Token);
                 await response.Body.FlushAsync(listening.Token);
+            }
+            if (!sentAny && !listening.IsCancellationRequested && !response.HasStarted)
+            {
+                var msg = "Listen to PC audio capture could not start.";
+                _log.LogWarning("listen to PC audio: {Msg}", msg);
+                response.StatusCode = 503;
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync(msg, listening.Token);
             }
         }
         catch (OperationCanceledException) when (listening.IsCancellationRequested && !ct.IsCancellationRequested) { } // turned off
@@ -862,6 +879,11 @@ public sealed partial class ControlDeck : BackgroundService
             // no fallback: another output would send sound the user did not choose
             _log.LogWarning("listen to PC audio: {Msg}", ex.Message);
             response.StatusCode = 503;
+            if (ex.ClientMessage is { } message && !listening.IsCancellationRequested)
+            {
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync(message, listening.Token);
+            }
         }
         finally
         {

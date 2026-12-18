@@ -1,4 +1,4 @@
-import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, scrollBehavior, seekMedia, t } from '../main.js';
+import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, idle, media, mediaPosMs, mediaRate, nightOn, pulseShown, scrollBehavior, seekMedia, t } from '../main.js';
 import { W } from '../registry.js';
 import { emptyHider } from './helpers.js';
 import { LOOKS, createStage, paintColours } from './lyric-styles.js';
@@ -39,9 +39,11 @@ export function hasGpu() {
  * motion (the looks are all movement). Otherwise the widget stays the list, whatever the option says.
  */
 export function stylesAllowed() {
-  // e-ink is read from the settings too: the page's own switch is thrown after the widgets are built
-  if (!hasGpu() || eInk || cfg?.display?.eInk === true || document.documentElement.classList.contains('safe-gfx')) return false;
-  try { return !matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return true; }
+  // the cheap checks first, so a page that will not draw a look never tests for the graphics chip. E-ink is read from the settings
+  // too: the page's own switch is thrown after the widgets are built
+  if (eInk || cfg?.display?.eInk === true || document.documentElement.classList.contains('safe-gfx')) return false;
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (_) { /* no matchMedia: nothing to respect */ }
+  return hasGpu();
 }
 
 /** Timed lyrics in LRC form ("[01:02.50] words") as [{ ms, text }] in time order; lines without a time are left out. */
@@ -273,11 +275,11 @@ W.lyrics = {
     const plainToo = o.plain !== false;
     // Lyric style: the whole song as a list (as it always was), or one line at a time, or a stack of bubbles, with the sung
     // line's words landing one by one. Only timed lyrics with a position take a style; others stay a list or a page.
-    const look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
+    let look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let lastPos = -1, posLostAt = 0, coverTimer = 0, songNow = '';
+    let destroyed = false, lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
@@ -324,6 +326,7 @@ W.lyrics = {
           art: () => cover.url, title: () => media?.title || '', artist: () => media?.artist || '',
           seek: (i) => seekLine(i), // does nothing while the player cannot be moved
         });
+        stage.setSeekable(canSeek());
         list.replaceChildren(stage.el);
         if (look === 'scroll') {
           // behind the words: the cover itself, dimmed and drifting slowly
@@ -384,6 +387,7 @@ W.lyrics = {
       if (on === seekable) return;
       seekable = on;
       box.classList.toggle('seekable', on);
+      if (stage) stage.setSeekable(on);
       // a line without words (a music gap) stays a tap target only: as a button it would have nothing to say
       for (const r of rows) {
         if (on && !r.classList.contains('gap')) { r.tabIndex = 0; r.setAttribute('role', 'button'); } else { r.removeAttribute('tabindex'); r.removeAttribute('role'); }
@@ -412,12 +416,12 @@ W.lyrics = {
       const mine = cover = { id, url: '', colours: null, state: 'wait', asked: true };
       coverTimer = setTimeout(() => settleCover(mine), 3500);
       fetch(`${API}/art?id=${encodeURIComponent(id)}`).then((r) => (r.ok ? r.blob() : null)).then((blob) => {
-        if (mine !== cover) return;
+        if (destroyed || mine !== cover) return;
         if (!blob) { settleCover(mine); return; }
         mine.url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
-          if (mine !== cover) return;
+          if (destroyed || mine !== cover) return;
           mine.colours = coverGlowColours(img); mine.state = 'ok';
           clearTimeout(coverTimer);
           paint();
@@ -444,6 +448,8 @@ W.lyrics = {
     // the player's position is an estimate that can wobble back a little: a line, once reached, is not given up for that
     const position = () => {
       let pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset) + STAGE_LEAD_MS;
+      // a seek, from here or from another widget, is a jump: the hold on the position (below) must not keep the old line
+      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; }
       if (media.playing && pos < lastPos && lastPos - pos < 1500) pos = lastPos;
       lastPos = pos;
       return pos;
@@ -452,10 +458,12 @@ W.lyrics = {
     const tick = () => {
       tickTimer = 0;
       if (!stage || !media || !box.isConnected) return;
-      // the pages sit side by side: one that is not the page on screen has layout, but lies outside the screen
-      const r = box.getBoundingClientRect();
-      const visible = box.getClientRects().length > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
-      if (!visible) { if (media.playing && !document.hidden) schedule(1000); return; } // on another page: nothing to draw
+      // Nothing is drawn while nothing can be seen, the way the panel's other pulses rest: the screen is off or the app is behind
+      // another (idle), the night screen is up, the widget is on another page (the pages sit side by side) or in a Smart Stack card that
+      // is not the one on top. Its endless animations stop too (the rest class), as does the word that is filling while the song is paused.
+      const seen = !idle() && !nightOn && pulseShown(box);
+      box.classList.toggle('rest', !seen || !media.playing);
+      if (!seen) { if (media.playing && !idle() && !nightOn) schedule(1000); return; } // looked at again in a second, or at the next update
       const pos = position();
       const at = lyricAt(lines, pos);
       let n = 0, fill = null, nextAt = lines[at + 1] ? lines[at + 1].ms : Infinity;
@@ -466,14 +474,16 @@ W.lyrics = {
           const start = l.ms + w.ws[n - 1].at * w.span;
           const end = n < w.ws.length ? l.ms + w.ws[n].at * w.span : l.ms + w.span;
           const dur = Math.max(150, Math.min(end, start + 1600) - start);
-          fill = { dur: Math.round(dur), el: Math.round(Math.max(0, Math.min(dur, pos - start))) };
+          // the fill runs on the wall clock, the lines on the song's: at twice the speed a word is sung in half the time
+          const rate = mediaRate(media);
+          fill = { dur: Math.round(dur / rate), el: Math.round(Math.max(0, Math.min(dur, pos - start)) / rate) };
         }
         if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
       }
-      stage.setPlaying(!!media.playing);
+      markSeekable();
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
-      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, nextAt - pos))); // wakes at the word, not a tick after it
+      if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
     };
     const onVisible = () => { if (!document.hidden && stage && !tickTimer) schedule(0); };
     document.addEventListener('visibilitychange', onVisible);
@@ -522,6 +532,8 @@ W.lyrics = {
     paint(); // nothing playing yet: the idle note until the first update brings a track
     return {
       update(kind) {
+        // a setting that came after the widget was built (Reduced motion, the e-ink theme, Graphics: Safe) takes the look away: the list
+        if (look !== 'list' && !stylesAllowed()) { look = 'list'; resetCover(); paint(); return; }
         const key = trackKey(media);
         if (key !== track) {
           // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
@@ -546,7 +558,7 @@ W.lyrics = {
         posLostAt = 0;
         if (kind === 'fast' || kind === 'state') follow();
       },
-      destroy() { if (tickTimer) clearTimeout(tickTimer); tickTimer = 0; clearTimeout(coverTimer); document.removeEventListener('visibilitychange', onVisible); if (cover.url) URL.revokeObjectURL(cover.url); },
+      destroy() { destroyed = true; if (tickTimer) clearTimeout(tickTimer); tickTimer = 0; document.removeEventListener('visibilitychange', onVisible); resetCover(); },
     };
   },
 };

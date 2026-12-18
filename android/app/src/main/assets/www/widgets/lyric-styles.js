@@ -47,7 +47,7 @@ export function createStage(look, env) {
   const { h, lines } = env;
   const root = h('div', `st st-${look} ${env.center ? 'center' : 'left'}`);
   root.setAttribute('aria-live', 'polite');
-  let spans = [], index = -2, sung = 0, fill = null, extra = null, playing = false;
+  let spans = [], index = -2, sung = 0, fill = null, extra = null, seekable = false;
   const shell = {}; // what a style keeps from one line to the next, so its list keeps gliding
 
   const dots = () => h('span', 'ly-dots', h('i'), h('i'), h('i'));
@@ -73,6 +73,15 @@ export function createStage(look, env) {
     return frag;
   };
 
+  /** A line is a button while the player can be moved (the widget says when), as the list's lines are. */
+  const markSeekable = () => {
+    const S = shell.scroll;
+    if (!S) return;
+    S.lis.forEach((li, i) => {
+      if (seekable && env.seek && lines[i].text) { li.tabIndex = 0; li.setAttribute('role', 'button'); } else { li.removeAttribute('tabindex'); li.removeAttribute('role'); }
+    });
+  };
+
   const BUILD = {
     // ---- Thread: a conversation, one bubble a line, the words typing themselves in
     thread() {
@@ -96,8 +105,6 @@ export function createStage(look, env) {
         const tail = nx === undefined || side(nx) !== s2;
         let row = T.rows.get(i);
         if (!row) { row = h('div', 'th-row', h('div', 'th-in', h('div', 'th-b'))); T.rows.set(i, row); }
-        // the newest row goes last; one already there stays where it is (taking a row out and putting it back would play its entrance again)
-        if (row.parentNode !== T.list) T.list.append(row);
         row.className = 'th-row' + (s2 === 'r' ? ' r' : '');
         row.dataset.age = String(Math.min(age, 6));
         const b = row.firstChild.firstChild;
@@ -106,6 +113,14 @@ export function createStage(look, env) {
         if (live && !b.dataset.live) { b.replaceChildren(words(groupsOf(i), 'tw')); b.dataset.live = '1'; }
         else if (!live && (b.dataset.live || !b.firstChild)) { delete b.dataset.live; b.replaceChildren(...(l.text ? [l.text] : [dots()])); }
       });
+      // in lyric order: a row still there stays where it is (moving one would play its entrance again), a new one goes before the
+      // row that follows it, so after a seek back the sung line is still the last bubble
+      let after = null;
+      for (let k = shown.length - 1; k >= 0; k--) {
+        const row = T.rows.get(shown[k]);
+        if (row.parentNode !== T.list || row.nextSibling !== after) T.list.insertBefore(row, after);
+        after = row;
+      }
       return T.root;
     },
     // ---- Sing: one big line, each word filling with light as it is sung
@@ -233,7 +248,6 @@ export function createStage(look, env) {
       const cw = h('p', 'vy-cur');
       if (index < 0) cw.append(h('span', 'vw past', env.title())); else if (cur && cur.text) cw.append(words(groupsOf(index), 'vw')); else cw.append(dots());
       V.wordsEl.replaceChildren(h('p', 'vy-prev', prev ? prev.text : ''), cw, h('p', 'vy-next', index < 0 ? env.artist() : next ? next.text : ''));
-      V.rec.classList.toggle('on', playing); // it turns while the song plays (setPlaying)
       return V.root;
     },
     // ---- Scroll: the whole song, gliding so the line being sung sits in focus
@@ -245,20 +259,25 @@ export function createStage(look, env) {
         const lis = lines.map((l, i) => {
           const li = h('li', 'sc-l' + (l.text ? '' : ' gap'));
           if (!l.text) li.append(dots()); else li.append(l.text);
-          if (env.seek && l.text) li.addEventListener('click', () => env.seek(i));
+          if (env.seek && l.text) {
+            li.addEventListener('click', () => env.seek(i));
+            li.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); env.seek(i); } });
+          }
           ol.append(li);
           return li;
         });
         shell.scroll = { ol, head, lis, live: -1, root: h('div', 'sc', ol) };
+        markSeekable();
       }
       const S = shell.scroll;
       S.head.className = 'sc-l head' + (index < 0 ? ' on' : '');
       S.head.style.setProperty('--d', String(Math.min(6, index + 1)));
       S.lis.forEach((li, i) => {
         const on = i === index;
-        li.className = 'sc-l' + (on ? ' on' : '') + (lines[i].text ? '' : ' gap');
+        li.className = 'sc-l' + (on ? ' on' : '') + (lines[i].text ? '' : ' gap') + (Math.abs(i - index) > 3 ? ' far' : '');
         li.style.setProperty('--d', String(Math.min(6, Math.abs(i - index))));
-        if (lines[i].text && on !== (S.live === i)) {
+        // the sung line is made again whenever the stage is built again (a tap on it, say): build() has cleared the word records
+        if (lines[i].text && (on || S.live === i)) {
           if (on) li.replaceChildren(words(groupsOf(i), 'cw')); else li.replaceChildren(lines[i].text);
         }
       });
@@ -280,7 +299,8 @@ export function createStage(look, env) {
       // (those and the Indic scripts, Thai, Khmer, Myanmar) gets looser type: no tight spacing or line height, no capitals
       const sc = (i >= 0 && env.scriptOf && env.scriptOf(i)) || {};
       root.classList.toggle('cx', !!sc.complex);
-      if (sc.rtl) root.setAttribute('dir', 'rtl'); else root.removeAttribute('dir');
+      // set both ways: an English line in a right-to-left interface must not inherit the interface's direction (the title card, with no line, does)
+      if (i < 0) root.removeAttribute('dir'); else root.setAttribute('dir', sc.rtl ? 'rtl' : 'ltr');
       const el = BUILD[look]();
       if (root.firstChild !== el) root.replaceChildren(el); // the same element is not taken out and put back: its animations would start again
       // sizes that need the layout are worked out once it is attached
@@ -296,11 +316,11 @@ export function createStage(look, env) {
         s.el.className = `${s.cls} ${st}`;
       }
     },
-    /** The song plays or is paused: Vinyl turns or rests (a class on the record; the turning itself is a CSS animation). */
-    setPlaying(on) {
-      if (on === playing) return;
-      playing = on;
-      if (shell.vinyl) shell.vinyl.rec.classList.toggle('on', on);
+    /** The player can be moved, or cannot (any more): Scroll's lines are buttons, or not. */
+    setSeekable(on) {
+      if (on === seekable) return;
+      seekable = on;
+      markSeekable();
     },
     /** The box changed size: Poster sets its rows again, Scroll finds its line again. */
     resize() { if (extra) extra(); },
