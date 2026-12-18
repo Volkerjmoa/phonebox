@@ -117,6 +117,11 @@ kept on the phone and survives a reload of the panel.
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
+On Windows, choose **Computer battery (Windows)** in a **Metric tile**, **Gauge** or **Chart** to see the computer's
+charge percentage, charging or power status, and time remaining when Windows reports it. Without a battery reading,
+the metric is empty. The agent reads it locally, once a second, only while an enabled page shows the metric. This is separate from the
+phone's **Battery care** and the **Device batteries** widget.
+
 | Category | Widgets |
 |---|---|
 | **Time** | Clock (with status line and weather) · Analog clock (any time zone) · **Word clock** · World clocks · Calendar · **Next up** · Time progress (day / week / month / year) · Countdown · **Prayer times** (offline daily Islamic prayer times with live countdown) · Pomodoro · **Focus history** · Quick timer · Stopwatch · **Next alarm** (the phone's next alarm, the one in the status bar, with a countdown; tap to open it in the app that set it; phone app only) |
