@@ -552,7 +552,9 @@ W.lyrics = {
         if (key !== track) {
           // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
           if (look !== 'list' && key && track && songKey(media) === songNow && sameRecording(media) && result?.status === 'ok') {
-            track = key; songAlbum = media.album || songAlbum; songDur = Number(media.durMs) || songDur; loadCover(); follow(); return;
+            track = key; songAlbum = songAlbum || media.album || ''; songDur = songDur || Number(media.durMs) || 0; loadCover();
+            if (timedShown !== true && hasPosition()) paint(); else follow(); // a position that came late turns the page into the timed look at once; one that is lost keeps the look
+            return;
           }
           track = key; songNow = songKey(media); songAlbum = media?.album || ''; songDur = Number(media?.durMs) || 0;
           resetCover();
