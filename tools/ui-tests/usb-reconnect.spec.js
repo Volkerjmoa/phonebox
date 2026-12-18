@@ -35,3 +35,8 @@ test('the switch and its explanation follow the page language', async ({ page })
   await expect(page.locator('#usbReconnectLabel')).toHaveText("Reconnecter le téléphone au démarrage de l'ordinateur");
   await expect(page.locator('[data-i18n="s.conn.usbReconnectHint"]')).toContainText('chargeur mural');
 });
+
+test('the explanation says it was tried on one phone only', async ({ page }) => {
+  await open(page);
+  await expect(page.locator('[data-i18n="s.conn.usbReconnectHint"]')).toContainText('Tried on one phone so far (Pixel 6).');
+});
