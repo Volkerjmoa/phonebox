@@ -19,6 +19,7 @@ SELF=$DIR/phonebox-usb.sh # the agent deletes it to stop this script: gone means
 LOG=$DIR/phonebox-usb.log
 PIDFILE=$DIR/phonebox-usb.pid
 HELD=$DIR/phonebox-usb.held # there while this script holds Android's own wake lock (below), with the boot it was taken in
+SWAP=$DIR/phonebox-usb.swap # there while the port has the other role from a swap, with the boot: see swap_on below
 MAX=15   # replugs for one start of the computer, about 5 minutes
 BRIEF=12 # seconds: a port that answered for this long is a computer
 
@@ -41,22 +42,31 @@ role() { dumpsys usb 2>/dev/null | sed -n 's/^ *power_role=//p' | head -n 1; }
 # Android turns an app's lock off while the app sits idle in the background ("DISABLED" in dumpsys power), and an app
 # from before that receiver does not answer: then "cmd power set-wakelock", which some Android versions have (Android
 # 17 does, older ones may not). That one is shared by every adb shell and stays until it is let go, even past the end
-# of a script that was killed outright, so the script notes it in $HELD and only a lock noted there is let go. With
-# neither the script still works, but a phone that sleeps meanwhile may only find the computer once it wakes.
+# of a script that was killed outright, so the script notes it in $HELD and only a lock noted there is let go. One that
+# another adb shell already holds is used as it is ("shared"): neither noted nor let go, or this would end that one's
+# lock. With none the script still works, but a phone that sleeps meanwhile may only find the computer once it wakes.
 WAKE="am broadcast -f 32 -a net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold"
 want=0  # 1: deciding or trying, the processor should stay on
-lock=   # who holds it: app, cmd, none (nobody could), empty (not asked)
+lock=   # who holds it: app, cmd, shared (another adb shell), none (nobody could), empty (not asked)
 asked=0
 hold() {
   want=1
   case $lock in
     cmd) return ;;
-    app | none) if [ $(($(seconds) - asked)) -lt 30 ]; then return; fi ;;
+    app | shared | none) if [ $(($(seconds) - asked)) -lt 30 ]; then return; fi ;;
   esac
   asked=$(seconds)
   answered=0
   case "$($WAKE true 2>/dev/null)" in *"result=1"*) answered=1 ;; esac
   if [ $answered = 1 ] && ! dumpsys power 2>/dev/null | grep -q "'PhoneBox:usb-reconnect'.* DISABLED"; then lock=app; return; fi
+  # asked again every 30 seconds while shared: the other shell may let go of it meanwhile
+  case "$(cmd power set-wakelock list 2>/dev/null)" in
+    *"held=true"*)
+      if [ $answered = 1 ]; then $WAKE false >/dev/null 2>&1; fi
+      lock=shared
+      return
+      ;;
+  esac
   case "$(cmd power set-wakelock acquire PARTIAL_WAKE_LOCK 2>/dev/null)" in
     *"held=true"*)
       cat "$BOOT" > "$HELD" 2>/dev/null || : > "$HELD"
@@ -86,6 +96,11 @@ forget() {
 }
 
 swapped=0 # 1: this script asked the port for the other role and has not seen it come back yet
+# $SWAP outlives the script that swapped: a newer script that replaces it, or the agent that stops it, asks the role back
+# when Android still kept it at the end, or the phone would power the computer until the cable is pulled. Only one from
+# this boot counts: a restart of the phone gives the port its own role again.
+swap_on() { swapped=1; cat "$BOOT" > "$SWAP" 2>/dev/null || : > "$SWAP"; }
+swap_off() { swapped=0; asks=0; rm -f "$SWAP"; }
 asks=0    # times it asked for it back
 # A laptop can take the role: the phone then powers it and runs its battery down. Android may refuse to give it back,
 # so it is asked for again each round, with the processor kept on, until the port has it. True while it is away. A
@@ -94,8 +109,7 @@ away() {
   if [ $swapped = 0 ]; then return 1; fi
   if [ "$(role)" != source ]; then
     if [ $asks -gt 1 ]; then log "the port has its role back after $asks asks"; fi
-    swapped=0
-    asks=0
+    swap_off
     return 1
   fi
   hold
@@ -104,8 +118,9 @@ away() {
   if [ $asks = 2 ]; then log "Android kept the other role: asking for it back until it gives it"; fi
   return 0
 }
-# Stopped (the agent, or a newer script): the port gets its role back, asked for a few seconds, and the lock goes.
-# Deleted by the agent: no log or process id stays behind either.
+# Stopped (the agent, or a newer script): the port gets its role back, asked for a few seconds, and the lock goes. Still
+# refused then: $SWAP stays, for the newer script or the agent to ask again. Deleted by the agent: no log or process id
+# stays behind either.
 quit() {
   if [ $swapped = 1 ]; then
     dumpsys usb set-port-roles "$port" sink device >/dev/null 2>&1
@@ -115,7 +130,7 @@ quit() {
       dumpsys usb set-port-roles "$port" sink device >/dev/null 2>&1
       n=$((n + 1))
     done
-    if [ "$(role)" = source ]; then log "stopped while the port still has the other role"; fi
+    if [ "$(role)" = source ]; then log "stopped while the port still has the other role"; else swap_off; fi
   fi
   release
   if [ ! -f "$SELF" ]; then rm -f "$PIDFILE" "$LOG"; fi
@@ -123,7 +138,7 @@ quit() {
 }
 
 replug() {
-  swapped=1
+  swap_on # before the ask: a script killed right after it still leaves the note
   dumpsys usb set-port-roles "$port" source host >/dev/null 2>&1
   sleep 4
   n=0
@@ -137,7 +152,7 @@ replug() {
     if [ $want = 1 ]; then hold; fi
     sleep 2
   done
-  if [ "$(role)" != source ]; then swapped=0; fi
+  if [ "$(role)" != source ]; then swap_off; fi
   sleep 7 # powered again: without a computer it takes 5 seconds to look like a charger
 }
 
@@ -153,6 +168,14 @@ trap quit TERM INT
 port=$(dumpsys usb 2>/dev/null | sed -n '/usb_ports=/,$s/^ *id=\([A-Za-z0-9_-]*\)$/\1/p' | head -n 1)
 if [ -z "$port" ]; then log "no USB-C port that can change its role"; rm -f "$PIDFILE"; exit 0; fi
 log "started on $port, pid $$, version $1"
+if [ -f "$SWAP" ]; then # left by the script this one replaced, after the wait above: it has ended
+  if [ "x$(cat "$SWAP")" = "x$(cat "$BOOT" 2>/dev/null)" ]; then
+    swapped=1 # asked back by away() in the first round
+    log "the script before left the port with the other role: asking for it back"
+  else
+    rm -f "$SWAP"
+  fi
+fi
 
 last=    # the state of the round before; empty when it says nothing about this one
 since=0  # when the port began to look like a computer
