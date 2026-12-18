@@ -41,7 +41,7 @@ export function paintColours(box, colours) {
 /**
  * One style's stage. env: { h, lines, wordsOf(i) -> [{ t, text, glue }], colours(), art(), title(), artist(), seek(i) | null,
  * scriptOf(i) -> { rtl, complex }, center }. Returns { el, build(index, sung, fill), setSung(sung, fill), resize(), destroy() }:
- * build() draws the sung line (a new line animates in), setSung() only moves the words' past / now / next marks.
+ * build() draws the sung line (a new line animates in), setSung() only moves the words' past / now / next marks (again = true: the word being sung fills from a new place).
  */
 export function createStage(look, env) {
   const { h, lines } = env;
@@ -306,13 +306,14 @@ export function createStage(look, env) {
       // sizes that need the layout are worked out once it is attached
       if (extra) requestAnimationFrame(() => { if (root.isConnected && extra) extra(); });
     },
-    setSung(n, f) {
-      if (n === sung) return;
+    setSung(n, f, again) {
+      if (n === sung && !again) return;
       sung = n; fill = f || null;
       if (look === 'flash') { this.build(index, n, f); return; } // one word at a time: a new word is a new drawing
       for (const s of spans) {
         const st = stOf(s.g);
         if (st === 'now') markNow(s.el); // the vars first, then the class that starts the animation
+        if (again && st === 'now') { s.el.className = s.cls; void s.el.offsetWidth; } // the same word again: its fill starts over from where it should be
         s.el.className = `${s.cls} ${st}`;
       }
     },

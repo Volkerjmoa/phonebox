@@ -7,6 +7,7 @@ import { LOOKS, createStage, paintColours } from './lyric-styles.js';
 
 // a look is drawn this far ahead of the clock: the frame that shows a word comes a moment after the one that decides on it
 const STAGE_LEAD_MS = 120;
+const FILL_DRIFT_MS = 350; // the word that is filling is started again when the song's place is this far from where its fill has got to
 const FALLBACK_COLOURS = ['#ff2fb3', '#8f3dff', '#ff5a7a']; // a song with no cover, or one that cannot be read
 
 let gpu = null;
@@ -278,7 +279,7 @@ W.lyrics = {
     let look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
-    let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
+    let stage = null, stageAt = -2, stageN = 0, stageFill = null, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
     let destroyed = false, lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
@@ -296,7 +297,7 @@ W.lyrics = {
     };
     const paintWords = () => {
       rows = []; shown = -2; timedShown = null; seekable = null;
-      stage = null; stageAt = -2; stageN = 0; sizeW = 0; sizeH = 0; lastPos = -1;
+      stage = null; stageAt = -2; stageN = 0; stageFill = null; sizeW = 0; sizeH = 0; lastPos = -1;
       if (tickTimer) { clearTimeout(tickTimer); tickTimer = 0; }
       box.classList.remove('timed', 'plain', 'staged', ...LOOKS.map((l) => 'lk-' + l));
       if (haze) { haze.remove(); haze = null; }
@@ -481,8 +482,16 @@ W.lyrics = {
         if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
       }
       markSeekable();
+      // the fill runs by itself once started: a seek or a change of speed inside the word that is filling has to start it again
+      const now = performance.now();
+      const moved = !!(fill && stageFill && (fill.dur !== stageFill.dur
+        || Math.abs(fill.el - (stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS));
+      let started = true;
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
+      else if (moved) stage.setSung(n, fill, true);
+      else started = !stageFill;
+      if (!fill) stageFill = null; else if (started) stageFill = { ...fill, t: now, playing: !!media.playing };
       if (media.playing && !document.hidden) schedule(Math.max(4, Math.min(120, (nextAt - pos) / mediaRate(media)))); // wakes at the word, not a tick after it
     };
     const onVisible = () => { if (!document.hidden && stage && !tickTimer) schedule(0); };
