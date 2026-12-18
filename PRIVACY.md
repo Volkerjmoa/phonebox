@@ -576,7 +576,15 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   over USB only, unless **Also to a phone over Wi-Fi** is on too (a phone on Android's Wireless debugging and an
   iPhone's cable link count as Wi-Fi here). Turning the switch off stops it at once; otherwise it stops about 10 seconds
   after the widget last asked for a picture. No sound is captured, nothing is recorded or kept, and no connection
-  leaves this computer for it.
+  leaves this computer for it. With the widget's **Control this computer** option on, the enlarged screen is sent as
+  H.264 video instead (ffmpeg's ddagrab or gdigrab and the first H.264 encoder that works: NVIDIA, AMD, Windows' own or
+  libx264), under the same switches (Wi-Fi included: with the screen on USB only, a phone on Wi-Fi can neither see nor
+  control it); taps, the joystick, scrolling and keys move this computer's mouse and keyboard like the Trackpad
+  widget. **Clipboard** reads or sets text only when you tap one of its two buttons: the phone's copied text is pasted
+  on this computer, or this computer's is copied to the phone (100,000 characters at most), and neither is kept or
+  logged. Text a password manager marks as private on this computer is never copied to the phone, and the phone's text
+  is put on this computer's clipboard marked the same way, so clipboard history keeps neither. While the video plays,
+  the Android app holds Android's low-latency Wi-Fi mode, and lets it go when the picture closes.
 - **A browser tab in a Camera widget** (any system, Chrome or Edge): under the same switches as the screen above, and
   only once a browser tab is added in **Settings › General › Cameras** and you pick a tab in the browser's own sharing
   prompt on the **Share a tab** page. While that page stays open and an enabled page shows a Camera widget for it, the

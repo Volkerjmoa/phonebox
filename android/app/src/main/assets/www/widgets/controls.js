@@ -1,5 +1,6 @@
 import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
+import { trackpadLink } from './trackpad-link.js';
 
 let cached = null, at = 0, epoch = 0, pending = null, cachedLevels = false, pendingLevels = false;
 // the widget types that draw level meters (the agent checks the same list against the enabled pages)
@@ -1537,38 +1538,9 @@ W.trackpad = {
       return { update() {}, destroy() {} };
     }
 
-    let ws = null, destroyed = false, reconnectTimer = null;
-    function getWsUrl() {
-      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
-      if (location.host && !location.host.includes('androidplatform.net')) return `${proto}//${location.host}/api/trackpad`;
-      return 'ws://127.0.0.1:8765/api/trackpad';
-    }
-    function connectWs() {
-      if (destroyed || (bridge && typeof bridge.trackpad === 'function')) return;
-      try {
-        ws = new WebSocket(getWsUrl());
-        ws.onclose = () => { if (!destroyed) reconnectTimer = setTimeout(connectWs, 2000); };
-        ws.onerror = () => { try { ws.close(); } catch (_) {} };
-      } catch (_) {
-        if (!destroyed) reconnectTimer = setTimeout(connectWs, 2000);
-      }
-    }
-    connectWs();
-
-    function send(msg) {
-      if (ws && ws.readyState === WebSocket.OPEN) {
-        ws.send(JSON.stringify(msg));
-      } else if (bridge && typeof bridge.trackpad === 'function') {
-        bridge.trackpad(msg.type || '', msg.dx || 0, msg.dy || 0, msg.delta ?? msg.dy ?? 0);
-      } else {
-        fetch('/api/trackpad', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(msg),
-          cache: 'no-store'
-        }).catch(() => {});
-      }
-    }
+    let destroyed = false;
+    const link = trackpadLink();
+    const send = (msg) => link.send(msg);
 
     // Windows Precision Touchpad ballistics curve: 3.5x base gain with controlled +1.6x dynamic flick boost
     function getGain(v) {
@@ -2070,12 +2042,11 @@ W.trackpad = {
         clearPendingInitMove();
         cancelInertia();
         sequenceCancelled = false;
-        if (reconnectTimer) clearTimeout(reconnectTimer);
         if (holdTimer) clearTimeout(holdTimer);
         if (pendingTapTimer) { clearTimeout(pendingTapTimer); pendingTapTimer = null; }
         clearTimeout(gestureQuietTimer);
         if (isDragging) { send({ type: 'mouseup' }); isDragging = false; }
-        if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+        link.close();
         activePointers.clear();
       }
     };

@@ -273,8 +273,8 @@ public sealed class AgentConfig
             }),
         }),
         // cameras: only how often the Camera widget may ask for a picture, and whether it shows this computer's screen (the
-        // panel then marks it); the addresses and names stay on this computer
-        cameras = Cameras.Sources.Select(c => new { c.Id, c.Fps, screen = CameraFeeds.ShowsComputer(c.Kind) }),
+        // panel then marks it) and is the desktop itself (its displays, its mouse); addresses and names stay on this computer
+        cameras = Cameras.Sources.Select(c => new { c.Id, c.Fps, screen = CameraFeeds.ShowsComputer(c.Kind), desktop = c.Kind == CameraFeeds.DesktopKind }),
         shortcuts = Shortcuts.Select(s =>
         {
             var pic = shortcutIcon?.Invoke(s);
