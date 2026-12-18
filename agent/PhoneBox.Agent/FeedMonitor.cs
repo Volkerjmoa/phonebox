@@ -487,6 +487,7 @@ internal static partial class FeedParser
         if (string.IsNullOrWhiteSpace(s)) return 0;
         s = s.Trim();
         if (s.Length > 64) return 0; // no real date is longer; keeps the patterns below cheap
+        if (s.Any(c => c > '9' && char.IsDigit(c))) return 0; // arabic-indic and such, int.Parse takes only 0-9
         var m = Rfc822().Match(s);
         if (m.Success)
         {

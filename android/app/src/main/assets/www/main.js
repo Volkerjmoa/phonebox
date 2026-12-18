@@ -192,7 +192,7 @@ export let pushVersion = null;
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
-export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [] };
+export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [] };
 export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
@@ -234,7 +234,9 @@ export async function api(path, method = 'GET', timeout = 2500) {
   try {
     const work = (async () => {
       // the app's bridge waits as long as this call does (X-PhoneBox-Timeout), not its own 4 s (#720)
-      const r = await fetch(API + path, { method, signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
+      // The same stalled code cache lookup affects fetch. Never extend the lifetime of a control action.
+      const r = await fetch(API + path, { method, keepalive: !!window.__pbRecovered && method === 'GET',
+        signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
       if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
       const ct = r.headers.get('content-type') || '';
       // Awaited on purpose: the timer is cleared in finally, so returning the promise unawaited let a response that
@@ -985,6 +987,15 @@ export const METRICS = {
     sub: (s) => (s.pc?.cpuTemp == null ? tp('needs LibreHardwareMonitor') : shortCpu(s.pc?.cpuName)) },
   cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: () => Math.max(...hist.cpupower, 50), val: (s) => s.pc?.cpuPower,
     sub: (s) => (s.pc?.cpuPower != null ? shortCpu(s.pc?.cpuName) : s.os === 'windows' ? tp('needs LibreHardwareMonitor') : tp('No power data')) },
+  pcbattery: { label: 'Computer battery', name: 'Computer battery', color: '--ram', highIsGood: true,
+    unit: (s) => s.pc?.battery?.percent == null ? '' : '%', max: () => 100, val: (s) => s.pc?.battery?.percent,
+    sub: (s) => {
+      const b = s.pc?.battery;
+      if (b?.percent == null) return t('w.pcBattery.empty');
+      const status = b.status === 'charging' ? t('w.pcBattery.charging') : b.status === 'plugged' ? t('w.pcBattery.plugged')
+        : b.status === 'battery' ? t('w.pcBattery.onBattery') : '';
+      return [status, b.secondsRemaining == null ? '' : fmtDur(b.secondsRemaining * 1000)].filter(Boolean).join(' · ');
+    } },
 };
 
 export function metricText(m, s) {
@@ -1973,6 +1984,16 @@ function setAlbumArt(img) {
     showTint(css, work);
   }, 0);
 }
+/** The main colours of a loaded cover as #rrggbb, each lifted to a glowing lightness (the Synced lyrics styles); null when it cannot be read. */
+export function coverGlowColours(img) {
+  const colours = img ? albumPalette(img) : null;
+  if (!colours || !colours.length) return null;
+  const hex = ([L, a, b]) => '#' + oklabToLinear(L, a, b).map((v) => Math.round(toGamma(v) * 255).toString(16).padStart(2, '0')).join('');
+  return colours.map((k) => {
+    const c = chromaOf(k), hue = hueOf(k), glow = Math.min(0.2, Math.max(0.1, c * 1.4));
+    return c < 0.035 ? hex([0.92, 0, 0]) : hex([0.74, glow * Math.cos(hue), glow * Math.sin(hue)]); // greys become a warm white, not mud
+  });
+}
 /** The page on screen changed (or its settings did): its tint level, with the glow and the colours that go with it. */
 export function syncArtTint() {
   const was = artTint;
@@ -2029,11 +2050,14 @@ export const Q_STYLE = {
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
 };
 
-export function fmtReset(ts) {
+export function fmtReset(ts, dateOnly = false) {
   if (!ts) return '';
   const d = new Date(ts);
-  const hm = fmtHM(d);
-  const day = d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + hm;
+  const label = dateOnly
+    ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    : fmtHM(d);
+  const day = dateOnly || d.toDateString() === new Date().toDateString()
+    ? label : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + label;
   return `${day} · ${t('time.inDur', { dur: fmtDur(ts - Date.now()) })}`;
 }
 
@@ -2928,7 +2952,7 @@ export function buildLayout() {
   // Home Assistant address, which the dashboard widget reads once (of the address only the URL itself: the other
   // addresses to try, looked up again on the computer every few minutes, are read on each check), and the two
   // WorkBuddy switches that decide whether the sessions widget builds its light.
-  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
+  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.display?.pageEdgesCutout === true, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
   if (key === layoutKey) { repaintWidgets(theme); cardEditCheck(); return; }
   layoutKey = key;
   paintedTheme = theme;
@@ -2995,7 +3019,7 @@ export function buildLayout() {
       // the tick drives the slideshow: fetch the list, then a new picture every minute on this page only
       photoBg.set(p.id, { id: p.id, layer: imgs, front: 0, inflight: null, order: [], pos: 0, listAt: 0, nextAt: 0, every: 60_000, urls: new Set(), alive: true });
     }
-    PhoneBoxAppearance.page(sec, grid, pageAppearance);
+    PhoneBoxAppearance.page(sec, grid, pageAppearance, { cutoutEdges: cfg.display?.pageEdgesCutout === true });
     sec.dataset.id = p.id;
     pager.appendChild(sec);
   });
@@ -5277,6 +5301,7 @@ export function applyDisplay() {
   const fill = d.widgetFill ?? 100;
   document.body.style.setProperty('--global-tile-fill', String(Math.max(0, Math.min(100, fill)) / 100));
   document.body.classList.toggle('no-shadows', d.noShadows === true);
+  document.body.classList.toggle('page-edges-cutout', d.pageEdgesCutout === true);
   applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it
@@ -5524,6 +5549,7 @@ export function applyState(s, replayGen = null) {
       pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
+      if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent);
       // one series per drive, so a chart of any drive has its history whichever one a widget picks
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
@@ -5612,7 +5638,8 @@ export async function poll() {
 // (every page is mounted, side by side, and a stack keeps its other cards in place at opacity 0, so being in the page is not enough), and the
 // tick above is skipped when the panel is not visible or the night screen is up.
 const PULSING = '.sess.busy, .sess.shell, .sess.waiting, .obs-pill.on, .w-onair.on, .dc-mic.on, .radio-card.is-playing, .ls-dot.on, .cam-live.on';
-const pulseShown = (el) => { if (el.closest('.stack-item:not(.active)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+// a sub page that is closed (and the pages under one that is open) keeps its place at the pager's edge, only hidden
+export const pulseShown = (el) => { if (el.closest('.stack-item:not(.active), .page.sub-page:not(.sub-on), #pager.sub-open > .page:not(.sub-on)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
 let beatN = 0;
 export const E_INK_REFRESH_MS = 5000;
 export let eInk = false;
@@ -5735,4 +5762,7 @@ startCardEdit();
 window.__pbUp = true;
 // A slow module graph can still arrive after the watchdog spoke: with the boot warning left in place the panel would
 // report a failure while working normally.
-if (window.__pbClear) window.__pbClear('the panel did not finish booting');
+if (window.__pbClear) {
+  window.__pbClear('the panel did not finish booting');
+  window.__pbClear('Panel recovery:');
+}
