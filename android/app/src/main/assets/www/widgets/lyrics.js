@@ -485,7 +485,7 @@ W.lyrics = {
       // the fill runs by itself once started: a seek or a change of speed inside the word that is filling has to start it again
       const now = performance.now();
       const moved = !!(fill && stageFill && (fill.dur !== stageFill.dur
-        || Math.abs(fill.el - (stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS));
+        || Math.abs(fill.el - Math.min(stageFill.dur, stageFill.el + (stageFill.playing ? now - stageFill.t : 0))) > FILL_DRIFT_MS)); // a fill that is done stays done
       let started = true;
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
