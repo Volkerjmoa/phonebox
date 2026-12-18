@@ -600,6 +600,8 @@ public sealed class QuotaAccountTests : IDisposable
     [InlineData("cline", @".cline\data")]
     [InlineData("commandcode", "app-state.json")]
     [InlineData("commandcode", @"Command Code\app-state.json")]
+    [InlineData("cline", @"C:data")] // rooted on a drive, but relative to that drive's current folder
+    [InlineData("commandcode", @"\data\app-state.json")] // rooted, but on whichever drive is current
     public async Task ARelativePathGetsACardAndIsNeverRead(string provider, string path)
     {
         // not resolved against the agent's working directory: nothing is read and nothing is asked, whatever that folder holds
