@@ -236,3 +236,32 @@ test('a small seek inside the filling word starts its fill again too, even while
   await page.evaluate(async () => { const ms = 9150; (await import('/panel/main.js')).seekMedia(ms); await fetch('/agent/api/media/seek?ms=' + ms, { method: 'POST' }); });
   await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && Math.abs(r.el - (first.el + 150)) < 60; }, { timeout: 8000 }).toBe(true);
 });
+
+test('a live recording of the song is looked up again, an album that arrives late is not', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  await page.evaluate(() => {
+    window.__lookups = 0; window.__rec = null;
+    const original = window.fetch;
+    window.fetch = async (input, init) => {
+      const url = String(input.url || input);
+      if (url.includes('/api/lyrics')) window.__lookups++;
+      const res = await original(input, init);
+      if (!window.__rec || !/\/api\/state\b/.test(url)) return res;
+      const body = await res.clone().json();
+      if (body.media) Object.assign(body.media, window.__rec);
+      return new Response(JSON.stringify(body), { status: res.status, headers: { 'Content-Type': 'application/json' } });
+    };
+  });
+  const lookups = () => page.evaluate(() => window.__lookups);
+  await page.waitForTimeout(1500);
+  const base = await lookups();
+  // the same song, its album and length not known yet (they come later): nothing is looked up again, the lyrics stay
+  await page.evaluate(() => { window.__rec = { album: '', durMs: 0 }; });
+  await page.waitForTimeout(2500);
+  expect(await lookups()).toBe(base);
+  await expect(page.locator('.w-lyrics')).toHaveClass(/\bstaged\b/);
+  // an album and a length that differ from the ones the song had: another recording of it (live, say), with its own lyrics
+  await page.evaluate(() => { window.__rec = { album: 'Live at the Harbour', durMs: 301000 }; });
+  await expect.poll(lookups, { timeout: 8000 }).toBeGreaterThan(base);
+});
+
