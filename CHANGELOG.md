@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Camera widget: control this computer from its screen** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), thanks @rminzao): a Camera widget showing this computer's screen gets a **control** option, off by default. With it on, the phone's touches move and click the mouse, and it can type, paste and scroll, on Windows. Live video replaces the pictures where the phone can decode it. Over Wi-Fi it works only when the screen may be shown there, and a password manager's clipboard is never read.
+
 - **Settings: a plain read no longer returns IP camera addresses** ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): a camera's RTSP address usually holds its password, and `GET /api/settings` gave it to every local caller. Now only the settings page in your browser gets it, like the other keys; a script or add-on that saves the settings back without it keeps the stored address of the same camera.
 
 - **Custom HTML: Receive the audio spectrum** ([#917](https://github.com/ersinkoc/phonebox/issues/917), [#1992](https://github.com/ersinkoc/phonebox/pull/1992), thanks @mehmetnadir): a widget option, off by default. With it on, `phonebox.on('spectrum', fn)` gets the 48 band levels Spectrum bars draws, about 15 times a second and only while the widget is on screen, so a page can draw its own visualizer. Band levels only, never audio.
