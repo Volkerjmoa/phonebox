@@ -317,11 +317,20 @@ test('a fill that was frozen while the widget was out of sight goes on with the 
 
 test('Vinyl lights the word that is being sung as well as the ones before it, and the record stays round in a narrow widget', async ({ page }) => {
   await showLyrics(page, { style: 'vinyl' }, { size: { w: 4, h: 6 } });
-  const colour = (sel) => page.evaluate((s) => { const e = document.querySelector(s); return e && getComputedStyle(e).color; }, sel);
-  await expect(page.locator('.w-lyrics .st .vw.now')).toBeVisible();
-  expect(await colour('.w-lyrics .st .vw.now')).toBe('rgb(255, 255, 255)');
-  expect(await colour('.w-lyrics .st .vw.past')).toBe('rgb(255, 255, 255)');
-  expect(await colour('.w-lyrics .st .vw.next')).not.toBe('rgb(255, 255, 255)');
+  // the song stands still at a known word in the middle of the first line ("beneath": two words are sung, the rest to come)
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect(page.locator('.w-lyrics .st .vw.now')).toHaveText('beneath', { timeout: 8000 });
+  const colours = await page.evaluate(() => {
+    const of = (s) => [...document.querySelectorAll('.w-lyrics .st ' + s)].map((e) => getComputedStyle(e).color);
+    return { now: of('.vw.now'), past: of('.vw.past'), next: of('.vw.next') };
+  }); // one read, so a line change cannot come between them
+  const white = 'rgb(255, 255, 255)';
+  expect(colours.now).toEqual([white]);
+  expect(colours.past.length).toBeGreaterThan(0);
+  expect(colours.past.every((c) => c === white)).toBe(true);
+  expect(colours.next.length).toBeGreaterThan(0);
+  expect(colours.next.every((c) => c !== white)).toBe(true);
   await expect(page.locator('.w-lyrics .st')).toHaveClass(/\btall\b/); // the narrow widget stacks the record above the words
   const rec = await page.locator('.w-lyrics .vy-rec').boundingBox();
   expect(Math.abs(rec.width - rec.height)).toBeLessThan(1.5);
