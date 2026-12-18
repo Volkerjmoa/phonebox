@@ -195,8 +195,6 @@ export function createStage(look, env) {
         s.el.className = `${s.cls} ${st}`;
       }
     },
-    /** The song plays or is paused: the word that is filling stops with it (a class; the fill itself is a CSS animation). */
-    setPlaying(on) { root.classList.toggle('paused', !on); },
     /** The player can be moved, or cannot (any more): Scroll's lines are buttons, or not. */
     setSeekable(on) {
       if (on === seekable) return;

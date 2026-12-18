@@ -1,4 +1,4 @@
-import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, media, mediaPosMs, mediaRate, scrollBehavior, seekMedia, t } from '../main.js';
+import { API, D, api, cfg, coverGlowColours, eInk, h, haptic, icon, idle, media, mediaPosMs, mediaRate, nightOn, pulseShown, scrollBehavior, seekMedia, t } from '../main.js';
 import { W } from '../registry.js';
 import { emptyHider } from './helpers.js';
 import { LOOKS, createStage, paintColours } from './lyric-styles.js';
@@ -458,10 +458,12 @@ W.lyrics = {
     const tick = () => {
       tickTimer = 0;
       if (!stage || !media || !box.isConnected) return;
-      // the pages sit side by side: one that is not the page on screen has layout, but lies outside the screen
-      const r = box.getBoundingClientRect();
-      const visible = box.getClientRects().length > 0 && r.right > 0 && r.left < window.innerWidth && r.bottom > 0 && r.top < window.innerHeight;
-      if (!visible) { if (media.playing && !document.hidden) schedule(1000); return; } // on another page: nothing to draw
+      // Nothing is drawn while nothing can be seen, the way the panel's other pulses rest: the screen is off or the app is behind
+      // another (idle), the night screen is up, the widget is on another page (the pages sit side by side) or in a Smart Stack card that
+      // is not the one on top. Its endless animations stop too (the rest class), as does the word that is filling while the song is paused.
+      const seen = !idle() && !nightOn && pulseShown(box);
+      box.classList.toggle('rest', !seen || !media.playing);
+      if (!seen) { if (media.playing && !idle() && !nightOn) schedule(1000); return; } // looked at again in a second, or at the next update
       const pos = position();
       const at = lyricAt(lines, pos);
       let n = 0, fill = null, nextAt = lines[at + 1] ? lines[at + 1].ms : Infinity;
@@ -478,7 +480,6 @@ W.lyrics = {
         }
         if (n < w.ws.length) nextAt = l.ms + w.ws[n].at * w.span;
       }
-      stage.setPlaying(!!media.playing); // a paused song stops the word that is filling
       markSeekable();
       if (at !== stageAt) { stageAt = at; stageN = n; stage.build(at, n, fill); }
       else if (n !== stageN) { stageN = n; stage.setSung(n, fill); }
