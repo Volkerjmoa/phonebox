@@ -928,9 +928,9 @@ turns it on for themselves, without sudo, and it then starts at every login:
 systemctl --user enable --now phonebox
 ```
 
-The settings are at http://127.0.0.1:8765 (the default port; if you saved another one in Settings, use that). While the
-service runs, the PhoneBox launcher opens them too, at whatever port the agent uses; with the
-service off, the launcher starts the agent without opening anything. The phone app comes from the same release
+The settings are at http://127.0.0.1:8765 (the default port; a port saved in Settings takes over after the agent's next
+restart, so use that one from then on). The PhoneBox launcher opens them too, at whatever port the agent uses: while the
+service runs it opens the running agent's settings, and with the service off it starts the agent and then opens them. The phone app comes from the same release
 (see [Installation](SETUP.md)). Settings and data stay where `setup.sh` puts them, in `~/.config/PhoneBox` and
 `~/.local/share/PhoneBox`.
 
@@ -943,7 +943,10 @@ version until your next login. PhoneBox still updates the phone app.
 systemctl --user try-restart phonebox   # the service, if it runs (it stays off if you never turned it on)
 ```
 
-If you started the agent from the launcher instead, quit it with `pkill -x phonebox-agent` (the name it runs under from the launcher) and open the launcher again.
+If you started the agent from the launcher instead, quit it with `pkill -u "$USER" -x 'phonebox-agent|PhoneBoxAgent'` (it runs as
+`phonebox-agent` from the launcher, and as `PhoneBoxAgent` after a restart from Settings), wait until
+`pgrep -u "$USER" -x 'phonebox-agent|PhoneBoxAgent'` prints nothing (it takes a few seconds to close its connections), and open the
+launcher again: opened sooner, the launcher finds the old agent still running and only opens its settings.
 
 If you installed with `setup.sh` before, run the uninstall script first (without `--purge`, so your settings stay): its
 service in `~/.config/systemd/user` would otherwise start the old agent in place of the package's.
