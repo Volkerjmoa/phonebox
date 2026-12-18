@@ -923,6 +923,20 @@ public sealed class GitHubCounterTests
     }
 
     [Fact]
+    public void BuildQueryKeepsSearchesInsideTheOperation()
+    {
+        // Regression: the first raw string must NOT close `query {` — the search aliases are appended after it
+        // and the final raw string closes the operation. Unbalanced braces made GitHub reject the whole query.
+        foreach (var teams in new[] { (IReadOnlyList<string>)[], new List<string> { "org1/team1" } })
+        {
+            var query = GitHubMonitor.BuildQuery(teams, "octocat");
+            Assert.Equal(query.Count(c => c == '{'), query.Count(c => c == '}'));
+            Assert.True(query.IndexOf("toReviewMe:") < query.LastIndexOf('}'));
+            Assert.True(query.TrimEnd().EndsWith("}"));
+        }
+    }
+
+    [Fact]
     public void BuildQueryMeCounterUsesUserReviewRequested()
     {
         var query = GitHubMonitor.BuildQuery([]);

@@ -309,7 +309,6 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 }
                 organizations(first: 100) { nodes { login teams(first: 100PLACEHOLDER) { nodes { slug } } } }
               }
-            }
             """.Replace("PLACEHOLDER", loginFilter));
 
         // GitHub search query allows at most 5 OR operators (6 qualifiers max)
