@@ -1,6 +1,6 @@
-// Page edges: use the cutout strip (#1940). Off by default; when on, .page drops the 10/17 px and
-// env(safe-area-inset-*) floors and uses the page edge padding alone (14 px unless set), while widgets keep their
-// own inner padding.
+// Page edges: use the cutout strip (#1940). Off by default; when on, .page drops the env(safe-area-inset-*) floors
+// and keeps the page edge padding (14 px unless set) and the 10 / 17 px floors for the page dots, while widgets keep
+// their own inner padding.
 const { test, expect } = require('@playwright/test');
 
 const INSETS = { top: '24px', right: '32px', bottom: '28px', left: '44px' };
@@ -61,7 +61,7 @@ test('off with explicit pagePadding still enforces the 17px bottom and safe-area
   });
 });
 
-test('on without pagePadding uses the default 14 px on all four edges, and widgets keep their inner padding', async ({ page }) => {
+test('on without pagePadding drops the side insets and keeps the dot floors, and widgets keep their inner padding', async ({ page }) => {
   await show(page, { appearance: { padding: 12 } });
   const widgetPadOff = await paddings(page.locator('.w-note'));
   expect(widgetPadOff).toEqual({ top: '12px', right: '12px', bottom: '12px', left: '12px' });
@@ -69,16 +69,16 @@ test('on without pagePadding uses the default 14 px on all four edges, and widge
   await show(page, { pageEdgesCutout: true, appearance: { padding: 12 } });
   await expect(page.locator('body')).toHaveClass(/page-edges-cutout/);
   await expect.poll(() => paddings(page.locator('.page'))).toEqual({
-    top: '14px', right: '14px', bottom: '14px', left: '14px',
+    top: '10px', right: '14px', bottom: '17px', left: '14px',
   });
   expect(await paddings(page.locator('.w-note'))).toEqual(widgetPadOff);
 });
 
-test('on with explicit pagePadding uses that padding alone across all four edges', async ({ page }) => {
+test('on with explicit pagePadding uses that padding without the insets, the 17 px dot floor still at the bottom', async ({ page }) => {
   await show(page, { pageEdgesCutout: true, appearance: { pagePadding: 6, padding: 14 } });
   await expect(page.locator('body')).toHaveClass(/page-edges-cutout/);
   await expect.poll(() => paddings(page.locator('.page'))).toEqual({
-    top: '6px', right: '6px', bottom: '6px', left: '6px',
+    top: '6px', right: '6px', bottom: '17px', left: '6px',
   });
   expect(await paddings(page.locator('.w-note'))).toEqual({
     top: '14px', right: '14px', bottom: '14px', left: '14px',
@@ -100,7 +100,7 @@ test('settings switch next to Page edge padding defaults off, previews, and pers
   await editor.getByRole('button', { name: 'Show live appearance preview', exact: true }).click();
   const frame = page.frameLocator('iframe[title="Live appearance preview"]');
   await expect.poll(() => paddings(frame.locator('.page').first())).toEqual({
-    top: '14px', right: '14px', bottom: '14px', left: '14px',
+    top: '10px', right: '14px', bottom: '17px', left: '14px',
   });
 
   await page.locator('#save').click();

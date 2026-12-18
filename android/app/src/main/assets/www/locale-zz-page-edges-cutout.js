@@ -3,151 +3,151 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "en": {
     "strings": {
       "s.display.pageEdgesCutout": "Use the cutout strip",
-      "s.display.pageEdgesCutoutHint": "Off by default. Lets pages reach all four edges using only the page edge padding, without safe-area or edge floors."
+      "s.display.pageEdgesCutoutHint": "Off by default. Pages reach into the strip along the camera cutout and rounded corners; the page dots and buttons keep their room."
     }
   },
   "tr": {
     "strings": {
       "s.display.pageEdgesCutout": "Çentik şeridini kullan",
-      "s.display.pageEdgesCutoutHint": "Varsayılan olarak kapalıdır. Güvenli alan ve kenar alt sınırları olmadan, yalnızca sayfa kenar boşluğunu kullanarak sayfaların dört kenara ulaşmasını sağlar."
+      "s.display.pageEdgesCutoutHint": "Varsayılan olarak kapalı. Sayfalar kamera çentiği ve yuvarlak köşeler boyunca uzanan şeride de yayılır; sayfa noktaları ve düğmeleri yerini korur."
     }
   },
   "de": {
     "strings": {
       "s.display.pageEdgesCutout": "Aussparungsbereich nutzen",
-      "s.display.pageEdgesCutoutHint": "Standardmäßig aus. Lässt Seiten ohne Safe-Area- oder Randmindestabstände allein mit der Seitenrandpolsterung bis an alle vier Ränder reichen."
+      "s.display.pageEdgesCutoutHint": "Standardmäßig aus. Seiten reichen in den Streifen an der Kameraaussparung und den abgerundeten Ecken; Seitenpunkte und Schaltflächen behalten ihren Platz."
     }
   },
   "fr": {
     "strings": {
       "s.display.pageEdgesCutout": "Utiliser la zone d'encoche",
-      "s.display.pageEdgesCutoutHint": "Désactivé par défaut. Permet aux pages d'atteindre les quatre bords en utilisant uniquement le rembourrage des bords de page, sans marges minimales ni zone de sécurité."
+      "s.display.pageEdgesCutoutHint": "Désactivé par défaut. Les pages s'étendent dans la bande de l'encoche de la caméra et des coins arrondis ; les points et boutons de page gardent leur place."
     }
   },
   "es": {
     "strings": {
       "s.display.pageEdgesCutout": "Usar la franja del recorte",
-      "s.display.pageEdgesCutoutHint": "Desactivado por defecto. Permite que las páginas lleguen a los cuatro bordes usando solo el relleno del borde de la página, sin zona segura ni márgenes mínimos."
+      "s.display.pageEdgesCutoutHint": "Desactivado por defecto. Las páginas llegan a la franja de la muesca de la cámara y las esquinas redondeadas; los puntos y botones de página conservan su espacio."
     }
   },
   "it": {
     "strings": {
       "s.display.pageEdgesCutout": "Usa la fascia del ritaglio",
-      "s.display.pageEdgesCutoutHint": "Disattivato per impostazione predefinita. Permette alle pagine di raggiungere tutti e quattro i bordi usando solo il riempimento del bordo, senza area sicura né margini minimi."
+      "s.display.pageEdgesCutoutHint": "Disattivato per impostazione predefinita. Le pagine arrivano nella striscia della tacca della fotocamera e degli angoli arrotondati; i punti e i pulsanti di pagina mantengono il loro spazio."
     }
   },
   "pt": {
     "strings": {
       "s.display.pageEdgesCutout": "Usar a faixa do recorte",
-      "s.display.pageEdgesCutoutHint": "Desligado por predefinição. Permite que as páginas cheguem às quatro margens usando apenas o espaçamento das bordas da página, sem área segura nem mínimos."
+      "s.display.pageEdgesCutoutHint": "Desativado por predefinição. As páginas chegam à faixa do recorte da câmara e dos cantos arredondados; os pontos e botões de página mantêm o seu espaço."
     }
   },
   "pt-BR": {
     "strings": {
       "s.display.pageEdgesCutout": "Usar a faixa do recorte",
-      "s.display.pageEdgesCutoutHint": "Desligado por padrão. Faz as páginas chegarem às quatro bordas usando apenas o espaçamento das bordas da página, sem área segura nem mínimos."
+      "s.display.pageEdgesCutoutHint": "Desativado por padrão. As páginas chegam à faixa do recorte da câmera e dos cantos arredondados; os pontos e botões de página mantêm seu espaço."
     }
   },
   "ro": {
     "strings": {
       "s.display.pageEdgesCutout": "Folosește banda decupajului",
-      "s.display.pageEdgesCutoutHint": "Oprit implicit. Lasă paginile să ajungă la toate cele patru margini folosind doar spațierea la marginea paginii, fără zona sigură sau praguri minime."
+      "s.display.pageEdgesCutoutHint": "Dezactivat implicit. Paginile ajung în banda decupajului camerei și a colțurilor rotunjite; punctele și butoanele de pagină își păstrează locul."
     }
   },
   "nl": {
     "strings": {
       "s.display.pageEdgesCutout": "Uitsparingsstrook gebruiken",
-      "s.display.pageEdgesCutoutHint": "Standaard uit. Laat pagina's alle vier de randen bereiken met alleen de paginarandopvulling, zonder veilige zone of minimale randmarge."
+      "s.display.pageEdgesCutoutHint": "Standaard uit. Pagina's lopen door in de strook bij de camera-uitsparing en de afgeronde hoeken; de paginapunten en -knoppen houden hun ruimte."
     }
   },
   "pl": {
     "strings": {
       "s.display.pageEdgesCutout": "Użyj paska wycięcia",
-      "s.display.pageEdgesCutoutHint": "Domyślnie wyłączone. Pozwala stronom sięgać wszystkich czterech krawędzi, używając wyłącznie marginesu krawędzi strony, bez bezpiecznego obszaru ani minimalnych odstępów."
+      "s.display.pageEdgesCutoutHint": "Domyślnie wyłączone. Strony sięgają w pas wokół wycięcia aparatu i zaokrąglonych rogów; kropki i przyciski stron zachowują swoje miejsce."
     }
   },
   "ru": {
     "strings": {
       "s.display.pageEdgesCutout": "Использовать область выреза",
-      "s.display.pageEdgesCutoutHint": "По умолчанию выключено. Позволяет страницам доходить до всех четырёх краёв, используя только отступ от краёв страницы, без безопасной зоны и минимальных отступов."
+      "s.display.pageEdgesCutoutHint": "По умолчанию выключено. Страницы заходят в полосу у выреза камеры и скруглённых углов; точки и кнопки страниц сохраняют своё место."
     }
   },
   "el": {
     "strings": {
       "s.display.pageEdgesCutout": "Χρήση της λωρίδας εγκοπής",
-      "s.display.pageEdgesCutoutHint": "Ανενεργό από προεπιλογή. Επιτρέπει στις σελίδες να φτάνουν και στις τέσσερις άκρες χρησιμοποιώντας μόνο το περιθώριο σελίδας, χωρίς ασφαλή περιοχή ή ελάχιστα όρια."
+      "s.display.pageEdgesCutoutHint": "Απενεργοποιημένο από προεπιλογή. Οι σελίδες φτάνουν στη λωρίδα της εγκοπής της κάμερας και των στρογγυλεμένων γωνιών· οι τελείες και τα κουμπιά σελίδων κρατούν τον χώρο τους."
     }
   },
   "vi": {
     "strings": {
       "s.display.pageEdgesCutout": "Dùng dải phần khuyết",
-      "s.display.pageEdgesCutoutHint": "Mặc định tắt. Cho phép trang chạm cả bốn mép chỉ dùng đệm mép trang, bỏ qua vùng an toàn và khoảng đệm tối thiểu."
+      "s.display.pageEdgesCutoutHint": "Tắt theo mặc định. Trang mở rộng vào dải quanh phần khuyết camera và các góc bo tròn; chấm và nút trang vẫn giữ chỗ của chúng."
     }
   },
   "zh": {
     "strings": {
       "s.display.pageEdgesCutout": "使用刘海区域边缘",
-      "s.display.pageEdgesCutoutHint": "默认关闭。让页面仅使用页边填充延伸到四条边缘，不再保留安全区或最小边距下限。"
+      "s.display.pageEdgesCutoutHint": "默认关闭。页面延伸到摄像头挖孔和圆角所在的边缘区域；页面圆点和按钮仍保留各自的空间。"
     }
   },
   "ja": {
     "strings": {
       "s.display.pageEdgesCutout": "切り欠き領域を使う",
-      "s.display.pageEdgesCutoutHint": "既定ではオフです。セーフエリアや最小余白を省き、ページエッジパッドのみを使ってページを四辺いっぱいに広げます。"
+      "s.display.pageEdgesCutoutHint": "既定ではオフ。ページをカメラの切り欠きや角の丸みに沿った帯まで広げます。ページのドットとボタンの場所はそのまま残ります。"
     }
   },
   "ko": {
     "strings": {
       "s.display.pageEdgesCutout": "노치 영역까지 사용",
-      "s.display.pageEdgesCutoutHint": "기본값은 꺼짐입니다. 안전 영역이나 최소 여백 하한 없이 페이지 가장자리 패딩만 적용해 페이지가 네 모서리에 닿도록 합니다."
+      "s.display.pageEdgesCutoutHint": "기본값은 꺼짐입니다. 페이지가 카메라 컷아웃과 둥근 모서리 쪽 영역까지 넓어지며, 페이지 점과 버튼의 자리는 그대로 유지됩니다."
     }
   },
   "id": {
     "strings": {
       "s.display.pageEdgesCutout": "Gunakan strip takik",
-      "s.display.pageEdgesCutoutHint": "Mati secara bawaan. Membuat halaman mencapai keempat tepi hanya dengan padding tepi halaman, tanpa batas area aman atau tepi minimum."
+      "s.display.pageEdgesCutoutHint": "Nonaktif secara bawaan. Halaman menjangkau strip di sekitar potongan kamera dan sudut membulat; titik dan tombol halaman tetap mendapat ruangnya."
     }
   },
   "th": {
     "strings": {
       "s.display.pageEdgesCutout": "ใช้แถบพื้นที่รอยบาก",
-      "s.display.pageEdgesCutoutHint": "ปิดอยู่โดยค่าเริ่มต้น ให้หน้าขยายถึงขอบทั้งสี่ด้านโดยใช้เฉพาะระยะขอบหน้า ไม่รวมพื้นที่ปลอดภัยหรือระยะขั้นต่ำ"
+      "s.display.pageEdgesCutoutHint": "ปิดอยู่โดยค่าเริ่มต้น หน้าจะขยายเข้าไปในแถบรอบรอยบากกล้องและมุมโค้ง โดยจุดและปุ่มของหน้ายังคงมีพื้นที่ของตัวเอง"
     }
   },
   "uk": {
     "strings": {
       "s.display.pageEdgesCutout": "Використовувати смугу вирізу",
-      "s.display.pageEdgesCutoutHint": "Типово вимкнено. Дозволяє сторінкам сягати всіх чотирьох країв, використовуючи лише відступ країв сторінки, без безпечної зони та мінімальних порогів."
+      "s.display.pageEdgesCutoutHint": "Типово вимкнено. Сторінки заходять у смугу біля вирізу камери та заокруглених кутів; крапки й кнопки сторінок зберігають своє місце."
     }
   },
   "hi": {
     "strings": {
       "s.display.pageEdgesCutout": "कटआउट पट्टी का उपयोग करें",
-      "s.display.pageEdgesCutoutHint": "डिफ़ॉल्ट रूप से बंद। सुरक्षित क्षेत्र या न्यूनतम सीमा के बिना, केवल पृष्ठ किनारा पैडिंग का उपयोग करके पृष्ठों को चारों किनारों तक पहुँचने देता है।"
+      "s.display.pageEdgesCutoutHint": "डिफ़ॉल्ट रूप से बंद। पेज कैमरा कटआउट और गोल कोनों वाली पट्टी तक फैलते हैं; पेज डॉट और बटन अपनी जगह बनाए रखते हैं।"
     }
   },
   "cs": {
     "strings": {
       "s.display.pageEdgesCutout": "Použít pruh výřezu",
-      "s.display.pageEdgesCutoutHint": "Ve výchozím nastavení vypnuto. Umožní stránkám dosáhnout ke všem čtyřem okrajům pouze s vyplněním okrajů stránky, bez bezpečné zóny a minimálních okrajů."
+      "s.display.pageEdgesCutoutHint": "Ve výchozím stavu vypnuto. Stránky zasahují do pruhu u výřezu fotoaparátu a zaoblených rohů; tečky a tlačítka stránek si ponechají své místo."
     }
   },
   "ar": {
     "strings": {
       "s.display.pageEdgesCutout": "استخدام شريط الفتحة",
-      "s.display.pageEdgesCutoutHint": "معطّل افتراضيًا. يسمح للصفحات بالوصول إلى الحواف الأربع باستخدام حواشي الصفحة فقط، دون المنطقة الآمنة أو الحدود الدنيا."
+      "s.display.pageEdgesCutoutHint": "متوقف افتراضيًا. تمتد الصفحات إلى الشريط المحيط بفتحة الكاميرا والزوايا المستديرة؛ وتحتفظ نقاط الصفحات وأزرارها بمكانها."
     }
   },
   "fa": {
     "strings": {
       "s.display.pageEdgesCutout": "استفاده از نوار بریدگی",
-      "s.display.pageEdgesCutoutHint": "به‌صورت پیش‌فرض خاموش است. صفحه‌ها تنها با فاصله لبه صفحه به هر چهار لبه می‌رسند، بدون ناحیه امن یا حداقل فاصله."
+      "s.display.pageEdgesCutoutHint": "به‌طور پیش‌فرض خاموش است. صفحه‌ها تا نواری که کنار بریدگی دوربین و گوشه‌های گرد است گسترش می‌یابند؛ نقطه‌ها و دکمه‌های صفحه جای خود را نگه می‌دارند."
     }
   },
   "zh-Hant": {
     "strings": {
       "s.display.pageEdgesCutout": "使用瀏海區域邊緣",
-      "s.display.pageEdgesCutoutHint": "預設關閉。讓頁面僅使用頁面邊緣填充延伸到四條邊緣，不再保留安全區或最小邊距下限。"
+      "s.display.pageEdgesCutoutHint": "預設為關閉。頁面延伸到相機挖孔和圓角所在的邊緣區域；頁面圓點與按鈕仍保留各自的空間。"
     }
   }
 }));

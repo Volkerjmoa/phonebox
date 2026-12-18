@@ -702,9 +702,9 @@ public sealed class DisplayConfig
     /// today's jump. A malformed value (null, a string) reads as off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool RingPages { get; set; }
-    /// <summary>Let pages reach all four edges into the display cutout strip (#1940): drops the safe-area and
-    /// 14/10/17 px padding floors on .page and uses only Page edge padding. Off by default; a malformed value
-    /// (null, a string) reads as off.</summary>
+    /// <summary>Let pages reach into the display cutout strip (#1940): .page leaves out the safe-area insets and keeps
+    /// Page edge padding, the floors that keep the page dots clear and the other clearances. Off by default; a
+    /// malformed value (null, a string) reads as off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool PageEdgesCutout { get; set; }
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
