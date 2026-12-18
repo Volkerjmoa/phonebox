@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Application mixer: choose each app's output** ([#2006](https://github.com/ersinkoc/phonebox/issues/2006), [#2009](https://github.com/ersinkoc/phonebox/pull/2009), thanks @DannyShields): with the new option on (off by default), tap an app's output to send it to another device, on Windows (with SoundVolumeView set up) and Linux. The row shows the output the app really uses.
+
 - **Camera widget: control this computer from its screen** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), thanks @rminzao): a Camera widget showing this computer's screen gets a **control** option, off by default. With it on, the phone's touches move and click the mouse, and it can type, paste and scroll, on Windows. Live video replaces the pictures where the phone can decode it. Over Wi-Fi it works only when the screen may be shown there, and a password manager's clipboard is never read.
 
 - **Settings: a plain read no longer returns IP camera addresses** ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): a camera's RTSP address usually holds its password, and `GET /api/settings` gave it to every local caller. Now only the settings page in your browser gets it, like the other keys; a script or add-on that saves the settings back without it keeps the stored address of the same camera.
