@@ -1285,6 +1285,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <button type="button" class="btn sm" id="notifyToneUpload" aria-describedby="notifySoundLbl" onclick="$('notifyToneFile').click()" data-i18n="s.display.tone.upload">Upload</button>
           <button type="button" class="btn sm" id="notifyToneClear" hidden aria-describedby="notifySoundLbl" onclick="clearTone('notify')" data-i18n="s.display.tone.clear">Clear</button>
           <input type="file" id="notifyToneFile" hidden accept=".mp3,.wav,.ogg,audio/mpeg,audio/wav,audio/ogg" onchange="uploadTone('notify', this)"></div>
+        <label class="check"><input type="checkbox" data-bind="display.tapSound"> <span data-i18n="s.display.tapSound">Click when you tap a button or a widget</span></label>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
         <label class="check"><input type="checkbox" data-bind="display.autoBrightness"> <span data-i18n="s.display.autoBrightness">Brightness follows the room (light sensor)</span></label>
@@ -1608,8 +1609,10 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
+            <label class="check"><input type="checkbox" id="cb_copilot"> Copilot</label>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
+          <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
@@ -1832,9 +1835,11 @@ codex</pre>
 <script src="../panel/locale-workbuddy.js"></script>
 <script src="../panel/locale-zz-night.js"></script>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
+<script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
 <script src="../panel/locale-zz-disk-metric.js"></script>
+<script src="../panel/locale-zz-pc-battery.js"></script>
 <script src="../panel/locale-zz-pixel-shift.js"></script>
 <script src="../panel/locale-zz-album-tint.js"></script>
 <script src="../panel/locale-zz-artwork-fit.js"></script>
@@ -1881,7 +1886,9 @@ codex</pre>
 <script src="../panel/locale-zz-second-brain.js"></script>
 <script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
+<script src="../panel/locale-zz-app-output.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
+<script src="../panel/locale-zz-local-file-art.js"></script>
 <script src="../panel/locale-zz-discord-bar.js"></script>
 <script src="../panel/locale-zz-pet.js"></script>
 <script src="../panel/locale-zz-spotify.js"></script>
@@ -1898,10 +1905,12 @@ codex</pre>
 <script src="../panel/locale-zz-media-source.js"></script>
 <script src="../panel/locale-zz-pc-look.js"></script>
 <script src="../panel/locale-zz-camera-enlarge.js"></script>
+<script src="../panel/locale-zz-camera-control.js"></script>
 <script src="../panel/locale-zz-phonequeue.js"></script>
 <script src="../panel/locale-zz-browser-panel.js"></script>
 <script src="../panel/locale-zz-plugins.js"></script>
 <script src="../panel/locale-zz-opencodego.js"></script>
+<script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
@@ -1924,7 +1933,10 @@ codex</pre>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
 <script src="../panel/locale-zz-screens-key.js"></script>
+<script src="../panel/locale-zz-lyric-styles.js"></script>
 <script src="../panel/locale-zz-packaged.js"></script>
+<script src="../panel/locale-zz-page-edges-cutout.js"></script>
+<script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -2160,6 +2172,7 @@ const PRESETS_MACOS = [
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
 // keys that read their on / off state from the computer (Shortcuts.HasOwnState)
 const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
+const ownState = (cmd) => OWN_STATE_CMDS.includes((cmd || '').trim());
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -2367,7 +2380,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -6287,17 +6300,36 @@ function openFeedImportModal() {
   $('modal').hidden = false;
 }
 
+// the agent keeps at most this many (Config.cs): past it, Add is off, so a moved feed can't push a saved one out
+const FEEDS_MAX = 30;
 function renderFeeds() {
   cfg.feeds ??= [];
+  $('feedAdd').disabled = cfg.feeds.length >= FEEDS_MAX;
   $('feedList').replaceChildren(...cfg.feeds.map((f, i) => h('div', { class: 'cal-row feed-row' },
     h('input', { type: 'text', value: f.category || '', maxlength: '40', placeholder: t('s.feeds.categoryPlaceholder'), title: t('s.feeds.categoryTitle'), oninput: (e) => { f.category = e.target.value; changed(); } }),
     h('input', { type: 'text', value: f.name || '', maxlength: '60', placeholder: t('s.feeds.namePlaceholder'), title: t('s.feeds.nameTitle'), oninput: (e) => { f.name = e.target.value; changed(); } }),
     h('input', { type: 'text', class: 'cal-url', value: f.url || '', placeholder: t('s.feeds.urlPlaceholder'), spellcheck: 'false', title: t('s.feeds.urlTitle'),
       oninput: (e) => { f.url = e.target.value.trim(); changed(); } }),
-    h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove')))));
+    // ▲ ▼ move a feed next to the ones it belongs with (#1967); the widget still shows headlines newest first
+    h('div', { class: 'row', style: { gap: '6px', flexWrap: 'nowrap' } },
+      h('button', { class: 'btn sm', title: t('s.ha.up'), 'aria-label': t('s.ha.up'), disabled: i === 0, onclick: () => moveFeed(i, -1) }, '▲'),
+      h('button', { class: 'btn sm', title: t('s.ha.down'), 'aria-label': t('s.ha.down'), disabled: i === cfg.feeds.length - 1, onclick: () => moveFeed(i, 1) }, '▼'),
+      h('button', { class: 'btn sm danger', onclick: () => { cfg.feeds.splice(i, 1); renderFeeds(); changed(); } }, t('s.js.remove'))))));
+}
+function moveFeed(i, by) {
+  const j = i + by;
+  if (j < 0 || j >= cfg.feeds.length) return;
+  [cfg.feeds[i], cfg.feeds[j]] = [cfg.feeds[j], cfg.feeds[i]];
+  renderFeeds(); changed();
+  // keep the keyboard on the button that moved, now on the row it moved to; at either end that button is off, so the
+  // other direction's takes it
+  const [up, down] = $('feedList').children[j]?.querySelectorAll('button') || [];
+  const b = by < 0 ? (up && !up.disabled ? up : down) : (down && !down.disabled ? down : up);
+  b?.focus();
 }
 $('feedAdd').onclick = () => {
   cfg.feeds ??= [];
+  if (cfg.feeds.length >= FEEDS_MAX) return;
   cfg.feeds.push({ name: '', url: '', category: '' });
   renderFeeds(); changed();
 };
@@ -7274,20 +7306,27 @@ function renderEditor() {
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
   // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  // the on / off controls (and the mute label) follow the command into, out of and within the own-state set; the redraw
+  // keeps the caret in the command field, so typing goes on
   const setCmd = (cmd) => {
-    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    const old = (s.cmd || '').trim();
+    if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
+    if (old === cmd.trim() || !(ownState(old) || ownState(cmd))) return;
+    const at = cmdIn.selectionStart ?? cmd.length;
+    renderEditor();
+    const field = $('keyCmd');
+    if (field) { field.focus(); field.setSelectionRange(at, at); }
   };
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
     const cmd = e.target.value;
     e.target.value = '';
     if (!cmd) return;
-    setCmd(cmd);
-    // the on / off fields change with an own-state command
-    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
     cmdIn.value = cmd;
-    cmdIn.focus();
+    cmdIn.setSelectionRange(cmd.length, cmd.length);
+    setCmd(cmd);
+    $('keyCmd')?.focus();
   } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
@@ -7454,9 +7493,9 @@ function actionFields(s, upd, text, cmdIn, preset) {
 
   const isMute = s.cmd === 'builtin:mute';
   // these keys read their state from the computer, so they are always on / off keys
-  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
+  const isOwnState = ownState(s.cmd);
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7473,7 +7512,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !ownState) {
+  if (s.toggle && !isOwnState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
@@ -7963,6 +8002,25 @@ function appearanceEditor(owner, parents, label, widget = false) {
     if (!widget) numeric('gap', t('s.ap.gap'), 24, 8);
     numeric('padding', t('s.ap.padding'), 24, 12);
     if (!widget) numeric('pagePadding', t('s.ap.pagePadding'), 32, 14);
+    if (!widget && !parents().length) {
+      const cutout = h('input', {
+        type: 'checkbox',
+        id: 'pageEdgesCutout',
+        checked: cfg.display?.pageEdgesCutout === true,
+        'aria-labelledby': 'pageEdgesCutoutLabel',
+        'aria-describedby': 'pageEdgesCutoutHint',
+        onchange: e => {
+          cfg.display ??= {};
+          cfg.display.pageEdgesCutout = e.target.checked;
+          changed();
+        },
+      });
+      fields.push(h('div', { class: 'field' },
+        h('div', { class: 'row', style: { gap: '8px' } },
+          h('label', { class: 'switch' }, cutout, h('span')),
+          h('span', { id: 'pageEdgesCutoutLabel' }, t('s.display.pageEdgesCutout'))),
+        h('span', { class: 'hint', id: 'pageEdgesCutoutHint' }, t('s.display.pageEdgesCutoutHint'))));
+    }
     // A page's own album art tint (#1802): pages only. The global level is Display's, and a widget has no background.
     if (!widget && parents().length) {
       const levels = { off: t('s.artTint.off'), subtle: t('s.artTint.subtle'), vivid: t('s.artTint.vivid'), immersive: t('s.artTint.immersive') };
@@ -8467,7 +8525,7 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
   cfg.slack ??= { enabled: false };

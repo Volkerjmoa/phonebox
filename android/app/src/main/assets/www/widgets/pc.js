@@ -2,11 +2,13 @@ import { $, API, BROWSER, D, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_S
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, emptyHider, every } from './helpers.js';
 import { sameOriginFrame } from '../browser.js';
+import { FRAME_GRACE, spectrumShown, watchSpectrum } from './spectrum.js';
 
 // ---------------------------------------------------------------- phone & PC
 // Your own HTML / CSS / JavaScript in a sandboxed iframe (no access to the panel, the agent or the phone). It gets
-// the panel's data through window.phonebox: phonebox.on('state' | 'push' | 'weather' | 'work' | 'quotas', fn),
-// phonebox.data, and may ask for phonebox.run(shortcutId), phonebox.run(shortcutId, number) (for a key whose settings
+// the panel's data through window.phonebox: phonebox.on('state' | 'push' | 'weather' | 'work' | 'quotas', fn), plus
+// phonebox.on('spectrum', fn) when the widget's "Receive the audio spectrum" option is on (at about 15 fps, only while
+// on screen), phonebox.data, and may ask for phonebox.run(shortcutId), phonebox.run(shortcutId, number) (for a key whose settings
 // give a value range, #677) or phonebox.goto(page). A touch inside the frame tells the panel, at most once a second, so
 // the idle return counts it (#1015); the panel's own touch listeners never see it. For the same reason a sideways swipe
 // inside the frame never reaches the pager, so the prelude tells the panel of a quick one, which turns the page as a
@@ -48,6 +50,9 @@ after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Ma
 addEventListener('pagehide',function(){if(asking){asking=false;post({phonebox:'attention',on:false})}for(var id in vals){var q=vals[id];if(q.timer){clearTimeout(q.timer);q.timer=0;post({phonebox:'run',id:id,value:q.v,asked:q.asked})}}});
 addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;data[m.kind]=m.value;(subs[m.kind]||[]).forEach(function(f){try{f(m.value)}catch(err){console.error(err)}})});})();<\/script>`;
 export const HTML_KINDS = ['state', 'push', 'weather', 'work', 'quotas'];
+// About 15 frames a second (~66.7 ms on the 30 fps live stream, with a few ms for timer jitter) so custom pages do not
+// get flooded at 30 fps while staying smooth.
+export const HTML_SPECTRUM_GAP = 62;
 
 const httpUrl = (v) => (typeof v === 'string' && /^https?:\/\/[^\s]+$/i.test(v.trim()) ? v.trim() : '');
 
@@ -124,7 +129,7 @@ W.html = {
     const url = httpUrl(o.url);
     if (url) {
       webFrame(box, url);
-      return { update() {}, destroy() {} };
+      return { needs: [], update() {}, destroy() {} };
     }
     const frame = h('iframe', 'html-frame');
     frame.setAttribute('sandbox', 'allow-scripts');
@@ -134,8 +139,25 @@ W.html = {
     const token = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('');
     frame.srcdoc = HTML_PRELUDE.replace('__PB_FRAME__', token) + (o.html || '');
     box.append(frame);
+    const wantsSpectrum = o.spectrum === true;
+    // Share Spectrum bars' capture keep-alive and visibility check so a Custom HTML widget counts only while on screen.
+    const unwatchSpectrum = wantsSpectrum ? watchSpectrum(box, page) : null;
+    let loaded = false, lastSpecSent = -Infinity, lastSpecAt = null;
     const send = (kind) => { if (D[kind] != null) try { frame.contentWindow?.postMessage({ phonebox: 'data', kind, value: D[kind] }, '*'); } catch (_) {} };
-    frame.addEventListener('load', () => HTML_KINDS.forEach(send));
+    const sendSpectrum = () => {
+      if (!wantsSpectrum || !loaded || !D.spectrum || !spectrumShown(box, page)) return;
+      if (D.spectrumAt == null || Date.now() - D.spectrumAt > FRAME_GRACE || D.spectrumAt === lastSpecAt) return;
+      const now = performance.now();
+      if (now - lastSpecSent < HTML_SPECTRUM_GAP) return;
+      lastSpecSent = now;
+      lastSpecAt = D.spectrumAt;
+      send('spectrum');
+    };
+    frame.addEventListener('load', () => {
+      loaded = true;
+      HTML_KINDS.forEach(send);
+      sendSpectrum();
+    });
     let gone = false;
     const onMsg = (e) => {
       if (!e.data || (e.source !== frame.contentWindow && e.data.frame !== token)) return;
@@ -156,9 +178,13 @@ W.html = {
     };
     window.addEventListener('message', onMsg);
     return {
-      update(kind) { if (HTML_KINDS.includes(kind)) send(kind); },
+      needs: wantsSpectrum ? [...HTML_KINDS, 'spectrum'] : HTML_KINDS,
+      update(kind) {
+        if (kind === 'spectrum') sendSpectrum();
+        else if (HTML_KINDS.includes(kind)) send(kind);
+      },
       // a moment more for the value a removed frame sends as it unloads
-      destroy() { gone = true; setTimeout(() => window.removeEventListener('message', onMsg), 1000); },
+      destroy() { gone = true; unwatchSpectrum?.(); setTimeout(() => window.removeEventListener('message', onMsg), 1000); },
     };
   },
 };
@@ -2514,12 +2540,12 @@ W.quotaring = {
     const render = () => {
       const p = quotaProviders().find((x) => x.id === prov);
       const l = p?.limits?.[idx];
-      if (!l) { dial.set(0, '—'); label.textContent = `${st.logo} ${p?.name || prov}`; sub.textContent = D.quotas ? tp('No data') : tp('Waiting…'); return; }
+      if (!l) { dial.set(0, '—'); label.textContent = `${st.logo} ${p?.name || prov}`; sub.textContent = tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…'); return; }
       const pace = paceInfo(l);
       dial.style.setProperty('--qc', l.percent >= 95 ? 'var(--err)' : l.percent >= 80 ? 'var(--warn)' : 'var(--q)');
       dial.set(l.percent, Math.round(l.percent), '%', pace?.elapsed);
       label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
-      sub.textContent = fmtReset(l.resetsAt) || quotaText(l.resetDescription) || ''; // clock time in the phone's zone and language, then the time left
+      sub.textContent = fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
       sub.className = 'g-sub ' + (pace?.cls === 'over' ? 'hot' : '');
     };
     return { theme: paint, update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };

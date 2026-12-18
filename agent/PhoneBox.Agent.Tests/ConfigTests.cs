@@ -483,6 +483,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DisplayTapSoundIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.TapSound);
+        Assert.True(Load("""{ "display": { "tapSound": true } }""").Display.TapSound);
+        Assert.False(Load("""{ "display": { "tapSound": "true" } }""").Display.TapSound);
+    }
+
+    [Fact]
     public void DisplayApprovalSoundIsOffUntilTurnedOn()
     {
         Assert.False(Load("{}").Display.ApprovalSound);
@@ -634,6 +642,23 @@ public class ConfigTests
         Assert.True(on.Display.RingPages);
         var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.True(display.GetProperty("ringPages").GetBoolean());
+    }
+
+    // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
+    [Fact]
+    public void PageEdgesCutoutDefaultsOffAndIsPublic()
+    {
+        Assert.False(Load("{}").Display.PageEdgesCutout);
+        foreach (var bad in new[] { "null", "\"yes\"", "1" })
+        {
+            var c = Load($$"""{ "display": { "pageEdgesCutout": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.False(c.Display.PageEdgesCutout);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "pageEdgesCutout": true } }""");
+        Assert.True(on.Display.PageEdgesCutout);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("pageEdgesCutout").GetBoolean());
     }
 
     [Fact]

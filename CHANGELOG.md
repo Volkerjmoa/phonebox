@@ -2,7 +2,57 @@
 
 ## Unreleased
 
+- **Application mixer: choose each app's output** ([#2006](https://github.com/ersinkoc/phonebox/issues/2006), [#2009](https://github.com/ersinkoc/phonebox/pull/2009), thanks @DannyShields): with the new option on (off by default), tap an app's output to send it to another device, on Windows (with SoundVolumeView set up) and Linux. The row shows the output the app really uses.
+
+- **Camera widget: control this computer from its screen** ([#1957](https://github.com/ersinkoc/phonebox/pull/1957), thanks @rminzao): a Camera widget showing this computer's screen gets a **control** option, off by default. With it on, in the phone app's enlarged view (not the browser panel), the phone's touches move and click the mouse, and it can type, paste and scroll, on Windows. Live video replaces the pictures where the phone can decode it. Over Wi-Fi it works only when the screen may be shown there, and a clipboard copy a password manager marks as private is never read.
+
+- **Settings: a plain read no longer returns IP camera addresses** ([#2002](https://github.com/ersinkoc/phonebox/pull/2002)): a camera's RTSP address usually holds its password, and `GET /api/settings` gave it to every local caller. Now a plain read leaves it out, like the other keys, and only the settings page in your browser gets it (this keeps it from scripts and add-ons by accident; it is not a login, see SECURITY.md); a script or add-on that saves the settings back without it keeps the stored address of the same camera.
+
+- **Custom HTML: Receive the audio spectrum** ([#917](https://github.com/ersinkoc/phonebox/issues/917), [#1992](https://github.com/ersinkoc/phonebox/pull/1992), thanks @mehmetnadir): a widget option, off by default. With it on, `phonebox.on('spectrum', fn)` gets the 48 band levels Spectrum bars draws, about 15 times a second and only while the widget is on screen, so a page can draw its own visualizer. Band levels only, never audio.
+
+- **Settings › Display: Use the cutout strip** ([#1940](https://github.com/ersinkoc/phonebox/issues/1940), [#1990](https://github.com/ersinkoc/phonebox/pull/1990), thanks @mehmetnadir): a switch next to Page edge padding, off by default, that lets pages reach into the camera cutout and rounded-corner strip.
+
+- **Metric tile, Gauge and Chart: the computer's battery** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885), [#1927](https://github.com/ersinkoc/phonebox/pull/1927), thanks @clever-ro-oliveira): on Windows, a **Computer battery** metric with the charge, Charging, Plugged in or On battery, and the time left when Windows reports it.
+
+- **AI quotas: GitHub Copilot** ([#1886](https://github.com/ersinkoc/phonebox/issues/1886), [#1926](https://github.com/ersinkoc/phonebox/pull/1926), thanks @clever-ro-oliveira): premium requests used and the reset date, plus chat and completions when the plan limits them. Off by default; it reads the GitHub CLI's sign-in (`gh auth login`) and asks `api.github.com` at most every 5 minutes, only while a widget shows it.
+
+- **macOS: Audio devices, Audio outputs, Device volume and push-to-talk control the Mac's devices** ([#1956](https://github.com/ersinkoc/phonebox/issues/1956), [#1959](https://github.com/ersinkoc/phonebox/pull/1959), thanks @Daniel-Wata): pick the default output or input, set a volume, mute, as on Windows. A saved widget keeps pointing at the same device after a restart, and after a replug into the same port (a USB device without a serial number can get a new id on another port).
+
+- **Mac: the cover of a local file Spotify plays** ([#1756](https://github.com/ersinkoc/phonebox/pull/1756), thanks @LorenzoAccettabile): with **Mac: cover from your music files** on the Now playing widget (off by default), a song from Spotify's Local Files shows the picture embedded in the file (ID3, FLAC and MP4), found with Spotlight in your home folder.
+
+- **Linux: Listen to PC audio with PipeWire alone** ([#1938](https://github.com/ersinkoc/phonebox/pull/1938), thanks @guelfi): capture through `pw-cat` without `pulseaudio-utils`, falling back to `parec`; silencing the speakers routes streams with `pw-metadata` or `pactl`, and puts them back after a crash.
+
+- **Synced lyrics: a Lyric style option** ([#1945](https://github.com/ersinkoc/phonebox/issues/1945), [#1971](https://github.com/ersinkoc/phonebox/pull/1971), thanks @sammyyakk): Thread, Sing, Neon and Scroll, with words split the right way for each script. The list stays the default.
+
+- **Android: the panel recovers when the WebView stalls loading its scripts** ([#1919](https://github.com/ersinkoc/phonebox/issues/1919), [#1920](https://github.com/ersinkoc/phonebox/pull/1920), thanks @kozlovaa1): on phones where Chromium stops answering script requests at start, the panel loads its packaged scripts another way once, instead of staying on the loading screen.
+
+- **Claude quota on macOS: the right Keychain item** ([#994](https://github.com/ersinkoc/phonebox/issues/994), [#1989](https://github.com/ersinkoc/phonebox/pull/1989), thanks @mehmetnadir): when a stale `Claude Code-credentials` item sits next to the current sign-in, the card reads the one under your account name first and shows the quota again.
+
+- **System monitor: NVIDIA cards found on a Linux user service** ([#1770](https://github.com/ersinkoc/phonebox/issues/1770), [#1997](https://github.com/ersinkoc/phonebox/pull/1997), thanks @mehmetnadir): `nvidia-smi` is looked up in the same folders as the other tools, so a short `PATH` no longer hides the GPU.
+
+- **News feeds: no wrong time from non-ASCII digits** ([#1985](https://github.com/ersinkoc/phonebox/pull/1985), thanks @d0ukan): a date with such a digit in its seconds or offset now gets no date instead of a time read as UTC.
+
+- **Turkish: about 60 strings corrected** ([#1994](https://github.com/ersinkoc/phonebox/pull/1994), thanks @mehmetnadir): labels left in English, wrong senses and stale translations in the panel, Settings, the Android app and the Turkish README.
+
+- **Docs: community add-ons on a page of their own** ([#2000](https://github.com/ersinkoc/phonebox/pull/2000)): [docs/COMMUNITY-ADDONS.md](docs/COMMUNITY-ADDONS.md), with what an add-on needs to be listed; the README's documentation table now lists every guide.
+
+- **Linux: shortcuts see the whole desktop session after a boot** ([#1995](https://github.com/ersinkoc/phonebox/issues/1995)): an agent started by systemd before the desktop took only the display variables from the session, so a shortcut missed the rest (on Hyprland / Omarchy: `HYPRLAND_INSTANCE_SIGNATURE`, `QT_QPA_PLATFORMTHEME`, `OMARCHY_PATH`, the session's `PATH`) until the agent was restarted. It now takes every variable it lacks, adds the session's `PATH` folders after its own, and keeps looking for a minute after the display appears, as session start scripts import more. Reported by @Arianshabaani.
+
+- **Linux packages: the launcher opens Settings when it starts the agent** (follow-up of [#1955](https://github.com/ersinkoc/phonebox/pull/1955)): with the service off, PhoneBox from the applications menu starts the agent and then opens its settings page, as it already did while the service runs. The guide says when a saved port takes over, and to wait for the old agent to close after `pkill` before opening the launcher again.
+
+- **Shortcuts: the key editor follows a command into and out of mute, screens and phone mic**: picking or typing another command after one of these brings the on / off switch, state key and off action back at once (they came back only after a click on the key), and the caret stays in the command field while you type.
+
+- **AI quotas and CodexBar: no flash every 30 seconds** ([#1976](https://github.com/ersinkoc/phonebox/issues/1976)): the cards are drawn again only when something on them changed, instead of on every quota poll and every 30 s tick. On Safari (an iPad on the Browser Panel) the redraw showed as a flash. Reported by @Wesleycoo007.
+
+- **Settings: News feeds move up and down** ([#1967](https://github.com/ersinkoc/phonebox/issues/1967)): each feed has ▲ and ▼ buttons, so a feed added later can sit next to the ones in its category. The widget still shows headlines newest first. Requested by @jeffinyorktown.
+
+- **Android: safe graphics keep the GPU**: after the graphics driver crashes the app, safe graphics now first turn off only the blur, glass and filter effects and keep drawing on the GPU; drawing in software comes only if the app still crashes twice within 15 minutes with the effects off (choosing a mode again starts over). On a Galaxy Tab S6 Lite the effects alone were the crash, and software drawing had made each frame of the panel take about 250 ms; with the GPU it takes about 10.
+
+- **Android: the panel leaves the phone's auto-rotate setting alone** ([#1966](https://github.com/ersinkoc/phonebox/issues/1966)): the panel asks for landscape, portrait or "follow the phone" in the form that respects the phone's rotation lock, so a phone with auto-rotate off keeps it off and the panel stays in its orientation instead of turning with the sensor. Reported by @s1len7.
+
 - **Panel: no night screen before the first settings arrive**: on a phone that has never had settings, the default night schedule (00:30 to 07:30) no longer blacks out the panel for its first second, and new settings that turn the night screen off take effect at once instead of at the next tick. It took the first touches after midnight, which also broke the notification tests in CI.
+
+- **Camera widget: control this computer from its screen (Windows)**: a new option on the Camera widget, off by default, for this computer's screen with **Tap to enlarge** on. The enlarged screen plays as H.264 video (up to 1080p at 30 frames a second, decoded by the Android app itself for a delay of tens of milliseconds over Wi-Fi) and takes the mouse and keyboard: a tap clicks there, a joystick moves a precise pointer, with a click button you can hold to drag and a right-click button, two fingers zoom or scroll with a flick, and a bar sends keys, text and the clipboard both ways, and picks one display or all of them. The bar shows the frame rate, size and delay, and the quality follows the link: it steps down while the delay grows and back up once it is calm. The browser panel only shows the screen, as pictures. New for phones over Wi-Fi: `/api/camera/video`, `/api/camera/displays` and `/api/dictate/clipboard`, all under this option. The Android app asks for `WAKE_LOCK` (no prompt) only to hold a low-latency Wi-Fi lock while that video plays.
 
 - **Shortcuts: mute, screens and phone mic keys keep no hidden state key or off action**: these keys read their on / off state from the computer, so choosing one in the key editor now clears a state key, off command and off arguments left from another command (the editor hides them, but the agent still used them), and saving drops them the same way. On Windows, a screen cover asked to close before its window was made stays closed.
 

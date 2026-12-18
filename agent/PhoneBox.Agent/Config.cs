@@ -275,8 +275,8 @@ public sealed class AgentConfig
             }),
         }),
         // cameras: only how often the Camera widget may ask for a picture, and whether it shows this computer's screen (the
-        // panel then marks it); the addresses and names stay on this computer
-        cameras = Cameras.Sources.Select(c => new { c.Id, c.Fps, screen = CameraFeeds.ShowsComputer(c.Kind) }),
+        // panel then marks it) and is the desktop itself (its displays, its mouse); addresses and names stay on this computer
+        cameras = Cameras.Sources.Select(c => new { c.Id, c.Fps, screen = CameraFeeds.ShowsComputer(c.Kind), desktop = c.Kind == CameraFeeds.DesktopKind }),
         shortcuts = Shortcuts.Select(s =>
         {
             var pic = shortcutIcon?.Invoke(s);
@@ -425,6 +425,9 @@ public sealed class AgentConfig
             return arr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() is var p && (p == id || p == provider));
         return CodexBar.Providers.Any(p => p == id || p == provider);
     }
+
+    /// <summary>Native Copilot polling also requires the desktop opt-in, even for a widget with its own provider choice.</summary>
+    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowsQuota("copilot");
 
     // A widget shows a provider when its Providers list names the provider or one of its accounts ("zai@work"):
     // the panel matches the same way (quotaWanted in main.js).
@@ -587,6 +590,9 @@ public sealed class DisplayConfig
     /// <summary>Play a chime when a notification arrives, at the finish sound's volume. A notification's own "sound" wins.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool NotifySound { get; set; }
+    /// <summary>Play a short click on every tap that gives haptic feedback, at a third of the chimes' volume.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool TapSound { get; set; }
     /// <summary>The tone each of the three sounds plays, one of <see cref="SoundTone.Names"/> (#1210). The defaults are what they played before there was a choice.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishTone { get; set; } = SoundTone.Rising;
@@ -701,6 +707,11 @@ public sealed class DisplayConfig
     /// today's jump. A malformed value (null, a string) reads as off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool RingPages { get; set; }
+    /// <summary>Let pages reach into the display cutout strip (#1940): .page leaves out the safe-area insets and keeps
+    /// Page edge padding, the floors that keep the page dots clear and the other clearances. Off by default; a
+    /// malformed value (null, a string) reads as off.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool PageEdgesCutout { get; set; }
     /// <summary>OLED burn-in protection: dim the panel after this many minutes without a touch; 0 = never.</summary>
     public int IdleDimMin { get; set; }
     /// <summary>Screen pinning: Home and Recents stay on the panel.</summary>
@@ -1918,6 +1929,9 @@ public sealed partial class ConfigStore(string path)
 
     private sealed record CacheSnapshot(AgentConfig Config, long Version, long CheckedAtTimestamp);
 
+    /// <summary>Raised under the store's lock each time a save or a reload replaces the settings; handlers must not block.</summary>
+    internal event Action<AgentConfig>? Replaced;
+
     public ConfigStore(string path, TimeSpan statInterval) : this(path, statInterval, TimeProvider.System) { }
 
     public ConfigStore(string path, TimeSpan statInterval, TimeProvider timeProvider) : this(path)
@@ -2002,6 +2016,7 @@ public sealed partial class ConfigStore(string path)
             {
                 _config = Normalize(JsonSerializer.Deserialize<AgentConfig>(File.ReadAllText(path), ReadOpts) ?? new());
                 _stamp = stamp;
+                Replaced?.Invoke(_config);
             }
             PublishSnapshotLocked();
         }
@@ -2204,6 +2219,7 @@ public sealed partial class ConfigStore(string path)
         _config = cfg;
         _stamp = _seen = File.GetLastWriteTimeUtc(path);
         PublishSnapshotLocked();
+        Replaced?.Invoke(cfg);
         return _seen.Ticks;
     }
 
@@ -2220,8 +2236,8 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro").Distinct().ToArray();
+        // cb_opencode, cb_zai, cb_minimax, cb_commandcode, cb_cline, cb_kiro, cb_copilot). OpenCode's quota comes from CodexBar (codexbar usage --provider opencode) (#1295).
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "commandcode" or "cline" or "kiro" or "copilot").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already

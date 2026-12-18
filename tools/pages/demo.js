@@ -219,8 +219,8 @@
       // (see button-cover.spec.js); without one the key keeps its emoji.
       shortcuts: (c.shortcuts || []).map(({ id, label, icon, color, toggle, cmd, longPress, subPage, subPageHold, cycle, iconRev, iconUpload, iconSize, iconStyle }) => ({ id, label, icon, color, iconStyle: typeof iconStyle === 'string' && iconStyle.trim().toLowerCase() === 'tile' ? 'tile' : undefined, iconSize: typeof iconSize === 'string' && ['m', 'l', 'max'].includes(iconSize.trim().toLowerCase()) ? iconSize.trim().toLowerCase() : undefined, toggle: !!toggle || cmd === 'builtin:mute', cycle: cmd === 'builtin:cycle' && (cycle || []).length > 0, subPage: (c.pages || []).some((p) => p.id === subPage && p.enabled !== false) ? subPage : undefined, subPageHold: !!subPageHold, hold: !!longPress && longPress !== id && (c.shortcuts || []).some((x) => x.id === longPress), iconRev: iconRev ?? null, iconUpload: iconUpload === true })),
       rules: (c.rules || []).map(({ id, name, enabled, when }) => ({ id, name, enabled: enabled !== false, when })),
-      // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen; never its name or address
-      cameras: (c.cameras?.sources || []).map((s) => ({ id: s.id, fps: s.fps || 5, screen: s.kind === 'desktop' || s.kind === 'tab' })),
+      // like AgentConfig.ToPublic: each camera's rate, and whether it is this computer's screen or desktop; never its name or address
+      cameras: (c.cameras?.sources || []).map((s) => ({ id: s.id, fps: s.fps || 5, screen: s.kind === 'desktop' || s.kind === 'tab', desktop: s.kind === 'desktop' })),
       charge: { enabled: !!c.charge?.enabled, min: c.charge?.min ?? 50, max: c.charge?.max ?? 80,
         reminders: c.charge?.reminders === true, reminderAutoDismiss: c.charge?.reminderAutoDismiss === true },
       // like MqttActions.ForPhone: the actions an MQTT widget on an enabled page lists with its control option on, without
@@ -341,6 +341,7 @@
         cpu: Math.max(1, wave(37, 8, 46, 0, 6)), cpuName: 'AMD Ryzen 9 7950X 16-Core Processor', cpuTemp: wave(60, 52, 68), cpuPower: wave(41, 38, 96, 2, 4),
         ramUsedGb: wave(120, 21, 24), ramTotalGb: 64, swapUsedGb: wave(90, 1.2, 2.4), swapTotalGb: 8, netDownBps: Math.max(0, wave(23, 0.2e6, 9e6, 0, 1e6)), netUpBps: Math.max(0, wave(17, 40e3, 600e3, 1, 50e3)),
         uptimeSec: 3 * 86400 + 5 * 3600 + Math.floor((now() - START) / 1000), seq: Math.floor(now() / 1000),
+        battery: (window.__demoOs || 'windows') === 'windows' ? { percent: 72, status: 'battery', secondsRemaining: 8100 } : null,
         disks: [{ name: 'C:', usedGb: 612, totalGb: 1000, isSystem: true }, { name: 'D:', usedGb: 1450, totalGb: 2000 }, { name: 'E:', usedGb: 310, totalGb: 4000 }],
         ...(() => {
           const gpus = [
@@ -613,6 +614,12 @@
     [[`${p.id}/${w.id}`, w], ...(w.type === 'stack' ? (w.options?.widgets || []).map((x, i) => [x, i]).filter(([x]) => x.enabled !== false)
       .map(([x, i]) => [`${p.id}/${w.id}:${x.id || `card-${i}`}`, x]) : [])]))
     .find(([k, w]) => w.type === type && k === key)?.[1];
+  // like CameraFeeds.Controls: a Camera widget with "control" on this computer's desktop, while the screen switch is on
+  const demoScreenControl = (c, key) => {
+    const w = panelWidget(c, key, 'camera');
+    return !!w && w.options?.control === true && c.cameras?.desktop === true
+      && (c.cameras?.sources || []).some((s) => s.id === w.options?.camera && s.kind === 'desktop');
+  };
   const consoleWidget = (c, key) => panelWidget(c, key, 'app-console');
   const DEMO_CONSOLE = { id: 'photoshop', label: 'Photoshop', keys: ['Brush', 'Eraser', 'Undo', 'Redo', 'Zoom in', 'Zoom out', 'Fit', 'Save'],
     dial: { left: true, right: true, press: true } };
@@ -639,8 +646,12 @@
       { id: 'saver', name: 'Power saver', kind: 'power-plan', state: 'Available', available: true }], midi: [],
   };
   const actionState = {}; // what a configured control last did: "Running", "Finished", "Stopped"…
-  // the agent's audio backend: Windows Core Audio, or pactl on Linux (__demoPulse); otherwise the system output only
-  const basicDeckAudio = () => (window.__demoOs || 'windows') !== 'windows' && !window.__demoPulse;
+  // the agent's audio backend: Windows Core Audio, Core Audio on macOS (every device, no application streams, no
+  // per-channel volume), or pactl on Linux (__demoPulse); otherwise the system output only
+  const macDeckAudio = () => window.__demoOs === 'macos';
+  // a monitor's speakers on macOS: listed, can be the default output, but with no volume the Mac can set
+  const macDisplay = { id: 'display-audio', name: 'Desk display', direction: 'output', default: false, volume: 100, muted: false, peak: 0, channels: 1, canControl: false };
+  const basicDeckAudio = () => !['windows', 'macos'].includes(window.__demoOs || 'windows') && !window.__demoPulse;
   // AudioEqualizer: a ten-band equalizer on the computer's PipeWire; elsewhere the agent only says it is unavailable
   const eq = { enabled: !!window.__demoEqOn, freqs: [31, 62, 125, 250, 500, 1000, 2000, 4000, 8000, 16000], gains: new Array(10).fill(0) };
   const equalizerState = () => (window.__demoOs || 'windows') === 'linux'
@@ -657,8 +668,13 @@
     const portable = basicDeckAudio();
     const deckAudio = window.__demoPulse === 'down' ? { available: false, error: 'The sound server did not answer (pactl)', devices: [], sessions: [] }
       : portable ? { ...deck.audio, sessions: [], devices: [{ id: 'default', name: 'System output', direction: 'output',
-        default: true, volume: audio.volume, muted: audio.muted, peak: 0, channels: 1, canControl: true }] } : deck.audio;
-    return { ...deck, platform: window.__demoOs || deck.platform, audio: deckAudio, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
+        default: true, volume: audio.volume, muted: audio.muted, peak: 0, channels: 1, canControl: true }] }
+      : macDeckAudio() ? { ...deck.audio, sessions: [], devices: [...deck.audio.devices.map(d => ({ ...d, peak: 0, channels: 1, channelVolumes: null })),
+        { ...macDisplay }] }
+      : deck.audio;
+    const platform = window.__demoOs || deck.platform;
+    const canRouteApplications = platform === 'windows' || (platform === 'linux' && !!window.__demoPulse && deckAudio.available);
+    return { ...deck, platform, audio: deckAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
       actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
         available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target) })),
@@ -748,6 +764,16 @@
   async function controlCommand(kind, q) {
     const id = q.get('id'), op = q.get('op'), value = q.has('value') ? +q.get('value') : null;
     const c = await config();
+    if (kind === 'route-application') {
+      const mixer = panelWidget(c, q.get('widget'), 'audio-mixer');
+      if (mixer?.options?.routeOutput !== true) return { ok: false, error: 'Application output selection is off' };
+      const state = await deckState(), output = q.get('output');
+      const app = state.audio.sessions.find((s) => s.id === id && s.pid > 0);
+      if (!state.canRouteApplications || !app || !state.audio.devices.some((d) => d.id === output && d.direction === 'output'))
+        return { ok: false, error: 'Choose an application and an active output device' };
+      app.deviceId = output;
+      return { ok: true };
+    }
     if (kind === 'device' || kind === 'session') {
       // the first output follows the computer's volume (/api/volume, the mute key): start from its current state, so a
       // mute-only command keeps the volume and a volume-only one keeps the mute
@@ -756,6 +782,8 @@
       // device), with no sessions and no per-channel volume
       const portable = basicDeckAudio();
       const item = portable ? (kind === 'device' && id === 'default' && op !== 'left' && op !== 'right' ? deck.audio.devices[0] : null)
+        // MacDeckAudio: devices only, and no channel volumes
+        : macDeckAudio() ? (kind === 'device' && op !== 'left' && op !== 'right' ? deck.audio.devices.find(x => x.id === id && x.canControl) : null)
         : (kind === 'device' ? deck.audio.devices : deck.audio.sessions).find(x => x.id === id);
       if (!item) return { ok: false, error: 'Device unavailable' };
       if (value != null) {
@@ -765,10 +793,11 @@
       if (q.has('muted')) { item.muted = q.get('muted') === 'true'; if (kind === 'device') deckReopen.delete(item.id); }
       if (item === deck.audio.devices[0]) Object.assign(audio, { volume: item.volume, muted: item.muted });
     } else if (kind === 'default') {
-      const item = deck.audio.devices.find(d => d.id === id); if (!item) return { ok: false, error: 'Device unavailable' };
+      const devices = macDeckAudio() ? [...deck.audio.devices, macDisplay] : deck.audio.devices;
+      const item = devices.find(d => d.id === id); if (!item) return { ok: false, error: 'Device unavailable' };
       const roles=op==='media'?[1]:op==='communications'?[2]:op==='console'?[0]:[0,1,2];
       for(const role of roles)deck.audio.defaults[item.direction+':'+role]=id;
-      if(roles.includes(1))deck.audio.devices.filter(d => d.direction === item.direction).forEach(d => d.default = d.id === id);
+      if(roles.includes(1))devices.filter(d => d.direction === item.direction).forEach(d => d.default = d.id === id);
     } else if (kind === 'media') {
       const item = deck.media.find(m => m.id === id); if (!item) return { ok: false, error: 'Player unavailable' };
       if (item === deck.media[0]) { if (['playpause', 'next', 'prev', 'seek'].includes(op)) mediaAction(op, value); }
@@ -1541,9 +1570,9 @@
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${p[1]}"/><stop offset="1" stop-color="${p[2]}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1220" cy="260" r="120" fill="#fff8" /><path d="M0 820 L420 520 L760 760 L1100 480 L1600 860 V1000 H0Z" fill="#0006"/></svg>`;
       return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
     }
-    // spectrum bars: like the agent, frames only for a widget on an enabled page; a made-up beat with a bass kick here
+    // spectrum bars and Custom HTML with spectrum enabled: like the agent, frames only for a widget on an enabled page; a made-up beat with a bass kick here
     if (path === '/api/spectrum') {
-      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum');
+      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum' || (w.type === 'html' && w.options?.spectrum === true));
       const s = Date.now() / 1000, kick = Math.max(0, Math.cos(s * Math.PI * 2 * 2)) ** 6;
       const b = shown ? Array.from({ length: 48 }, (_, i) => Math.round(Math.max(0, Math.min(100,
         78 - i * 0.7 + (i < 8 ? kick * 22 : 0) + 14 * Math.sin(s * (2.1 + i * 0.37) + i) + 6 * Math.sin(s * 9.7 + i * 1.3))))) : null;
@@ -1562,6 +1591,14 @@
     // Dictation: the demo PC "types" the text if that widget allows it (Dictation.TypeAsync)
     // Camera: like CameraFeeds, a picture only for a camera widget on an enabled page with a camera chosen; the demo's
     // "camera" draws a moving sweep with the time instead of a stream
+    // the displays a Camera widget on this computer's desktop can switch between (DisplayLayout): the demo PC has two
+    if (path === '/api/camera/displays') {
+      const c = await config();
+      const w = panelWidget(c, q.get('widget'), 'camera');
+      const source = (c.cameras?.sources || []).find((s) => s.id === w?.options?.camera);
+      if (!w || !c.cameras?.desktop || source?.kind !== 'desktop') return json({}, 404);
+      return json({ displays: [{ w: 2560, h: 1440 }, { w: 1920, h: 1080 }] });
+    }
     if (path === '/api/camera') {
       const c = await config();
       const w = panelWidget(c, q.get('widget'), 'camera');
@@ -1600,18 +1637,32 @@
       if (recognized.length > 1000) return json({ error: 'the text is too long', errorCode: 'textTooLong' }, 413);
       return json({ ok: true, reply: 'Demo: Home Assistant would answer your command.' });
     }
+    // the screen's clipboard both ways (Dictation.CopyFromComputer / PasteAsync): a Camera widget that controls the screen only
+    if (path === '/api/dictate/clipboard') {
+      if (!demoScreenControl(await config(), q.get('widget')))
+        return json({ error: "only a Camera widget that controls this computer's screen shares the clipboard" }, 403);
+      if (method !== 'POST') return json({ text: 'Copied on the demo computer' });
+      let pasted = null;
+      try { pasted = typeof body === 'string' ? JSON.parse(body) : body; } catch (_) {}
+      if (!pasted?.text) return json({ error: 'nothing to paste' }, 400);
+      return pasted.text.length > 100000 ? json({ error: 'the text is too long' }, 413) : json({ ok: true });
+    }
     if (path === '/api/dictate' && method === 'POST') {
-      if (panelWidget(await config(), q.get('widget'), 'dictate')?.options?.control !== true)
+      // the dictation widget, or (as a keyboard) a Camera widget that controls this computer's screen
+      const c = await config();
+      const screen = demoScreenControl(c, q.get('widget'));
+      if (!screen && panelWidget(c, q.get('widget'), 'dictate')?.options?.control !== true)
         return json({ error: 'typing is off: turn on "Type the text on the computer" in the dictation widget\'s settings' }, 403);
       // a key of the widget's key row, like Dictation.Combo: only these names, each modifier once
       if (q.has('key')) {
-        const mods = (q.get('mods') || '').split(',').map((m) => m.trim()).filter(Boolean);
-        const known = ['enter', 'backspace', 'esc', 'tab', 'up', 'down', 'left', 'right'].includes(q.get('key'))
-          && mods.every((m) => ['ctrl', 'alt', 'shift'].includes(m)) && new Set(mods).size === mods.length;
+        const key = q.get('key'), mods = (q.get('mods') || '').split(',').map((m) => m.trim()).filter(Boolean);
+        const screenKey = screen && (['delete', 'insert', 'home', 'end', 'pageup', 'pagedown', 'space', 'win'].includes(key) || /^([a-z0-9]|f([1-9]|1[0-2]))$/.test(key));
+        const known = (['enter', 'backspace', 'esc', 'tab', 'up', 'down', 'left', 'right'].includes(key) || screenKey)
+          && mods.every((m) => ['ctrl', 'alt', 'shift'].includes(m) || (screen && m === 'win')) && new Set(mods).size === mods.length && !mods.includes(key);
         return known ? json({ ok: true }) : json({ error: 'not a key the dictation widget can press' }, 400);
       }
-      const text =String(q.get('text') || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, ' ').trim();
-      return text ? json({ ok: true }) : json({ error: 'nothing to type' }, 400);
+      const text = String(q.get('text') || '').replace(/[\u0000-\u001f\u007f-\u009f\u2028\u2029]+/g, screen ? '' : ' ');
+      return (screen ? text : text.trim()) ? json({ ok: true }) : json({ error: 'nothing to type' }, 400);
     }
     // App console: the demo PC always has Photoshop in front; like AppConsole, only enabled pages count
     if (path === '/api/console') {

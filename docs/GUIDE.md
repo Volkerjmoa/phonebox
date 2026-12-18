@@ -66,6 +66,8 @@ settings screen. OBS needs obs-websocket and widget control permission. Applicat
 SoundVolumeView executable on Windows and `pactl` on Linux; virtual-mixer controls use the installed Voicemeeter Remote DLL. MIDI requires an
 output port. Missing integrations display their setup state. See the [setup and platform guide](CONTROL-DECK.md).
 
+In **Application mixer**, turn on **Let the phone choose each app's output**, then tap an app's current output to choose another. The row follows the outputs the app is actually using.
+
 ## Pages & templates
 
 Every page is a 12 × 6 grid. Start a page from one of the 35 templates (or from scratch) and change anything.
@@ -117,6 +119,11 @@ kept on the phone and survives a reload of the panel.
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
+On Windows, choose **Computer battery (Windows)** in a **Metric tile**, **Gauge** or **Chart** to see the computer's
+charge percentage, charging or power status, and time remaining when Windows reports it. Without a battery reading,
+the metric is empty. The agent reads it locally, once a second, only while an enabled page shows the metric. This is separate from the
+phone's **Battery care** and the **Device batteries** widget.
+
 | Category | Widgets |
 |---|---|
 | **Time** | Clock (with status line and weather) · Analog clock (any time zone) · **Word clock** · World clocks · Calendar · **Next up** · Time progress (day / week / month / year) · Countdown · **Prayer times** (offline daily Islamic prayer times with live countdown) · Pomodoro · **Focus history** · Quick timer · Stopwatch · **Next alarm** (the phone's next alarm, the one in the status bar, with a countdown; tap to open it in the app that set it; phone app only) |
@@ -158,6 +165,16 @@ Camera widgets** in the same card, press **Add this computer’s screen**, and p
 whole desktop while the widget is on screen, at the rate set next to it, with a pulsing **Screen** sign on the panel:
 everything on the screen reaches the phone, so it is off by default. It goes over USB only unless **Also to a phone
 over Wi-Fi** is on. The sound keeps playing on the computer.
+
+With **Tap to enlarge** and **Control this computer from the enlarged picture** both on, the enlarged screen becomes the
+computer's mouse and keyboard. It plays as H.264 video (up to 1080p at 30 frames a second; the Android app decodes it
+itself for the lowest delay, other browsers use the page's video player, and a browser that has neither gets the
+pictures). A tap clicks where you tap; the joystick moves a pointer of its own for precise work, and its buttons click (hold to
+drag) and right-click. Two fingers spread zoom in (**Fit** zooms back out) and moving together scroll, with a flick that
+keeps going. The bar shows the frame rate, size and delay, and the quality steps down by itself when the delay grows
+(a slow Wi-Fi link) and back up once it is calm. **Keyboard** sends keys and text, **Clipboard** pastes the phone's
+copied text on the computer or copies the computer's to the phone, and with several monitors the display button picks
+one or all of them. The **browser panel** only shows the screen: mouse, keys and clipboard stay with the phone app.
 
 To show **one browser tab** instead of the whole screen (a video playing behind other windows, for example), press
 **Add a browser tab** in the same card, save, and pick it in the widget. Then press **Share a tab…** on its row: a
@@ -407,6 +424,8 @@ that is out of date is visible.
 
 **Cline quotas** are off by default. They use the sign-in of the Cline CLI on this computer (`cline auth`), so sign in with the CLI first; PhoneBox reads the token from the CLI's own settings file (`~/.cline/data/settings/providers.json` by default; `CLINE_PROVIDER_SETTINGS_PATH` names the file itself, `CLINE_DATA_DIR` the data folder and `CLINE_DIR` its parent, `~/.cline`) without refreshing it. Tick **Cline** in **Settings › General › AI quotas & CodexBar** (or pick it in a widget) to ask `api.cline.bot` for the balance every 5 minutes, only while an enabled page shows Cline quotas. Cline has no limits, so it shows on no quota ring and on no clock's status line: only the card of an AI quotas or CodexBar widget shows it, with the dollars left and the name of the plan. The token is never written to the log or sent to the phone.
 
+**GitHub Copilot quotas** are off by default. Sign in to GitHub.com with `gh auth login`, then tick **Copilot** in **Settings › General › AI quotas & CodexBar**. Native polling runs at most every 5 minutes and only while an enabled page has an AI quotas, CodexBar, Quota ring or Clock status widget set to show Copilot. It shows the share of premium requests used, the reset date, and limits for chat and completions when the plan has them. If GitHub refuses the request or the undocumented endpoint stops returning usable data, the quota card shows an error. A fresh CodexBar reading still takes priority on macOS. Untick **Copilot** to stop native polling, even if a widget has Copilot selected.
+
 **Kiro quotas** are off by default. Tick **Kiro** in **Settings › General › AI quotas & CodexBar** (or pick it in an AI quotas, CodexBar or Quota ring widget, or a Clock's status line) to show the plan's credits: the share used of the month's limit, the credits used and the limit, the reset date and the plan's name. PhoneBox asks nothing of the network for it: while the Kiro IDE runs it checks the account's usage about once an hour and writes the answer to its own client log (`q-client.log` under `%APPDATA%\Kiro\logs` on Windows, `~/Library/Application Support/Kiro/logs` on macOS, `~/.config/Kiro/logs` on Linux), and the agent reads the last complete answer there once a minute, only while an enabled page shows Kiro quotas. Kiro's sign-in and tokens are never opened. The reading is as fresh as the IDE's last check, so with the IDE closed the card keeps the last one, and when the reset date passes the window starts over at zero.
 
 **Codex live quotas** are off by default (normally PhoneBox reads Codex's local session logs without running `codex`).
@@ -473,6 +492,11 @@ calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.go
 `phonebox.run('shortcut-id')` runs a shortcut, `phonebox.run('shortcut-id', 37)` sends it a number, for a key
 that takes one ([Numbers for a shortcut](#numbers-for-a-shortcut)), and in a Smart Stack `phonebox.attention(true)`
 asks the stack to show the card and `phonebox.attention(false)` lets it go (see **Smart Stack** above).
+With **Receive the audio spectrum** on (off by default), `phonebox.on('spectrum', fn)` gets an array of 48 band
+levels (0–100, the same numbers **Spectrum bars** draws) at about 15 frames a second while the widget is on an enabled
+page and on screen (Windows, and Linux with **Show sound levels on Linux** on), and pauses while it is hidden, on
+another page or under the night screen. Without that option on, `phonebox.on('spectrum', fn)` never fires and the
+widget does not start audio capture. It works for the HTML written into the widget, not with a **Web page address**.
 With **A sideways swipe turns the page** on (off by default), a quick sideways swipe inside it turns the page like a
 swipe anywhere else on the panel; to keep sideways moves for a part of your page, give that part a `touch-action` such
 as `pan-y` or `none`, or call `preventDefault()` on its touch events.
@@ -654,6 +678,15 @@ Songs without timed lyrics show their plain lyrics, unless you turn that off. A 
 timeline in Now playing) gets the words as a page, with a note that the lines can't follow the song. *Timing offset*
 moves the lines earlier (positive) or later when a song's timing is off.
 *Timing offset per player* does the same for one player only, one `Name=ms` per line, where the name is the one **Now playing** shows for that player (for example `Spotify=-200` or `Apple Music=1000`): a song from that player uses its own value instead of the general offset, so a player that needs a lead does not shift the others. Names are not case sensitive; a player with no line, or a line without a number, uses the general offset. Values are held to ±5000 ms, like the general offset.
+
+**Lyric style** is an optional look for the timed lines, off by default (the list as before): **Thread** (chat bubbles, the
+words typing themselves in), **Sing** (one big line, each word filling with light as it is sung), **Neon** (glowing tubes)
+and **Scroll** (the whole song gliding, the sung line in focus, the cover softly behind it). The cover's colours tint the
+look, the words light one after the other (LRCLIB times lines, not words, so the time of each word is an estimate from its
+length), and any script works, including right-to-left lines. The looks use system fonts and move a lot, so they need the
+phone's graphics chip: with **Reduced motion**, the **e-ink** theme, **Graphics: Safe**, or a phone with no hardware
+acceleration, the widget shows the list instead, whatever the option says. LRCLIB stays credited in the corner. Untimed lyrics
+and players with no position are a page, as before. The looks are adapted from [backlit](https://github.com/VedSoni-dev/backlit) (MIT).
 
 ## Layout editor & settings
 
@@ -854,7 +887,8 @@ setting would keep the screen on anyway. It saves the phone's original value and
 off or choose another phone. If **Keep awake** is enabled, PhoneBox then applies its normal charging setting to
 the selected phone.
 
-The phone app holds no `WAKE_LOCK` permission, so the phone relights through the agent's wake key or when USB power
+The phone app never wakes the screen itself (its `WAKE_LOCK` permission is only for the Wi-Fi lock that keeps the
+Camera widget's enlarged screen smooth), so the phone relights through the agent's wake key or when USB power
 returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch it.
 
 ### Direct Wi-Fi standby on Android
@@ -907,9 +941,9 @@ turns it on for themselves, without sudo, and it then starts at every login:
 systemctl --user enable --now phonebox
 ```
 
-The settings are at http://127.0.0.1:8765 (the default port; if you saved another one in Settings, use that). While the
-service runs, the PhoneBox launcher opens them too, at whatever port the agent uses; with the
-service off, the launcher starts the agent without opening anything. The phone app comes from the same release
+The settings are at http://127.0.0.1:8765 (the default port; a port saved in Settings takes over after the agent's next
+restart, so use that one from then on). The PhoneBox launcher opens them too, at whatever port the agent uses: while the
+service runs it opens the running agent's settings, and with the service off it starts the agent and then opens them. The phone app comes from the same release
 (see [Installation](SETUP.md)). Settings and data stay where `setup.sh` puts them, in `~/.config/PhoneBox` and
 `~/.local/share/PhoneBox`.
 
@@ -922,7 +956,10 @@ version until your next login. PhoneBox still updates the phone app.
 systemctl --user try-restart phonebox   # the service, if it runs (it stays off if you never turned it on)
 ```
 
-If you started the agent from the launcher instead, quit it with `pkill -x phonebox-agent` (the name it runs under from the launcher) and open the launcher again.
+If you started the agent from the launcher instead, quit it with `pkill -u "$USER" -x 'phonebox-agent|PhoneBoxAgent'` (it runs as
+`phonebox-agent` from the launcher, and as `PhoneBoxAgent` after a restart from Settings), wait until
+`pgrep -u "$USER" -x 'phonebox-agent|PhoneBoxAgent'` prints nothing (it takes a few seconds to close its connections), and open the
+launcher again: opened sooner, the launcher finds the old agent still running and only opens its settings.
 
 If you installed with `setup.sh` before, run the uninstall script first (without `--purge`, so your settings stay): its
 service in `~/.config/systemd/user` would otherwise start the old agent in place of the package's.

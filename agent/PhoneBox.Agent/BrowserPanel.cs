@@ -49,6 +49,8 @@ public static class BrowserPanel
     /// Assistant);</item>
     /// <item><c>/api/controls/listen</c> (the computer's sound; the phone app plays it natively, and an open capture is not
     /// cut when a browser is revoked);</item>
+    /// <item><c>/api/camera/video</c> and <c>/api/camera/displays</c>: the screen to control, which a browser may not (it
+    /// keeps the Camera widget's pictures);</item>
     /// <item><c>/api/widget/{page}/{widget}/place</c> (resizing a card is the phone panel's edit mode, not a browser tab's);</item>
     /// <item><c>/api/pair/claim</c> (the phone's pairing), <c>/api/app/apk</c> (the phone app's update),
     /// <c>/api/wake/macs</c> (the adapters' MAC addresses) and <c>/api/phone/battery</c> (a phone's own report).</item>
@@ -76,7 +78,8 @@ public static class BrowserPanel
         if (path == SessionPath) return true;
         if (!Lan.AllowedOverLan(path) || Lan.IsWebhook(path) || RequestGate.IsBridgePath(path) || IsPlaceEdit(path)) return false;
         return !(path.StartsWithSegments("/api/console") || path.StartsWithSegments("/api/trackpad")
-            || path.StartsWithSegments("/api/clipboard") || path == "/api/dictate" || path == "/api/conversation/process"
+            || path.StartsWithSegments("/api/clipboard") || path.StartsWithSegments("/api/dictate") || path == "/api/conversation/process"
+            || path.StartsWithSegments("/api/camera/video") || path.StartsWithSegments("/api/camera/displays")
             || path == "/api/controls/listen" || path == "/api/pair/claim" || path == "/api/app/apk"
             || path == "/api/wake/macs" || path.StartsWithSegments("/api/phone/battery"));
     }

@@ -91,7 +91,7 @@ export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
-  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
+  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
   'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
@@ -117,7 +117,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -126,7 +126,7 @@ export const DEFAULT_CFG = {
 
 // Safe graphics (SafeGraphics.kt, safe-gfx.css): the app puts html.safe-gfx on the page itself when the phone's GPU driver has
 // crashed it, or when the owner picked Graphics: Safe. This keeps the class in step with the app after a choice.
-/** What the app says about graphics: {mode: 'auto' | 'hardware' | 'safe', safe, tripped}, or null outside an app that has it. */
+/** What the app says about graphics: {mode: 'auto' | 'hardware' | 'safe', safe, software, tripped}, or null outside an app that has it. */
 function readGraphics() {
   try {
     const g = JSON.parse(bridge?.graphics?.() || 'null');
@@ -192,7 +192,7 @@ export let pushVersion = null;
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
-export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [] };
+export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [] };
 export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
@@ -234,7 +234,9 @@ export async function api(path, method = 'GET', timeout = 2500) {
   try {
     const work = (async () => {
       // the app's bridge waits as long as this call does (X-PhoneBox-Timeout), not its own 4 s (#720)
-      const r = await fetch(API + path, { method, signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
+      // The same stalled code cache lookup affects fetch. Never extend the lifetime of a control action.
+      const r = await fetch(API + path, { method, keepalive: !!window.__pbRecovered && method === 'GET',
+        signal: ctl.signal, cache: 'no-store', headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(timeout) } });
       if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), { status: r.status });
       const ct = r.headers.get('content-type') || '';
       // Awaited on purpose: the timer is cleared in finally, so returning the promise unawaited let a response that
@@ -245,7 +247,7 @@ export async function api(path, method = 'GET', timeout = 2500) {
   } finally { clearTimeout(timer); }
 }
 
-export const haptic = () => { try { bridge && bridge.haptic(); } catch (_) {} };
+export const haptic = () => { try { bridge && bridge.haptic(); } catch (_) {} tapClick(); };
 export function buzz(pattern, strength = 0) {
   if (!bridge || nightOn || cfg.display?.vibrate === false) return;
   try {
@@ -270,23 +272,34 @@ const CHIME_RESUME_LEAD = 0.4;
  * schedule(ctx, lead) schedules the sound to start lead seconds after the context's clock and returns how long it
  * lasts, in seconds.
  */
-export const playSound = (schedule) => {
+export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) => {
   try {
     if (nightOn) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     if (!chimeCtx) chimeCtx = new Ctx();
     const ctx = chimeCtx;
+    const sleepAfter = (sec) => {
+      clearTimeout(chimeIdle);
+      chimeIdle = setTimeout(() => {
+        try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
+      }, sec * 1000);
+    };
     const play = (lead) => {
       try {
         const length = +schedule(ctx, lead) || 0;
-        clearTimeout(chimeIdle);
-        chimeIdle = setTimeout(() => {
-          try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-        }, (lead + length + 1) * 1000);
+        sleepAfter(lead + length + awakeSec);
       } catch (_) {}
     };
     if (ctx.state !== 'suspended') { play(0.02); return; }
+    // A sound that is only right at once (a tap's click) is not played late: it wakes the output for the next one.
+    if (onlyIfAwake) {
+      clearTimeout(chimeIdle);
+      const r = ctx.resume();
+      const awake = () => sleepAfter(awakeSec);
+      if (r && r.then) r.then(awake, () => {}); else awake();
+      return;
+    }
     // Suspended after the last sound, or made without a tap in a desktop browser (the phone's WebView allows
     // playback). The sound is scheduled only once it runs again, and later than usual. A resume
     // that takes seconds (a browser waiting for a tap) drops the sound; it would play long after its moment.
@@ -316,6 +329,31 @@ export const chime = (volume, tone = false) => {
 };
 /** The tone chosen in Settings › Display for a sound ('finish', 'approval' or 'notify'), or the one it always had (#1210). */
 export const soundTone = (sound) => PhoneBoxTones.pick(cfg.display?.[sound + 'Tone'], sound);
+
+// A short click on every tap that gives haptic feedback, when Settings › Display › Tap sound is on. It rings at a
+// third of the chimes' level, so a panel used all day isn't loud. A sleeping output takes 0.3 to 0.4 s to wake on a
+// slow phone (CHIME_RESUME_LEAD), far too late for a click: the first tap after a quiet spell only wakes it, and it
+// then stays awake for TAP_AWAKE_SEC so the taps that follow click on time.
+const TAP_AWAKE_SEC = 20;
+function tapClick() {
+  if (cfg.display?.tapSound !== true) return;
+  const peak = Math.min(100, Math.max(10, +cfg.display.finishSoundVolume || 70)) / 100 * 0.4 / 3;
+  playSound((ctx, lead) => {
+    const t = ctx.currentTime + lead;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1800, t);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(peak, t + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.035);
+    return 0.035;
+  }, { awakeSec: TAP_AWAKE_SEC, onlyIfAwake: true });
+}
 
 const customSounds = new Map();
 const playBuffer = (buf, volume) => {
@@ -426,6 +464,8 @@ const ICONS = {
   'bell-off': 'M10.268 21a2 2 0 0 0 3.464 0|M17 17H4a1 1 0 0 1-.74-1.673C4.59 13.956 6 12.499 6 8a6 6 0 0 1 .258-1.742|m2 2 20 20|M8.668 3.01A6 6 0 0 1 18 8c0 2.687.77 4.653 1.707 6.05',
   'bot': 'M12 8V4H8|M6 8h12a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2z|M2 14h2|M20 14h2|M15 13v2|M9 13v2',
   'brush': 'm9.06 11.9 8.07-8.06a2.85 2.85 0 1 1 4.03 4.03l-8.06 8.08|M7.07 14.94c-1.66 0-3 1.35-3 3.02 0 1.33-2.5 1.52-2 2.02 1.08 1.1 2.49 2.02 4 2.02 2.2 0 4-1.8 4-4.04a3.01 3.01 0 0 0-3-3.02z',
+  'clipboard': 'M9 2h6a1 1 0 0 1 1 1v2a1 1 0 0 1 -1 1h-6a1 1 0 0 1 -1 -1v-2a1 1 0 0 1 1 -1z|M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2h2',
+  'zoom-out': 'M3 11a8 8 0 1 0 16 0a8 8 0 1 0 -16 0|M21 21L16.65 16.65|M8 11L14 11',
   'calculator': 'M6 2h12a2 2 0 0 1 2 2v16a2 2 0 0 1 -2 2h-12a2 2 0 0 1 -2 -2v-16a2 2 0 0 1 2 -2z|M8 6L16 6|M16 14L16 18|M16 10h.01|M12 10h.01|M8 10h.01|M12 14h.01|M8 14h.01|M12 18h.01|M8 18h.01',
   'calendar': 'M8 2v4|M16 2v4|M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z|M3 10h18',
   'calendar-days': 'M8 2v4|M16 2v4|M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-14a2 2 0 0 1 2 -2z|M3 10h18|M8 14h.01|M12 14h.01|M16 14h.01|M8 18h.01|M12 18h.01|M16 18h.01',
@@ -985,6 +1025,15 @@ export const METRICS = {
     sub: (s) => (s.pc?.cpuTemp == null ? tp('needs LibreHardwareMonitor') : shortCpu(s.pc?.cpuName)) },
   cpupower: { label: 'CPU POWER', name: 'CPU power', color: '--cpupower', unit: 'W', max: () => Math.max(...hist.cpupower, 50), val: (s) => s.pc?.cpuPower,
     sub: (s) => (s.pc?.cpuPower != null ? shortCpu(s.pc?.cpuName) : s.os === 'windows' ? tp('needs LibreHardwareMonitor') : tp('No power data')) },
+  pcbattery: { label: 'Computer battery', name: 'Computer battery', color: '--ram', highIsGood: true,
+    unit: (s) => s.pc?.battery?.percent == null ? '' : '%', max: () => 100, val: (s) => s.pc?.battery?.percent,
+    sub: (s) => {
+      const b = s.pc?.battery;
+      if (b?.percent == null) return t('w.pcBattery.empty');
+      const status = b.status === 'charging' ? t('w.pcBattery.charging') : b.status === 'plugged' ? t('w.pcBattery.plugged')
+        : b.status === 'battery' ? t('w.pcBattery.onBattery') : '';
+      return [status, b.secondsRemaining == null ? '' : fmtDur(b.secondsRemaining * 1000)].filter(Boolean).join(' · ');
+    } },
 };
 
 export function metricText(m, s) {
@@ -1973,6 +2022,16 @@ function setAlbumArt(img) {
     showTint(css, work);
   }, 0);
 }
+/** The main colours of a loaded cover as #rrggbb, each lifted to a glowing lightness (the Synced lyrics styles); null when it cannot be read. */
+export function coverGlowColours(img) {
+  const colours = img ? albumPalette(img) : null;
+  if (!colours || !colours.length) return null;
+  const hex = ([L, a, b]) => '#' + oklabToLinear(L, a, b).map((v) => Math.round(toGamma(v) * 255).toString(16).padStart(2, '0')).join('');
+  return colours.map((k) => {
+    const c = chromaOf(k), hue = hueOf(k), glow = Math.min(0.2, Math.max(0.1, c * 1.4));
+    return c < 0.035 ? hex([0.92, 0, 0]) : hex([0.74, glow * Math.cos(hue), glow * Math.sin(hue)]); // greys become a warm white, not mud
+  });
+}
 /** The page on screen changed (or its settings did): its tint level, with the glow and the colours that go with it. */
 export function syncArtTint() {
   const was = artTint;
@@ -2029,11 +2088,14 @@ export const Q_STYLE = {
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
 };
 
-export function fmtReset(ts) {
+export function fmtReset(ts, dateOnly = false) {
   if (!ts) return '';
   const d = new Date(ts);
-  const hm = fmtHM(d);
-  const day = d.toDateString() === new Date().toDateString() ? hm : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + hm;
+  const label = dateOnly
+    ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    : fmtHM(d);
+  const day = dateOnly || d.toDateString() === new Date().toDateString()
+    ? label : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + label;
   return `${day} · ${t('time.inDur', { dur: fmtDur(ts - Date.now()) })}`;
 }
 
@@ -2256,10 +2318,10 @@ function closeSessionDetails() {
   if (backdrop) backdrop.click(); // a click on the backdrop itself runs the dialog's own dismiss
   return !!backdrop;
 }
-// a camera enlarged over the page (#1628): a tap on it puts it back
+// a camera enlarged over the page (#1628): a tap on it puts it back, or its close button when the tap is a click on the computer
 function closeCameraView() {
   const view = document.querySelector('.cam-big');
-  if (view) view.click();
+  if (view) (view.querySelector('.cam-close') || view).click();
   return !!view;
 }
 
@@ -2928,7 +2990,7 @@ export function buildLayout() {
   // Home Assistant address, which the dashboard widget reads once (of the address only the URL itself: the other
   // addresses to try, looked up again on the computer every few minutes, are read on each check), and the two
   // WorkBuddy switches that decide whether the sessions widget builds its light.
-  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
+  const key = JSON.stringify([next, cfg.display?.theme, cfg.shortcuts, cfg.homeAssistant?.url, cfg.display?.showSeconds, cfg.display?.hour12, h12, cfg.display?.appearance, cfg.display?.pageEdgesCutout === true, cfg.workBuddy?.sessions, cfg.workBuddy?.showProgress, cfg.plugins, viewport.cols, viewport.rows, designed.cols, designed.rows, portrait, I18n?.getLang()]);
   if (key === layoutKey) { repaintWidgets(theme); cardEditCheck(); return; }
   layoutKey = key;
   paintedTheme = theme;
@@ -2995,7 +3057,7 @@ export function buildLayout() {
       // the tick drives the slideshow: fetch the list, then a new picture every minute on this page only
       photoBg.set(p.id, { id: p.id, layer: imgs, front: 0, inflight: null, order: [], pos: 0, listAt: 0, nextAt: 0, every: 60_000, urls: new Set(), alive: true });
     }
-    PhoneBoxAppearance.page(sec, grid, pageAppearance);
+    PhoneBoxAppearance.page(sec, grid, pageAppearance, { cutoutEdges: cfg.display?.pageEdgesCutout === true });
     sec.dataset.id = p.id;
     pager.appendChild(sec);
   });
@@ -5277,6 +5339,7 @@ export function applyDisplay() {
   const fill = d.widgetFill ?? 100;
   document.body.style.setProperty('--global-tile-fill', String(Math.max(0, Math.min(100, fill)) / 100));
   document.body.classList.toggle('no-shadows', d.noShadows === true);
+  document.body.classList.toggle('page-edges-cutout', d.pageEdgesCutout === true);
   applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it
@@ -5524,6 +5587,7 @@ export function applyState(s, replayGen = null) {
       pushHist('gpupower', pc.gpu?.power ?? pc.gpu?.powerPct);
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
+      if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent);
       // one series per drive, so a chart of any drive has its history whichever one a widget picks
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
@@ -5612,7 +5676,8 @@ export async function poll() {
 // (every page is mounted, side by side, and a stack keeps its other cards in place at opacity 0, so being in the page is not enough), and the
 // tick above is skipped when the panel is not visible or the night screen is up.
 const PULSING = '.sess.busy, .sess.shell, .sess.waiting, .obs-pill.on, .w-onair.on, .dc-mic.on, .radio-card.is-playing, .ls-dot.on, .cam-live.on';
-const pulseShown = (el) => { if (el.closest('.stack-item:not(.active)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
+// a sub page that is closed (and the pages under one that is open) keeps its place at the pager's edge, only hidden
+export const pulseShown = (el) => { if (el.closest('.stack-item:not(.active), .page.sub-page:not(.sub-on), #pager.sub-open > .page:not(.sub-on)')) return false; const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
 let beatN = 0;
 export const E_INK_REFRESH_MS = 5000;
 export let eInk = false;
@@ -5735,4 +5800,7 @@ startCardEdit();
 window.__pbUp = true;
 // A slow module graph can still arrive after the watchdog spoke: with the boot warning left in place the panel would
 // report a failure while working normally.
-if (window.__pbClear) window.__pbClear('the panel did not finish booting');
+if (window.__pbClear) {
+  window.__pbClear('the panel did not finish booting');
+  window.__pbClear('Panel recovery:');
+}

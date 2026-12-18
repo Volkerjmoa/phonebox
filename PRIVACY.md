@@ -11,10 +11,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Settings and layouts**: `config.json` in `%APPDATA%\PhoneBox` (Windows), `~/.config/PhoneBox` (Linux) or
   `~/Library/Application Support/PhoneBox` (macOS), plus `data.json` (pushed values and notifications) next to it.
   On macOS and Linux these files are readable only by your user (0600). The local settings API gives the keys and tokens
-  in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich) only to the
-  settings page in your browser; other requests get the settings without them. This is not a login: a program running on
-  this computer can imitate the page (see [SECURITY.md](SECURITY.md)). Private addresses you enter (calendars, feeds,
-  cameras with their passwords) and your shortcuts' commands are not left out.
+  in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich, and IP camera
+  addresses, which usually hold the camera's password) only to the settings page in your browser; other requests get
+  the settings without them. This is not a login: a program running on
+  this computer can imitate the page (see [SECURITY.md](SECURITY.md)). Other private addresses you enter (calendars,
+  feeds, websites) and your shortcuts' commands are not left out.
 - **Output selection pictures** are stored in `icons/outputs` next to `config.json` and shared only with your
   connected phone or paired browser panel when a saved widget uses them.
 - **Wallpaper and page pictures**: the wallpaper (Settings › Display) and the pictures you choose for a page's photo
@@ -140,6 +141,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   macOS asks once whether PhoneBox may read your calendars. Every 10 minutes it reads the next two weeks of the calendars
   you picked (title, times, location); nothing in your calendars is changed. The events go to your paired phones like an
   iCal feed's; the list of your calendars is shown only on this computer's settings page.
+- **Cover from your music files** (macOS, off by default; the Now playing widget's *Mac: cover from your music files*
+  option): for a Spotify song whose artwork is still missing a few seconds after it starts (as for a song from
+  Spotify's Local Files, but also a streamed song whose cover does not come), the agent searches your home folder with
+  Spotlight (`mdfind`) for an audio file with the title, artist and album shown, skipping iCloud Drive and other cloud
+  folders, and reads the picture embedded in its tags. Nothing is written; only the picture goes to your paired phone,
+  like any other cover. Turn the option off and nothing is searched. Reading a file in `~/Music` brought up
+  no macOS question in testing; a file in Documents, Downloads or Desktop may make macOS ask once whether PhoneBox may
+  read that folder.
 - **Game library**: the Game library widget reads Steam's own files on this computer (the installed games' manifests,
   `localconfig.vdf` for when each was last played, covers from Steam's library cache, and the game running now). On
   Windows it also reads what the Epic Games Launcher (its manifests), the EA app, GOG Galaxy, Ubisoft Connect and the
@@ -573,7 +582,15 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   over USB only, unless **Also to a phone over Wi-Fi** is on too (a phone on Android's Wireless debugging and an
   iPhone's cable link count as Wi-Fi here). Turning the switch off stops it at once; otherwise it stops about 10 seconds
   after the widget last asked for a picture. No sound is captured, nothing is recorded or kept, and no connection
-  leaves this computer for it.
+  leaves this computer for it. With the widget's **Control this computer** option on, the enlarged screen is sent as
+  H.264 video instead (ffmpeg's ddagrab or gdigrab and the first H.264 encoder that works: NVIDIA, AMD, Windows' own or
+  libx264), under the same switches (Wi-Fi included: with the screen on USB only, a phone on Wi-Fi can neither see nor
+  control it); taps, the joystick, scrolling and keys move this computer's mouse and keyboard like the Trackpad
+  widget. **Clipboard** reads or sets text only when you tap one of its two buttons: the phone's copied text is pasted
+  on this computer, or this computer's is copied to the phone (100,000 characters at most), and neither is kept or
+  logged. Text a password manager marks as private on this computer is never copied to the phone, and the phone's text
+  is put on this computer's clipboard marked the same way, so clipboard history keeps neither. While the video plays,
+  the Android app holds Android's low-latency Wi-Fi mode, and lets it go when the picture closes.
 - **A browser tab in a Camera widget** (any system, Chrome or Edge): under the same switches as the screen above, and
   only once a browser tab is added in **Settings › General › Cameras** and you pick a tab in the browser's own sharing
   prompt on the **Share a tab** page. While that page stays open and an enabled page shows a Camera widget for it, the
@@ -592,10 +609,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   USB or Wi-Fi, and nothing else: not the settings, the other cameras or the phone. Its pictures follow the same
   rules and switches as the **Share a tab** page's above. PhoneBox ships no extension and trusts none by itself;
   clearing the list or turning the screen switch off shuts the extension out at once.
-- **Sound for the Spectrum bars widget** (Windows, and Linux with **Show sound levels on Linux** on): while an enabled page with the widget is on the phone's screen,
+- **Sound for the Spectrum bars widget (and Custom HTML with *Receive the audio spectrum* on)** (Windows, and Linux with **Show sound levels on Linux** on): while an enabled page with the widget is on the phone's screen,
   the agent captures what the default output device plays, analyzes it in memory and sends only 48 loudness levels
-  per frame to the phone. Audio is never stored or sent; capture stops a few seconds after the widget leaves the
-  screen, and removing the widget or turning its page off turns it off. On Linux it reads the default output's monitor with `parec`, or, with **Sound: Only the app in Now playing**, only the stream of the shown player (`parec --monitor-stream`); that stream is found by the player's process name, as on Windows, so another program whose process name contains it (such as `spotifyd` while Spotify is shown) can be read too (PipeWire only, never a
+  per frame to the phone (about 15 frames a second to a Custom HTML frame, never audio). Audio is never stored or sent; capture stops a few seconds after the last such widget leaves the
+  screen, and removing the widget, turning **Receive the audio spectrum** off or turning its page off stops it once no other
+  widget on screen asks for it. On Linux it reads the default output's monitor with `parec`, or, with **Sound: Only the app in Now playing**, only the stream of the shown player (`parec --monitor-stream`); that stream is found by the player's process name, as on Windows, so another program whose process name contains it (such as `spotifyd` while Spotify is shown) can be read too (PipeWire only, never a
   microphone: the capture is never moved or first linked to another source), and KDE Plasma's tray shows it as
   microphone use while it runs; with the switch off nothing is read.
 - **Linux system notifications on the panel** (Settings › Computer notifications, Linux only; off by default): when the
@@ -759,6 +777,7 @@ only while a page shows it.
 
 | Feature | Where | What is sent |
 |---|---|---|
+| GitHub Copilot quota (off by default) | `GET https://api.github.com/copilot_internal/user`, at most every 5 minutes, and only while Copilot is checked in **Settings › General › AI quotas & CodexBar** and an enabled page shows its quotas. Untick Copilot there to stop the native requests | The GitHub.com sign-in token read from `gh auth token --hostname github.com`, sent only to `api.github.com` without following redirects. PhoneBox does not save or log the token or send it to the phone; only the usage percentages and reset date reach the quota widget |
 | iPhone USB connection | The local usbmuxd service (`127.0.0.1:27015` on Windows, `/var/run/usbmuxd` or `/run/usbmuxd` on macOS and Linux), while the agent’s Wi-Fi & Tailscale listener is enabled. Turn it off in the agent settings and restart the agent to stop connections | Device discovery and a connection request for a USB device’s local relay. The response to the iPhone’s fresh challenge uses the existing pairing key. The service relays encrypted HTTPS between the agent and the paired iPhone |
 | Grok quota | Only while an enabled page shows Grok quotas (a Quotas or CodexBar widget, or a Clock with its status line, whose providers include Grok, or a Quota ring set to Grok) and the Grok CLI is signed in on this computer. `cli-chat-proxy.grok.com/v1/billing?format=credits` every 3 minutes after a successful check (sooner after a failed one, as often as every 30 seconds while the network is down; later when Grok asks it to wait), and `cli-chat-proxy.grok.com/v1/settings` for the plan name at most every 6 hours (that request gives up after 2 seconds). Remove those widgets, or take Grok out of their providers, to stop the requests | The bearer token the Grok CLI stores in `~/.grok/auth.json` (`GROK_HOME` overrides that folder); read-only, PhoneBox never refreshes it, never logs it and never sends it to the phone |
 | Ollama quota (off by default) | Only while an enabled page shows Ollama quotas (a Quotas or CodexBar widget, or a Clock with its status line, whose providers include Ollama, or a Quota ring set to Ollama); Ollama is not in the default provider list, so nothing is asked until you tick it in **Settings › General › AI quotas & CodexBar** or pick it in a widget, and an API key is set. `ollama.com/api/balance` ([docs](https://docs.ollama.com/api/balance)) every 3 minutes after a successful check (sooner after a failed one, as often as every 30 seconds while the network is down; later when Ollama asks it to wait). To stop the requests, untick Ollama there, take it out of the provider list of each widget that has its own, and set any Quota ring on Ollama to another provider; or remove the key both in Settings and from `OLLAMA_API_KEY` (on Windows also the variable saved for your user or the machine), and remove that provider's rows under **Other accounts** (each one has its own key there) | Only the API key, nothing else: the one pasted in **Settings › General › AI quotas & CodexBar › Ollama API key** (kept in `config.json` on this computer and write-only there: the settings page never shows it again), or without one the key in the `OLLAMA_API_KEY` environment variable (on Windows also the one saved for your user or the machine), as a bearer token. Each other Ollama account added in **Other accounts** sends its own key the same way, to `ollama.com` only; PhoneBox never logs it and never sends it to the phone. Ollama returns the plan's included usage, the included dollars left and the purchased credit balance, which reach the phone on the quota card |

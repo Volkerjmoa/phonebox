@@ -153,6 +153,10 @@ body.no-page-swipe #pager { touch-action: pan-y; }
   padding: max(10px, var(--shift-clear-top, 0px)) var(--pad-r)
     max(17px, var(--shift-clear-bottom, 0px)) var(--pad-l);
 }
+/* Settings › Display › Use the cutout strip (#1940): the page's sides without the safe-area insets, so pages reach
+   into the strip the window already draws under. The 10 / 17 px floors that keep the page dots clear, page buttons on
+   a side, a sub-page's back button and the burn-in shift keep their clearances. */
+body.page-edges-cutout .page { --pad-l: 14px; --pad-r: 14px; }
 .grid {
   height: 100%;
   display: grid;
@@ -1400,7 +1404,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-img.on { visibility: visible; }
 /* Tap to enlarge (#1628): one camera over the whole page, under the night screen and the permission prompt */
 .w.cam.cam-tap { cursor: zoom-in; }
-.cam-big { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 22; background: #000; cursor: zoom-out; }
+.cam-big { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 22; background: #000; cursor: zoom-out; overflow: hidden; }
 .cam-big .cam-img { object-fit: contain !important; }
 .cam-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .cam-note[hidden] { display: none; }
@@ -1408,7 +1412,56 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .cam-live { position: absolute; top: 6px; left: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; font-weight: 600; }
 .cam-live[hidden] { display: none; }
 .cam-dot { width: 8px; height: 8px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 7px rgba(239, 68, 68, .8); }
+.cam-meter { position: absolute; top: 6px; left: 70px; padding: 2px 8px; border: 0; border-radius: 6px; background: rgba(0, 0, 0, .6);
+  color: #a7f3d0; font: 600 12px/1.4 ui-monospace, monospace; font-variant-numeric: tabular-nums; z-index: 4; touch-action: manipulation; }
+.cam-meter.slow { color: #fbbf24; }
+.cam-meter[hidden] { display: none; }
 .cam-cap { position: absolute; left: 8px; bottom: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .55); color: #fff; font-size: 12px; max-width: calc(100% - 16px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* Control this computer: the enlarged screen is its mouse (a finger on it is the pointer) and its keyboard */
+.cam-hint { position: absolute; top: 6px; right: 8px; display: flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: 6px; background: rgba(0, 0, 0, .6); color: #fff; font-size: 12px; pointer-events: none; }
+.cam-hint svg { width: 14px; height: 14px; }
+.cam-big .cam-hint { display: none; }
+.cam-big.cam-ctl { cursor: default; touch-action: none; user-select: none; -webkit-user-select: none; }
+.cam-big.cam-ctl .cam-img { bottom: 64px; height: auto; }
+.cam-big.cam-ctl.cam-keys-open .cam-img { bottom: 112px; }
+.cam-big.cam-video-on .cam-img:not(.cam-video) { visibility: hidden; }
+/* the app decodes the screen onto a layer under the panel (screen-video.js): only the enlarged view stays, see-through */
+html.pb-native-video, html.pb-native-video body { background: transparent !important; }
+html.pb-native-video body { visibility: hidden; }
+html.pb-native-video .cam-big { visibility: visible; background: transparent; }
+html.pb-native-video .cam-video { visibility: hidden !important; }
+/* with the app's decoder the element has no picture of its own to take a height from, and still marks the spot */
+.cam-big.cam-ctl .cam-img.cam-video { height: calc(100% - 64px); }
+.cam-big.cam-ctl.cam-keys-open .cam-img.cam-video, .cam-big.cam-ctl.cam-clip-open .cam-img.cam-video { height: calc(100% - 112px); }
+.cam-big.cam-ctl.cam-clip-open .cam-img { bottom: 112px; }
+.cam-aim { position: absolute; left: -13px; top: -13px; width: 26px; height: 26px; border-radius: 50%; pointer-events: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), inset 0 0 0 2px rgba(0, 0, 0, .35); z-index: 3; }
+.cam-aim::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px; border-radius: 50%; background: #fff; }
+.cam-tools { position: absolute; left: 0; right: 0; bottom: 0; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0 8px 10px; touch-action: manipulation; }
+.cam-bar { display: flex; gap: 8px; padding: 6px; border-radius: 14px; background: rgba(12, 15, 20, .85); border: 1px solid rgba(255, 255, 255, .12); }
+.cam-btn, .cam-key { display: flex; align-items: center; justify-content: center; gap: 7px; min-height: 40px; padding: 0 14px; border-radius: 9px; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; }
+.cam-btn svg { width: 18px; height: 18px; }
+.cam-btn.on, .cam-key.on { background: rgba(96, 165, 250, .22); border-color: rgba(96, 165, 250, .6); color: #bfdbfe; }
+.cam-btn[hidden], .cam-keys[hidden] { display: none; }
+.cam-pad { position: absolute; right: 18px; bottom: 84px; display: flex; align-items: center; gap: 14px; touch-action: none; }
+.cam-big.cam-ctl.cam-keys-open .cam-pad { bottom: 132px; }
+.cam-pad[hidden] { display: none; }
+.cam-pad-keys { display: flex; flex-direction: column; gap: 12px; }
+.cam-pad-btn { width: 62px; height: 62px; display: flex; align-items: center; justify-content: center; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .18); background: rgba(12, 15, 20, .72); color: var(--text); }
+.cam-pad-btn svg { width: 24px; height: 24px; }
+.cam-pad-btn.on { background: rgba(96, 165, 250, .35); border-color: rgba(96, 165, 250, .7); }
+.cam-stick { position: relative; width: 150px; height: 150px; border-radius: 50%; background: rgba(12, 15, 20, .55); border: 1px solid rgba(255, 255, 255, .18); display: flex; align-items: center; justify-content: center; }
+.cam-knob { width: 62px; height: 62px; border-radius: 50%; background: rgba(255, 255, 255, .22); border: 1px solid rgba(255, 255, 255, .4); box-shadow: 0 4px 14px rgba(0, 0, 0, .4); pointer-events: none; }
+.cam-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; max-width: 100%; }
+/* a phone held upright: the bar's buttons keep their icons (each has its label for screen readers) and wrap */
+@media (max-width: 640px) {
+  .cam-bar { flex-wrap: wrap; justify-content: center; max-width: 100%; }
+  .cam-btn > span { display: none; }
+  .cam-btn { padding: 0 11px; }
+}
+.cam-key { min-width: 52px; padding: 0 10px; }
+/* the phone's keyboard types into this field: in the page so it can take the focus, never seen */
+.cam-type { position: absolute; left: 0; bottom: 0; width: 1px; height: 1px; opacity: 0; border: 0; padding: 0; resize: none; pointer-events: none; }
 .pf-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .html-frame { width: 100%; height: 100%; border: 0; display: block; background: transparent; }
 /* a plugin widget (#40): its frame fills the card, and the start-up self-test frame is one invisible pixel (old Chromium: no shorthand for the offsets) */
@@ -2931,6 +2984,149 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-lyrics:not(.timed):not(.plain) .ly-note { margin: auto; }
 .ly-credit { position: absolute; right: 10px; top: 9px; font-size: 9px; letter-spacing: .1em; color: var(--dim); }
 [dir="rtl"] .ly-credit { right: auto; left: 10px; }
+/* ---- Synced lyrics, Lyric style (widgets/lyric-styles.js) ----
+   The looks are adapted from backlit (https://github.com/VedSoni-dev/backlit), MIT licence, Copyright (c) 2026 VedSoni-dev:
+   plain DOM instead of React, container units for the viewport's, r, g, b triplets (--c0-rgb ...) in place of color-mix(), system fonts. */
+.w-lyrics.staged { --ls: 1; --mute: #9b96a0;
+  --f-tight: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --f-neon: "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif; }
+.w-lyrics.staged .w-title { display: none; } /* the looks draw the whole widget; the list keeps its heading */
+.w-lyrics.staged .ly-list { overflow: hidden; padding: 0; -webkit-mask-image: none; mask-image: none; position: relative; z-index: 2; }
+/* Scroll fills the whole widget, not just the list's place in it */
+.w-lyrics.lk-scroll .ly-list { position: static; }
+.ly-dots { display: inline-flex; padding: 6px 2px; }
+.ly-dots i { width: 7px; height: 7px; margin: 0 3px; border-radius: 50%; background: currentColor; opacity: .5; animation: ly-dot 1.2s ease-in-out infinite; }
+.ly-dots i:nth-child(2) { animation-delay: .15s; } .ly-dots i:nth-child(3) { animation-delay: .3s; }
+@keyframes ly-dot { 0%, 100% { transform: translateY(0); opacity: .35; } 50% { transform: translateY(-4px); opacity: .9; } }
+.w-lyrics.staged .st { position: relative; width: 100%; height: 100%; display: grid; place-items: center; animation: ly-stIn .35s cubic-bezier(.2, .8, .2, 1) both; }
+@keyframes ly-stIn { from { opacity: 0; transform: scale(.975); } }
+.w-lyrics.staged .st .ly-dots { font-size: calc(18px * var(--ls)); }
+.w-lyrics.staged .st .ly-dots i { width: .3em; height: .3em; }
+/* nothing to see (the song is paused, the night screen is up, the widget is off screen): the endless animations stop and the word
+   that is filling waits where it is. An endless animation costs a phone a frame on every refresh of its screen. The ones that
+   come in once are left alone, so a line drawn while this holds is whole, not stopped at its first frame. `!important`: the
+   fill rules set `animation` whole, which would start it again. */
+.w-lyrics.staged.rest .sw.now, .w-lyrics.staged.rest .cw.now, .w-lyrics.staged.rest .ly-dots i,
+.w-lyrics.staged.rest .nw.past, .w-lyrics.staged.rest .haze > i { animation-play-state: paused !important; }
+/* the word being sung fills with light from left to right as it's sung */
+.w-lyrics.staged .sw.now, .w-lyrics.staged .cw.now {
+  color: transparent; -webkit-background-clip: text; background-clip: text;
+  background-image: linear-gradient(90deg, #fff 0, #fff 44%, rgba(255, 255, 255, .2) 56%, rgba(255, 255, 255, .2) 100%); background-size: 220% 100%; background-position: 100% 0;
+  animation: ly-fill var(--dur, 600ms) linear calc(var(--el, 0ms) * -1) both;
+}
+.w-lyrics.staged .st[dir="rtl"] .sw.now, .w-lyrics.staged .st[dir="rtl"] .cw.now {
+  background-image: linear-gradient(270deg, #fff 0, #fff 44%, rgba(255, 255, 255, .2) 56%, rgba(255, 255, 255, .2) 100%); background-position: 0 0; animation-name: ly-fillr;
+}
+@keyframes ly-fill { from { background-position: 100% 0; } to { background-position: 0 0; } }
+@keyframes ly-fillr { from { background-position: 0 0; } to { background-position: 100% 0; } }
+/* ---------- Thread ---------- */
+.w-lyrics.staged .th { position: relative; width: min(1000px, 100%); height: 100%; }
+.w-lyrics.staged .th-head { position: absolute; top: 0; left: 50%; transform: translateX(-50%); direction: ltr; display: flex; align-items: center; gap: 8px; box-sizing: border-box; max-width: min(92%, 340px); padding: 5px 12px 5px 5px; border-radius: 14px; background: linear-gradient(135deg, rgba(var(--c0-rgb), .14), rgba(var(--c1-rgb), .07)), rgba(14, 12, 20, .34); border: 1px solid rgba(var(--c0-rgb), .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); white-space: nowrap; z-index: 1; }
+.w-lyrics.staged .th-av { width: 26px; height: 26px; flex: none; border-radius: 9px; background: linear-gradient(135deg, var(--c0), var(--c1)) center / cover; box-shadow: 0 0 0 1px rgba(255, 255, 255, .16), 0 4px 10px -3px rgba(0, 0, 0, .6); }
+.w-lyrics.staged .th-head > span { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.2; }
+.w-lyrics.staged .th-head b { font-size: 11.5px; font-weight: 650; letter-spacing: .005em; color: #fff; overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.w-lyrics.staged .th-head small { font-size: 9.5px; color: rgba(255, 255, 255, .62); overflow: hidden; text-overflow: ellipsis; unicode-bidi: plaintext; }
+.w-lyrics.staged .th-list { position: absolute; top: 38px; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column; justify-content: flex-end; font-family: var(--f-tight); font-weight: 550; font-size: calc(21px * var(--ls)); line-height: 1.24; letter-spacing: -.012em; -webkit-mask-image: linear-gradient(to bottom, transparent, #000 34%); mask-image: linear-gradient(to bottom, transparent, #000 34%); }
+.w-lyrics.staged .th-row { display: grid; grid-template-rows: 1fr; animation: ly-thGrow .32s cubic-bezier(.2, .8, .2, 1) both; transition: opacity .6s ease, filter .6s ease; }
+.w-lyrics.staged .th-in { min-height: 0; overflow: hidden; display: flex; padding: 5px 6px 3px; }
+.w-lyrics.staged .th-row.r .th-in { justify-content: flex-end; }
+.w-lyrics.staged .th-b { position: relative; max-width: 80%; padding: .48em .86em .54em; border-radius: 1.08em; animation: ly-thPop .6s cubic-bezier(.2, 1.35, .35, 1) both; transform-origin: 0 100%; text-wrap: pretty; }
+.w-lyrics.staged .th-b.l { background: linear-gradient(rgba(var(--c1-rgb), .16), rgba(var(--c1-rgb), .16)), #24222a; color: #f6f2f8; box-shadow: inset 0 1px 0 rgba(255, 255, 255, .06); }
+.w-lyrics.staged .th-b.r { transform-origin: 100% 100%; background: linear-gradient(140deg, var(--c0), var(--c1)); color: var(--on-c0); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25); }
+.w-lyrics.staged .th-b.l.tail { border-bottom-left-radius: .28em; }
+.w-lyrics.staged .th-b.r.tail { border-bottom-right-radius: .28em; }
+.w-lyrics.staged .th-b.r.now { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .25), 0 3px 8px -5px rgba(var(--c0-rgb), 0.9); }
+.w-lyrics.staged .th-b.l.now { box-shadow: 0 0 0 1px rgba(255, 255, 255, .1); }
+.w-lyrics.staged .th-b.typing { color: var(--mute); padding-top: .62em; padding-bottom: .62em; }
+.w-lyrics.staged .th-row[data-age="1"] { opacity: .82; }
+.w-lyrics.staged .th-row[data-age="2"] { opacity: .64; }
+.w-lyrics.staged .th-row[data-age="3"] { opacity: .48; }
+.w-lyrics.staged .th-row[data-age="4"] { opacity: .32; }
+.w-lyrics.staged .th-row[data-age="5"] { opacity: .2; }
+.w-lyrics.staged .th-row[data-age="6"] { opacity: .1; }
+.w-lyrics.staged .tw { display: inline-block; }
+.w-lyrics.staged .tw.next { visibility: hidden; }
+.w-lyrics.staged .tw.now { animation: ly-twPop .3s cubic-bezier(.2, 1.6, .4, 1) both; transform-origin: 40% 85%; }
+@keyframes ly-thGrow { from { grid-template-rows: 0fr; } }
+@keyframes ly-thPop { from { transform: scale(.35); opacity: 0; } 40% { opacity: 1; } }
+@keyframes ly-twPop { from { transform: scale(1.75) translateY(-.08em); opacity: 0; } 35% { opacity: 1; } }
+/* ---------- Sing ---------- */
+.w-lyrics.staged .sg { width: min(1180px, 100%); display: flex; flex-direction: column; gap: .5em; font-family: var(--f-tight); }
+.w-lyrics.staged .st.center .sg { text-align: center; align-items: center; }
+.w-lyrics.staged .sg-cur { margin: 0; font-size: calc(40px * var(--ls)); font-weight: 800; line-height: 1.02; letter-spacing: -.04em; text-wrap: balance; animation: ly-sgIn .3s cubic-bezier(.2, .8, .2, 1) both; filter: drop-shadow(0 0 .4em rgba(var(--c0-rgb), 0.45)); }
+.w-lyrics.staged .sg-cur.intro { color: #fff; }
+.w-lyrics.staged .sg-prev, .w-lyrics.staged .sg-next { margin: 0; min-height: 1.2em; font-size: calc(18px * var(--ls)); font-weight: 650; letter-spacing: -.025em; text-wrap: balance; }
+.w-lyrics.staged .sg-prev { color: rgba(255, 255, 255, .26); animation: ly-sgUp .65s cubic-bezier(.2, .8, .2, 1) both; }
+.w-lyrics.staged .sg-next { color: rgba(255, 255, 255, .2); animation: ly-sgIn .75s .06s cubic-bezier(.2, .8, .2, 1) both; }
+.w-lyrics.staged .sw { color: rgba(255, 255, 255, .2); }
+.w-lyrics.staged .sw.past { color: var(--sung); }
+@keyframes ly-sgIn { from { opacity: 0; transform: translateY(.45em); } }
+@keyframes ly-sgUp { from { opacity: 0; transform: translateY(1.6em) scale(1.6); } }
+/* ---------- Neon ---------- */
+.w-lyrics.staged .ne { position: relative; width: min(1150px, 100%); display: flex; flex-direction: column; align-items: center; gap: 3.2cqh; text-align: center; }
+.w-lyrics.staged .ne::before { content: ""; position: absolute; top: -30%; right: -15%; bottom: -30%; left: -15%; z-index: -1; background: radial-gradient(closest-side, rgba(var(--nc-rgb), 0.18), transparent 75%); opacity: .8; }
+.w-lyrics.staged .ne-line { margin: 0; font-family: var(--f-neon); font-size: calc(40px * var(--ls)); line-height: 1.14; text-wrap: balance; }
+.w-lyrics.staged .nw { color: rgba(255, 255, 255, .045); -webkit-text-stroke: 1px rgba(255, 255, 255, .14); }
+.w-lyrics.staged .nw.past, .w-lyrics.staged .nw.now { color: var(--nc-lit); -webkit-text-stroke: 0; text-shadow: 0 0 .03em #fff, 0 0 .12em var(--nc), 0 0 .32em var(--nc), 0 0 .75em var(--nc), 0 0 1.6em rgba(var(--nc-rgb), 0.55); }
+.w-lyrics.staged .nw.now { animation: ly-neOn .6s linear both; }
+.w-lyrics.staged .nw.past { animation: ly-neBuzz 6.5s linear infinite; }
+.w-lyrics.staged .ne-next { margin: 0; font-family: var(--f-neon); font-size: calc(16px * var(--ls)); color: rgba(255, 255, 255, .05); -webkit-text-stroke: .6px rgba(255, 255, 255, .16); text-wrap: balance; }
+@keyframes ly-neOn { 0% { opacity: .1; } 7% { opacity: 1; } 15% { opacity: .2; } 24% { opacity: 1; } 38% { opacity: .5; } 44%, 100% { opacity: 1; } }
+@keyframes ly-neBuzz { 0%, 90%, 92.5%, 100% { opacity: 1; } 91.2% { opacity: .55; } }
+/* ---------- Scroll ---------- */
+.w-lyrics.staged .sc { position: absolute; top: 0; right: 0; bottom: 0; left: 0; overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 76%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 76%, transparent); }
+.w-lyrics.staged .sc-list { list-style: none; margin: 0 auto; padding: 0; width: min(920px, 94%); transition: transform .8s cubic-bezier(.2, .75, .15, 1); }
+.w-lyrics.staged .sc-l { padding: .26em 0; font-family: var(--f-tight); font-size: calc(26px * var(--ls)); font-weight: 780; line-height: 1.1; letter-spacing: -.032em; color: rgba(255, 255, 255, .55); opacity: calc(1 - var(--d) * .15); filter: blur(calc(var(--d) * .75px)); transform: scale(.93); transform-origin: 0 50%; transition: opacity .55s, filter .55s, transform .6s cubic-bezier(.2, .8, .2, 1), color .4s; text-wrap: balance; cursor: pointer; }
+.w-lyrics.staged .st.center .sc-l { transform-origin: 50% 50%; text-align: center; }
+.w-lyrics.staged .sc-l:hover { color: rgba(255, 255, 255, .8); }
+.w-lyrics.staged .sc-l.on { opacity: 1; filter: none; transform: none; color: #fff; }
+/* only the lines near the sung one are blurred: a filter on every line of a long song costs the phone a layer each */
+.w-lyrics.staged .sc-l.far { filter: none; }
+.w-lyrics.staged .sc-l.gap { font-size: calc(16px * var(--ls)); cursor: default; }
+.w-lyrics.staged .sc-l.head { cursor: default; }
+.w-lyrics.staged .sc-l.head b { display: block; }
+.w-lyrics.staged .sc-l.head small { display: block; margin-top: .3em; font-size: .42em; font-weight: 500; letter-spacing: 0; color: rgba(255, 255, 255, .55); }
+.w-lyrics.staged .cw { color: rgba(255, 255, 255, .3); }
+.w-lyrics.staged .cw.past { color: #fff; }
+/* ---------- behind the words: the cover itself, dimmed, drifting slowly ---------- */
+.w-lyrics.staged .haze { position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 1; overflow: hidden; pointer-events: none; opacity: 0; transition: opacity 1.4s ease; }
+.w-lyrics.staged .haze.on { opacity: 1; }
+.w-lyrics.staged .haze > i { position: absolute; top: -25%; right: -25%; bottom: -25%; left: -25%; background: center / cover no-repeat; opacity: .55; animation: ly-hazeDrift 34s ease-in-out infinite alternate; }
+.w-lyrics.staged .haze::after { content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: radial-gradient(ellipse at 50% 50%, rgba(5, 5, 6, .15), rgba(5, 5, 6, .78)); }
+@keyframes ly-hazeDrift { from { transform: scale(1) translate(-1.5%, 1%); } to { transform: scale(1.12) translate(1.5%, -1%); } }
+/* ---------- scripts that join, stack or carry marks (Arabic, Hebrew, Indic, Thai, Khmer, Myanmar ...): looser type ----------
+   Tight spacing breaks the joins of Arabic and the stacks of Devanagari, a line height under 1.3 cuts the marks above and below the
+   line, capitals do not exist there, and an outline around joined letters shows every overlap of their strokes. */
+.w-lyrics.staged .st.cx { --ls: calc(var(--lsb, 1) * .86); }
+.w-lyrics.staged .st.cx, .w-lyrics.staged .st.cx * { letter-spacing: 0 !important; text-transform: none !important; font-synthesis: none; }
+.w-lyrics.staged .st.cx .sg-cur, .w-lyrics.staged .st.cx .sg-prev, .w-lyrics.staged .st.cx .sg-next, .w-lyrics.staged .st.cx .sc-l,
+.w-lyrics.staged .st.cx .ne-line, .w-lyrics.staged .st.cx .ne-next, .w-lyrics.staged .st.cx .th-b { line-height: 1.42 !important; }
+.w-lyrics.staged .st.cx .sw, .w-lyrics.staged .st.cx .cw { padding: .2em 0; margin: -.2em 0; }
+.w-lyrics.staged .st.cx .nw, .w-lyrics.staged .st.cx .ne-next { -webkit-text-stroke: 0; }
+.w-lyrics.staged .st.cx .nw { color: rgba(255, 255, 255, .22); }
+.w-lyrics.staged .st.cx .nw.past, .w-lyrics.staged .st.cx .nw.now { color: var(--nc-lit); }
+.w-lyrics.staged .st.cx .ne-next { color: rgba(255, 255, 255, .3); }
+/* long words wrap rather than run off the widget */
+.w-lyrics.staged .st .sg-cur, .w-lyrics.staged .st .ne-line, .w-lyrics.staged .st .sc-l { overflow-wrap: break-word; }
+.w-lyrics.staged .st[dir="rtl"] .th-b, .w-lyrics.staged .st[dir="rtl"] .sc-l { text-align: right; }
+/* the looks are made for a dark stage: on the White theme's white card they get one of their own, so their light type can be read */
+body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: transparent; --dim: #8d8a94; }
+/* The sizes follow the widget with container units, which only Chromium 105 has: before it a size with `cqw` and `var()` is taken in
+   and then dropped when it is computed, and the type would fall back to the widget's own. So each rule above has a size in pixels (the
+   least of its range), and the container units come only where the page understands them, as the clock does. */
+@supports (font-size: 1cqh) {
+  .w-lyrics.staged .st .ly-dots { font-size: calc(clamp(18px, 2cqw, 28px) * var(--ls)); }
+  .w-lyrics.staged .th-list { font-size: calc(clamp(21px, 2.6cqw, 46px) * var(--ls)); }
+  .w-lyrics.staged .sg-cur { font-size: calc(clamp(40px, 6.6cqw, 122px) * var(--ls)); }
+  .w-lyrics.staged .sg-prev, .w-lyrics.staged .sg-next { font-size: calc(clamp(18px, 2.2cqw, 34px) * var(--ls)); }
+  .w-lyrics.staged .ne-line { font-size: calc(clamp(40px, 6.4cqw, 112px) * var(--ls)); }
+  .w-lyrics.staged .ne-next { font-size: calc(clamp(16px, 1.9cqw, 28px) * var(--ls)); }
+  .w-lyrics.staged .sc-l { font-size: calc(clamp(26px, 3.6cqw, 60px) * var(--ls)); }
+  .w-lyrics.staged .sc-l.gap { font-size: calc(clamp(16px, 2cqw, 28px) * var(--ls)); }
+}
+/* LRCLIB's credit stays, small and faint in its corner, above the look */
+.w-lyrics.staged .ly-credit { z-index: 3; opacity: .55; }
+/* reduced motion: the widget stays the list (widgets/lyrics.js), so the looks need no still version */
 
 /* games widget: live FPS and play time pushed by the Games Tab collector (see GUIDE) */
 .w-games { padding: 9px 12px; display: flex; flex-direction: column; overflow: hidden; }
