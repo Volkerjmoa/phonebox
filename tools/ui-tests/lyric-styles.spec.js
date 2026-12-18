@@ -193,7 +193,7 @@ test('a seek inside the word that is filling starts its fill again from the new 
   });
   // a place we know: a little into the third word of the first line (9 s in, "beneath"), where its fill has not finished
   await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
-  await expect.poll(async () => { const r = await read(); return !!r && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === 'beneath' && r.el > 100 && r.el < r.dur / 2; }, { timeout: 8000 }).toBe(true);
   const first = await read();
   // inside the same word: towards the end of it when it has just begun, towards its start when it is nearly over
   const shift = Math.round(first.el < first.dur / 2 ? (first.dur - first.el) * 0.85 : -first.el * 0.85);
