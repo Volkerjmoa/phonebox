@@ -5,8 +5,9 @@ import { LOOKS, createStage, paintColours } from './lyric-styles.js';
 
 // ---------------------------------------------------------------- lyrics (LRCLIB, asked by the agent)
 
+// a look is drawn this far ahead of the clock: the frame that shows a word comes a moment after the one that decides on it
 const STAGE_LEAD_MS = 120;
-const FALLBACK_COLOURS = ['#ff2fb3', '#8f3dff', '#ff5a7a']; // a song with no cover, or one that cannot be read // a look is drawn this far ahead of the clock: the frame that shows a word comes a moment after the one that decides on it
+const FALLBACK_COLOURS = ['#ff2fb3', '#8f3dff', '#ff5a7a']; // a song with no cover, or one that cannot be read
 
 let gpu = null;
 /**
