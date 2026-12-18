@@ -39,9 +39,11 @@ export function hasGpu() {
  * motion (the looks are all movement). Otherwise the widget stays the list, whatever the option says.
  */
 export function stylesAllowed() {
-  // e-ink is read from the settings too: the page's own switch is thrown after the widgets are built
-  if (!hasGpu() || eInk || cfg?.display?.eInk === true || document.documentElement.classList.contains('safe-gfx')) return false;
-  try { return !matchMedia('(prefers-reduced-motion: reduce)').matches; } catch (_) { return true; }
+  // the cheap checks first, so a page that will not draw a look never tests for the graphics chip. E-ink is read from the settings
+  // too: the page's own switch is thrown after the widgets are built
+  if (eInk || cfg?.display?.eInk === true || document.documentElement.classList.contains('safe-gfx')) return false;
+  try { if (matchMedia('(prefers-reduced-motion: reduce)').matches) return false; } catch (_) { /* no matchMedia: nothing to respect */ }
+  return hasGpu();
 }
 
 /** Timed lyrics in LRC form ("[01:02.50] words") as [{ ms, text }] in time order; lines without a time are left out. */
@@ -273,7 +275,7 @@ W.lyrics = {
     const plainToo = o.plain !== false;
     // Lyric style: the whole song as a list (as it always was), or one line at a time, or a stack of bubbles, with the sung
     // line's words landing one by one. Only timed lyrics with a position take a style; others stay a list or a page.
-    const look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
+    let look = LOOKS.includes(o.style) && stylesAllowed() ? o.style : 'list';
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
@@ -520,6 +522,8 @@ W.lyrics = {
     paint(); // nothing playing yet: the idle note until the first update brings a track
     return {
       update(kind) {
+        // a setting that came after the widget was built (Reduced motion, the e-ink theme, Graphics: Safe) takes the look away: the list
+        if (look !== 'list' && !stylesAllowed()) { look = 'list'; resetCover(); paint(); return; }
         const key = trackKey(media);
         if (key !== track) {
           // the same song with a length or album that arrived late: the lyrics on screen stay (a new fetch would blank them for a moment)
