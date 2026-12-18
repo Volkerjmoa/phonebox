@@ -8,8 +8,11 @@ for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
     const origin = 'http://appassets.androidplatform.net';
     const root = origin + '/assets/www/';
     const reads = [];
+    const scripts = new Set();
     await page.addInitScript(() => {
       window.Android = {};
+      window.executions = [];
+      performance.setResourceTimingBufferSize(1000);
       const fetch = window.fetch;
       window.fetch = (url, opts) => {
         if (String(url).startsWith('/agent/api/')) {
@@ -21,26 +24,38 @@ for (const stalledFile of ['compat.js', 'cq-units.js', 'grid.js']) {
       };
     });
     let release;
-    const stalled = new Promise(resolve => { release = resolve; });
     await page.route('**/*', async route => {
       const req = route.request();
       if (!req.url().startsWith(root)) return route.abort();
       const file = req.url().slice(root.length);
-      if (req.resourceType() === 'script' && file === stalledFile) {
-        await stalled;
-        return route.abort();
-      }
+      const path = require('path').join(__dirname, '../../android/app/src/main/assets/www', file);
+      if (!file.endsWith('.js')) return route.fulfill({ path });
+      scripts.add(file);
       if (req.resourceType() === 'fetch') reads.push(file);
-      return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www', file) });
+      // Instrument both the original response and the replacement, including the module graph.
+      const body = `window.executions.push(${JSON.stringify(file)});\n` + require('fs').readFileSync(path, 'utf8');
+      const respond = () => route.fulfill({ contentType: 'text/javascript', body });
+      if (req.resourceType() === 'script' && file === stalledFile) release = respond;
+      else await respond();
     });
     try {
       await page.goto(root + 'index.html', { waitUntil: 'commit' });
+      if (stalledFile === 'cq-units.js') {
+        // Later scripts have arrived but must still be waiting behind cq-units.js.
+        await page.waitForFunction(() => window.executions.includes('compat.js') && ['icons.js', 'main.js'].every(name =>
+          performance.getEntriesByName(new URL(name, location.href).href).some(e => e.initiatorType === 'script')));
+        expect(await page.evaluate(() => window.executions)).toEqual(['compat.js']);
+      }
       await page.waitForFunction(() => window.__pbUp && window.lastPanelRead, null, { timeout: 20000 });
+      await release();
+      release = null;
+      await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      expect(await page.evaluate(() => window.executions.slice().sort())).toEqual([...scripts].sort());
       expect(reads.filter(name => name === 'main.js')).toHaveLength(1);
       expect(reads.filter(name => name === 'compat.js')).toHaveLength(stalledFile === 'compat.js' ? 1 : 0);
       expect(reads.filter(name => name === 'icons.js')).toHaveLength(stalledFile === 'grid.js' ? 0 : 1);
       await expect(page.locator('#jsfail')).toBeHidden();
-    } finally { release(); }
+    } finally { if (release) await release(); }
   });
 }
 
