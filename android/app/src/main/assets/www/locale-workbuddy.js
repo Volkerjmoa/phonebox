@@ -25,7 +25,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
     "panel": {
       "All editions": "All editions",
       "China edition": "China",
-      "International edition": "International"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Offer Always allow on the phone for requests that only read files on this computer (reading, listing and searching them). The workspace and tool are remembered on this computer, and later requests that match are allowed without a card.",
@@ -35,8 +35,8 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysForgetAll": "Forget all",
       "s.workbuddy.alwaysError": "Could not read or change the list of what is allowed always",
       "s.workbuddy.detectedEditions": "Detected editions",
-      "s.workbuddy.chinaEdition": "China edition",
-      "s.workbuddy.internationalEdition": "International edition"
+      "s.workbuddy.chinaEdition": "China Edition",
+      "s.workbuddy.internationalEdition": "Global Edition"
     }
   },
   "tr": {
@@ -63,7 +63,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} çağrı",
       "All editions": "Tüm sürümler",
       "China edition": "Çin",
-      "International edition": "Uluslararası"
+      "International edition": "Küresel"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Yalnızca bu bilgisayardaki dosyaları okuyan istekler için (okuma, listeleme ve arama) telefonda Her zaman izin ver seçeneğini sun. Çalışma alanı ve araç bu bilgisayarda hatırlanır; eşleşen sonraki istekler kart gösterilmeden onaylanır.",
@@ -75,7 +75,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Algılanan sürümler",
       "s.workbuddy.chinaEdition": "Çin sürümü",
-      "s.workbuddy.internationalEdition": "Uluslararası sürüm"    }
+      "s.workbuddy.internationalEdition": "Küresel sürüm"    }
   },
   "de": {
     "panel": {
@@ -101,7 +101,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} Aufrufe",
       "All editions": "Alle Editionen",
       "China edition": "China",
-      "International edition": "International"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "„Immer erlauben“ auf dem Telefon für Anfragen anbieten, die nur Dateien auf diesem Computer lesen (lesen, auflisten und durchsuchen). Arbeitsbereich und Werkzeug werden auf diesem Computer gemerkt, und spätere passende Anfragen werden ohne Karte erlaubt.",
@@ -113,7 +113,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Erkannte Editionen",
       "s.workbuddy.chinaEdition": "China-Edition",
-      "s.workbuddy.internationalEdition": "Internationale Edition"    }
+      "s.workbuddy.internationalEdition": "Globale Edition"    }
   },
   "fr": {
     "panel": {
@@ -139,7 +139,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} appels",
       "All editions": "Toutes les éditions",
       "China edition": "Chine",
-      "International edition": "Internationale"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Proposer « Toujours autoriser » sur le téléphone pour les requêtes qui ne font que lire des fichiers de cet ordinateur (les lire, les lister, y chercher). L'espace de travail et l'outil sont mémorisés sur cet ordinateur, et les requêtes suivantes qui correspondent sont autorisées sans carte.",
@@ -151,7 +151,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Éditions détectées",
       "s.workbuddy.chinaEdition": "Édition Chine",
-      "s.workbuddy.internationalEdition": "Édition Internationale"    }
+      "s.workbuddy.internationalEdition": "Édition globale"    }
   },
   "es": {
     "panel": {
@@ -177,7 +177,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} llamadas",
       "All editions": "Todas las ediciones",
       "China edition": "China",
-      "International edition": "Internacional"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Ofrecer «Permitir siempre» en el teléfono para las solicitudes que solo leen archivos de este ordenador (leerlos, listarlos y buscar en ellos). El espacio de trabajo y la herramienta se recuerdan en este ordenador, y las solicitudes posteriores que coincidan se permiten sin tarjeta.",
@@ -189,7 +189,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Ediciones detectadas",
       "s.workbuddy.chinaEdition": "Edición China",
-      "s.workbuddy.internationalEdition": "Edición Internacional"    }
+      "s.workbuddy.internationalEdition": "Edición Global"    }
   },
   "it": {
     "panel": {
@@ -215,7 +215,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} chiamate",
       "All editions": "Tutte le edizioni",
       "China edition": "Cina",
-      "International edition": "Internazionale"
+      "International edition": "Globale"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Offri «Consenti sempre» sul telefono per le richieste che leggono solo file di questo computer (leggerli, elencarli e cercarvi). Lo spazio di lavoro e lo strumento vengono ricordati su questo computer, e le richieste successive che corrispondono sono consentite senza scheda.",
@@ -227,7 +227,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Edizioni rilevate",
       "s.workbuddy.chinaEdition": "Edizione Cina",
-      "s.workbuddy.internationalEdition": "Edizione Internazionale"    }
+      "s.workbuddy.internationalEdition": "Edizione Globale"    }
   },
   "pt": {
     "panel": {
@@ -253,7 +253,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} chamadas",
       "All editions": "Todas as edições",
       "China edition": "China",
-      "International edition": "Internacional"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferecer «Permitir sempre» no telemóvel para pedidos que só leem ficheiros deste computador (ler, listar e procurar). A área de trabalho e a ferramenta ficam memorizadas neste computador, e os pedidos seguintes que correspondam são permitidos sem cartão.",
@@ -265,7 +265,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Edições detetadas",
       "s.workbuddy.chinaEdition": "Edição China",
-      "s.workbuddy.internationalEdition": "Edição Internacional"    }
+      "s.workbuddy.internationalEdition": "Edição Global"    }
   },
   "pt-BR": {
     "panel": {
@@ -291,7 +291,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} chamadas",
       "All editions": "Todas as edições",
       "China edition": "China",
-      "International edition": "Internacional"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferecer \"Permitir sempre\" no celular para pedidos que só leem arquivos deste computador (ler, listar e pesquisar). O espaço de trabalho e a ferramenta ficam lembrados neste computador, e os pedidos seguintes que correspondam são permitidos sem cartão.",
@@ -303,7 +303,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Edições detectadas",
       "s.workbuddy.chinaEdition": "Edição China",
-      "s.workbuddy.internationalEdition": "Edição Internacional"    }
+      "s.workbuddy.internationalEdition": "Edição Global"    }
   },
   "ro": {
     "panel": {
@@ -329,7 +329,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} apeluri",
       "All editions": "Toate edițiile",
       "China edition": "China",
-      "International edition": "Internațională"
+      "International edition": "Globală"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferă „Permite mereu” pe telefon pentru cererile care doar citesc fișiere de pe acest computer (citire, listare și căutare). Spațiul de lucru și instrumentul sunt reținute pe acest computer, iar cererile următoare care se potrivesc sunt permise fără card.",
@@ -341,7 +341,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Ediții detectate",
       "s.workbuddy.chinaEdition": "Ediția China",
-      "s.workbuddy.internationalEdition": "Ediția Internațională"    }
+      "s.workbuddy.internationalEdition": "Ediția Globală"    }
   },
   "nl": {
     "panel": {
@@ -367,7 +367,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} aanroepen",
       "All editions": "Alle edities",
       "China edition": "China",
-      "International edition": "Internationaal"
+      "International edition": "Globaal"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "\"Altijd toestaan\" op de telefoon aanbieden voor verzoeken die alleen bestanden op deze computer lezen (lezen, opsommen en doorzoeken). De werkruimte en het hulpmiddel worden op deze computer onthouden, en latere verzoeken die overeenkomen worden zonder kaart toegestaan.",
@@ -379,7 +379,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Gedetecteerde edities",
       "s.workbuddy.chinaEdition": "China-editie",
-      "s.workbuddy.internationalEdition": "Internationale editie"    }
+      "s.workbuddy.internationalEdition": "Globale editie"    }
   },
   "pl": {
     "panel": {
@@ -405,7 +405,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "wywołania: {n}",
       "All editions": "Wszystkie edycje",
       "China edition": "Chiny",
-      "International edition": "Międzynarodowa"
+      "International edition": "Globalna"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Oferuj „Zawsze zezwalaj” na telefonie dla żądań, które tylko czytają pliki na tym komputerze (czytanie, wyświetlanie listy i przeszukiwanie). Obszar roboczy i narzędzie są zapamiętywane na tym komputerze, a kolejne pasujące żądania są dozwolone bez karty.",
@@ -417,7 +417,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Wykryte edycje",
       "s.workbuddy.chinaEdition": "Edycja chińska",
-      "s.workbuddy.internationalEdition": "Edycja międzynarodowa"    }
+      "s.workbuddy.internationalEdition": "Edycja globalna"    }
   },
   "ru": {
     "panel": {
@@ -443,7 +443,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "вызовов: {n}",
       "All editions": "Все издания",
       "China edition": "Китай",
-      "International edition": "Международная"
+      "International edition": "Глобальная"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Предлагать «Разрешить всегда» на телефоне для запросов, которые только читают файлы на этом компьютере (чтение, просмотр списка и поиск). Рабочая область и инструмент запоминаются на этом компьютере, и последующие совпадающие запросы разрешаются без карточки.",
@@ -455,7 +455,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Обнаруженные издания",
       "s.workbuddy.chinaEdition": "Китайское издание",
-      "s.workbuddy.internationalEdition": "Международное издание"    }
+      "s.workbuddy.internationalEdition": "Глобальное издание"    }
   },
   "el": {
     "panel": {
@@ -481,7 +481,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} κλήσεις",
       "All editions": "Όλες οι εκδόσεις",
       "China edition": "Κίνα",
-      "International edition": "Διεθνής"
+      "International edition": "Παγκόσμια"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Να προσφέρεται το «Να επιτρέπεται πάντα» στο τηλέφωνο για αιτήματα που μόνο διαβάζουν αρχεία αυτού του υπολογιστή (ανάγνωση, λίστα και αναζήτηση). Ο χώρος εργασίας και το εργαλείο απομνημονεύονται σε αυτόν τον υπολογιστή, και τα επόμενα αιτήματα που ταιριάζουν επιτρέπονται χωρίς κάρτα.",
@@ -493,7 +493,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Εντοπισμένες εκδόσεις",
       "s.workbuddy.chinaEdition": "Έκδοση Κίνας",
-      "s.workbuddy.internationalEdition": "Διεθνής έκδοση"    }
+      "s.workbuddy.internationalEdition": "Παγκόσμια έκδοση"    }
   },
   "vi": {
     "panel": {
@@ -519,7 +519,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} lượt gọi",
       "All editions": "Tất cả phiên bản",
       "China edition": "Trung Quốc",
-      "International edition": "Quốc tế"
+      "International edition": "Toàn cầu"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Cho phép chọn \"Luôn cho phép\" trên điện thoại với các yêu cầu chỉ đọc tệp trên máy tính này (đọc, liệt kê và tìm kiếm tệp). Không gian làm việc và công cụ được ghi nhớ trên máy tính này, và các yêu cầu khớp về sau được cho phép mà không cần thẻ.",
@@ -531,7 +531,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Phiên bản được phát hiện",
       "s.workbuddy.chinaEdition": "Phiên bản Trung Quốc",
-      "s.workbuddy.internationalEdition": "Phiên bản Quốc tế"    }
+      "s.workbuddy.internationalEdition": "Phiên bản Toàn cầu"    }
   },
   "zh": {
     "panel": {
@@ -556,7 +556,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} credits": "{n} 额度",
       "{n} calls": "{n} 次调用",
       "All editions": "全部版本",
-      "China edition": "国内版",
+      "China edition": "中国版",
       "International edition": "国际版"
     },
     "strings": {
@@ -568,7 +568,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "无法读取或更改始终允许的列表"
 ,
       "s.workbuddy.detectedEditions": "检测到的版本",
-      "s.workbuddy.chinaEdition": "国内版",
+      "s.workbuddy.chinaEdition": "中国版",
       "s.workbuddy.internationalEdition": "国际版"    }
   },
   "ja": {
@@ -595,7 +595,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} 回の呼び出し",
       "All editions": "すべてのエディション",
       "China edition": "中国版",
-      "International edition": "国際版"
+      "International edition": "グローバル版"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "このコンピューターのファイルを読み取るだけのリクエスト（読み取り、一覧表示、検索）に、電話で「常に許可」を表示します。ワークスペースとツールはこのコンピューターに記録され、一致する以降のリクエストはカードなしで許可されます。",
@@ -607,7 +607,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "検出されたエディション",
       "s.workbuddy.chinaEdition": "中国版",
-      "s.workbuddy.internationalEdition": "国際版"    }
+      "s.workbuddy.internationalEdition": "グローバル版"    }
   },
   "ko": {
     "panel": {
@@ -633,7 +633,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "호출 {n}회",
       "All editions": "모든 에디션",
       "China edition": "중국",
-      "International edition": "국제"
+      "International edition": "글로벌"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "이 컴퓨터의 파일을 읽기만 하는 요청(읽기, 목록 보기, 검색)에 대해 휴대폰에 \"항상 허용\"을 표시합니다. 작업 공간과 도구는 이 컴퓨터에 기억되며, 이후 일치하는 요청은 카드 없이 허용됩니다.",
@@ -645,7 +645,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "감지된 에디션",
       "s.workbuddy.chinaEdition": "중국 에디션",
-      "s.workbuddy.internationalEdition": "국제 에디션"    }
+      "s.workbuddy.internationalEdition": "글로벌 에디션"    }
   },
   "id": {
     "panel": {
@@ -671,7 +671,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} panggilan",
       "All editions": "Semua edisi",
       "China edition": "China",
-      "International edition": "Internasional"
+      "International edition": "Global"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Tawarkan \"Selalu izinkan\" di ponsel untuk permintaan yang hanya membaca berkas di komputer ini (membaca, mendaftar, dan mencari berkas). Ruang kerja dan alatnya diingat di komputer ini, dan permintaan berikutnya yang cocok diizinkan tanpa kartu.",
@@ -683,7 +683,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Edisi terdeteksi",
       "s.workbuddy.chinaEdition": "Edisi China",
-      "s.workbuddy.internationalEdition": "Edisi Internasional"    }
+      "s.workbuddy.internationalEdition": "Edisi Global"    }
   },
   "th": {
     "panel": {
@@ -709,7 +709,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "เรียก {n} ครั้ง",
       "All editions": "ทุกรุ่น",
       "China edition": "จีน",
-      "International edition": "นานาชาติ"
+      "International edition": "ทั่วโลก"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "แสดง \"อนุญาตเสมอ\" บนโทรศัพท์สำหรับคำขอที่อ่านไฟล์ในคอมพิวเตอร์เครื่องนี้เท่านั้น (อ่าน แสดงรายการ และค้นหาไฟล์) พื้นที่ทำงานและเครื่องมือจะถูกจดจำไว้ในคอมพิวเตอร์เครื่องนี้ และคำขอที่ตรงกันในภายหลังจะได้รับอนุญาตโดยไม่ต้องแสดงการ์ด",
@@ -721,7 +721,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "รุ่นที่ตรวจพบ",
       "s.workbuddy.chinaEdition": "รุ่นจีน",
-      "s.workbuddy.internationalEdition": "รุ่นนานาชาติ"    }
+      "s.workbuddy.internationalEdition": "รุ่นทั่วโลก"    }
   },
   "uk": {
     "panel": {
@@ -747,7 +747,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "викликів: {n}",
       "All editions": "Всі видання",
       "China edition": "Китай",
-      "International edition": "Міжнародна"
+      "International edition": "Глобальна"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Пропонувати «Завжди дозволяти» на телефоні для запитів, які лише читають файли на цьому комп'ютері (читання, перелік і пошук). Робочий простір та інструмент запам'ятовуються на цьому комп'ютері, і подальші збіжні запити дозволяються без картки.",
@@ -759,7 +759,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Виявлені видання",
       "s.workbuddy.chinaEdition": "Китайське видання",
-      "s.workbuddy.internationalEdition": "Міжнародне видання"    }
+      "s.workbuddy.internationalEdition": "Глобальне видання"    }
   },
   "hi": {
     "panel": {
@@ -785,7 +785,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} कॉल",
       "All editions": "सभी संस्करण",
       "China edition": "चीन",
-      "International edition": "अंतर्राष्ट्रीय"
+      "International edition": "वैश्विक"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "केवल इस कंप्यूटर की फ़ाइलें पढ़ने वाले अनुरोधों (फ़ाइलें पढ़ना, सूची देखना और खोजना) के लिए फ़ोन पर \"हमेशा अनुमति दें\" दिखाएँ। वर्कस्पेस और टूल इस कंप्यूटर पर याद रखे जाते हैं, और बाद के मेल खाते अनुरोध बिना कार्ड के अनुमत होते हैं।",
@@ -797,7 +797,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "पाई गई संस्करण",
       "s.workbuddy.chinaEdition": "चीन संस्करण",
-      "s.workbuddy.internationalEdition": "अंतर्राष्ट्रीय संस्करण"    }
+      "s.workbuddy.internationalEdition": "वैश्विक संस्करण"    }
   },
   "cs": {
     "panel": {
@@ -823,7 +823,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "volání: {n}",
       "All editions": "Všechny edice",
       "China edition": "Čína",
-      "International edition": "Mezinárodní"
+      "International edition": "Globální"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "Nabízet na telefonu „Vždy povolit“ u požadavků, které jen čtou soubory na tomto počítači (čtení, výpis a hledání). Pracovní prostor a nástroj se zapamatují na tomto počítači a pozdější shodné požadavky se povolí bez karty.",
@@ -835,7 +835,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "Detekované edice",
       "s.workbuddy.chinaEdition": "Čínská edice",
-      "s.workbuddy.internationalEdition": "Mezinárodní edice"    }
+      "s.workbuddy.internationalEdition": "Globální edice"    }
   },
   "ar": {
     "panel": {
@@ -861,7 +861,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} استدعاء",
       "All editions": "جميع الإصدارات",
       "China edition": "الصين",
-      "International edition": "الدولية"
+      "International edition": "العالمية"
     },
     "strings": {
       "s.workbuddy.alwaysAllow": "عرض \"السماح دائمًا\" على الهاتف للطلبات التي تقرأ ملفات هذا الكمبيوتر فقط (قراءتها وسردها والبحث فيها). تُحفظ مساحة العمل والأداة على هذا الكمبيوتر، ويُسمح بالطلبات المطابقة لاحقًا دون بطاقة.",
@@ -873,7 +873,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "الإصدارات المكتشفة",
       "s.workbuddy.chinaEdition": "إصدار الصين",
-      "s.workbuddy.internationalEdition": "الإصدار الدولي"    }
+      "s.workbuddy.internationalEdition": "الإصدار العالمي"    }
   },
   "zh-Hant": {
     "panel": {
@@ -898,7 +898,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} credits": "{n} 額度",
       "{n} calls": "{n} 次呼叫",
       "All editions": "全部版本",
-      "China edition": "國內版",
+      "China edition": "中國版",
       "International edition": "國際版"
     },
     "strings": {
@@ -910,7 +910,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.alwaysError": "無法讀取或變更始終允許的清單"
 ,
       "s.workbuddy.detectedEditions": "偵測到的版本",
-      "s.workbuddy.chinaEdition": "國內版",
+      "s.workbuddy.chinaEdition": "中國版",
       "s.workbuddy.internationalEdition": "國際版"    }
   },
   "fa": {
@@ -924,7 +924,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
 ,
       "s.workbuddy.detectedEditions": "نسخه‌های شناسایی‌شده",
       "s.workbuddy.chinaEdition": "نسخه چین",
-      "s.workbuddy.internationalEdition": "نسخه بین‌المللی"    },
+      "s.workbuddy.internationalEdition": "نسخه جهانی"    },
     "panel": {
       "WorkBuddy history": "تاریخچه WorkBuddy",
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "تاریخچه WorkBuddy خاموش است. جلسات WorkBuddy را در تنظیمات روشن کنید.",
@@ -948,7 +948,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} فراخوانی",
       "All editions": "همه نسخه‌ها",
       "China edition": "چین",
-      "International edition": "بین‌المللی"
+      "International edition": "جهانی"
     }
   }
 }));
