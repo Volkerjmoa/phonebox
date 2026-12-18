@@ -279,7 +279,7 @@ W.lyrics = {
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let lastPos = -1, posLostAt = 0, coverTimer = 0, songNow = '';
+    let lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
@@ -446,6 +446,8 @@ W.lyrics = {
     // the player's position is an estimate that can wobble back a little: a line, once reached, is not given up for that
     const position = () => {
       let pos = mediaPosMs(media) + offsetFor(perPlayer, media.app, offset) + STAGE_LEAD_MS;
+      // a seek, from here or from another widget, is a jump: the hold on the position (below) must not keep the old line
+      if (media.seek && media.seek.at !== seekSeenAt) { seekSeenAt = media.seek.at; lastPos = -1; }
       if (media.playing && pos < lastPos && lastPos - pos < 1500) pos = lastPos;
       lastPos = pos;
       return pos;
