@@ -927,9 +927,10 @@ version until your next login. PhoneBox still updates the phone app.
 systemctl --user try-restart phonebox   # the service, if it runs (it stays off if you never turned it on)
 ```
 
-If you started the agent from the launcher instead, quit it with `pkill -x phonebox-agent` (the name it runs under from the
-launcher), wait until `pgrep -x phonebox-agent` prints nothing (it takes a few seconds to close its connections), and
-open the launcher again: opened sooner, the launcher finds the old agent still running and only opens its settings.
+If you started the agent from the launcher instead, quit it with `pkill -x 'phonebox-agent|PhoneBoxAgent'` (it runs as
+`phonebox-agent` from the launcher, and as `PhoneBoxAgent` after a restart from Settings), wait until
+`pgrep -x 'phonebox-agent|PhoneBoxAgent'` prints nothing (it takes a few seconds to close its connections), and open the
+launcher again: opened sooner, the launcher finds the old agent still running and only opens its settings.
 
 If you installed with `setup.sh` before, run the uninstall script first (without `--purge`, so your settings stay): its
 service in `~/.config/systemd/user` would otherwise start the old agent in place of the package's.
