@@ -178,7 +178,9 @@ public static class WorkBuddyHistory
         var hasTitle = WorkBuddyDb.Probe(con, "sessions", "title").Usable;
 
         var cutoff = span < 0 ? long.MinValue : now - span;
-        var windowWhere = "COALESCE(deleted_at, 0) <= 0 AND last_activity_at >= $cutoff";
+        // a NULL id is no session anyone can open: it is left out in the SQL, before LIMIT, so it can
+        // neither take one of the page's slots nor count towards the total the phone pages against
+        var windowWhere = "id IS NOT NULL AND COALESCE(deleted_at, 0) <= 0 AND last_activity_at >= $cutoff";
         var where = windowWhere;
         if (beforeMs.HasValue)
             where += " AND (last_activity_at < $beforeMs OR (last_activity_at = $beforeMs AND id < $beforeId))";
@@ -209,9 +211,6 @@ public static class WorkBuddyHistory
                 using var reader = cmd.ExecuteReader();
                 while (reader.Read())
                 {
-                    // a NULL id is no session anyone asked for: skipping it keeps
-                    // one stray row from failing the whole page
-                    if (reader.IsDBNull(0)) continue;
                     var id = reader.GetString(0);
                     var status = Fold(reader.IsDBNull(1) ? null : reader.GetString(1));
                     var since = reader.GetInt64(2);

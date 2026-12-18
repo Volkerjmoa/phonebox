@@ -1666,15 +1666,7 @@ app.MapDelete("/api/claude/hook", (ConfigStore cfg) => ClaudeHook.ConfigureAll(f
 // found:false; an unreadable one available:false; a bad id 400 — never a 500.
 app.MapGet("/api/work/usage", (string? id, ConfigStore cfg) =>
 {
-    // the row's id prefix names the edition to read under: workbuddy-ai: reads
-    // ~/.workbuddy-ai, workbuddy: (and a bare id, the older phone's shape) reads ~/.workbuddy
-    WorkBuddyEdition? edition = null;
-    if (id is { } raw)
-    {
-        if (raw.StartsWith("workbuddy-ai:", StringComparison.Ordinal)) { edition = WorkBuddyEdition.Global; id = raw["workbuddy-ai:".Length..]; }
-        else if (raw.StartsWith("workbuddy:", StringComparison.Ordinal)) { edition = WorkBuddyEdition.Cn; id = raw["workbuddy:".Length..]; }
-    }
-    var sid = id;
+    var (sid, edition) = Program.SplitUsageId(id);
     if (sid is null || !WorkBuddyIds.Usable(sid))
         return Results.BadRequest(new { error = "invalid session id" });
     var settings = cfg.Get().WorkBuddy;
@@ -2343,6 +2335,19 @@ public partial class Program
         if (items.Count > 0)
             next = "m:" + b.Since + ":" + b.Id;
         return (items, next);
+    }
+
+    /// <summary>Splits the id /api/work/usage is asked for into the bare session id and the edition to read
+    /// under. The row's prefix names the edition: <c>workbuddy-ai:</c> reads ~/.workbuddy-ai, <c>workbuddy:</c>
+    /// reads ~/.workbuddy, and a bare id (the shape an older phone sends) answers a null edition, which the
+    /// usage reader takes as the CN default it always read. The id is not judged here: the caller still
+    /// refuses one <see cref="WorkBuddyIds.Usable"/> does not accept.</summary>
+    internal static (string? Id, WorkBuddyEdition? Edition) SplitUsageId(string? id)
+    {
+        if (id is null) return (null, null);
+        if (id.StartsWith("workbuddy-ai:", StringComparison.Ordinal)) return (id["workbuddy-ai:".Length..], WorkBuddyEdition.Global);
+        if (id.StartsWith("workbuddy:", StringComparison.Ordinal)) return (id["workbuddy:".Length..], WorkBuddyEdition.Cn);
+        return (id, null);
     }
 
     /// <summary>Parses a page cursor ("m:&lt;since&gt;:&lt;bareId&gt;") into its bound, so the merged

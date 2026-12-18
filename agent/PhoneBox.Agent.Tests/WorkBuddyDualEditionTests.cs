@@ -145,6 +145,24 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
         Assert.False(WorkFeed.TryStripWorkBuddyPrefix("workbuddy:", out _, out _));
     }
 
+    /// <summary>The id /api/work/usage is asked for names the edition to read under: the Global
+    /// prefix reads ~/.workbuddy-ai, the CN prefix ~/.workbuddy, and a bare id (an older phone's
+    /// shape) answers no edition, which the usage reader takes as the CN default.</summary>
+    [Fact]
+    public void UsageIdPrefixNamesTheEdition()
+    {
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+
+        Assert.Equal((id, WorkBuddyEdition.Global), Program.SplitUsageId("workbuddy-ai:" + id));
+        Assert.Equal((id, WorkBuddyEdition.Cn), Program.SplitUsageId("workbuddy:" + id));
+        Assert.Equal((id, (WorkBuddyEdition?)null), Program.SplitUsageId(id));
+        Assert.Equal(((string?)null, (WorkBuddyEdition?)null), Program.SplitUsageId(null));
+
+        // only one prefix is stripped: an id that carries a second one is left for WorkBuddyIds.Usable to refuse
+        Assert.Equal(("workbuddy:" + id, WorkBuddyEdition.Global), Program.SplitUsageId("workbuddy-ai:workbuddy:" + id));
+        Assert.False(WorkBuddyIds.Usable("workbuddy:" + id));
+    }
+
     /// <summary>A machine with only one edition installed sees exactly what it saw before:
     /// a chat whose store row lags behind its transcript is not hidden, because there is no
     /// other edition to hand it to.</summary>
@@ -178,6 +196,60 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
 
         var cnRow = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
         Assert.Equal("workbuddy:" + id, cnRow.Id);
+    }
+
+    /// <summary>A registry read that fails — here the Global store is locked by a writer — keeps the
+    /// last good set rather than dropping the filter, so the CN read never claims a Global chat it
+    /// had already handed over. The failed read is not cached for good either: once the back-off has
+    /// passed the store is read again, also when it did not write in between (a lock that clears
+    /// leaves the stamp as it was).</summary>
+    [Fact]
+    public void ALockedOtherStoreKeepsTheLastGoodSetAndIsReadAgainAfterTheBackOff()
+    {
+        var shared = Directory.CreateDirectory(Path.Combine(_home, "shared-locked")).FullName;
+        const string first = "e4c6ecb8-1111-5678-9abc-def012345678";
+        const string second = "e4c6ecb8-2222-5678-9abc-def012345678";
+        var glDb = Path.Combine(_home, ".workbuddy-ai", "workbuddy.db");
+        WriteSessionIds(glDb, first);
+        WriteSharedTranscript(shared, first, _now - 30_000);
+        LinkAndShare(shared, ".workbuddy", ".workbuddy-ai");
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+
+        // the good read: the Global chat is Global's, and the CN read lists nothing
+        Assert.Empty(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now));
+
+        // Global registers a second chat (the stamp moves), then a writer holds the store locked
+        AddSessionId(glDb, second);
+        WriteSharedTranscript(shared, second, _now - 30_000);
+        LinkAndShare(shared, ".workbuddy", ".workbuddy-ai");
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        using (var writer = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + glDb + ";Pooling=false"))
+        {
+            writer.Open();
+            using (var lockCmd = writer.CreateCommand())
+            {
+                lockCmd.CommandText = "BEGIN EXCLUSIVE;";
+                lockCmd.ExecuteNonQuery();
+            }
+
+            // the failed read answers the last good set: the first chat stays Global's, and only the second,
+            // which that set does not know yet, reads as CN's — never both, which a dropped filter would give
+            var during = SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now).ToList();
+            Assert.Equal("workbuddy:" + second, Assert.Single(during).Id);
+
+            using var unlock = writer.CreateCommand();
+            unlock.CommandText = "ROLLBACK;";
+            unlock.ExecuteNonQuery();
+        }
+
+        // the lock cleared without a write; within the back-off the store is not opened again
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        Assert.Single(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: _now + 1_000));
+
+        // after it, the store is read again and both chats are Global's
+        SessionMonitor.ForgetWorkBuddyDiscovery();
+        var retryAt = _now + (long)SessionMonitor.WorkBuddyOwnedIdsRetry.TotalMilliseconds;
+        Assert.Empty(SessionMonitor.ReadWorkBuddy(_home, _ => false, nowMs: retryAt));
     }
 
     /// <summary>A store without the sessions table is no registry either — the same
@@ -301,6 +373,16 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
                 File.Copy(file, target, overwrite: true);
             }
         }
+    }
+
+    private static void AddSessionId(string dbPath, string id)
+    {
+        using var con = new Microsoft.Data.Sqlite.SqliteConnection("Data Source=" + dbPath + ";Pooling=false");
+        con.Open();
+        using var ins = con.CreateCommand();
+        ins.CommandText = "INSERT INTO sessions (id) VALUES ($id);";
+        ins.Parameters.AddWithValue("$id", id);
+        ins.ExecuteNonQuery();
     }
 
     private static void WriteSessionIds(string dbPath, params string[] ids)

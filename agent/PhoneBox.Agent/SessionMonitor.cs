@@ -587,7 +587,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         // not filter" — the other edition is not installed, or its store cannot be read — and
         // the read stands as on a single-edition machine. The registry is cached per edition
         // root against the store's stamp.
-        var otherIds = RegisteredWorkBuddyIds(home, edition.Other);
+        var otherIds = RegisteredWorkBuddyIds(home, edition.Other, now);
 
         foreach (var path in DiscoverWorkBuddyTranscripts(root, cutoff))
         {
@@ -763,60 +763,80 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     // a transcript whose id is registered there belongs to that edition, and this reader
     // skips it. Filtered only when the other edition exists — on a machine with one edition
     // installed the read is exactly what it was before this change. Cached per edition
-    // root against the store's stamp so a two-second frame does not reopen the DB.
-    private sealed record WorkBuddyOwnedIds(string Stamp, HashSet<string>? Ids);
+    // root against the store's stamp so a two-second frame does not reopen the DB. A read
+    // that failed is cached too, with RetryAtMs set: until then the last good set answers
+    // and the store is not opened again, so a locked store costs its one-second timeout
+    // once per back-off rather than on every frame.
+    private sealed record WorkBuddyOwnedIds(string Stamp, HashSet<string>? Ids, long RetryAtMs = 0);
     private static readonly ConcurrentDictionary<string, WorkBuddyOwnedIds> WorkBuddyOwnedIdsCache = new(StringComparer.Ordinal);
+
+    /// <summary>How long a registry read that failed waits before the store is opened again.</summary>
+    internal static readonly TimeSpan WorkBuddyOwnedIdsRetry = TimeSpan.FromSeconds(10);
 
     /// <summary>
     /// The session ids registered in <paramref name="other"/>'s own workbuddy.db, or null when
-    /// that registry cannot be read (or the other edition is not installed): null means
+    /// that registry has never been read (or the other edition is not installed): null means
     /// "do not filter", never "skip everything". Only the id column is used — no cwd,
     /// title, prompt or bookkeeping time leaves the store. The read is cached against
     /// <see cref="WorkBuddyDb.Stamp"/> (keyed by the edition's root, so the editions never
-    /// share an answer) and retried whenever WorkBuddy writes. A locked or half-read
-    /// store keeps the last good set: answering null would let both editions claim every
-    /// shared transcript and duplicate the rows until the next store write.
+    /// share an answer) and retried whenever WorkBuddy writes. A locked, unreadable or
+    /// half-read store answers the last good set and is tried again after
+    /// <see cref="WorkBuddyOwnedIdsRetry"/>, whether or not the store wrote meanwhile:
+    /// a lock that clears without a write must not leave the answer stuck.
     /// </summary>
-    private static HashSet<string>? RegisteredWorkBuddyIds(string home, WorkBuddyEdition other)
+    private static HashSet<string>? RegisteredWorkBuddyIds(string home, WorkBuddyEdition other, long nowMs)
     {
         var root = Path.Combine(home, other.Folder);
         // the other edition's folder not being there is not a broken store: there is
         // simply nothing to filter on, and the read stands as on a single-edition machine
         if (!Directory.Exists(root)) return null;
         var stamp = WorkBuddyDb.Stamp(home, other);
-        if (WorkBuddyOwnedIdsCache.TryGetValue(root, out var cached) && cached.Stamp == stamp)
-            return cached.Ids;
+        WorkBuddyOwnedIdsCache.TryGetValue(root, out var cached);
+        if (cached is not null)
+        {
+            // a failed read waits out its back-off with the last good set, even if the store wrote:
+            // a store that is busy-locked is usually one that is being written to
+            if (cached.RetryAtMs != 0 && nowMs < cached.RetryAtMs) return cached.Ids;
+            if (cached.RetryAtMs == 0 && cached.Stamp == stamp) return cached.Ids;
+        }
 
         HashSet<string>? ids = null;
+        var failed = false;
         try
         {
             // a short timeout: this read runs on the two-second feed frame, and a store
             // that busy-locks the full timeout would stall that frame for the whole budget
-            using var con = WorkBuddyDb.Open(home, 1, out _, other);
+            using var con = WorkBuddyDb.Open(home, 1, out var reason, other);
             if (con is not null)
             {
-                ids = new HashSet<string>(StringComparer.Ordinal);
+                var read = new HashSet<string>(StringComparer.Ordinal);
                 using var cmd = con.CreateCommand();
-                cmd.CommandText = "SELECT id FROM sessions";
+                cmd.CommandText = "SELECT id FROM sessions WHERE id IS NOT NULL";
                 using var reader = cmd.ExecuteReader();
-                while (reader.Read())
-                {
-                    // a NULL id is no session anyone asked for: skip it, never throw the page away
-                    if (reader.IsDBNull(0)) continue;
-                    ids.Add(reader.GetString(0));
-                }
+                while (reader.Read()) read.Add(reader.GetString(0));
+                // published only once the whole table was read: a read that throws part-way
+                // never leaves a partial set behind to be cached as the registry
+                ids = read;
             }
+            // no store file in the other edition's folder is a settled answer (nothing to
+            // filter on), cached against its "-" stamp; any other reason is a failed read
+            else failed = reason != WorkBuddyDb.Unavailable.Missing;
         }
         catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
         {
-            // fall through: ids stays null and the last good set is kept below
+            failed = true;
         }
-        // a failed read keeps the last good set rather than caching null: null is "do not
-        // filter", and caching it would let both editions claim every shared transcript
-        // until the store next writes — the duplicate rows this registry exists to stop.
-        // No set has ever been read: then null stands, and the read is unfiltered, as before.
-        if (ids is null && WorkBuddyOwnedIdsCache.TryGetValue(root, out var previous))
-            return previous.Ids;
+        if (failed)
+        {
+            // a failed read keeps the last good set rather than caching null: null is "do not
+            // filter", and it would let both editions claim every shared transcript — the
+            // duplicate rows this registry exists to stop. No set ever read: null stands, and
+            // the read is unfiltered, as before. Either way the store is tried again later.
+            var lastGood = cached?.Ids;
+            WorkBuddyOwnedIdsCache[root] = new WorkBuddyOwnedIds(cached?.Stamp ?? "", lastGood,
+                nowMs + (long)WorkBuddyOwnedIdsRetry.TotalMilliseconds);
+            return lastGood;
+        }
         WorkBuddyOwnedIdsCache[root] = new WorkBuddyOwnedIds(stamp, ids);
         return ids;
     }
