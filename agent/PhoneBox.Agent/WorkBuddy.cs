@@ -12,9 +12,12 @@ public static class WorkBuddyNames
 {
     private static readonly object Gate = new();
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
-    private static string _stamp = "";
-    private static string? _cachedFile;
-    private static IReadOnlyDictionary<string, string> _names = Empty;
+
+    // One slot per edition: both editions are read on the same frames, and a
+    // single shared slot would make them alternate and re-read their file every frame.
+    private sealed record Slot(string Stamp, string? File, IReadOnlyDictionary<string, string> Map);
+    private static readonly Slot[] _slots = [new("", null, Empty), new("", null, Empty)];
+    private static Slot SlotOf(WorkBuddyEdition edition) => edition == WorkBuddyEdition.Global ? _slots[1] : _slots[0];
 
     /// <summary>The display name of a WorkBuddy workspace, or null when WorkBuddy is not installed or has no name for it.</summary>
     public static string? For(string? cwd, string? homeDir = null, WorkBuddyEdition? edition = null)
@@ -39,14 +42,13 @@ public static class WorkBuddyNames
         var stamp = file + "|" + (info.Exists ? info.LastWriteTimeUtc.Ticks + "|" + info.Length : "-");
         lock (Gate)
         {
-            if (stamp == _stamp) return _names;
+            var slot = SlotOf(edition);
+            if (stamp == slot.Stamp) return slot.Map;
             var names = Read(file, out var settled);
             // A read that failed is not a refresh: the old names stay and the next request tries again. Storing the
             // stamp here would keep the folder fallback until something happened to touch the file.
-            if (!settled) return file == _cachedFile ? _names : Empty;
-            _cachedFile = file;
-            _stamp = stamp;
-            _names = names;
+            if (!settled) return file == slot.File ? slot.Map : Empty;
+            _slots[edition == WorkBuddyEdition.Global ? 1 : 0] = new Slot(stamp, file, names);
             return names;
         }
     }
@@ -101,11 +103,11 @@ public static class WorkBuddyTitles
 
     private static readonly object Gate = new();
     private static readonly IReadOnlyDictionary<string, string> Empty = new Dictionary<string, string>();
-    private static string _stamp = "";
-    // the file the cached map was read from: a failed read of one home must not answer with
-    // another home's titles, and the stamp alone cannot say whose map it holds
-    private static string _file = "";
-    private static IReadOnlyDictionary<string, string> _map = Empty;
+
+    // One slot per edition: both editions are read on the same frames, and a
+    // single shared slot would make them alternate and re-read the snapshot every frame.
+    private sealed record Slot(string Stamp, string File, IReadOnlyDictionary<string, string> Map);
+    private static readonly Slot[] _slots = [new("", "", Empty), new("", "", Empty)];
 
     /// <summary>
     /// The chat's title from the snapshot, or null. Keyed by session id, the same id the row
@@ -143,16 +145,15 @@ public static class WorkBuddyTitles
         var stamp = file + "|" + (info.Exists ? info.LastWriteTimeUtc.Ticks + "|" + info.Length : "-");
         lock (Gate)
         {
-            if (stamp == _stamp) return _map;
+            var slot = _slots[edition == WorkBuddyEdition.Global ? 1 : 0];
+            if (stamp == slot.Stamp) return slot.Map;
             var map = Read(file, out var settled);
             // an unreadable file is not a refresh, but only the file the cached map came from may
             // answer while it is being rewritten: for any other file the old map is another home's
             // titles, and handing those out would name a chat after a stranger's — an unsettled
             // read of a file this cache never held is no answer at all
-            if (!settled) return file == _file ? _map : Empty;
-            _stamp = stamp;
-            _file = file;
-            _map = map;
+            if (!settled) return file == slot.File ? slot.Map : Empty;
+            _slots[edition == WorkBuddyEdition.Global ? 1 : 0] = new Slot(stamp, file, map);
             return map;
         }
     }

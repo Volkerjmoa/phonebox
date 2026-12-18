@@ -351,4 +351,141 @@ public sealed class WorkBuddyHistoryTests : IDisposable
         // the disabled read dropped the cache and nothing republished the old page
         Assert.Equal(2, r.Items.Count);
     }
+
+    // ── the merge of the two editions' pages ──
+    // The endpoint calls Program.MergeHistoryPages with the rows both stores
+    // answered already concatenated; these tests feed exactly that shape.
+
+    private static WorkBuddyHistoryRow Row(string prefixedId, long since) =>
+        new(prefixedId, "completed", since, null);
+
+    private static WorkBuddyHistoryResult Page(WorkBuddyHistoryRow[] items, string? next) =>
+        new(true, true, Now, items.Length, items, next, false);
+
+    private static WorkBuddyHistoryResult UnavailablePage() =>
+        new(true, false, Now, 0, [], null, false);
+
+    [Fact]
+    public void MergedCursorUsesTheNewerBoundarySoRowsBetweenTheEndsAreNotLost()
+    {
+        // The maintainer's case: CN's page spans 1000 -> 100, Global's spans
+        // 900 -> 800, both with more rows after. The older boundary (100) is
+        // what a naive "newest page head" pick would pass on — and the Global
+        // rows between 800 and 100 would never be shown. The newer boundary
+        // (800) must win, and Global's 500 sits deeper than it, so it is cut.
+        var merged = new List<WorkBuddyHistoryRow>
+        {
+            Row("workbuddy:cn-1000", 1000),
+            Row("workbuddy-ai:gl-900", 900),
+            Row("workbuddy:cn-800", 800),   // the boundary row itself: cut, next page returns it
+        };
+        var cn = Page([Row("workbuddy:cn-1000", 1000), Row("workbuddy:cn-800", 800)],
+            next: "m:100:cn-older");
+        var gl = Page([Row("workbuddy-ai:gl-900", 900)],
+            next: "m:800:gl-older");
+
+        var (items, next) = Program.MergeHistoryPages(merged, cn, gl);
+
+        Assert.Equal(["workbuddy:cn-1000", "workbuddy-ai:gl-900"], items.Select(x => x.Id).ToArray());
+        Assert.Equal("m:800:gl-older", next);
+    }
+
+    [Fact]
+    public void TheBoundaryRowItselfIsCutNotShownTwice()
+    {
+        // A row sitting exactly on the boundary (same since, same bare id) is
+        // the row its own store showed and its next keyset (id < bound) never
+        // returns again: cutting it off would lose it, keeping it shows each
+        // row once — the next page reaches only rows strictly below the bound.
+        var merged = new List<WorkBuddyHistoryRow>
+        {
+            Row("workbuddy-ai:gl-new", 900),
+            Row("workbuddy:cn-boundary", 500),
+            Row("workbuddy-ai:gl-tie", 500),   // same since, deeper bare id: stays too
+        };
+        var cn = Page([Row("workbuddy:cn-boundary", 500)], next: "m:500:cn-boundary");
+        var gl = Page([Row("workbuddy-ai:gl-new", 900), Row("workbuddy-ai:gl-tie", 500)],
+            next: "m:500:gl-older");
+
+        var (items, next) = Program.MergeHistoryPages(merged, cn, gl);
+
+        Assert.Equal(["workbuddy-ai:gl-new", "workbuddy-ai:gl-tie"], items.Select(x => x.Id).ToArray());
+        Assert.Equal("m:500:gl-older", next);
+    }
+
+    [Fact]
+    public void BoundariesSharingASinceTakeTheLargerBareId()
+    {
+        // Both pages end at since 1000. The larger bare id wins the tie, so the
+        // common cursor sits as deep as either store's page end and no row
+        // between the two ends is stranded: the next request pages BOTH stores
+        // under this one cursor, and everything below it comes back there.
+        var merged = new List<WorkBuddyHistoryRow>
+        {
+            Row("workbuddy-ai:gl-zzz", 1000),   // Global's boundary row
+            Row("workbuddy:cn-aaa", 1000),      // CN's boundary row
+        };
+        var cn = Page([Row("workbuddy:cn-aaa", 1000)], next: "m:1000:cn-aaa");
+        var gl = Page([Row("workbuddy-ai:gl-zzz", 1000)], next: "m:1000:gl-zzz");
+
+        var (items, next) = Program.MergeHistoryPages(merged, cn, gl);
+
+        Assert.Equal(["workbuddy-ai:gl-zzz"], items.Select(x => x.Id).ToArray());
+        Assert.Equal("m:1000:gl-zzz", next);
+    }
+
+    [Fact]
+    public void AStoreWithoutFurtherPagesDoesNotCutTheOtherRows()
+    {
+        // One store answered a full page (a cursor follows), the other ran
+        // dry (Next null): there is only one boundary, and it cuts the merged
+        // list the way a single-edition page always did.
+        var merged = new List<WorkBuddyHistoryRow>
+        {
+            Row("workbuddy:cn-1000", 1000),
+            Row("workbuddy-ai:gl-900", 900),
+        };
+        var cn = Page([Row("workbuddy:cn-1000", 1000), Row("workbuddy-ai:gl-900", 900)],
+            next: "m:900:cn-deeper");
+        var gl = Page([], next: null);
+
+        var (items, next) = Program.MergeHistoryPages(merged, cn, gl);
+
+        Assert.Equal(["workbuddy:cn-1000", "workbuddy-ai:gl-900"], items.Select(x => x.Id).ToArray());
+        Assert.Equal("m:900:cn-deeper", next);
+    }
+
+    [Fact]
+    public void NoBoundaryKeepsEverythingAndNoCursor()
+    {
+        // Neither store has a further page: the whole merged list stays and
+        // the phone stops paging. An unavailable store contributes no Next
+        // either, so its absence is the same "no cut" answer.
+        var merged = new List<WorkBuddyHistoryRow>
+        {
+            Row("workbuddy:cn-1000", 1000),
+            Row("workbuddy-ai:gl-900", 900),
+        };
+        var (items, next) = Program.MergeHistoryPages(merged, Page([], null), UnavailablePage());
+
+        Assert.Equal(2, items.Count);
+        Assert.Null(next);
+    }
+
+    [Fact]
+    public void TheCursorParsesBackIntoTheBoundTheNextRequestResumesUnder()
+    {
+        // Round-trip: the cursor this side emits is the shape BoundaryOf parses
+        // on the next request, and the bare id survives it intact — no second
+        // strip, which would mangle any id that starts like a prefix.
+        var boundRow = Row("workbuddy:cn-older", 1000); // the boundary row its own page showed
+        var (items, next) = Program.MergeHistoryPages(
+            [boundRow], Page([boundRow], next: "m:1000:cn-older"), UnavailablePage());
+
+        Assert.NotNull(next);
+        var bound = Program.BoundaryOf(next!);
+        Assert.Equal(1000, bound.Since);
+        Assert.Equal("cn-older", bound.Id);
+        Assert.Equal(["workbuddy:cn-older"], items.Select(x => x.Id).ToArray());
+    }
 }

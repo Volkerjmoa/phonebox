@@ -2,6 +2,7 @@ using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Microsoft.Data.Sqlite;
 
 namespace PhoneBox.Agent;
 
@@ -157,10 +158,13 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             if (config?.Get().WorkBuddy.Sessions == true)
             {
                 // the switch rides down to the reader: a title is the chat's own words, so it is
-                // read only while you share them (see ReadWorkBuddy)
+                // read only while you share them (see ReadWorkBuddy). Both editions are read
+                // under the one switch; a chat belongs to the edition whose own files answer.
                 var wbTitles = config!.Get().WorkBuddy.ShareSessionTitles;
                 try { list.AddRange(ReadWorkBuddy(titles: wbTitles)); }
                 catch (Exception ex) { log.LogDebug("workbuddy sessions: {Kind}", ex.GetType().Name); }
+                try { list.AddRange(ReadWorkBuddy(titles: wbTitles, edition: WorkBuddyEdition.Global)); }
+                catch (Exception ex) { log.LogDebug("workbuddy-ai sessions: {Kind}", ex.GetType().Name); }
             }
             // OpenCode sessions are off until Settings › General › "Show OpenCode sessions" is enabled; while off,
             // the service is not read at all — not even the every-2-seconds GET.
@@ -386,7 +390,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     /// <summary>
     /// Reads WorkBuddy's live chats, from its status files and, when none of those answer for a chat, from the
-    /// transcript the chat keeps writing. Neither a database nor the chat's own text is opened.
+    /// transcript the chat keeps writing. The chat's own text is never read; the one
+    /// store read is the *other* edition's id registry (see
+    /// <see cref="RegisteredWorkBuddyIds"/>), only while both editions are installed,
+    /// so a shared projects folder cannot make one edition claim the other's chats.
     /// The status files (as of WorkBuddy 2.176) carry: pid, lastHeartbeat, sessionId, cwd,
     /// startedAt, kind, processIdentity, updatedAt — and nothing about what the chat
     /// is doing: no waitingFor, no outcome, no approval flag (checked against real
@@ -397,8 +404,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// (working/completed/stopped/failed) is used as it is and any other word is
     /// judged by the heartbeat — nothing is taken at its word.
     /// </summary>
-    internal static IEnumerable<AgentSession> ReadWorkBuddy(string? homeDir = null, Func<int, bool>? isAlive = null, long? nowMs = null, bool titles = false)
+    internal static IEnumerable<AgentSession> ReadWorkBuddy(string? homeDir = null, Func<int, bool>? isAlive = null, long? nowMs = null, bool titles = false,
+        WorkBuddyEdition? edition = null)
     {
+        edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Home;
         var now = nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var alive = isAlive ?? Alive;
@@ -406,12 +415,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         // a machine that has both (a CLI run on 5.11, the app on 5.12) gets one row and not two. The status file
         // is read first and wins: it carries a pid this computer can check, which the transcript cannot.
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var session in ReadWorkBuddyStatusFiles(home, alive, now, titles))
+        foreach (var session in ReadWorkBuddyStatusFiles(home, alive, now, titles, edition))
         {
-            seen.Add(session.Id[WorkFeed.WorkBuddySessionPrefix.Length..]);
+            seen.Add(session.Id[edition.IdPrefix.Length..]);
             yield return session;
         }
-        foreach (var session in ReadWorkBuddyTranscripts(home, now, seen, titles))
+        foreach (var session in ReadWorkBuddyTranscripts(home, now, seen, titles, edition))
             yield return session;
     }
 
@@ -427,9 +436,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// empty answer, not a failure: the transcript fallback below must keep running, and an
     /// exception out of here would be swallowed by the caller's catch and cost the chats their rows.
     /// </summary>
-    private static IEnumerable<AgentSession> ReadWorkBuddyStatusFiles(string home, Func<int, bool> alive, long now, bool titles)
+    private static IEnumerable<AgentSession> ReadWorkBuddyStatusFiles(string home, Func<int, bool> alive, long now, bool titles, WorkBuddyEdition edition)
     {
-        var folder = Path.Combine(home, ".workbuddy", "sessions");
+        var folder = Path.Combine(home, edition.Folder, "sessions");
         if (!Directory.Exists(folder)) yield break;
         string[] files;
         try { files = Directory.EnumerateFiles(folder, "*.json").ToArray(); }
@@ -461,11 +470,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // share them: with the switch off the row is named the way it was before this
                 // reader knew about titles at all — your display name for the workspace, or its
                 // folder — so an untitled name never rides a stream you did not turn on.
-                var untitled = WorkBuddyNames.For(cwd, home) ?? Path.GetFileName(cwd.TrimEnd('\\', '/'));
+                var untitled = WorkBuddyNames.For(cwd, home, edition) ?? Path.GetFileName(cwd.TrimEnd('\\', '/'));
                 var project = titles
-                    ? WorkBuddyNames.For(cwd, home)
-                        ?? WorkBuddyTranscriptTitle(sessionId, home, now)
-                        ?? WorkBuddyTitles.For(sessionId, home)
+                    ? WorkBuddyNames.For(cwd, home, edition)
+                        ?? WorkBuddyTranscriptTitle(sessionId, home, now, edition)
+                        ?? WorkBuddyTitles.For(sessionId, home, edition)
                         ?? untitled
                     : untitled;
                 var started = Long(root, "startedAt") ?? 0;
@@ -490,7 +499,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var status = outcome ?? (recent ? "busy" : "unknown");
                 if (!alive(pid)) continue; // a dead process's file is dropped, as before
                 session = new AgentSession(
-                    Id: "workbuddy:" + (string.IsNullOrWhiteSpace(sessionId) ? pid.ToString() : sessionId),
+                    Id: edition.IdPrefix + (string.IsNullOrWhiteSpace(sessionId) ? pid.ToString() : sessionId),
                     Tool: "workbuddy", Name: project, Project: project, UntitledName: untitled, Status: status,
                     WaitingFor: null, Since: Long(root, "updatedAt") ?? heartbeat, StartedAt: started, Pid: pid,
                     Model: Str(root, "model"), Outcome: outcome,
@@ -563,14 +572,22 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// else — a tool call still open, a user message awaiting its reply, a transcript written within
     /// the last 90 s — reads busy. Nothing in the file is sent except what a row already carries.
     /// </summary>
-    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(string home, long now, HashSet<string> skip, bool titles)
+    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(string home, long now, HashSet<string> skip, bool titles, WorkBuddyEdition edition)
     {
-        var root = Path.Combine(home, ".workbuddy", "projects");
+        var root = Path.Combine(home, edition.Folder, "projects");
         if (!Directory.Exists(root)) yield break;
         // nowMs is injected by the tests and is the clock the rows are judged on, so the cutoff on the file times is
         // derived from it too: two clocks in one predicate would judge the same file twice and differently
         var windowMs = (long)WorkBuddyTranscriptWindow.TotalMilliseconds;
         var cutoff = DateTimeOffset.FromUnixTimeMilliseconds(now - windowMs).UtcDateTime;
+        // A transcript alone cannot say which edition owns it: both editions can point their
+        // projects roots at one physical folder (a symlink), and both readers would then claim
+        // the same chat. The registry is the *other* edition's own workbuddy.db: a transcript
+        // registered there belongs to that edition and is skipped here. A null set means "do
+        // not filter" — the other edition is not installed, or its store cannot be read — and
+        // the read stands as on a single-edition machine. The registry is cached per edition
+        // root against the store's stamp.
+        var otherIds = RegisteredWorkBuddyIds(home, edition.Other);
 
         foreach (var path in DiscoverWorkBuddyTranscripts(root, cutoff))
         {
@@ -582,6 +599,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // the id becomes the key the phone already holds this chat under and a path segment under tasks/:
                 // an id this agent would refuse there is refused here too, rather than shown as a chat with no steps
                 if (!WorkBuddyIds.Usable(id) || skip.Contains(id)) continue;
+                // Both editions may read this same physical projects folder. A transcript the
+                // *other* edition's DB registers belongs to that edition and is skipped here;
+                // a null registry (the other edition absent or its store unreadable) means the
+                // single-edition behaviour stands and every transcript is still considered.
+                if (otherIds is not null && otherIds.Contains(id)) continue;
                 // a path from the cached listing can be gone between the listing and the read
                 if (!file.Exists) continue;
                 var written = new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds();
@@ -628,12 +650,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // because there the cwd was never read and the folder is all that is left.
                 var untitled = oversized
                     ? WorkBuddyTranscriptProject(file, null)
-                    : WorkBuddyNames.For(cwd, home) ?? WorkBuddyTranscriptProject(file, cwd);
+                    : WorkBuddyNames.For(cwd, home, edition) ?? WorkBuddyTranscriptProject(file, cwd);
                 var project = titles
                     ? oversized
-                        ? (WorkBuddyTitles.For(id, home) ?? aiTitle ?? untitled)
-                        : WorkBuddyNames.For(cwd, home)
-                            ?? aiTitle ?? WorkBuddyTitles.For(id, home)
+                        ? (WorkBuddyTitles.For(id, home, edition) ?? aiTitle ?? untitled)
+                        : WorkBuddyNames.For(cwd, home, edition)
+                            ?? aiTitle ?? WorkBuddyTitles.For(id, home, edition)
                             ?? untitled
                     : untitled;
                 if (string.IsNullOrWhiteSpace(project)) continue;
@@ -663,7 +685,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     ? e.At
                     : written;
                 session = new AgentSession(
-                    Id: WorkFeed.WorkBuddySessionPrefix + id,
+                    Id: edition.IdPrefix + id,
                     Tool: "workbuddy", Name: project, Project: project, UntitledName: untitled,
                     Status: status,
                     // StartedAt is 0: the transcript holds no turn or session start, and the last
@@ -733,6 +755,70 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     {
         WorkBuddyDiscovery.Clear();
         WorkBuddyTailCache.Clear();
+    }
+
+    // A transcript alone cannot say which edition owns it: the two editions can point their
+    // projects roots at the same physical folder (a symlink), and both readers would then claim
+    // the same chat. The registry that settles it is the *other* edition's own workbuddy.db:
+    // a transcript whose id is registered there belongs to that edition, and this reader
+    // skips it. Filtered only when the other edition exists — on a machine with one edition
+    // installed the read is exactly what it was before this change. Cached per edition
+    // root against the store's stamp so a two-second frame does not reopen the DB.
+    private sealed record WorkBuddyOwnedIds(string Stamp, HashSet<string>? Ids);
+    private static readonly ConcurrentDictionary<string, WorkBuddyOwnedIds> WorkBuddyOwnedIdsCache = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// The session ids registered in <paramref name="other"/>'s own workbuddy.db, or null when
+    /// that registry cannot be read (or the other edition is not installed): null means
+    /// "do not filter", never "skip everything". Only the id column is used — no cwd,
+    /// title, prompt or bookkeeping time leaves the store. The read is cached against
+    /// <see cref="WorkBuddyDb.Stamp"/> (keyed by the edition's root, so the editions never
+    /// share an answer) and retried whenever WorkBuddy writes. A locked or half-read
+    /// store keeps the last good set: answering null would let both editions claim every
+    /// shared transcript and duplicate the rows until the next store write.
+    /// </summary>
+    private static HashSet<string>? RegisteredWorkBuddyIds(string home, WorkBuddyEdition other)
+    {
+        var root = Path.Combine(home, other.Folder);
+        // the other edition's folder not being there is not a broken store: there is
+        // simply nothing to filter on, and the read stands as on a single-edition machine
+        if (!Directory.Exists(root)) return null;
+        var stamp = WorkBuddyDb.Stamp(home, other);
+        if (WorkBuddyOwnedIdsCache.TryGetValue(root, out var cached) && cached.Stamp == stamp)
+            return cached.Ids;
+
+        HashSet<string>? ids = null;
+        try
+        {
+            // a short timeout: this read runs on the two-second feed frame, and a store
+            // that busy-locks the full timeout would stall that frame for the whole budget
+            using var con = WorkBuddyDb.Open(home, 1, out _, other);
+            if (con is not null)
+            {
+                ids = new HashSet<string>(StringComparer.Ordinal);
+                using var cmd = con.CreateCommand();
+                cmd.CommandText = "SELECT id FROM sessions";
+                using var reader = cmd.ExecuteReader();
+                while (reader.Read())
+                {
+                    // a NULL id is no session anyone asked for: skip it, never throw the page away
+                    if (reader.IsDBNull(0)) continue;
+                    ids.Add(reader.GetString(0));
+                }
+            }
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException)
+        {
+            // fall through: ids stays null and the last good set is kept below
+        }
+        // a failed read keeps the last good set rather than caching null: null is "do not
+        // filter", and caching it would let both editions claim every shared transcript
+        // until the store next writes — the duplicate rows this registry exists to stop.
+        // No set has ever been read: then null stands, and the read is unfiltered, as before.
+        if (ids is null && WorkBuddyOwnedIdsCache.TryGetValue(root, out var previous))
+            return previous.Ids;
+        WorkBuddyOwnedIdsCache[root] = new WorkBuddyOwnedIds(stamp, ids);
+        return ids;
     }
 
     /// <summary>
@@ -928,10 +1014,10 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// save cadence, so the transcript is the fresher source. The title is cached by the same
     /// <see cref="WorkBuddyTailCache"/> the transcript reader uses, so a status row and a transcript
     /// row for the same file share one read.</summary>
-    private static string? WorkBuddyTranscriptTitle(string? sessionId, string home, long now)
+    private static string? WorkBuddyTranscriptTitle(string? sessionId, string home, long now, WorkBuddyEdition? edition = null)
     {
         if (string.IsNullOrWhiteSpace(sessionId) || !WorkBuddyIds.Usable(sessionId)) return null;
-        var root = Path.Combine(home, ".workbuddy", "projects");
+        var root = Path.Combine(home, (edition ?? WorkBuddyEdition.Cn).Folder, "projects");
         try
         {
             foreach (var folder in new DirectoryInfo(root).GetDirectories())
@@ -1687,12 +1773,13 @@ public static class WorkFeed
         foreach (var row in rows)
         {
             if (row.Tool != "workbuddy") continue;
-            if (!row.Id.StartsWith(WorkBuddySessionPrefix, StringComparison.Ordinal)) continue;
+            // the row's id prefix says which edition's changes-index folder to read under
+            if (!TryStripWorkBuddyPrefix(row.Id, out var bare, out var edition)) continue;
             // one bad row must not fail the frame: a status file can carry an id that becomes an unusable path,
             // and a reader that throws here would take down /api/work and every live stream for this phone.
             try
             {
-                if (WorkBuddyChanges.Latest(row.Id[WorkBuddySessionPrefix.Length..], homeDir, titles) is { } change)
+                if (WorkBuddyChanges.Latest(bare, homeDir, titles, edition) is { } change)
                     changes[row.Id] = change;
             }
             catch (Exception) { /* skip this row; every other chat still gets its summary */ }
@@ -1714,12 +1801,12 @@ public static class WorkFeed
         foreach (var row in rows)
         {
             if (row.Tool != "workbuddy") continue;
-            // the row's id is the prefix the agent itself put there: stripping it is how the folder is named
-            if (!row.Id.StartsWith(WorkBuddySessionPrefix, StringComparison.Ordinal)) continue;
+            // the row's id prefix says which edition's tasks folder to read under
+            if (!TryStripWorkBuddyPrefix(row.Id, out var bare, out var edition)) continue;
             // one bad row must not fail the frame: see Changes above
             try
             {
-                if (WorkBuddyTasks.For(row.Id[WorkBuddySessionPrefix.Length..], homeDir, titles, steps) is { } p)
+                if (WorkBuddyTasks.For(bare, homeDir, titles, steps, edition) is { } p)
                     progress[row.Id] = p;
             }
             catch (Exception) { /* skip this row; every other chat still gets its progress */ }
@@ -1729,4 +1816,24 @@ public static class WorkFeed
 
     /// <summary>The prefix every WorkBuddy row's id carries (see ReadWorkBuddy).</summary>
     internal const string WorkBuddySessionPrefix = "workbuddy:";
+
+    /// <summary>
+    /// Strips the edition prefix a WorkBuddy row's id carries and answers the bare session id
+    /// with the edition that prefix names: a <c>workbuddy-ai:</c> row reads its tasks and changes
+    /// under ~/.workbuddy-ai, a <c>workbuddy:</c> row under ~/.workbuddy. A row carrying
+    /// neither prefix (or a bare id too short to carry one) is not this feed's to read.
+    /// </summary>
+    internal static bool TryStripWorkBuddyPrefix(string id, out string bare, out WorkBuddyEdition edition)
+    {
+        foreach (var candidate in new[] { WorkBuddyEdition.Global, WorkBuddyEdition.Cn })
+            if (id.StartsWith(candidate.IdPrefix, StringComparison.Ordinal) && id.Length > candidate.IdPrefix.Length)
+            {
+                bare = id[candidate.IdPrefix.Length..];
+                edition = candidate;
+                return true;
+            }
+        bare = "";
+        edition = WorkBuddyEdition.Cn;
+        return false;
+    }
 }

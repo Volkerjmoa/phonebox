@@ -1392,8 +1392,10 @@ W.sessions = {
     // every paint: once a chat leaves the live list it is history again, and its kept row
     // comes back without a refetch. Only WorkBuddy rows are live candidates — match on the
     // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
+    // Both editions' prefixes count: a Global chat (workbuddy-ai:) is live too, and a row
+    // matched by the shorter prefix alone would strip its id wrongly elsewhere.
     const liveIds = () => new Set((D.work?.sessions || [])
-      .filter((s) => (s.tool === 'workbuddy' || !s.tool) && String(s.id || '').startsWith('workbuddy:'))
+      .filter((s) => (s.tool === 'workbuddy' || !s.tool) && /^(workbuddy|workbuddy-ai):/.test(String(s.id || '')))
       .map((s) => s.id));
     // One paint for the fold: rows in server order minus the ones currently live, then at
     // most one trailing control (Load more when a page follows, Retry after a failure, an
@@ -1647,9 +1649,11 @@ W.sessions = {
       const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
       const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
-      // the session id carries the "workbuddy:" prefix; the agent wants the bare id, which is
-      // the transcript's file name. Nothing else from the row is sent.
-      const sid = (s.id || '').startsWith('workbuddy:') ? s.id.slice('workbuddy:'.length) : (s.id || '');
+      // The row's id is sent as it is, edition prefix included
+      // ("workbuddy:" or "workbuddy-ai:"): the agent strips the prefix it
+      // recognizes and reads that edition's files, so a Global chat's usage
+      // comes from the Global edition's transcript. Nothing else from the row is sent.
+      const sid = s.id || '';
       let data = null;
       let gone = false;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
