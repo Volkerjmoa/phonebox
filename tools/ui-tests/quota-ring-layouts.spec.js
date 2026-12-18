@@ -72,7 +72,28 @@ test('dual layout renders two concentric rings with pace markers and fits at 2x2
     await expect(ring.locator('.qr-v1')).toHaveText('34%');
     await expect(ring.locator('.qr-v2')).toHaveText('52%');
     await expect(ring.locator('.qr-dual-sub')).toHaveCount(2);
+    await expect(ring.locator('.qr-dot')).toHaveCount(2);
     await checkNoClipping(ring);
+
+    // Each ring has its own tone; its number and reset dot repeat that tone; markers stay on their own track.
+    const info = await ring.evaluate((box) => {
+      const cs = (el, p) => getComputedStyle(el)[p];
+      const out = box.querySelector('circle.fg.qr-out'), inn = box.querySelector('circle.fg.qr-in');
+      const lines = [...box.querySelectorAll('.qr-dual-dial svg line.pace')];
+      const radii = (l) => ['1', '2'].map((n) => Math.hypot(+l.getAttribute('x' + n) - 50, +l.getAttribute('y' + n) - 50));
+      const dots = [...box.querySelectorAll('.qr-dot')].map((d) => cs(d, 'backgroundColor'));
+      return {
+        outer: cs(out, 'stroke'), inner: cs(inn, 'stroke'),
+        v1: cs(box.querySelector('.qr-v1'), 'color'), v2: cs(box.querySelector('.qr-v2'), 'color'),
+        dots, outR: radii(lines[0]), inR: radii(lines[1]),
+      };
+    });
+    expect(info.outer).not.toBe(info.inner);
+    expect(info.v1).toBe(info.outer);
+    expect(info.v2).toBe(info.inner);
+    expect(info.dots).toEqual([info.outer, info.inner]);
+    for (const r of info.outR) { expect(r).toBeGreaterThan(38.5); expect(r).toBeLessThan(47.5); }
+    for (const r of info.inR) { expect(r).toBeGreaterThan(26.5); expect(r).toBeLessThan(35.5); }
   }
   const oneLimit = page.locator('.w-quotaring').nth(2);
   await expect(oneLimit.locator('.g-dial svg circle.fg')).toHaveCount(1);
@@ -94,6 +115,20 @@ test('bars layout renders up to three horizontal bars with reset times and pace 
   await expect(wide.locator('.qr-bar-reset')).toHaveCount(3);
   await expect(wide.locator('.qr-bar-pace')).toHaveCount(3);
   await checkNoClipping(wide);
+
+  // With room the bars grow (up to 10 px) and the rows stay together instead of spreading to the edges.
+  const geo = (box) => box.evaluate((el) => {
+    const rows = [...el.querySelectorAll('.qr-bar-row')].map((r) => r.getBoundingClientRect());
+    return {
+      track: el.querySelector('.qr-bar-track').getBoundingClientRect().height,
+      span: rows[rows.length - 1].top - rows[0].top,
+      box: el.getBoundingClientRect().height,
+    };
+  });
+  const gw = await geo(wide), gs = await geo(page.locator('.w-quotaring').nth(1));
+  expect(gw.track).toBeGreaterThan(gs.track);
+  expect(gw.track).toBeLessThanOrEqual(10.5);
+  expect(gw.span).toBeLessThan(gw.box * 0.7);
 
   const smallThree = page.locator('.w-quotaring').nth(1);
   await expect(smallThree.locator('.qr-bar-row')).toHaveCount(3);

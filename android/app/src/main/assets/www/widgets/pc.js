@@ -2503,11 +2503,30 @@ W.topprocs = {
 
 const parseQuotaLimit = (v) => (v === '' || v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
-const quotaLimitColor = (l) => (l.percent >= 95 || l.severity === 'critical'
+// `base` is the ring's own tone (--q outer, --q2 inner); warning/critical override it on either ring.
+const quotaLimitColor = (l, base = 'var(--q)') => (l.percent >= 95 || l.severity === 'critical'
   ? 'var(--err)'
   : l.percent >= 80 || l.severity === 'warning'
     ? 'var(--warn)'
-    : 'var(--q)');
+    : base);
+
+// Inner-ring tone of a #rrggbb brand colour: lightness 60 % when that is clearly different from the brand's own,
+// else 17 points darker on dark themes (22 lighter on white).
+// Computed here so no CSS relative colour or color-mix is needed (Android WebView 87).
+function innerTone(hex, white) {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const [r, g, b] = [0, 2, 4].map((i) => parseInt(m[1].slice(i, i + 2), 16) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  if (!d) return hex;
+  const s = d / (1 - Math.abs(2 * l - 1));
+  const hue = (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60;
+  const tl = Math.abs(l - .6) >= .2 ? .6 : white ? Math.min(l + .22, .7) : l - .17;
+  const k = (n) => (n + hue / 30) % 12;
+  const a = s * Math.min(tl, 1 - tl);
+  const ch = (n) => Math.round(255 * (tl - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
+  return `#${ch(0)}${ch(8)}${ch(4)}`;
+}
 
 // Concentric outer/inner rings with individual pace markers; SVG is rotated -90deg by CSS so 0 is 12 o'clock.
 function dualRingSvg(pct1, el1, col1, pct2, el2, col2) {
@@ -2525,10 +2544,8 @@ function dualRingSvg(pct1, el1, col1, pct2, el2, col2) {
     return `<circle class="bg ${cls}" cx="50" cy="50" r="${r}"/>` +
       `<circle class="fg ${cls}" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" style="${style}"/>${tick}`;
   };
-  const s1 = `stroke:${col1}`;
-  // Dim the inner ring slightly only on the shared brand colour so warning/critical thresholds stay vivid.
-  const s2 = `stroke:${col2}${col2 === 'var(--q)' ? ';opacity:.68' : ''}`;
-  return `<svg viewBox="0 0 100 100">${layer(43, pct1, el1, 'qr-out', s1, 37.5, 48.5)}${layer(31, pct2, el2, 'qr-in', s2, 25.5, 36.5)}</svg>`;
+  // Each pace marker stays on its own ring's track (stroke 7: outer 39.5-46.5, inner 27.5-34.5).
+  return `<svg viewBox="0 0 100 100">${layer(43, pct1, el1, 'qr-out', `stroke:${col1}`, 39.5, 47)}${layer(31, pct2, el2, 'qr-in', `stroke:${col2}`, 27.5, 35)}</svg>`;
 }
 
 W.quotaring = {
@@ -2541,7 +2558,12 @@ W.quotaring = {
       ? [idx1]
       : [idx1, parseQuotaLimit(o.limit2), parseQuotaLimit(o.limit3)].filter((v) => v != null);
     const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
-    const paint = () => box.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
+    const paint = () => {
+      const white = document.body.dataset.theme === 'white';
+      const base = white ? st.light || 'var(--muted)' : st.color;
+      box.style.setProperty('--q', base);
+      box.style.setProperty('--q2', innerTone(base, white));
+    };
     paint();
 
     let last = 0, lastAuto = '', resolvedCount = indices.length;
@@ -2581,15 +2603,22 @@ W.quotaring = {
       box.classList.add('qr-dual-mode');
       const p1 = paceInfo(l1), p2 = paceInfo(l2);
       const dial = h('div', 'g-dial qr-dual-dial');
-      dial.innerHTML = dualRingSvg(l1.percent, p1?.elapsed, quotaLimitColor(l1), l2.percent, p2?.elapsed, quotaLimitColor(l2)); // numbers only
-      dial.appendChild(h('div', 'g-val qr-dual-val',
-        h('span', 'qr-v1', String(Math.round(l1.percent)), h('small', null, '%')),
-        h('span', 'qr-v2', String(Math.round(l2.percent)), h('small', null, '%'))));
+      const c1 = quotaLimitColor(l1), c2 = quotaLimitColor(l2, 'var(--q2)'); // one source for ring, number and dot
+      dial.innerHTML = dualRingSvg(l1.percent, p1?.elapsed, c1, l2.percent, p2?.elapsed, c2); // numbers only
+      const num = (cls, l, c) => {
+        const n = h('span', cls, String(Math.round(l.percent)), h('small', null, '%'));
+        n.style.color = c;
+        return n;
+      };
+      dial.appendChild(h('div', 'g-val qr-dual-val', num('qr-v1', l1, c1), num('qr-v2', l2, c2)));
       const label = h('div', 'g-label', `${st.logo} ${p.name}`);
       const subs = h('div', 'qr-dual-subs');
-      for (const [l, pace] of [[l1, p1], [l2, p2]]) {
+      for (const [l, pace, c] of [[l1, p1, c1], [l2, p2, c2]]) {
         const rst = resetTextOf(p, l);
         const row = h('div', 'g-sub qr-dual-sub' + (pace?.cls === 'over' ? ' hot' : '') + (rst ? ' has-rst' : ''));
+        const dot = h('i', 'qr-dot');
+        dot.style.background = c;
+        row.appendChild(dot);
         row.appendChild(h('span', 'qr-lbl', quotaText(l.label)));
         if (rst) row.append(h('span', 'qr-sep', ' · '), h('span', 'qr-rst', rst));
         subs.appendChild(row);
