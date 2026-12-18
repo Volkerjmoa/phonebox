@@ -545,6 +545,17 @@ public sealed class ScreenControlTests : IDisposable
         Assert.Equal("8M", mf[7]); // not changed in place
     }
 
+    [Fact]
+    public void TheAppsOwnPlayerGetsEachFrameWithoutWaitingForTheNext()
+    {
+        string[] mf = ["-c:v", "h264_mf", "-b:v", "8M", "-g", "60"];
+        Assert.EndsWith("-f flv pipe:1", string.Join(' ', ScreenVideo.Arguments(null, 0, mf, 0, flv: true)));
+        Assert.EndsWith("frag_every_frame -f mp4 pipe:1", string.Join(' ', ScreenVideo.Arguments(null, 0, mf, 0)));
+        // NVENC keeps finished frames back unless told not to
+        if (ScreenVideo.Candidates(60).FirstOrDefault(e => e[1] == "h264_nvenc") is { } nvenc)
+            Assert.Equal("0", nvenc[Array.IndexOf(nvenc, "-delay") + 1]);
+    }
+
     private sealed class Run : ICameraRun
     {
         public bool HasEnded => false;

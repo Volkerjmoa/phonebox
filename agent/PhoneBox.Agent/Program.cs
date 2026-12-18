@@ -1003,7 +1003,7 @@ app.MapGet("/api/camera", (string? widget, string? fresh, string? screen, int? d
     return jpeg is null ? Results.Json(new { state }, statusCode: status) : Results.Bytes(jpeg, "image/jpeg");
 });
 // The screen as live H.264 for the enlarged picture of a Camera widget that controls it, under the rules of /api/camera
-app.MapGet("/api/camera/video", async (string? widget, string? screen, int? display, int? quality, HttpRequest req, HttpResponse res,
+app.MapGet("/api/camera/video", async (string? widget, string? screen, int? display, int? quality, string? format, HttpRequest req, HttpResponse res,
     ScreenVideo video, CancellationToken ct) =>
 {
     var route = RouteOf(req);
@@ -1016,7 +1016,7 @@ app.MapGet("/api/camera/video", async (string? widget, string? screen, int? disp
         req.Headers.Origin.ToString(), req.Headers.Authorization.ToString());
     bool StillAuthorized() => port == Port || gate.PhoneAllowed(port, https, method, path, origin, auth, device);
     await video.Stream(res, device, widget, route, Math.Max(display ?? 0, 0), Math.Clamp(quality ?? 0, 0, ScreenVideo.Levels.Length - 1),
-        StillAuthorized, ct);
+        StillAuthorized, ct, flv: format is "flv");
 });
 // How many displays a Camera widget on this computer's screen can switch between, and their sizes
 app.MapGet("/api/camera/displays", (string? widget, HttpRequest req, ConfigStore cfg) =>

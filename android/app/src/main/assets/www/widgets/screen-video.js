@@ -7,6 +7,7 @@ export const canPlayNative = () => !!(bridge && bridge.screenVideo && bridge.scr
 
 // In the Android app the app itself decodes the stream onto a layer under the panel, inside box's spot: no player in
 // between, so each frame shows as soon as it is decoded. The panel lets that spot through (html.pb-native-video).
+// (FLV sends a frame at once, an MP4 fragment only with the next one.)
 // restart(path) swaps the stream on the same layer, the last frame staying until the new one: no black between levels
 export function nativeScreenVideo(path, box, { onLive, onEnd, onStats }) {
   let stopped = false, ended = false, live = false, run = 0;
@@ -40,7 +41,7 @@ export function nativeScreenVideo(path, box, { onLive, onEnd, onStats }) {
   addEventListener('resize', place);
   const play = (from) => {
     let n = 0;
-    try { n = bridge.screenVideo(from, ...rect()); } catch (_) {}
+    try { n = bridge.screenVideo(from + '&format=flv', ...rect()); } catch (_) {}
     if (n) run = n;
     return !!n;
   };
