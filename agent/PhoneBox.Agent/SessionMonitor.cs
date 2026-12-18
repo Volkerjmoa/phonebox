@@ -118,7 +118,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         var hermes = config?.Get().Hermes.ShareSessionTitles ?? false;
         var cline = config?.Get().Cline.ShareSessionTitles ?? false;
         var kiro = config?.Get().Kiro.ShareSessionTitles ?? false;
-        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes) return all;
+        var copilot = config?.Get().Copilot.ShareSessionTitles ?? false;
+        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes && copilot) return all;
         return all.Select(s => s.Tool switch
         {
             "claude" when !claude => s with { Title = null },
@@ -134,6 +135,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             "kiro" when !kiro => s with { Title = null, Name = s.UntitledName ?? s.Name },
             "workbuddy" when !workbuddy => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "hermes" when !hermes => s with { Title = null },
+            "copilot" when !copilot => s with { Title = null, Name = string.IsNullOrWhiteSpace(s.Project) ? "Copilot" : s.Project },
             _ => s,
         }).ToList();
     }
@@ -287,6 +289,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
+            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), isWindows: OperatingSystem.IsWindows())); }
+            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
             _pub = new(list, extraDirs);
