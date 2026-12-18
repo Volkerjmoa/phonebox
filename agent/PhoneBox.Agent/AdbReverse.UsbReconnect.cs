@@ -16,8 +16,12 @@ public sealed partial class AdbReverse
     private const string UsbScriptPath = "/data/local/tmp/phonebox-usb.sh";
     private const string UsbScriptPid = "/data/local/tmp/phonebox-usb.pid";
     private const string UsbScriptLog = "/data/local/tmp/phonebox-usb.log";
-    /// <summary>Lets go of the wake lock the app holds for the script (UsbWakeReceiver.kt), in case it held one when stopped.</summary>
-    private const string UsbWakeRelease = "am broadcast -f 32 -a net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false >/dev/null 2>&1";
+    /// <summary>
+    /// Lets go of a wake lock a stopped script still held: the app's (UsbWakeReceiver.kt), and Android's own that the script
+    /// takes when the app is too old to answer. Run once the script has ended, so anything still held is left over.
+    /// </summary>
+    private const string UsbWakeRelease = "am broadcast -f 32 -a net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE -n net.oxog.phonebox.deskpanel/.UsbWakeReceiver --ez hold false >/dev/null 2>&1; "
+        + "cmd power set-wakelock list 2>/dev/null | grep -q held=true && cmd power set-wakelock release PARTIAL_WAKE_LOCK >/dev/null 2>&1";
     /// <summary>Android 9: the first whose "dumpsys usb" names its USB-C ports the way the script reads them.</summary>
     internal const int UsbReconnectSdk = 28;
 
@@ -34,10 +38,14 @@ public sealed partial class AdbReverse
     /// <summary>A start that fails is tried again on the next rounds, this many times per connection, then at the next one.</summary>
     internal const int UsbScriptTries = 3;
     private readonly Dictionary<string, int> _usbScriptFailed = []; // failed starts since the phone connected
-    // phones the script was started on (StableIdOf): it outlives this agent, so turning the setting off must still find it
+    // phones the script was started on, by their USB serial (the only kind it starts on: it stays the same whether or not
+    // the phone is remembered for Wi-Fi ADB). The script outlives this agent, so turning the setting off must still find it.
     private readonly string _usbScriptsPath = Path.Combine(cfg.DataDir, "usb-reconnect.json");
     private HashSet<string>? _usbScripts;
-    private HashSet<string> UsbScripts => _usbScripts ??= LoadUsbScripts();
+    private bool _usbScriptsSaved = true;   // false: the list here has a phone usb-reconnect.json does not have yet
+    private bool _usbScriptsUnreadable;     // logged once while the file cannot be read
+    /// <summary>Null while usb-reconnect.json cannot be read: nothing is started or forgotten then, and it is read again next round.</summary>
+    private HashSet<string>? UsbScripts => _usbScripts ??= LoadUsbScripts();
 
     /// <summary>Starts the script on each phone on USB that does not run this version of it yet, once per connection.</summary>
     /// <returns>False when adb did not answer in time.</returns>
@@ -57,10 +65,11 @@ public sealed partial class AdbReverse
             try
             {
                 var running = await Adb(adb, ["-s", d, "shell", $"cat /proc/$(cat {UsbScriptPid})/cmdline"], ct, anyExit: true);
-                if (running.Contains(UsbScriptVersion, StringComparison.Ordinal)) { RememberUsbScript(d); continue; }
                 // before it starts: an agent that stops right now still knows the phone has it. Not noted on disk: not
-                // started either, or turning the setting off after a restart of the agent would leave it running
+                // started either, or turning the setting off after a restart of the agent would leave it running. One
+                // already running stays noted here meanwhile, so turning the setting off still stops it.
                 if (!RememberUsbScript(d)) throw new IOException("usb-reconnect.json could not be saved");
+                if (running.Contains(UsbScriptVersion, StringComparison.Ordinal)) { _usbScriptFailed.Remove(d); continue; }
                 await Adb(adb, ["-s", d, "shell", $"cat > {UsbScriptPath}.new && mv {UsbScriptPath}.new {UsbScriptPath} && (setsid nohup sh {UsbScriptPath} {UsbScriptVersion} >/dev/null 2>&1 </dev/null &)"],
                     ct, stdin: UsbScriptText);
                 _usbScriptFailed.Remove(d);
@@ -84,14 +93,20 @@ public sealed partial class AdbReverse
     {
         var on = cfg.Get().Usb.Reconnect;
         var answered = true;
-        foreach (var d in _all.Where(d => !AgentConfig.IsNetworkSerial(d) && UsbScripts.Contains(StableIdOf(d)) && !(on && devices.Contains(d))))
+        var all = _all;
+        if (all.All(AgentConfig.IsNetworkSerial) || UsbScripts is not { } noted) return true; // unreadable: next round
+        foreach (var d in all.Where(d => !AgentConfig.IsNetworkSerial(d) && noted.Contains(d) && !(on && devices.Contains(d))))
         {
             try
             {
-                // the process id may have gone to another program since: only the script itself is stopped
-                await Adb(adb, ["-s", d, "shell", $"grep -q phonebox-usb.sh /proc/$(cat {UsbScriptPid})/cmdline && kill $(cat {UsbScriptPid}) && {UsbWakeRelease}; "
-                    + $"rm -f {UsbScriptPath} {UsbScriptPath}.new {UsbScriptPid} {UsbScriptLog}"], ct);
-                UsbScripts.Remove(StableIdOf(d));
+                // The process id may have gone to another program since: only the script itself is stopped. It gives the
+                // port back and lets go of its lock when it ends (a few seconds at most). The files go last, and their
+                // removal is what counts: a script that was still starting, or that this could not stop, sees its own
+                // file gone and ends by itself.
+                await Adb(adb, ["-s", d, "shell", $"p=$(cat {UsbScriptPid} 2>/dev/null); if grep -q phonebox-usb.sh /proc/$p/cmdline 2>/dev/null; "
+                    + "then kill $p; i=0; while [ -d /proc/$p ] && [ $i -lt 5 ]; do sleep 1; i=$((i + 1)); done; fi; "
+                    + $"{UsbWakeRelease}; rm -f {UsbScriptPath} {UsbScriptPath}.new {UsbScriptPid} {UsbScriptLog}"], ct);
+                noted.Remove(d);
                 SaveUsbScripts();
                 log.LogInformation("{Device}: stopped the script that reconnects USB", d);
             }
@@ -101,33 +116,55 @@ public sealed partial class AdbReverse
         return answered;
     }
 
-    /// <returns>False when the phone was not noted yet and could not be saved: it is then not noted at all.</returns>
+    /// <returns>False when usb-reconnect.json does not have the phone and could not be saved (or read); the phone stays
+    /// noted here, and the file is saved again at the next try.</returns>
     private bool RememberUsbScript(string device)
     {
-        var id = StableIdOf(device);
-        if (!UsbScripts.Add(id) || SaveUsbScripts()) return true;
-        UsbScripts.Remove(id);
-        return false;
+        if (UsbScripts is not { } noted) return false;
+        if (noted.Add(device)) _usbScriptsSaved = false;
+        return _usbScriptsSaved || SaveUsbScripts();
     }
 
-    private HashSet<string> LoadUsbScripts()
+    private HashSet<string>? LoadUsbScripts()
     {
-        if (!File.Exists(_usbScriptsPath)) return [];
-        try { return JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(_usbScriptsPath)) ?? []; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
+        try
         {
-            log.LogWarning("could not read usb-reconnect.json ({Message})", ex.Message);
+            var noted = File.Exists(_usbScriptsPath) ? JsonSerializer.Deserialize<HashSet<string>>(File.ReadAllText(_usbScriptsPath)) ?? [] : [];
+            _usbScriptsUnreadable = false;
+            return noted;
+        }
+        catch (JsonException ex) // damaged for good: a new list replaces it
+        {
+            log.LogWarning("usb-reconnect.json is damaged, starting a new one ({Message})", ex.Message);
             return [];
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // not kept as an empty list: saving that would lose the phones it holds
+            if (!_usbScriptsUnreadable) log.LogWarning("could not read usb-reconnect.json ({Message})", ex.Message);
+            _usbScriptsUnreadable = true;
+            return null;
         }
     }
 
+    /// <summary>Written to an owner-only .tmp first and then renamed over the file, so a save that fails halfway leaves the
+    /// previous list as it was.</summary>
     private bool SaveUsbScripts()
     {
-        try { AppPaths.WriteAllTextPrivate(_usbScriptsPath, JsonSerializer.Serialize(UsbScripts)); return true; }
+        if (_usbScripts is null) return false;
+        var tmp = _usbScriptsPath + ".tmp";
+        try
+        {
+            AppPaths.WriteAllTextPrivate(tmp, JsonSerializer.Serialize(_usbScripts));
+            File.Move(tmp, _usbScriptsPath, overwrite: true);
+            return _usbScriptsSaved = true;
+        }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             log.LogWarning("could not save usb-reconnect.json ({Message})", ex.Message);
-            return false;
+            try { File.Delete(tmp); }
+            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+            return _usbScriptsSaved = false;
         }
     }
 }

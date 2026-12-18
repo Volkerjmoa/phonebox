@@ -1,8 +1,11 @@
 package net.oxog.phonebox.deskpanel
 
+import android.app.Activity
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -49,6 +52,26 @@ class UsbWakeReceiverTest {
     fun onlyAdbsShellCanAsk() {
         val info = context.packageManager.getReceiverInfo(ComponentName(context, UsbWakeReceiver::class.java), 0)
         assertEquals(android.Manifest.permission.DUMP, info.permission)
+    }
+
+    @Test
+    fun itAnswersSoTheScriptKnowsTheLockIsHeld() {
+        // "am broadcast" sends an ordered broadcast and prints its result: result=1 is the script's sign of a held lock
+        val receiver = UsbWakeReceiver()
+        context.registerReceiver(receiver, IntentFilter(UsbWakeReceiver.ACTION), Context.RECEIVER_EXPORTED)
+        var result = Activity.RESULT_CANCELED
+        val answer = object : BroadcastReceiver() {
+            override fun onReceive(c: Context, i: Intent) { result = resultCode }
+        }
+        try {
+            context.sendOrderedBroadcast(Intent(UsbWakeReceiver.ACTION).putExtra(UsbWakeReceiver.EXTRA_HOLD, true),
+                null, answer, null, 0, null, null)
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertEquals(UsbWakeReceiver.RESULT_DONE, result)
+            assertTrue(UsbWakeReceiver.isHeld())
+        } finally {
+            context.unregisterReceiver(receiver)
+        }
     }
 
     @Test

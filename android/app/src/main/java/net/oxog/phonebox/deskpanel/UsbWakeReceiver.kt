@@ -10,17 +10,21 @@ import android.os.PowerManager
  * phone-usb-reconnect.sh). adb's shell cannot hold one itself, so the script asks here while it decides or tries, and
  * asks again every few seconds; "hold" false lets go. The lock also ends by itself [TIMEOUT_MS] after the last ask, so
  * a script that is stopped or killed cannot keep the phone awake. Only adb's shell can send this (the manifest asks the
- * sender for DUMP, which apps cannot get).
+ * sender for DUMP, which apps cannot get). The answer is [RESULT_DONE] ("am broadcast" prints result=1): an app from
+ * before this receiver leaves it at 0, and the script then uses Android's own lock where there is one.
  */
 class UsbWakeReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != ACTION) return
         if (intent.getBooleanExtra(EXTRA_HOLD, false)) hold(context) else release()
+        if (isOrderedBroadcast) resultCode = RESULT_DONE // "am broadcast" sends it ordered and prints the result
     }
 
     companion object {
         const val ACTION = "net.oxog.phonebox.deskpanel.USB_RECONNECT_WAKE"
         const val EXTRA_HOLD = "hold"
+        /** What the script looks for in the output of "am broadcast". */
+        const val RESULT_DONE = 1
         /** Longer than the script's longest step without an ask (a replug: about 30 s). */
         const val TIMEOUT_MS = 60_000L
 
