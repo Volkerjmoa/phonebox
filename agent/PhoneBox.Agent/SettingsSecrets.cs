@@ -88,8 +88,9 @@ internal static class SettingsSecrets
         // a camera sent without its address keeps the stored address of the same id and kind; a row with a new id gets none
         if (proposed.Cameras?.Sources is { } cameras && stored.Cameras?.Sources is { } oldCameras)
             foreach (var i in CamerasWithoutUrl(body))
-                if (i < cameras.Count && cameras[i] is { } cam && string.IsNullOrEmpty(cam.Url) && cam.Id.Length > 0
-                    && oldCameras.FirstOrDefault(o => o.Id == cam.Id && string.Equals(o.Kind, cam.Kind, StringComparison.OrdinalIgnoreCase)) is { Url.Length: > 0 } old)
+                // ids are compared as the settings store them (trimmed, lower case); a row with no id gets a new one later
+                if (i < cameras.Count && cameras[i] is { } cam && string.IsNullOrEmpty(cam.Url) && (cam.Id ?? "").Trim().ToLowerInvariant() is { Length: > 0 } id
+                    && oldCameras.FirstOrDefault(o => o.Id == id && string.Equals(o.Kind, cam.Kind, StringComparison.OrdinalIgnoreCase)) is { Url.Length: > 0 } old)
                 {
                     cam.Url = old.Url;
                     kept = true;

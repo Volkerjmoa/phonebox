@@ -214,6 +214,8 @@ public class SettingsSecretsTests
     [InlineData("""{ "id": "c1", "kind": "rtsp", "url": "" }""", "")] // an empty one clears it
     [InlineData("""{ "id": "c1", "kind": "desktop" }""", "")] // another kind of camera gets no address
     [InlineData("""{ "id": "", "kind": "rtsp" }""", "")]
+    [InlineData("""{ "id": null, "kind": "rtsp" }""", "")]
+    [InlineData("""{ "id": " C1 ", "kind": "rtsp" }""", "rtsp://admin:secret-c1@10.0.0.5/stream")] // the id as the settings store it
     public void OnlyACameraWithoutAnAddressOfTheSameIdAndKindKeepsIt(string row, string url)
     {
         var body = $$"""{ "cameras": { "sources": [ {{row}} ] } }""";
