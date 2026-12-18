@@ -2626,16 +2626,26 @@ function fitApproval() {
   const choices = $('apChoices');
   // the answers shrink first (flex:1; min-height:0): cramped when the list is shorter than its first option
   const choicesCut = () => !choices.hidden && !!choices.firstElementChild && choices.clientHeight < choices.firstElementChild.offsetHeight;
-  // the footer (countdown, buttons) pushed past the card's top or bottom edge, e.g. with the controls on the side
+  // the footer (countdown, buttons) pushed past any edge of the card: the top or bottom with the controls on the side,
+  // the right on a narrow screen, where the buttons keep their minimum width while the padding and gaps grow
   const footOut = () => {
-    const c = card.getBoundingClientRect();
+    const c = card.getBoundingClientRect(), cs = getComputedStyle(card);
+    // a footer under the text stays inside the card's padding; one docked on a side sits in that padding by design
+    const side = document.body.classList.contains('controls-left') || document.body.classList.contains('controls-right');
+    const left = side ? c.left : c.left + parseFloat(cs.paddingLeft), right = side ? c.right : c.right - parseFloat(cs.paddingRight);
     return [...card.querySelectorAll('.ap-foot, .ap-foot > *')].some((el) => {
       const r = el.getClientRects().length && el.getBoundingClientRect();
-      return r && (r.top < c.top - 1 || r.bottom > c.bottom + 1);
+      return r && (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < left - 1 || r.right > right + 1);
     });
   };
-  const cramped = () => card.scrollHeight > card.clientHeight + 1 || choicesCut() || footOut()
-    || (!detail.hidden && detail.clientHeight + 1 < parseFloat(getComputedStyle(detail).fontSize) * 3);
+  // the command keeps two whole lines inside its padding
+  const detailCut = () => {
+    if (detail.hidden) return false;
+    const cs = getComputedStyle(detail);
+    const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
+    return detail.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1 < line * 2;
+  };
+  const cramped = () => card.scrollHeight > card.clientHeight + 1 || choicesCut() || footOut() || detailCut();
   while (s > 1 && cramped()) { s = Math.max(1, Math.round(s * 10 - 1) / 10); set(); }
 }
 window.addEventListener('resize', fitApproval);

@@ -76,6 +76,8 @@ test('150 % scales by one and a half and a value out of range is 100 %', async (
   expect((await measure(page)).tool).toBe(26);
 });
 
+const scaleOf = (page) => page.locator('#approval').evaluate((el) => Number(el.style.getPropertyValue('--approval-scale') || 1));
+
 for (const [width, height] of [[900, 500], [800, 400]]) {
   test(`200 % at ${width}x${height}: nothing in the card is cut off sideways and the card stays on screen`, async ({ page }) => {
     await show(page, 200, { width, height });
@@ -107,11 +109,29 @@ test('200 % on a short screen is lowered until the whole card fits, buttons and 
     const b = await page.locator('#' + id).boundingBox();
     expect(b.y + b.height).toBeLessThanOrEqual(card.y + card.height + 1);
   }
-  const lines = await page.locator('#apDetail').evaluate((el) => el.clientHeight / parseFloat(getComputedStyle(el).fontSize));
-  expect(lines).toBeGreaterThanOrEqual(2.9);
+  // whole lines of the command inside the box's padding
+  const lines = await page.locator('#apDetail').evaluate((el) => {
+    const cs = getComputedStyle(el);
+    return (el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)) / parseFloat(cs.lineHeight);
+  });
+  expect(lines).toBeGreaterThanOrEqual(1.95);
 });
 
-const scaleOf = (page) => page.locator('#approval').evaluate((el) => Number(el.style.getPropertyValue('--approval-scale') || 1));
+for (const [width, height] of [[480, 800], [520, 900]]) {
+  test(`200 % on a narrow ${width}x${height} screen keeps both buttons inside the card's padding`, async ({ page }) => {
+    await show(page, 200, { width, height });
+    expect(await scaleOf(page)).toBeLessThan(2);
+    const inner = await page.locator('#approval .ap-card').evaluate((el) => {
+      const r = el.getBoundingClientRect(), cs = getComputedStyle(el);
+      return { left: r.left + parseFloat(cs.paddingLeft), right: r.right - parseFloat(cs.paddingRight) };
+    });
+    for (const id of ['apDeny', 'apAllow']) {
+      const b = await page.locator('#' + id).boundingBox();
+      expect(b.x, id).toBeGreaterThanOrEqual(inner.left - 1);
+      expect(b.x + b.width, id).toBeLessThanOrEqual(inner.right + 1);
+    }
+  });
+}
 
 test('200 % at 900x500 settles on a scale between 1 and 2 with the whole card in view', async ({ page }) => {
   await show(page, 200, { width: 900, height: 500 });
