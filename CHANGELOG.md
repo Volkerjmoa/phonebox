@@ -2,13 +2,15 @@
 
 ## Unreleased
 
-- **Android: safe graphics keep the GPU**: after the graphics driver crashes the app, safe graphics now first turn off only the blur, glass and filter effects and keep drawing on the GPU; drawing in software comes only if the app still crashes twice within 15 minutes with the effects off (choosing a mode again starts over). On a Galaxy Tab S6 Lite the effects alone were the crash, and software drawing had made each frame of the panel take about 250 ms; with the GPU it takes about 10.
+- **Linux: shortcuts see the whole desktop session after a boot** ([#1995](https://github.com/ersinkoc/phonebox/issues/1995)): an agent started by systemd before the desktop took only the display variables from the session, so a shortcut missed the rest (on Hyprland / Omarchy: `HYPRLAND_INSTANCE_SIGNATURE`, `QT_QPA_PLATFORMTHEME`, `OMARCHY_PATH`, the session's `PATH`) until the agent was restarted. It now takes every variable it lacks, adds the session's `PATH` folders after its own, and keeps looking for a minute after the display appears, as session start scripts import more. Reported by @Arianshabaani.
 
 - **Linux packages: the launcher opens Settings when it starts the agent** (follow-up of [#1955](https://github.com/ersinkoc/phonebox/pull/1955)): with the service off, PhoneBox from the applications menu starts the agent and then opens its settings page, as it already did while the service runs. The guide says when a saved port takes over, and to wait for the old agent to close after `pkill` before opening the launcher again.
 
 - **AI quotas and CodexBar: no flash every 30 seconds** ([#1976](https://github.com/ersinkoc/phonebox/issues/1976)): the cards are drawn again only when something on them changed, instead of on every quota poll and every 30 s tick. On Safari (an iPad on the Browser Panel) the redraw showed as a flash. Reported by @Wesleycoo007.
 
 - **Settings: News feeds move up and down** ([#1967](https://github.com/ersinkoc/phonebox/issues/1967)): each feed has ▲ and ▼ buttons, so a feed added later can sit next to the ones in its category. The widget still shows headlines newest first. Requested by @jeffinyorktown.
+
+- **Android: safe graphics keep the GPU**: after the graphics driver crashes the app, safe graphics now first turn off only the blur, glass and filter effects and keep drawing on the GPU; drawing in software comes only if the app still crashes twice within 15 minutes with the effects off (choosing a mode again starts over). On a Galaxy Tab S6 Lite the effects alone were the crash, and software drawing had made each frame of the panel take about 250 ms; with the GPU it takes about 10.
 
 - **Android: the panel leaves the phone's auto-rotate setting alone** ([#1966](https://github.com/ersinkoc/phonebox/issues/1966)): the panel asks for landscape, portrait or "follow the phone" in the form that respects the phone's rotation lock, so a phone with auto-rotate off keeps it off and the panel stays in its orientation instead of turning with the sensor. Reported by @s1len7.
 
