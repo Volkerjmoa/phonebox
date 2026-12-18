@@ -1385,12 +1385,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="charge.reminderAutoDismiss"> <span data-i18n="s.battery.reminderAutoDismiss">Dismiss reminders after three seconds</span></label>
       </div>
 
-      <div class="card" data-status="batteries.corsair,batteries.sonix,batteries.logitech" data-area="device" id="deviceBatteriesCard">
+      <div class="card" data-status="batteries.corsair,batteries.sonix,batteries.vgn,batteries.logitech" data-area="device" id="deviceBatteriesCard">
         <h3 data-i18n="s.devBatteries.title">Device batteries</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.corsairHint">Show Corsair wireless headsets, mice and keyboards on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.</p>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.sonixHint">Show AULA and AJAZZ wireless keyboards on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.</p>
         <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.sonix" aria-labelledby="sonixBatteriesLabel"><span></span></label> <span id="sonixBatteriesLabel" data-i18n="s.devBatteries.sonix">Read AULA and AJAZZ keyboard batteries</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.vgnHint">Show VGN wireless mice on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the mouse, and it answers only while it is switched on.</p>
+        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.vgn" aria-labelledby="vgnBatteriesLabel"><span></span></label> <span id="vgnBatteriesLabel" data-i18n="s.devBatteries.vgn">Read VGN device batteries</span></div>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.logitechHint">Show Logitech wireless mice, keyboards and headsets on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and G HUB keeps working.</p>
         <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.logitech" aria-labelledby="logitechBatteriesLabel"><span></span></label> <span id="logitechBatteriesLabel" data-i18n="s.devBatteries.logitech">Read Logitech device batteries</span></div>
       </div>
@@ -1919,6 +1921,7 @@ codex</pre>
 <script src="../panel/locale-zz-setup-guide.js"></script>
 <script src="../panel/locale-zz-editor-layout.js"></script>
 <script src="../panel/locale-zz-sonix.js"></script>
+<script src="../panel/locale-zz-vgn.js"></script>
 <script src="../panel/locale-zz-ring-pages.js"></script>
 <script src="../panel/locale-zz-page-animations.js"></script>
 <script src="../panel/locale-zz-page-swipe.js"></script>
