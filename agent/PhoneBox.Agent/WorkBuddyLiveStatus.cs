@@ -35,10 +35,19 @@ internal static class WorkBuddyLiveStatus
     /// The whole table is read once and cached against <see cref="WorkBuddyDb.Stamp"/>: WorkBuddy writes
     /// on its own cadence, and a two-second feed must not reopen the database for every transcript.
     /// </summary>
-    internal static string? Status(string? homeDir, string sessionId)
+    internal static string? Status(string? homeDir, string sessionId) =>
+        Status(WorkBuddyDb.Resolver(homeDir), sessionId);
+
+    /// <summary>
+    /// The status WorkBuddy records for a session for an edition resolver, lower-cased, or null when the
+    /// store has no opinion. The whole table is read once and cached against <see cref="WorkBuddyDb.Stamp"/>:
+    /// WorkBuddy writes on its own cadence, and a two-second feed must not reopen the database for every
+    /// transcript.
+    /// </summary>
+    internal static string? Status(IConfigPathResolver resolver, string sessionId)
     {
-        var stamp = WorkBuddyDb.Stamp(homeDir);
-        var home = homeDir ?? "";
+        var stamp = WorkBuddyDb.Stamp(resolver);
+        var root = resolver.DataRoot;
         Dictionary<string, string> map;
         lock (Gate)
         {
@@ -46,15 +55,15 @@ internal static class WorkBuddyLiveStatus
             // A reliable snapshot stands until WorkBuddy writes. A failed one is only a "no opinion"
             // until RetryAt: never an authoritative empty table, and retried even when the stamp has
             // not moved (unlocking a store writes nothing).
-            if (_cache is { } hit && hit.Stamp == stamp && hit.Home == home
+            if (_cache is { } hit && hit.Stamp == stamp && hit.Home == root
                 && (hit.Reliable || now < hit.RetryAt))
             {
                 map = hit.Status;
             }
             else
             {
-                var (loaded, reliable) = Load(homeDir);
-                var entry = new CacheEntry(stamp, home, loaded, reliable, reliable ? 0 : now + RetryMs);
+                var (loaded, reliable) = Load(resolver);
+                var entry = new CacheEntry(stamp, root, loaded, reliable, reliable ? 0 : now + RetryMs);
                 _cache = entry;
                 map = entry.Status;
             }
@@ -66,10 +75,10 @@ internal static class WorkBuddyLiveStatus
     /// that failed part way through, is unreliable: the caller keeps its transcript's judgement and the
     /// next call retries after the interval. An old WorkBuddy with no status column is a genuine empty
     /// answer and stands until a write, as does a completed SELECT.</summary>
-    private static (Dictionary<string, string> Map, bool Reliable) Load(string? homeDir)
+    private static (Dictionary<string, string> Map, bool Reliable) Load(IConfigPathResolver resolver)
     {
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
-        using var con = WorkBuddyDb.Open(homeDir, 2, out _);
+        using var con = WorkBuddyDb.Open(resolver, 2, out _);
         if (con is null) return (map, false);
         var schema = WorkBuddyDb.Probe(con, "sessions", "id", "status");
         if (!schema.Usable)

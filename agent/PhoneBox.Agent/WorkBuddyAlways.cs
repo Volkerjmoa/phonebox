@@ -227,11 +227,10 @@ public static class WorkBuddyAlways
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    private static string? StorePath(string? homeDir)
-    {
-        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        return home.Length == 0 ? null : System.IO.Path.Combine(home, ".workbuddy", FileName);
-    }
+    private static string? StorePath(string? homeDir) => StorePath(WorkBuddyDb.Resolver(homeDir));
+
+    private static string? StorePath(IConfigPathResolver resolver) =>
+        resolver.DataRoot.Length == 0 ? null : resolver.AlwaysAllowPath;
 
     /// <summary>
     /// The workspace part of a key: the full path, with "." and ".." segments resolved and no trailing separator, so

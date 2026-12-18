@@ -81,7 +81,13 @@ public static class WorkBuddyHistory
     /// <param name="nowMs">The server clock for the window cutoff and the response's "now".</param>
     public static WorkBuddyHistoryResult Read(
         string? window, long? beforeMs, string? beforeId,
-        bool enabled, bool titles, string? homeDir = null, long? nowMs = null)
+        bool enabled, bool titles, string? homeDir = null, long? nowMs = null) =>
+        Read(window, beforeMs, beforeId, enabled, titles, WorkBuddyDb.Resolver(homeDir), nowMs);
+
+    /// <summary>Read one page for an edition resolver.</summary>
+    public static WorkBuddyHistoryResult Read(
+        string? window, long? beforeMs, string? beforeId,
+        bool enabled, bool titles, IConfigPathResolver resolver, long? nowMs = null)
     {
         var now = nowMs ?? Now();
         if (!enabled)
@@ -97,8 +103,8 @@ public static class WorkBuddyHistory
         // could have minted: refusing an unusable id keeps this endpoint from naming another session.
         if (beforeId is { } bid && !WorkBuddyIds.Usable(bid)) return WorkBuddyHistoryResult.Invalid(now);
 
-        var stamp = WorkBuddyDb.Stamp(homeDir);
-        var key = (homeDir ?? "") + "|" + window + "|" + beforeMs + "|" + beforeId + "|" + titles;
+        var stamp = WorkBuddyDb.Stamp(resolver);
+        var key = resolver.DataRoot + "|" + window + "|" + beforeMs + "|" + beforeId + "|" + titles;
         long generation;
         lock (Gate)
         {
@@ -112,7 +118,7 @@ public static class WorkBuddyHistory
         OnGenerationCaptured?.Invoke();
 
         WorkBuddyHistoryResult result;
-        using var con = WorkBuddyDb.Open(homeDir, 5, out var why);
+        using var con = WorkBuddyDb.Open(resolver, 5, out var why);
         if (con is null)
         {
             result = WorkBuddyHistoryResult.Unavailable(now);

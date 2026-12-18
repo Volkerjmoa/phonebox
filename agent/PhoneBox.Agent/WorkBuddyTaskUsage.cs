@@ -48,7 +48,11 @@ public static class WorkBuddyTaskUsage
     /// <summary>Read one task's usage. <paramref name="enabled"/> is the workbuddy.sessions
     /// switch: while it is off the projects tree is not even touched — the "off means forgotten"
     /// privacy promise shared with the history and usage endpoints.</summary>
-    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null)
+    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null) =>
+        Read(sessionId, enabled, WorkBuddyDb.Resolver(homeDir), day);
+
+    /// <summary>Read one task's usage for an edition resolver.</summary>
+    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, IConfigPathResolver resolver, string? day = null)
     {
         var today = day ?? Day();
         if (!enabled) return WorkBuddyTaskUsageResult.Disabled;
@@ -56,17 +60,14 @@ public static class WorkBuddyTaskUsage
         // different folder keeps this endpoint from reading a chat the caller did not ask for.
         if (!WorkBuddyIds.Usable(sessionId)) return WorkBuddyTaskUsageResult.NotFound;
 
-        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (home.Length == 0) return WorkBuddyTaskUsageResult.Unavailable;
-
-        var path = Find(home, sessionId!);
+        var path = Find(resolver, sessionId!);
         if (path is null) return WorkBuddyTaskUsageResult.NotFound;
 
         FileInfo info;
         try
         {
             info = new FileInfo(path);
-            if (!info.Exists) { ForgetPath(home, sessionId!, path); return WorkBuddyTaskUsageResult.NotFound; }
+            if (!info.Exists) { ForgetPath(resolver.DataRoot, sessionId!, path); return WorkBuddyTaskUsageResult.NotFound; }
             if (info.Length > MaxFileBytes) return WorkBuddyTaskUsageResult.Unavailable;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -75,7 +76,7 @@ public static class WorkBuddyTaskUsage
         }
 
         var stamp = info.LastWriteTimeUtc.Ticks + "." + info.Length + "." + today;
-        var key = home + "|" + sessionId + "|" + today;
+        var key = resolver.DataRoot + "|" + sessionId + "|" + today;
         lock (Gate)
         {
             if (Cache.TryGetValue(key, out var hit) && hit.Stamp == stamp) return hit.Value;
@@ -114,11 +115,11 @@ public static class WorkBuddyTaskUsage
         dir => Directory.EnumerateDirectories(dir);
 
     /// <summary>The transcript of one session, or null when the projects tree holds no such file.
-    /// The index is keyed by home so a test's temporary tree cannot answer a lookup for the real one.</summary>
-    private static string? Find(string home, string sessionId)
+    /// The index is keyed by data root so a test's temporary tree cannot answer a lookup for the real one.</summary>
+    private static string? Find(IConfigPathResolver resolver, string sessionId)
     {
-        var root = Path.Combine(home, ".workbuddy", "projects");
-        var key = home + "|" + sessionId;
+        var root = resolver.ProjectsRoot;
+        var key = resolver.DataRoot + "|" + sessionId;
         // The miss, Clear, rebuild and final lookup are one critical section: no other reader
         // (nor Forget/ForgetPath) may observe an index that was emptied but not yet refilled.
         // Enumerating the tree inside the lock costs a little concurrency on a miss, but a miss
@@ -128,7 +129,7 @@ public static class WorkBuddyTaskUsage
             if (Index.TryGetValue(key, out var hit) && File.Exists(hit)) return hit;
             // no entry, or a stale one: rebuild the whole index once and try again
             Index.Clear();
-            if (Directory.Exists(root)) IndexTranscripts(root, home);
+            if (Directory.Exists(root)) IndexTranscripts(root, resolver.DataRoot);
             // A folder that could not be listed costs only its own transcripts: files from every
             // readable folder were kept, so one unreadable folder cannot hide another's chat.
             return Index.TryGetValue(key, out var found) ? found : null;
@@ -159,12 +160,12 @@ public static class WorkBuddyTaskUsage
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void ForgetPath(string home, string sessionId, string path)
+    private static void ForgetPath(string dataRoot, string sessionId, string path)
     {
         lock (Gate)
         {
-            if (Index.TryGetValue(home + "|" + sessionId, out var indexed) && indexed == path)
-                Index.Remove(home + "|" + sessionId);
+            if (Index.TryGetValue(dataRoot + "|" + sessionId, out var indexed) && indexed == path)
+                Index.Remove(dataRoot + "|" + sessionId);
         }
     }
 

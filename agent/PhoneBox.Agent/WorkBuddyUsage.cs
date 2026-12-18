@@ -52,11 +52,12 @@ public static class WorkBuddyUsage
     /// culture's "yyyy" names a year no entry in the file carries, and every total would read zero.</summary>
     internal static string LocalDay() => DateTime.Now.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    internal static WorkBuddyUsageSummary? Latest(string? homeDir, string day)
+    internal static WorkBuddyUsageSummary? Latest(string? homeDir, string day) =>
+        Latest(WorkBuddyDb.Resolver(homeDir), day);
+
+    internal static WorkBuddyUsageSummary? Latest(IConfigPathResolver resolver, string day)
     {
-        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
-        if (home.Length == 0) return null;
-        var path = Path.Combine(home, ".workbuddy", "model-usage-transcripts.json");
+        var path = resolver.ModelUsagePath;
         // the agent's own date decides which day "today" is and which month sums: midnight turns
         // the same file into a different answer, so the date rides in the cache stamp
         return Read(path, day);
