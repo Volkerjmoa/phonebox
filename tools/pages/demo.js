@@ -1552,9 +1552,9 @@
       const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000"><defs><linearGradient id="g" x2="1" y2="1"><stop offset="0" stop-color="${p[1]}"/><stop offset="1" stop-color="${p[2]}"/></linearGradient></defs><rect width="1600" height="1000" fill="url(#g)"/><circle cx="1220" cy="260" r="120" fill="#fff8" /><path d="M0 820 L420 520 L760 760 L1100 480 L1600 860 V1000 H0Z" fill="#0006"/></svg>`;
       return new Response(svg, { status: 200, headers: { 'Content-Type': 'image/svg+xml' } });
     }
-    // spectrum bars: like the agent, frames only for a widget on an enabled page; a made-up beat with a bass kick here
+    // spectrum bars and Custom HTML with spectrum enabled: like the agent, frames only for a widget on an enabled page; a made-up beat with a bass kick here
     if (path === '/api/spectrum') {
-      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum');
+      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum' || (w.type === 'html' && w.options?.spectrum === true));
       const s = Date.now() / 1000, kick = Math.max(0, Math.cos(s * Math.PI * 2 * 2)) ** 6;
       const b = shown ? Array.from({ length: 48 }, (_, i) => Math.round(Math.max(0, Math.min(100,
         78 - i * 0.7 + (i < 8 ? kick * 22 : 0) + 14 * Math.sin(s * (2.1 + i * 0.37) + i) + 6 * Math.sin(s * 9.7 + i * 1.3))))) : null;

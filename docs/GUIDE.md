@@ -480,6 +480,11 @@ calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.go
 `phonebox.run('shortcut-id')` runs a shortcut, `phonebox.run('shortcut-id', 37)` sends it a number, for a key
 that takes one ([Numbers for a shortcut](#numbers-for-a-shortcut)), and in a Smart Stack `phonebox.attention(true)`
 asks the stack to show the card and `phonebox.attention(false)` lets it go (see **Smart Stack** above).
+With **Receive the audio spectrum** on (off by default), `phonebox.on('spectrum', fn)` gets an array of 48 band
+levels (0–100, the same numbers **Spectrum bars** draws) at about 15 frames a second while the widget is on an enabled
+page and on screen (Windows, and Linux with **Show sound levels on Linux** on), and pauses while it is hidden, on
+another page or under the night screen. Without that option on, `phonebox.on('spectrum', fn)` never fires and the
+widget does not start audio capture.
 With **A sideways swipe turns the page** on (off by default), a quick sideways swipe inside it turns the page like a
 swipe anywhere else on the panel; to keep sideways moves for a part of your page, give that part a `touch-action` such
 as `pan-y` or `none`, or call `preventDefault()` on its touch events.
