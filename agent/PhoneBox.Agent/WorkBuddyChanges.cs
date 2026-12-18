@@ -40,18 +40,16 @@ public static class WorkBuddyChanges
     /// <summary>The latest change of this conversation, or null when it changed nothing (or has no record yet).
     /// <paramref name="titles"/> decides whether the file names are carried: with it off the counts still answer, so
     /// the row reads "3 files · +127 −40" and simply has no list to open.</summary>
-    public static WorkChangeSummary? Latest(string? sessionId, string? homeDir = null, bool titles = false) =>
-        Latest(sessionId, WorkBuddyDb.Resolver(homeDir), titles);
-
-    /// <summary>The latest change of this conversation for an edition resolver, or null when it changed nothing.</summary>
-    public static WorkChangeSummary? Latest(string? sessionId, IConfigPathResolver resolver, bool titles = false)
+    public static WorkChangeSummary? Latest(string? sessionId, string? homeDir = null, bool titles = false)
     {
         if (string.IsNullOrWhiteSpace(sessionId)) return null;
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length == 0) return null;
         // the id becomes part of a path: anything that could climb out of the folder — or that the file system
         // refuses in a name, NUL included — is refused rather than sanitised, because a "fixed up" id would
         // silently read someone else's record and an uncaught ArgumentException would end the live stream
         if (!WorkBuddyIds.Usable(sessionId)) return null;
-        var path = Path.Combine(resolver.ChangesIndexRoot, sessionId + ".json");
+        var path = Path.Combine(home, ".workbuddy", "changes-index", sessionId + ".json");
         var summary = Read(path);
         if (summary is null) return null;
         return titles ? summary : summary with { Names = [] };

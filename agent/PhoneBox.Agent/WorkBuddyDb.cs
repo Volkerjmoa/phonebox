@@ -33,7 +33,11 @@ internal static class WorkBuddyDb
     }
 
     /// <summary>The absolute path of WorkBuddy's store for a home, or null when there is no home to look in.</summary>
-    internal static string? Path(string? homeDir) => Path(Resolver(homeDir));
+    internal static string? Path(string? homeDir)
+    {
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        return home.Length == 0 ? null : System.IO.Path.Combine(home, ".workbuddy", "workbuddy.db");
+    }
 
     /// <summary>The absolute path of WorkBuddy's store for an edition resolver, or null when there is no root.</summary>
     internal static string? Path(IConfigPathResolver resolver) =>
@@ -44,9 +48,54 @@ internal static class WorkBuddyDb
     /// owns and disposes the connection. A missing or unopenable store answers null with the reason; the
     /// reason code is deliberately a small set so no exception text travels with it.
     /// </summary>
-    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason) =>
-        Open(Resolver(homeDir), timeoutSeconds, out reason);
+    internal static SqliteConnection? Open(string? homeDir, int timeoutSeconds, out Unavailable reason)
+    {
+        reason = Unavailable.None;
+        var path = Path(homeDir);
+        if (path is null || !File.Exists(path)) { reason = Unavailable.Missing; return null; }
+        SqliteConnection? connection = null;
+        try
+        {
+            connection = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = path,
+                Mode = SqliteOpenMode.ReadOnly,
+                Cache = SqliteCacheMode.Private,
+                Pooling = false,
+                DefaultTimeout = timeoutSeconds,
+            }.ToString());
+            connection.Open();
+            using var queryOnly = connection.CreateCommand();
+            queryOnly.CommandText = "PRAGMA query_only = 1;";
+            queryOnly.ExecuteNonQuery();
+            // Open() is lazy: a file that is not a database still opens and even takes query_only, and only
+            // the first real read throws. Touch sqlite_master here so a corrupt store is reported at the
+            // gate with a small reason code, never as an exception from a reader later.
+            using var check = connection.CreateCommand();
+            check.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1;";
+            check.ExecuteScalar();
+            return connection;
+        }
+        catch (SqliteException e)
+        {
+            connection?.Dispose();
+            reason = e.SqliteErrorCode switch
+            {
+                5 or 6 => Unavailable.Locked,
+                14 or 26 or 1 => Unavailable.Corrupt,
+                _ => Unavailable.Other,
+            };
+            return null;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            connection?.Dispose();
+            reason = Unavailable.Corrupt;
+            return null;
+        }
+    }
 
+    /// <summary>Open a read-only handle for an edition resolver.</summary>
     internal static SqliteConnection? Open(IConfigPathResolver resolver, int timeoutSeconds, out Unavailable reason)
     {
         reason = Unavailable.None;
@@ -67,9 +116,6 @@ internal static class WorkBuddyDb
             using var queryOnly = connection.CreateCommand();
             queryOnly.CommandText = "PRAGMA query_only = 1;";
             queryOnly.ExecuteNonQuery();
-            // Open() is lazy: a file that is not a database still opens and even takes query_only, and only
-            // the first real read throws. Touch sqlite_master here so a corrupt store is reported at the
-            // gate with a small reason code, never as an exception from a reader later.
             using var check = connection.CreateCommand();
             check.CommandText = "SELECT 1 FROM sqlite_master LIMIT 1;";
             check.ExecuteScalar();
@@ -144,8 +190,25 @@ internal static class WorkBuddyDb
     /// absent). Without this, a cached answer could stay stale for the whole time WorkBuddy keeps writing to
     /// the WAL.
     /// </summary>
-    internal static string Stamp(string? homeDir) => Stamp(Resolver(homeDir));
+    internal static string Stamp(string? homeDir)
+    {
+        var path = Path(homeDir);
+        if (path is null) return "-";
+        try
+        {
+            var info = new FileInfo(path);
+            if (!info.Exists) return "-";
+            var stamp = path + "|" + info.LastWriteTimeUtc.Ticks + "|" + info.Length;
+            var wal = new FileInfo(path + "-wal");
+            stamp += wal.Exists
+                ? "|wal:" + wal.LastWriteTimeUtc.Ticks + ":" + wal.Length
+                : "|wal:none";
+            return stamp;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return "-"; }
+    }
 
+    /// <summary>A change stamp for an edition resolver's store.</summary>
     internal static string Stamp(IConfigPathResolver resolver)
     {
         var path = Path(resolver);

@@ -41,6 +41,17 @@ public static class WorkBuddyTaskUsage
     // creates a new file, and a miss is the signal that the tree moved since the last build.
     private static readonly Dictionary<string, string> Index = new(StringComparer.Ordinal);
 
+    // A miss rebuilds the whole index under the lock, and the history list asks for ids
+    // that have no transcript at all (a live chat without a file yet, say) — without a
+    // memory, every such request walks the projects tree again for nothing. A negative
+    // answer is held briefly: short enough that a transcript created a moment later is
+    // found without a long wait, long enough that a burst of misses costs one walk.
+    private static readonly Dictionary<string, long> Misses = new(StringComparer.Ordinal);
+    internal static long MissTtlMs { get; set; } = 60_000;
+
+    // The clock behind the negative cache, a field so tests can advance it.
+    internal static Func<long> NowMs { get; set; } = static () => Environment.TickCount64;
+
     private readonly record struct Cached(string Stamp, WorkBuddyTaskUsageResult Value);
     private static readonly Dictionary<string, Cached> Cache = new(StringComparer.Ordinal);
     private const int MaxCached = 32;
@@ -48,11 +59,7 @@ public static class WorkBuddyTaskUsage
     /// <summary>Read one task's usage. <paramref name="enabled"/> is the workbuddy.sessions
     /// switch: while it is off the projects tree is not even touched — the "off means forgotten"
     /// privacy promise shared with the history and usage endpoints.</summary>
-    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null) =>
-        Read(sessionId, enabled, WorkBuddyDb.Resolver(homeDir), day);
-
-    /// <summary>Read one task's usage for an edition resolver.</summary>
-    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, IConfigPathResolver resolver, string? day = null)
+    public static WorkBuddyTaskUsageResult Read(string? sessionId, bool enabled, string? homeDir = null, string? day = null)
     {
         var today = day ?? Day();
         if (!enabled) return WorkBuddyTaskUsageResult.Disabled;
@@ -60,14 +67,17 @@ public static class WorkBuddyTaskUsage
         // different folder keeps this endpoint from reading a chat the caller did not ask for.
         if (!WorkBuddyIds.Usable(sessionId)) return WorkBuddyTaskUsageResult.NotFound;
 
-        var path = Find(resolver, sessionId!);
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        if (home.Length == 0) return WorkBuddyTaskUsageResult.Unavailable;
+
+        var path = Find(home, sessionId!);
         if (path is null) return WorkBuddyTaskUsageResult.NotFound;
 
         FileInfo info;
         try
         {
             info = new FileInfo(path);
-            if (!info.Exists) { ForgetPath(resolver.DataRoot, sessionId!, path); return WorkBuddyTaskUsageResult.NotFound; }
+            if (!info.Exists) { ForgetPath(home, sessionId!, path); return WorkBuddyTaskUsageResult.NotFound; }
             if (info.Length > MaxFileBytes) return WorkBuddyTaskUsageResult.Unavailable;
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -76,7 +86,7 @@ public static class WorkBuddyTaskUsage
         }
 
         var stamp = info.LastWriteTimeUtc.Ticks + "." + info.Length + "." + today;
-        var key = resolver.DataRoot + "|" + sessionId + "|" + today;
+        var key = home + "|" + sessionId + "|" + today;
         lock (Gate)
         {
             if (Cache.TryGetValue(key, out var hit) && hit.Stamp == stamp) return hit.Value;
@@ -112,27 +122,33 @@ public static class WorkBuddyTaskUsage
     internal static Func<string, IEnumerable<string>> EnumerateFilesInDir { get; set; } =
         dir => Directory.EnumerateFiles(dir, "*.jsonl", SearchOption.TopDirectoryOnly);
     internal static Func<string, IEnumerable<string>> EnumerateSubDirs { get; set; } =
-        dir => Directory.EnumerateDirectories(dir);
+        dir => Directory.EnumerateDirectories(dir)
+            .Where(sub => (new DirectoryInfo(sub).Attributes & FileAttributes.ReparsePoint) == 0); // skip directory links that could cycle (#1696)
 
     /// <summary>The transcript of one session, or null when the projects tree holds no such file.
-    /// The index is keyed by data root so a test's temporary tree cannot answer a lookup for the real one.</summary>
-    private static string? Find(IConfigPathResolver resolver, string sessionId)
+    /// The index is keyed by home so a test's temporary tree cannot answer a lookup for the real one.</summary>
+    private static string? Find(string home, string sessionId)
     {
-        var root = resolver.ProjectsRoot;
-        var key = resolver.DataRoot + "|" + sessionId;
+        var root = Path.Combine(home, ".workbuddy", "projects");
+        var key = home + "|" + sessionId;
         // The miss, Clear, rebuild and final lookup are one critical section: no other reader
         // (nor Forget/ForgetPath) may observe an index that was emptied but not yet refilled.
         // Enumerating the tree inside the lock costs a little concurrency on a miss, but a miss
         // is rare and a torn index would answer a lookup with the wrong file — or none at all.
         lock (Gate)
         {
+            if (Misses.TryGetValue(key, out var missAt)
+                && NowMs() - missAt < MissTtlMs) return null; // recently walked, nothing there
             if (Index.TryGetValue(key, out var hit) && File.Exists(hit)) return hit;
             // no entry, or a stale one: rebuild the whole index once and try again
             Index.Clear();
-            if (Directory.Exists(root)) IndexTranscripts(root, resolver.DataRoot);
+            if (Directory.Exists(root)) IndexTranscripts(root, home);
             // A folder that could not be listed costs only its own transcripts: files from every
             // readable folder were kept, so one unreadable folder cannot hide another's chat.
-            return Index.TryGetValue(key, out var found) ? found : null;
+            if (Index.TryGetValue(key, out var found)) { Misses.Remove(key); return found; }
+            if (Misses.Count >= MaxCached) Misses.Clear();
+            Misses[key] = NowMs(); // the walk found nothing; remember it for a while
+            return null;
         }
     }
 
@@ -160,12 +176,13 @@ public static class WorkBuddyTaskUsage
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
-    private static void ForgetPath(string dataRoot, string sessionId, string path)
+    private static void ForgetPath(string home, string sessionId, string path)
     {
         lock (Gate)
         {
-            if (Index.TryGetValue(dataRoot + "|" + sessionId, out var indexed) && indexed == path)
-                Index.Remove(dataRoot + "|" + sessionId);
+            if (Index.TryGetValue(home + "|" + sessionId, out var indexed) && indexed == path)
+                Index.Remove(home + "|" + sessionId);
+            Misses.Remove(home + "|" + sessionId); // a hit clears the walk's memory too
         }
     }
 
@@ -211,8 +228,10 @@ public static class WorkBuddyTaskUsage
                     if (day.StartsWith(month, StringComparison.Ordinal)) monthAcc.Add(tokens, credit);
                     if (name is { Length: > 0 })
                     {
-                        var model = WorkBuddyUsage.Clip(name);
-                        if (!byModel.TryGetValue(model, out var acc)) byModel[model] = acc = new Acc();
+                        // Group by the original name first, then clip for display below,
+                        // so two different models whose paths clip to the same last segment
+                        // are not merged into one line (#1696).
+                        if (!byModel.TryGetValue(name, out var acc)) byModel[name] = acc = new Acc();
                         acc.Add(tokens, credit);
                     }
                 }
@@ -221,7 +240,8 @@ public static class WorkBuddyTaskUsage
 
         // A transcript with no billable turn is still a task we found — it answers with three
         // zero periods and no models, not "unavailable" (that word is for a file we could not read).
-        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(kv.Key, kv.Value.Calls, kv.Value.Tokens, kv.Value.Credit))
+        var models = byModel.Select(kv => new WorkBuddyTaskUsageModel(WorkBuddyUsage.Clip(kv.Key), kv.Value.Calls, kv.Value.Tokens,
+                double.IsFinite(kv.Value.Credit) ? kv.Value.Credit : 0d)) // like the periods: an overflowed sum is not a number to send
             .OrderByDescending(m => m.Tokens).Take(MaxModels).ToList();
         return new WorkBuddyTaskUsageResult(true, true, true,
             new WorkBuddyTaskUsageSummary(
@@ -276,7 +296,7 @@ public static class WorkBuddyTaskUsage
     /// later fixture that reuses the same temporary home.</summary>
     internal static void Forget()
     {
-        lock (Gate) { Cache.Clear(); Index.Clear(); }
+        lock (Gate) { Cache.Clear(); Index.Clear(); Misses.Clear(); }
     }
 }
 

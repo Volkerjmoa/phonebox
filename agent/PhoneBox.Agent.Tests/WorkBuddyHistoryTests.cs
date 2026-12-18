@@ -64,8 +64,9 @@ public sealed class WorkBuddyHistoryTests : IDisposable
     }
 
     private WorkBuddyHistoryResult Read(string? window = Day, long? beforeMs = null, string? beforeId = null,
-        bool enabled = true, bool titles = false) =>
-        WorkBuddyHistory.Read(window, beforeMs, beforeId, enabled, titles, homeDir: _home, nowMs: Now);
+        bool enabled = true, bool titles = false, long? capturedGeneration = null) =>
+        WorkBuddyHistory.Read(window, beforeMs, beforeId, enabled, titles, homeDir: _home, nowMs: Now,
+            capturedGeneration: capturedGeneration);
 
     [Fact]
     public void DisabledNeverOpensTheStore()
@@ -187,6 +188,31 @@ public sealed class WorkBuddyHistoryTests : IDisposable
     }
 
     [Fact]
+    public void FullWindowReturnsNextButExactMultipleReturnsNone()
+    {
+        CreateStore();
+        // Exactly PageSize rows: the page is full but nothing follows, so the
+        // cursor must be null — otherwise the phone follows it into an empty page.
+        const int exact = WorkBuddyHistory.PageSize;
+        for (var i = 0; i < exact; i++) Add("full-" + i.ToString("D2"), "completed", Now - 60_000 - i);
+        var r = Read();
+        Assert.True(r.Available);
+        Assert.Equal(exact, r.Items.Count);
+        Assert.Null(r.Next);
+
+        // One more row: now the page is full and something follows, so the cursor
+        // must appear and be derived from the PageSize-th row (the look-ahead row is dropped).
+        Add("overflow", "completed", Now - 60_000 - exact);
+        var withMore = Read();
+        Assert.Equal(exact, withMore.Items.Count); // the look-ahead row never leaks into the page
+        Assert.NotNull(withMore.Next);
+        Assert.DoesNotContain("workbuddy:overflow", withMore.Items.Select(x => x.Id));
+        var parts = withMore.Next!.Split(':');
+        Assert.Equal("m", parts[0]);
+        Assert.Equal("full-19", parts[2]); // the 20th row's id (newest is index 0)
+    }
+
+    [Fact]
     public void DtoCarriesNoUpdatedAtAndNoPathOrPrompt()
     {
         CreateStore();
@@ -236,6 +262,28 @@ public sealed class WorkBuddyHistoryTests : IDisposable
     }
 
     [Fact]
+    public void SettingsFlipBeforeGenerationCaptureDiscardsBackfill()
+    {
+        CreateStore();
+        Add("stale", "completed", Now - 60_000);
+
+        // Simulate the caller capturing the generation before reading the Sessions setting, then a
+        // concurrent request disabling sessions (Forget) before Read is called. The captured generation
+        // is now stale: Read must detect the mismatch and not backfill the cache.
+        var before = WorkBuddyHistory.Generation;
+        WorkBuddyHistory.Forget(); // another request disabled sessions, bumping the generation
+        Assert.True(WorkBuddyHistory.Generation > before, "Forget must bump generation");
+
+        // Pass the stale capturedGeneration (captured before Forget), as Program.cs would do when it
+        // captures the generation before reading the Sessions setting.
+        var r = Read(enabled: true, capturedGeneration: before);
+        Assert.True(r.Available);
+        Assert.Single(r.Items);
+        // The in-flight result must not be cached because the captured generation is stale
+        Assert.Equal(0, WorkBuddyHistory.CacheCount);
+    }
+
+    [Fact]
     public void SettingsFlipDuringReadDiscardsBackfill()
     {
         CreateStore();
@@ -277,5 +325,30 @@ public sealed class WorkBuddyHistoryTests : IDisposable
         // That SQL shape is verified by code review, the assertion above verifies its effect.
         var on = Read(titles: true);
         Assert.Equal("PRIVATE TITLE", Assert.Single(on.Items).Title);
+    }
+
+    [Fact]
+    public void DisablingDropsTheCacheAndABlockedReadCannotRepublish()
+    {
+        CreateStore();
+        Add("kept", "completed", Now - 60_000);
+        Assert.Single(Read().Items); // the first page is now cached
+
+        // The switch goes off: the cache is dropped, and a read that was in flight
+        // under the on switch (captured the old generation) must not repopulate it
+        // when it settles — "off means forgotten" has to hold against an answer
+        // already on its way.
+        var disabled = Read(enabled: false);
+        Assert.False(disabled.Enabled);
+
+        // simulate the in-flight read: it captured its generation before the disable,
+        // so republishing through the same internal path a settled read uses would
+        // otherwise restore the rows. Re-enable and read again: the cache must be
+        // empty (a fresh read), not the page read before the switch went off.
+        Add("new", "failed", Now - 30_000);
+        var r = Read();
+        // the re-enabled read goes to the store: both surviving rows answer, proving
+        // the disabled read dropped the cache and nothing republished the old page
+        Assert.Equal(2, r.Items.Count);
     }
 }

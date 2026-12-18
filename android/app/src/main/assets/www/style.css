@@ -905,16 +905,6 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .sess.stale .st { background: #9ca3af; box-shadow: none; }
 .sess.stale { opacity: .5; }
 .stale-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #9ca3af; color: #111418; font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
-/* The WorkBuddy edition a row belongs to: [CN] blue for the China build, [AI] green for the international one.
-   The badge sits between the tool glyph and the title, and only exists on WorkBuddy rows. */
-.wb-ed { flex: 0 0 auto; padding: 1px 5px; border-radius: 6px; font-size: 9px; font-weight: 700; letter-spacing: .05em; line-height: 1.4; }
-.wb-ed-cn { background: rgba(59, 130, 246, .18); color: #60a5fa; border: 1px solid rgba(59, 130, 246, .4); }
-.wb-ed-ai { background: rgba(34, 197, 94, .16); color: #4ade80; border: 1px solid rgba(34, 197, 94, .4); }
-/* The edition filter bar: one small tab per view, the active one filled. Only shown while at least one
-   WorkBuddy session is on screen; the counts ride the same frame the rows do. */
-.wb-filter { display: flex; gap: 6px; padding: 2px 0 6px; }
-.wb-filter-tab { flex: 0 0 auto; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: transparent; color: var(--muted); font: inherit; font-size: 11px; font-weight: 600; cursor: pointer; }
-.wb-filter-tab.on { background: rgba(217, 119, 87, .18); border-color: rgba(217, 119, 87, .45); color: #d97757; }
 .wb-check { display: flex; flex-direction: column; gap: 2px; }
 .wb-check-row { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; border-top: 1px solid var(--line); font-size: 12px; }
 .wb-check-row span { color: var(--muted); }
@@ -3411,3 +3401,23 @@ body[data-theme="white"] :is(.hm-chip.done b, .hm-column.hm-done .hm-column-name
 .wb-history-body[hidden] { display: none; }
 .wb-hist-row { padding: 6px 8px; margin: 3px 0; border-radius: 6px; background: var(--inset, rgba(127,127,127,.08)); }
 .wb-history-more { color: var(--accent, #d97757); text-align: center; }
+
+/* Moving and resizing cards on the phone (card-edit.js). No inset: the panel runs from Chromium 80. */
+body.card-edit .grid > .w { overflow: visible; }
+.ce-cover {
+  position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; box-sizing: border-box; touch-action: none; 
+  border: 2px dashed rgb(var(--ambient)); border-radius: inherit; background: rgba(var(--ambient), .1);
+}
+.ce-handle { position: absolute; right: 0; bottom: 0; width: min(48px, 100%); height: min(48px, 100%); touch-action: none; cursor: nwse-resize; }
+.ce-handle::after {
+  content: ""; position: absolute; right: 6px; bottom: 6px; width: 16px; height: 16px;
+  border-right: 4px solid rgb(var(--ambient)); border-bottom: 4px solid rgb(var(--ambient)); border-radius: 0 0 6px 0;
+}
+.ce-ghost { z-index: 4; box-sizing: border-box; pointer-events: none; border: 2px solid rgb(var(--ambient)); border-radius: 12px; background: rgba(var(--ambient), .25); }
+.ce-ghost.bad { border-color: #ef4444; background: rgba(239, 68, 68, .25); }
+#cardEditBar {
+  position: fixed; z-index: 21; top: 8px; left: 50%; transform: translateX(-50%); max-width: 92vw; display: flex; align-items: center; gap: 12px;
+  padding: 6px 8px 6px 14px; border-radius: 999px; pointer-events: none; /* only Done takes touches: the bar floats over the top row of cards */ background: rgba(15, 18, 24, .92); border: 1px solid rgb(var(--ambient)); color: #fff; font-size: 13px;
+}
+#cardEditBar .ce-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#cardEditBar .ce-done { pointer-events: auto; flex: none; border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 700; color: #04121a; background: rgb(var(--ambient)); }

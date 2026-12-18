@@ -1312,49 +1312,40 @@ W.sessions = {
     let painted = null;
     const sum = h('span', 'w-sum');
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);
-    // Edition filter tabs: All / China / International. Only WorkBuddy rows carry an edition, so the
-    // tabs only matter (and are only shown) while at least one WorkBuddy session is on screen.
-    let filterEdition = 'all';
-    let update = null; // assigned below; the tabs' click handlers call it to re-render the list
-    const filterBar = h('div', 'wb-filter');
-    filterBar.hidden = true;
-    const filterTab = (key) => {
-      const tab = h('button', 'wb-filter-tab' + (key === filterEdition ? ' on' : ''));
-      tab.type = 'button';
-      tab.addEventListener('click', () => {
-        if (filterEdition === key) return;
-        haptic();
-        filterEdition = key;
-        update();
-      });
-      return tab;
-    };
-    const tabs = { all: filterTab('all'), cn: filterTab('cn'), ai: filterTab('ai') };
-    filterBar.append(tabs.all, tabs.cn, tabs.ai);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
-    box.append(head, filterBar, list);
+    box.append(head, list);
     box.style.setProperty('--c', '#d97757');
 
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
     // and is never handed to notifyTransitions — a history row is not a live session and must not trip a
     // toast or the status dot. The toggle is only shown while the WorkBuddy sessions switch is on: the
     // server refuses the read while it is off, so offering the button then would only promise an error.
+    // A widget option (workBuddyHistory, default on) lets a sessions widget drop the fold-out entirely.
+    const histOn = o.workBuddyHistory !== false;
     const histWrap = h('div', 'wb-history');
     const histToggle = h('button', 'wb-history-toggle', tp('WorkBuddy history'));
+    histToggle.type = 'button';
+    histToggle.setAttribute('aria-expanded', 'false'); // the fold starts closed; updated on every toggle and reset (#1693)
     const histBody = h('div', 'wb-history-body');
     histBody.hidden = true;
     histWrap.append(histToggle, histBody);
-    box.append(histWrap);
+    if (histOn) box.append(histWrap);
     let histOpen = false;
     let histLoaded = false;
     let histCursor = null;
     let histBeforeMs = null;
     let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
+    let histNowAt = 0; // phone's Date.now() when histNowMs was set, so ages advance between frames (#1693)
     let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
     let histPending = false; // synchronous in-flight guard: a rapid second click cannot start a parallel read
     let histFetchSeq = 0; // only the newest in-flight fetch may clear the guard (#1693)
+    let histPendingGen = 0; // the generation the in-flight request belongs to: an obsolete one can be replaced (#1693)
     let histTitlesOn = cfg.workBuddy?.shareSessionTitles === true;
+    // Fetched rows are kept by id separate from what is on screen: a row filtered out
+    // because its chat is still live must come back when the chat leaves the live list,
+    // without refetching. Live ids never enter this map — only rows read from a page do. #1693
+    const histRows = new Map(); // id -> row data as the server returned it
     const histIds = new Set(); // dedupe by id: a row may appear both live and in history, or across overlapping pages
     const histStatus = (s) => s === 'completed' ? t('sess.completed')
       : s === 'failed' ? t('sess.failed')
@@ -1363,47 +1354,63 @@ W.sessions = {
       : tp('unknown');
     const histRow = (r) => {
       // The row's age is measured against the agent's clock from this answer's `now`, never against the phone's:
-      // a clock the user set wrong must not turn a fresh chat into "2h ago". #1693
-      const diff = Math.max(0, histNowMs - (r.since || 0));
+      // a clock the user set wrong must not turn a fresh chat into "2h ago". Elapsed phone time is added so the
+      // age advances between frames without relying on the agent's clock being polled again. #1693
+      const elapsed = histNowAt ? Date.now() - histNowAt : 0;
+      const diff = Math.max(0, (histNowMs + elapsed) - (r.since || 0));
       const when = !r.since ? '' : diff < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(diff) });
-      const ed = String(r.id || '').startsWith('workbuddy-ai:') ? 'ai' : 'cn';
       const row = h('div', 'sess ' + r.status + ' wb-hist-row',
         h('span', 'st'),
         h('span', 'tl workbuddy', '❖'),
-        h('span', 'wb-ed wb-ed-' + ed, ed === 'ai' ? 'AI' : 'CN'),
         h('span', 'sess-main',
           h('span', 'nm', r.title || tp('Untitled session')),
           h('span', 'sess-meta', histStatus(r.status) + (when ? ' · ' + when : ''))));
       return row;
     };
+    // A WorkBuddy chat still live is already drawn in the session list above; the same id in
+    // history must not be drawn a second time below. Rebuilt from the current live frame on
+    // every paint: once a chat leaves the live list it is history again, and its kept row
+    // comes back without a refetch. Only WorkBuddy rows are live candidates — match on the
+    // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
+    const liveIds = () => new Set((D.work?.sessions || [])
+      .filter((s) => (s.tool === 'workbuddy' || !s.tool) && String(s.id || '').startsWith('workbuddy:'))
+      .map((s) => s.id));
+    // One paint for the fold: rows in server order minus the ones currently live, then at
+    // most one trailing control (Load more when a page follows, Retry after a failure, an
+    // empty note when there is nothing). Called by every path that can change visibility.
+    const histPaint = (more, retry) => {
+      const live = liveIds();
+      const kids = [];
+      for (const [id, r] of histRows) {
+        if (live.has(id)) continue; // hidden while live, kept so it returns when the chat ends
+        kids.push(histRow(r));
+      }
+      if (more) kids.push(more);
+      else if (retry) kids.push(retry);
+      else if (!kids.length) kids.push(h('div', 'empty', tp('No history yet')));
+      // A keyboard or switch user may hold the trailing control's focus. Even though the node
+      // is reused, replaceChildren's DOM removal steps reset focus, and Enter would no longer
+      // reach Load more — so give the focus back when it was there before the repaint. #1693
+      const hadFocus = more && document.activeElement === more;
+      histBody.replaceChildren(...kids);
+      if (hadFocus) more.focus();
+    };
     const histRender = (data, append, gen) => {
       if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
-      if (Number(data.now)) histNowMs = Number(data.now); // set before the rows are built: they read it for their age
+      if (Number(data.now)) { histNowMs = Number(data.now); histNowAt = Date.now(); } // set before the rows are built: they read it for their age
       if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
       if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
-      // Keep only the rows on append: a previous page's "more" (or a failure's "Retry") must never be carried
-      // forward, so at most one action button ever sits at the end of the list. #1693
-      const kids = append ? Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row')) : [];
-      // A WorkBuddy chat still live is already drawn in the session list above; if the same id also comes back in
-      // this page it must not be drawn a second time below. Build the set fresh from the current live frame on
-      // every render and filter against it, but do NOT add these ids to histIds: once a chat leaves the live list
-      // it is history again and must be allowed back in. Only WorkBuddy rows are live candidates — match on the
-      // tool when present, and fall back to the id prefix when a frame has no tool field. #1693
-      const liveIds = new Set((D.work?.sessions || [])
-        .filter((s) => (s.tool === 'workbuddy' || !s.tool) && (String(s.id || '').startsWith('workbuddy:') || String(s.id || '').startsWith('workbuddy-ai:')))
-        .map((s) => s.id));
-      for (const r of data.items || []) if (!liveIds.has(r.id) && !histIds.has(r.id)) { histIds.add(r.id); kids.push(histRow(r)); }
+      if (!append) histRows.clear(); // a fresh first page replaces everything read before
+      for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); histRows.set(r.id, r); }
       // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
       // are read, so total-loaded can neither reliably show nor hide the button. #1693
+      let more = null;
       if (data.next) {
-        const more = h('button', 'wb-history-more', tp('Load more'));
+        more = h('button', 'wb-history-more', tp('Load more'));
         more.type = 'button';
         more.addEventListener('click', () => { if (!histPending) histFetch(true, more); });
-        kids.push(more);
-      } else if (!kids.length) {
-        kids.push(h('div', 'empty', tp('No history yet')));
       }
-      histBody.replaceChildren(...kids);
+      histPaint(more, null);
       // the cursor rides on the response, never built from a number the phone guesses
       histCursor = data.next;
       if (data.next) { const parts = data.next.split(':'); histBeforeMs = Number(parts[1]); }
@@ -1413,10 +1420,8 @@ W.sessions = {
       if (gen !== histGen) return; // superseded by a newer setting or request
       // A failed page must not strand the fold in a "loaded" state with no way back. Keep rows already read,
       // drop the stale button, and offer a Retry for the same page; clearing histLoaded also lets a close/reopen
-      // start over. #1693
+      // start over — and an unavailable answer stops being final the same way. #1693
       histLoaded = false;
-      const kids = append ? Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row')) : [];
-      kids.push(h('div', 'empty', tp('The computer did not answer')));
       const retry = h('button', 'wb-history-more', tp('Retry'));
       retry.type = 'button';
       // the click handler re-checks the guard too: dispatchEvent can fire on a disabled button, and a second
@@ -1426,15 +1431,30 @@ W.sessions = {
         histLoaded = true;
         histFetch(append, retry);
       });
-      kids.push(retry);
-      histBody.replaceChildren(...kids);
+      if (append) {
+        // rows already read stay; the note rides beside them and the Retry replaces the
+        // old trailing control (a Load more of the page that failed). #1693
+        const kept = Array.from(histBody.children).filter((el) => el.classList.contains('wb-hist-row'));
+        histBody.replaceChildren(...kept, h('div', 'empty', tp('The computer did not answer')), retry);
+      } else {
+        // a failed first page has no rows: the note plus Retry is the whole body
+        histRows.clear();
+        histBody.replaceChildren(h('div', 'empty', tp('The computer did not answer')), retry);
+      }
     };
     // `btn` is the button that triggered this fetch, disabled synchronously until it settles. `force` is only
     // for the title-switch refetch, which deliberately supersedes an older in-flight answer.
     const histFetch = (append, btn, force) => {
-      if (histPending && !force) return;
+      // A request still in flight belongs to a generation: in its own generation it is a
+      // guard (rapid clicks must not stack), but a request left over from an older generation
+      // is obsolete — reopening after a title flip must be allowed to replace it, or the
+      // fold would stay empty until a settings reset. #1693
+      const obsolete = histPending && histPendingGen !== histGen;
+      if (histPending && !obsolete && !force) return;
+      if (histPending && obsolete) histPending = false; // the old answer can no longer repaint: drop it here
       const seq = ++histFetchSeq;
       histPending = true;
+      histPendingGen = histGen;
       if (btn) btn.disabled = true;
       if (!append) { histIds.clear(); histCursor = null; histBeforeMs = null; }
       const q = '?window=d7' + (append && histCursor ? '&beforeMs=' + histBeforeMs + '&beforeId=' + encodeURIComponent(histCursor.split(':')[2]) : '');
@@ -1451,6 +1471,7 @@ W.sessions = {
       histOpen = !histOpen;
       histBody.hidden = !histOpen;
       histWrap.classList.toggle('open', histOpen);
+      histToggle.setAttribute('aria-expanded', String(histOpen)); // screen-reader users can tell whether the section is open (#1693)
       if (histOpen && !histLoaded) { histLoaded = true; histFetch(false); }
     });
     histWrap.hidden = true; // revealed in update() only while WorkBuddy sessions are on
@@ -1460,11 +1481,6 @@ W.sessions = {
     const toolIcon = (tool) => tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : '◎';
     const toolTitle = (tool) => tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
-    // The edition a WorkBuddy row belongs to, from its id prefix: "cn" or "ai". null for other tools.
-    const editionOf = (s) => {
-      if (s.tool !== 'workbuddy') return null;
-      return String(s.id || '').startsWith('workbuddy-ai:') ? 'ai' : 'cn';
-    };
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
     // titles" is on, Antigravity only while "Show Antigravity chat titles on the phone" is on, and Hermes only while
@@ -1611,9 +1627,9 @@ W.sessions = {
       const num = (n) => (typeof n === 'number' && Number.isFinite(n) ? n : 0);
       const tokenText = (n) => tpv('{n} tokens', { n: compact.format(num(n)) });
       const creditText = (n) => tpv('{n} credits', { n: decimal.format(num(n)) });
-      // the session id carries the "workbuddy:" or "workbuddy-ai:" prefix; the agent wants the bare id,
-      // which is the transcript's file name. Nothing else from the row is sent.
-      const sid = (s.id || '').replace(/^workbuddy(-ai)?:/, '');
+      // the session id carries the "workbuddy:" prefix; the agent wants the bare id, which is
+      // the transcript's file name. Nothing else from the row is sent.
+      const sid = (s.id || '').startsWith('workbuddy:') ? s.id.slice('workbuddy:'.length) : (s.id || '');
       let data = null;
       let gone = false;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
@@ -1668,8 +1684,7 @@ W.sessions = {
       const dismiss = () => { stopConversation(); stopUsage(); backdrop.remove(); document.removeEventListener('keydown', onKey); if (openDetail && openDetail.dismiss === dismiss) openDetail = null; };
       close.addEventListener('click', dismiss);
       backdrop.addEventListener('click', (e) => { if (e.target === backdrop) dismiss(); });
-      const edLabel = editionOf(s) === 'ai' ? tp('International edition') : editionOf(s) === 'cn' ? tp('China edition') : null;
-      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool) + (edLabel ? ' · ' + edLabel : '')), close), title);
+      panel.append(h('div', 'session-panel-head', h('span', null, toolIcon(s.tool) + ' ' + toolTitle(s.tool)), close), title);
       const rows = [
         ['Folder', folderOf(s) || null],
         ['Status', statusText(s)],
@@ -1721,13 +1736,19 @@ W.sessions = {
       document.addEventListener('keydown', onKey);
       openDetail = { id: s.id, titleEl: title, hadTitle: !!s.title, dismiss };
     };
-    update = () => {
+    return {
+      update() {
         const sessions = D.work?.sessions;
         // The history fold-out is offered only while the WorkBuddy sessions switch is on. Turning the switch
         // off closes it and drops what it had read, so a later turn-on fetches fresh instead of showing a
-        // list from before the switch went off ("off means forgotten").
+        // list from before the switch went off ("off means forgotten"). A widget with the history option
+        // off never built the fold, so none of this runs there.
+        if (histOn) {
         const wbOn = cfg.workBuddy?.sessions === true;
-        if (!wbOn && histLoaded) { histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); }
+        if (!wbOn && histLoaded) {
+          histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
+          histToggle.setAttribute('aria-expanded', 'false');
+        }
         // Title sharing governs whether the agent sends chat titles at all. A flip invalidates everything read
         // under the old switch: bump the generation so an in-flight answer is dropped, forget the rows (which may
         // carry titles), and refetch if the fold is open so the next read uses the new setting. #1693
@@ -1736,14 +1757,24 @@ W.sessions = {
           histTitlesOn = titlesOn;
           histGen++;
           histIds.clear();
+          histRows.clear();
           histCursor = null;
           histBeforeMs = null;
           histLoaded = false;
           histBody.replaceChildren();
           // a title flip supersedes the older answer on purpose: force past the in-flight guard (#1693)
           if (histOpen) { histLoaded = true; histFetch(false, null, true); }
+        } else if (histOpen && histRows.size) {
+          // A live chat's row is hidden, not dropped: when it leaves the live list its kept
+          // history row must come back without a refetch. Nothing else repaints the fold on a
+          // frame, so this is the one place visibility is reconciled — the rows are already
+          // in the map, so the repaint only rebuilds a handful of DOM nodes and carries the
+          // trailing button over. This runs even when histLoaded is false (e.g. after a failed
+          // append): the rows already read stay visible and their live/hidden state stays current. #1693
+          histPaint(histBody.querySelector('.wb-history-more'), null);
         }
         histWrap.hidden = !wbOn;
+        }
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
         if (!sessions) { if (light) light.hidden = true; return; }
@@ -1764,26 +1795,8 @@ W.sessions = {
             light.setAttribute('aria-label', tp(verdict === 'red' ? 'Needs attention' : verdict === 'amber' ? 'Work in progress' : 'All clear'));
           }
         }
-        // Edition filter: count sessions per edition, update tab labels, and filter the list.
-        // The filter bar is hidden when no WorkBuddy session is present (only other tools' rows).
-        const edCounts = { all: sessions.length, cn: 0, ai: 0 };
-        for (const s of sessions) { const ed = editionOf(s); if (ed) edCounts[ed]++; }
-        const hasWb = edCounts.cn + edCounts.ai > 0;
-        filterBar.hidden = !hasWb;
-        // a filter left on an edition that has no sessions any more must not hide every other tool's rows
-        if (!hasWb && filterEdition !== 'all') filterEdition = 'all';
-        if (hasWb) {
-          tabs.all.textContent = tp('All editions') + (edCounts.all ? ' ' + edCounts.all : '');
-          tabs.cn.textContent = tp('China edition') + (edCounts.cn ? ' ' + edCounts.cn : '');
-          tabs.ai.textContent = tp('International edition') + (edCounts.ai ? ' ' + edCounts.ai : '');
-          tabs.all.classList.toggle('on', filterEdition === 'all');
-          tabs.cn.classList.toggle('on', filterEdition === 'cn');
-          tabs.ai.classList.toggle('on', filterEdition === 'ai');
-        }
-        const filtered = filterEdition === 'all' ? sessions
-          : sessions.filter((s) => editionOf(s) === filterEdition);
         const counts = { waiting: 0, busy: 0, shell: 0, idle: 0 };
-        filtered.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
+        sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));
         // the statuses that mean a turn is over count together as finished; unknown gets its own
         // fragment so a list of rows never reads as "no open sessions"
         const done = (counts.completed || 0) + (counts.failed || 0) + (counts.stopped || 0);
@@ -1796,8 +1809,8 @@ W.sessions = {
         ].filter(Boolean).join(' · ')
           // rows that are all terminal or unknown are still sessions: the headline
           // names them instead of contradicting the list with "no open sessions"
-          || (filtered.length ? tpv('{n} sessions', { n: filtered.length }) : t('w.noOpenSessions'));
-        const sorted = [...filtered].sort((a, b) => (S_ORDER[a.status] ?? 9) - (S_ORDER[b.status] ?? 9) || b.since - a.since);
+          || (sessions.length ? tpv('{n} sessions', { n: sessions.length }) : t('w.noOpenSessions'));
+        const sorted = [...sessions].sort((a, b) => (S_ORDER[a.status] ?? 9) - (S_ORDER[b.status] ?? 9) || b.since - a.since);
         // How far a session row itself draws a chat's step list: the agent's switch (a "compact"
         // or "full" row needs its per-step data). An older agent sends no field, which reads as
         // off here — the row stays as it was, and the steps keep living in the details panel.
@@ -1829,7 +1842,6 @@ W.sessions = {
               h('span', 'sess-step-subject', st.subject || '—')))) : null;
           const row = h('button', 'sess ' + s.status + (stale ? ' stale' : ''),
             h('span', 'st'), h('span', 'tl ' + s.tool, toolIcon(s.tool)),
-            editionOf(s) ? h('span', 'wb-ed wb-ed-' + editionOf(s), editionOf(s) === 'ai' ? 'AI' : 'CN') : null,
             // inside the name's column, so the bar and the list sit under the meta line across its width
             h('span', 'sess-main', h('span', 'nm', titleOf(s)), h('span', 'sess-meta', [
               folderOf(s),
@@ -1853,8 +1865,8 @@ W.sessions = {
           if (s && openDetail.hadTitle && !s.title) { const d = openDetail; openDetail = null; d.dismiss(); }
           else if (s) { openDetail.titleEl.textContent = titleOf(s); openDetail.hadTitle = !!s.title; }
         }
-      };
-    return { update };
+      },
+    };
   },
 };
 
