@@ -10,6 +10,56 @@ internal static class CopilotDb
     internal static IReadOnlyList<CopilotSessionData> ReadApp(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, false);
     internal static IReadOnlyList<CopilotSessionData> ReadStore(string dbPath, bool includeTitle) => Read(dbPath, includeTitle, true);
 
+    internal static string? Snapshot(string sourceDbPath, string tempRoot)
+    {
+        string? directory = null;
+        try
+        {
+            if (!File.Exists(sourceDbPath)) return null;
+            directory = Path.Combine(tempRoot, "pb-copilot-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var copy = Path.Combine(directory, Path.GetFileName(sourceDbPath));
+            // shortcut: sequential copies can race source writes, use an atomic snapshot when available.
+            File.Copy(sourceDbPath, copy);
+            foreach (var suffix in new[] { "-wal", "-shm" })
+                if (File.Exists(sourceDbPath + suffix)) File.Copy(sourceDbPath + suffix, copy + suffix);
+            return copy;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            if (directory is not null) DeleteSnapshot(directory);
+            return null;
+        }
+    }
+
+    internal static IReadOnlyList<CopilotSessionData> ReadStoreSnapshot(string sourceDbPath, string tempRoot, bool includeTitle)
+    {
+        var copy = Snapshot(sourceDbPath, tempRoot);
+        if (copy is null) return [];
+        try
+        {
+            using var conn = new SqliteConnection(new SqliteConnectionStringBuilder
+            {
+                DataSource = copy, Mode = SqliteOpenMode.ReadWrite, Pooling = false, DefaultTimeout = 2,
+            }.ToString());
+            conn.Open();
+            TableExists(conn, "sessions");
+            return ReadStore(copy, includeTitle);
+        }
+        catch (Exception e) when (e is SqliteException or IOException or UnauthorizedAccessException) { return []; }
+        finally { DeleteSnapshot(Path.GetDirectoryName(copy)!); }
+    }
+
+    private static void DeleteSnapshot(string directory)
+    {
+        try { Directory.Delete(directory, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    internal static IReadOnlyList<WslHomes.Entry> RunningForCopilot(Func<IReadOnlyList<WslHomes.Entry>> running) =>
+        running().Where(entry => !string.IsNullOrWhiteSpace(entry.Home))
+            .DistinctBy(entry => entry.Distro, StringComparer.OrdinalIgnoreCase).Take(8).ToArray();
+
     internal static bool TableExists(SqliteConnection conn, string table)
     {
         using var cmd = conn.CreateCommand();
