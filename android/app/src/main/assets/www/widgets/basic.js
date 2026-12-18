@@ -821,6 +821,10 @@ function networkScaleFloor(kilobytesPerSec) {
   return Number.isFinite(bps) && bps > 0 ? bps : 0;
 }
 
+function metricLabel(m, key = 'label') {
+  return tp(m[key]) + (m.suffix || '');
+}
+
 W.stat = {
   needs: ['state'],
   create(box, { o }) {
@@ -831,7 +835,7 @@ W.stat = {
     let c = color(m.color);
     box.style.setProperty('--c', c);
     const canvas = h('canvas');
-    const lbl = h('div', 't-label', tp(m.label));
+    const lbl = h('div', 't-label', metricLabel(m));
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
     // "Show the model and more sensors": a CPU or GPU tile carries the model in the label, so the line below can hold
@@ -873,7 +877,7 @@ W.stat = {
           sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
         }
         sub.replaceChildren(h('bdi', null, line || ' '));
-        chart(canvas, [{ data: hist[m.hist || o.metric] || hist.cpu, color: c, max: Math.max(floor, m.max(s)) }]);
+        chart(canvas, [{ data: hist[m.hist || o.metric] || (m.hist ? [] : hist.cpu), color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
   },
@@ -884,7 +888,7 @@ W.gauge = {
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
     box.style.setProperty('--q', color(m.color));
-    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', tp(m.label));
+    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', metricLabel(m));
     box.append(dial, lbl, sub);
     dial.append(pct);
     if (o.metric === 'cpu') bindCpuDetails(box);
@@ -924,12 +928,11 @@ W.chart = {
     const keys = requested.filter(known);
     const missing = [...new Set(requested.filter(k => typeof k === 'string' && !known(k)))].join(', ');
     if (!keys.length) keys.push('cpu');
-    // the Drive option picks the disk for a "disk" series
     const metrics = Object.fromEntries(keys.map((k) => [k, metricOf(k, o)]));
     const single = keys.length === 1 ? metrics[keys[0]] : null;
     const isNet = keys.every((k) => k === 'down' || k === 'up');
     const floor = networkScaleFloor(o.netMinKBps);
-    const label = single ? tp(single.name) : isNet ? tp('Network') : keys.map((k) => tp(metrics[k].name)).join(' · ');
+    const label = single ? metricLabel(single, 'name') : isNet ? tp('Network') : keys.map((k) => metricLabel(metrics[k], 'name')).join(' · ');
     box.style.setProperty('--c', color((single || metrics[keys[0]]).color));
     const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));
     const main = h('div', 's-main');
@@ -957,7 +960,7 @@ W.chart = {
           main.replaceChildren(...keys.map((k, i) => {
             const mm = metrics[k];
             const [v, u] = metricText(mm, s);
-            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : tp(mm.label) + ' '), h('b', null, v + ' ' + u));
+            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : metricLabel(mm) + ' '), h('b', null, v + ' ' + u));
             if (white) {
               const dash = whiteChartDash(i);
               const ns = 'http://www.w3.org/2000/svg';
@@ -982,7 +985,7 @@ W.chart = {
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
-          return { data: hist[m.hist || k], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
+          return { data: hist[m.hist || k] || [], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
         }), { grid: true });
       },
     };

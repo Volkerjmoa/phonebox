@@ -192,7 +192,7 @@ export let pushVersion = null;
 export const D = { state: null, quotas: null, llamaswap: null, work: null, procs: null, push: {}, weather: null, calendar: null, notes: store.get('notes', []) };
 
 export const HIST = 90;
-export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [] };
+export const hist = { cpu: [], gpu: [], ram: [], swap: [], vram: [], down: [], up: [], ping: [], gputemp: [], cputemp: [], hotspot: [], gpupower: [], gpuclock: [], cpupower: [], pcbattery: [], cpuclock: [], cpuclockavg: [] };
 export const pushHist = (k, v) => { const a = hist[k]; a.push(v ?? 0); if (a.length > HIST) a.shift(); };
 // the agent numbers its samples (pc.seq); a state sent again for a media or volume change carries the same one and
 // adds no point, so the charts move once per sample. Agents before seq send none: every state adds a point, as before
@@ -960,10 +960,55 @@ export function diskMetric(drive) {
       return k;
     } };
 }
-/** A widget's metric: the Drive option picks the disk for "disk", the rest come from METRICS as they are. */
-export const metricOf = (key, o) => (key === 'disk' ? diskMetric(o?.drive) : METRICS[key]);
+// Sensor numbers can be sparse. Keep each core's history independent of its position in a frame.
+// Built once per state object: every clock metric's val() and sub() ask for it.
+const clockCache = new WeakMap();
+function cpuClocks(pc) {
+  if (pc && typeof pc === 'object' && clockCache.has(pc)) return clockCache.get(pc);
+  const readings = readClocks(pc);
+  if (pc && typeof pc === 'object') clockCache.set(pc, readings);
+  return readings;
+}
+function readClocks(pc) {
+  const readings = new Map();
+  if (!Array.isArray(pc?.cpuCores)) return readings;
+  for (const core of pc.cpuCores) {
+    if (Number.isInteger(core?.number) && core.number >= 0 && Number.isFinite(core.clockMhz) && core.clockMhz > 0)
+      readings.set('cpuclockcore:' + core.number, core.clockMhz / 1000);
+  }
+  if (readings.size) {
+    const values = [...readings.values()];
+    readings.set('cpuclock', Math.max(...values));
+    readings.set('cpuclockavg', values.reduce((sum, v) => sum + v, 0) / values.length);
+  }
+  return readings;
+}
+
+function clockMetric(key, name, color) {
+  const val = (s) => cpuClocks(s.pc).get(key) ?? null;
+  return { label: name, name, color, hist: key, unit: 'GHz', val, fmt: (v) => v.toFixed(2),
+    max: () => Math.max(6, ...hist.cpuclock), hot: [Infinity, Infinity],
+    sub: (s) => val(s) != null ? shortCpu(s.pc.cpuName) : tp('No clock data') };
+}
+
+function coreClock(number) {
+  return { ...clockMetric('cpuclockcore:' + number, 'CPU core clock', '--ram'), suffix: ' #' + number };
+}
+
+export function metricOf(key, o) {
+  if (key === 'disk') return diskMetric(o?.drive);
+  if (key === 'cpuclockcore') {
+    // LibreHardwareMonitor numbers cores from 1: an empty or odd value is core 1
+    const core = Number(o?.cpuCore);
+    return coreClock(Number.isInteger(core) && core >= 1 ? core : 1);
+  }
+  return METRICS[key];
+}
 
 export const METRICS = {
+  cpuclock: clockMetric('cpuclock', 'CPU clock (max)', '--cpu'),
+  cpuclockavg: clockMetric('cpuclockavg', 'CPU clock (avg)', '--gpuclock'),
+  cpuclockcore: coreClock(1),
   cpu: { label: 'CPU', name: 'Processor', color: '--cpu', unit: '%', max: () => 100, val: (s) => s.pc?.cpu,
     sub: (s) => {
       const parts = [s.pc?.cpuTemp != null ? `${Math.round(s.pc.cpuTemp)}°C` : null, s.pc?.cpuPower != null ? `${Math.round(s.pc.cpuPower)} ${tp("W")}` : null].filter(Boolean);
@@ -5639,6 +5684,17 @@ export function applyState(s, replayGen = null) {
       pushHist('gpuclock', pc.gpu?.clock);
       pushHist('cpupower', pc.cpuPower);
       if (pc.battery?.percent != null) pushHist('pcbattery', pc.battery.percent);
+      const clocks = cpuClocks(pc);
+      for (const key of Object.keys(hist)) {
+        if (key.startsWith('cpuclock') && !clocks.has(key)) {
+          if (key.startsWith('cpuclockcore:')) delete hist[key];
+          else hist[key].length = 0;
+        }
+      }
+      for (const [key, value] of clocks) {
+        if (!hist[key]) hist[key] = [];
+        pushHist(key, value);
+      }
       // one series per drive, so a chart of any drive has its history whichever one a widget picks
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;

@@ -665,6 +665,15 @@ and fills the pair without them. The settings preview keeps the widget in place,
 Inside a **Smart Stack** the option does nothing: a widget in a stack is not placed on the page by itself, so there are no
 cells to hand over, and the stack keeps showing it.
 
+## CPU clock
+
+On Windows, enable **Options → Remote Web Server → Run** in LibreHardwareMonitor.
+In **Metric tile**, **Gauge** or **Chart**, choose **CPU clock (max)** for the fastest core
+in the current sample, **CPU clock (avg)** for the mean across reporting cores, or
+**CPU core clock** and enter the **Core number** shown in CPU details. To compare
+individual cores, add one widget per core. Readings are in GHz. Missing readings show
+a dash and clear the affected history.
+
 ## Synced lyrics
 
 The **Synced lyrics** widget shows the words of the song playing on the computer, the sung line lit and kept in the
