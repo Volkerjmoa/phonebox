@@ -120,6 +120,7 @@ class MainActivity : Activity(), SensorEventListener {
     /** Safe graphics (see [SafeGraphics]): decided at the start of onCreate, changed by the owner through the bridge. */
     @Volatile private var graphicsState = SafeGraphics.State()
     @Volatile private var safeGraphics = false
+    @Volatile private var softwareGraphics = false
     @Volatile private var volumeKeysFlipPages = true
     private val activeListenStreams = java.util.concurrent.atomic.AtomicInteger(0)
     private val sensors by lazy { getSystemService(Context.SENSOR_SERVICE) as SensorManager? }
@@ -657,8 +658,9 @@ class MainActivity : Activity(), SensorEventListener {
             val decision = SafeGraphics.decide(saved, exits, now, packageName)
             graphicsState = decision.state
             safeGraphics = decision.safe
+            softwareGraphics = decision.software
             if (decision.state != saved) SafeGraphics.save(panelPreferences, decision.state)
-            if (decision.safe) Log.w("PhoneBox", "safe graphics on (mode ${decision.state.mode.value}, native crashes: " +
+            if (decision.safe) Log.w("PhoneBox", "safe graphics on (mode ${decision.state.mode.value}, software ${decision.software}, native crashes: " +
                 "${SafeGraphics.nativeCrashes(exits, now, packageName, saved.modeSetAtMs)})")
             if (decision.tellUser) Toast.makeText(this, pairingContext().getString(R.string.safe_graphics_on), Toast.LENGTH_LONG).show()
         } catch (e: Throwable) {
@@ -679,9 +681,9 @@ class MainActivity : Activity(), SensorEventListener {
         return emptyList()
     }
 
-    /** Software drawing for the WebView in safe graphics, the default (hardware) drawing otherwise. */
+    /** Software drawing for the WebView once safe graphics have reached that step, the default (hardware) drawing otherwise. */
     private fun applyGraphicsLayer(panel: WebView) {
-        panel.setLayerType(if (safeGraphics) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
+        panel.setLayerType(if (softwareGraphics) View.LAYER_TYPE_SOFTWARE else View.LAYER_TYPE_NONE, null)
     }
 
     /** The owner chose a mode (Graphics in the page overview): keep it, and switch the live WebView to match. Returns what the page reads. */
@@ -690,8 +692,9 @@ class MainActivity : Activity(), SensorEventListener {
         SafeGraphics.save(panelPreferences, state)
         graphicsState = state
         safeGraphics = SafeGraphics.isSafe(state)
+        softwareGraphics = SafeGraphics.isSoftware(state)
         runOnUiThread { if (!destroyed && hasWeb) applyGraphicsLayer(web) }
-        return SafeGraphics.json(state, safeGraphics)
+        return SafeGraphics.json(state, safeGraphics, softwareGraphics)
     }
 
     /** Says why there is no panel when Android cannot start its WebView at all (#385). */
@@ -1466,7 +1469,7 @@ class MainActivity : Activity(), SensorEventListener {
 
         /** The graphics mode and whether safe graphics are on now, as JSON: {"mode":"auto","safe":false,"tripped":false}. */
         @JavascriptInterface
-        fun graphics(key: String): String = if (ok(key)) SafeGraphics.json(graphicsState, safeGraphics) else "null"
+        fun graphics(key: String): String = if (ok(key)) SafeGraphics.json(graphicsState, safeGraphics, softwareGraphics) else "null"
 
         /** Graphics in the page overview: "auto", "hardware" or "safe". Returns the same JSON as [graphics], or "null". */
         @JavascriptInterface

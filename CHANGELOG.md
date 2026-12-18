@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Android: safe graphics keep the GPU**: after the graphics driver crashes the app, safe graphics now first turn off only the blur, glass and filter effects and keep drawing on the GPU; drawing in software comes only if the app still crashes twice within 15 minutes with the effects off (choosing a mode again starts over). On a Galaxy Tab S6 Lite the effects alone were the crash, and software drawing had made each frame of the panel take about 250 ms; with the GPU it takes about 10.
+
 - **Shortcuts: mute, screens and phone mic keys keep no hidden state key or off action**: these keys read their on / off state from the computer, so choosing one in the key editor now clears a state key, off command and off arguments left from another command (the editor hides them, but the agent still used them), and saving drops them the same way. On Windows, a screen cover asked to close before its window was made stays closed.
 
 ## 0.11.7 — 2026-12-17

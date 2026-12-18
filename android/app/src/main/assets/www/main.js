@@ -126,7 +126,7 @@ export const DEFAULT_CFG = {
 
 // Safe graphics (SafeGraphics.kt, safe-gfx.css): the app puts html.safe-gfx on the page itself when the phone's GPU driver has
 // crashed it, or when the owner picked Graphics: Safe. This keeps the class in step with the app after a choice.
-/** What the app says about graphics: {mode: 'auto' | 'hardware' | 'safe', safe, tripped}, or null outside an app that has it. */
+/** What the app says about graphics: {mode: 'auto' | 'hardware' | 'safe', safe, software, tripped}, or null outside an app that has it. */
 function readGraphics() {
   try {
     const g = JSON.parse(bridge?.graphics?.() || 'null');
