@@ -1973,6 +1973,16 @@ function setAlbumArt(img) {
     showTint(css, work);
   }, 0);
 }
+/** The main colours of a loaded cover as #rrggbb, each lifted to a glowing lightness (the Synced lyrics styles); null when it cannot be read. */
+export function coverGlowColours(img) {
+  const colours = img ? albumPalette(img) : null;
+  if (!colours || !colours.length) return null;
+  const hex = ([L, a, b]) => '#' + oklabToLinear(L, a, b).map((v) => Math.round(toGamma(v) * 255).toString(16).padStart(2, '0')).join('');
+  return colours.map((k) => {
+    const c = chromaOf(k), hue = hueOf(k), glow = Math.min(0.2, Math.max(0.1, c * 1.4));
+    return c < 0.035 ? hex([0.92, 0, 0]) : hex([0.74, glow * Math.cos(hue), glow * Math.sin(hue)]); // greys become a warm white, not mud
+  });
+}
 /** The page on screen changed (or its settings did): its tint level, with the glow and the colours that go with it. */
 export function syncArtTint() {
   const was = artTint;
