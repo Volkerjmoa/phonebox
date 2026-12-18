@@ -1,6 +1,13 @@
 const { test, expect } = require('@playwright/test');
 
+// The demo's reset times are relative to now, and a reset after midnight gains a weekday ("Sat 01:09 · in 2 h 36 min"),
+// which leaves the bar's limit name less room. A fixed clock and zone keep the texts, and so the fit checks, the same
+// whenever the tests run; without them a run late in the UTC evening cut a name by a pixel or two.
+test.use({ timezoneId: 'UTC' });
+const NOW = new Date('2026-12-18T10:00:00Z');
+
 async function openRing(page, widgets, size = { width: 780, height: 360 }) {
+  await page.clock.setFixedTime(NOW);
   await page.setViewportSize(size);
   await page.goto('/panel/style.css');
   await page.evaluate((widgets) => {
@@ -238,8 +245,7 @@ test('dual layout gives a grey brand colour an inner ring of its own on White', 
 });
 
 test('a quota update with the same figures leaves the ring as it is; a changed figure animates the bar (#1976)', async ({ page }) => {
-  // a fixed clock, so the reset times and pace markers can't move between the two updates
-  await page.clock.setFixedTime(new Date('2026-12-18T10:00:00Z'));
+  // openRing fixes the clock, so the reset times and pace markers can't move between the two updates
   await openRing(page, [
     { id: 'd1', type: 'quotaring', x: 0, y: 0, w: 3, h: 3, options: { provider: 'claude', layout: 'dual', limit: '0', limit2: '1' } },
     { id: 'b1', type: 'quotaring', x: 3, y: 0, w: 6, h: 3, options: { provider: 'claude', layout: 'bars', limit: '0', limit2: '1', limit3: '2' } },
