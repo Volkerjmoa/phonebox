@@ -64,7 +64,8 @@ function overview(s) {
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   const pools = s.pools || [];
   if (pools.length) {
-    const bad = pools.filter(trouble);
+    // the boot pool counts too: a degraded boot disk needs a look as much as a data pool
+    const bad = [...pools, ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])].filter(trouble);
     const pill = h('div', 'tn-health ' + (bad.length ? (bad.some((p) => tone(p) === 'err') ? 'err' : 'warn') : 'ok'), h('span', 'mq-dot'),
       h('span', null, bad.length ? t('w.truenas.attention', { names: bad.map((p) => p.name).join(', ') }) : t('w.truenas.healthy')));
     rows.push(pill);

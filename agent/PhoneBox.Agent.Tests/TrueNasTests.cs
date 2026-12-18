@@ -165,6 +165,71 @@ public sealed class TrueNasTests : IDisposable
         Assert.True(ConfigStore.KeepWriteOnly(new AgentConfig { TrueNas = new() { Servers = [new() { Name = "NAS", Host = "192.168.1.85", Port = 343, Username = "phonebox" }] } }, new AgentConfig { TrueNas = c }));
     }
 
+    [Fact(DisplayName = "Review fixes: a null port, a renamed row beside a twin, odd error numbers, any Show but pools")]
+    public void ReviewFixes()
+    {
+        // a hand-edited "port": null costs only the port, not the settings file
+        var store = new ConfigStore(_configPath);
+        Assert.Null(store.Save("""{ "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "192.168.1.85", "port": null } ] } }"""));
+        Assert.Equal(443, store.Get().TrueNas.Servers.Single().Port);
+
+        // two rows at one address, port and user: a renamed one gets neither row's key
+        var stored = TrueNasConfig.Normalized(new TrueNasConfig
+        {
+            Servers = [
+                new() { Name = "A", Host = "192.168.1.10", Username = "pb", ApiKey = "1-a", Fingerprint = new string('a', 64) },
+                new() { Name = "B", Host = "192.168.1.10", Username = "pb", ApiKey = "2-b", Fingerprint = new string('b', 64) },
+            ],
+        });
+        var renamed = new AgentConfig { TrueNas = new() { Servers = [new() { Name = "C", Host = "192.168.1.10", Username = "pb" }] } };
+        Assert.False(TrueNasConfig.KeepApiKeys(renamed, stored));
+        Assert.Null(renamed.TrueNas.Servers[0].ApiKey);
+        Assert.Null(TrueNasConfig.ForTest(new TrueNasServer { Name = "C", Host = "192.168.1.10", Username = "pb" }, stored)!.ApiKey);
+        Assert.Equal("2-b", TrueNasConfig.ForTest(new TrueNasServer { Name = "B", Host = "192.168.1.10", Username = "pb" }, stored)!.ApiKey);
+
+        // an error whose numbers are not numbers is still classified, never thrown
+        Assert.Equal("version", TrueNasRpc.ErrorKind(Json("""{"code":-32601,"data":{"error":"ENOENT"}}""")));
+        Assert.Equal("other", TrueNasRpc.ErrorKind(Json("""{"code":"x","data":{"error":"13"}}""")));
+        Assert.Equal("role", TrueNasRpc.ErrorKind(Json("""{"code":-32001,"data":{"error":13}}""")));
+
+        // the phone draws the overview for anything but "pools": the agent subscribes for it too
+        var c = JsonSerializer.Deserialize<AgentConfig>("""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "192.168.1.85" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "options": { "show": "Overview" } } ] } ] }
+            """, ConfigStore.ReadOpts)!;
+        Assert.True(TrueNasMonitor.Shown(c)["NAS"].Live);
+    }
+
+    private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
+
+    [Fact(DisplayName = "A login without a system report is not a success, and a refused live feed leaves the pools")]
+    public async Task NoReportAndARefusedLiveFeed()
+    {
+        await using var nas = await FakeTrueNas.StartAsync();
+        var server = new TrueNasServer { Host = "127.0.0.1", Port = nas.Port, Username = "phonebox", ApiKey = "1-good", Fingerprint = nas.Fingerprint };
+        nas.Answers["system.info"] = null;
+        Assert.Equal("notTrueNas", (await TrueNasMonitor.TestAsync(server, CancellationToken.None)).ErrorKind);
+        nas.Answers.Clear();
+
+        nas.Denied.Add("core.subscribe");
+        var store = new ConfigStore(_configPath);
+        Assert.Null(store.Save($$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "127.0.0.1", "port": {{nas.Port}}, "username": "phonebox", "apiKey": "1-good", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3 } ] } ] }
+            """));
+        var monitor = new TrueNasMonitor(store, NullLogger<TrueNasMonitor>.Instance)
+        {
+            PollEvery = TimeSpan.FromMilliseconds(200), ConfigCheck = TimeSpan.FromMilliseconds(50), FirstRetry = TimeSpan.FromMilliseconds(100),
+        };
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2 });
+            Assert.Null(monitor.Snapshot().Single().Live);
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
+    }
+
     [Fact(DisplayName = "A Test reuses the saved key only with the saved pin, never for a server without one")]
     public void TheSavedKeyGoesOnlyWhereThePinGoes()
     {
@@ -394,6 +459,8 @@ public sealed class TrueNasTests : IDisposable
         public List<string> Logins => [.. _logins];
         /// <summary>Methods answered with EACCES, as for a key whose role may not call them.</summary>
         public ConcurrentBag<string> Denied { get; } = [];
+        /// <summary>Answers that replace the recorded ones, by method (null answers a JSON null).</summary>
+        public ConcurrentDictionary<string, JsonNode?> Answers { get; } = new();
 
         public static async Task<FakeTrueNas> StartAsync()
         {
@@ -478,6 +545,7 @@ public sealed class TrueNasTests : IDisposable
                         });
                         continue;
                     }
+                    if (Answers.TryGetValue(method, out var replaced)) { await Send(Result(replaced?.DeepClone())); continue; }
                     await Send(recorded[method] is { } answer ? Result(answer.DeepClone()) : new JsonObject
                     {
                         ["jsonrpc"] = "2.0", ["id"] = id, ["error"] = new JsonObject { ["code"] = -32601, ["message"] = "Method does not exist" },

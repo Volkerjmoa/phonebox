@@ -30,8 +30,8 @@ Use a key of this read-only user, not one of `root` or of an administrator: the 
 only read cannot do more if it ever leaks. TrueNAS revokes a key that is ever sent over plain HTTP, which is one reason
 the agent only uses HTTPS.
 
-Narrower roles work too, with less on the widget: `POOL_READ` for the pools, `REPORTING_READ` for the live figures
-(the boot pool needs `READONLY_ADMIN`). A call the key's role may not make shows as "The key's user may not read this".
+The **Read-only Administrator** role is needed: `system.info`, which every view and **Test** read, requires
+`READONLY_ADMIN`. A key with a narrower role is refused, and the widget says "The key's user may not read this".
 
 ### 2. The server, in PhoneBox
 
@@ -69,7 +69,8 @@ The key is write-only, like the MQTT password: the settings page shows that one 
 never reaches the phone or the log. **Remove the saved key**, under the server, removes it when you save. A saved key
 stays with the server it was saved for: change the address, the port or the user and it has to be entered again.
 
-To retire a key, delete it in TrueNAS (API Keys): removing it from PhoneBox does not revoke it.
+A save keeps the previous settings file as `config.json.bak`, so a removed or replaced key stays there until the next
+save. To retire a key, delete it in TrueNAS (API Keys): removing it from PhoneBox does not revoke it.
 
 ## What the widget shows
 

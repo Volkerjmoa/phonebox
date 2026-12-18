@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 
@@ -16,6 +17,7 @@ public sealed class TrueNasServer
     /// <summary>The server's IP address or host name on the local network.</summary>
     public string? Host { get; set; }
     /// <summary>The web interface's HTTPS port: 443 unless it was changed in System › General Settings › GUI.</summary>
+    [JsonConverter(typeof(TrueNasPortJsonConverter))]
     public int Port { get; set; } = TrueNasConfig.DefaultPort;
     /// <summary>The TrueNAS user the API key belongs to: TrueNAS 25.04 asks for both when logging in with a key.</summary>
     public string? Username { get; set; }
@@ -164,8 +166,29 @@ public sealed class TrueNasConfig
         var user = CleanUser(s.Username);
         bool Same(TrueNasServer x) => x.Port == port && string.Equals(x.Host, host, StringComparison.OrdinalIgnoreCase)
             && string.Equals(x.Username, user, StringComparison.Ordinal);
-        // names are unique, so two rows at one address are told apart by theirs; the address must still match
-        return stored.Servers.FirstOrDefault(x => Same(x) && string.Equals(x.Name, s.Name, StringComparison.OrdinalIgnoreCase))
-            ?? stored.Servers.FirstOrDefault(Same);
+        // names are unique, so two rows at one address are told apart by theirs; the address must still match. A renamed
+        // row keeps its key only when no other saved row has the same address, port and user: else it could take that
+        // row's key (and its pin), so the key has to be entered again
+        if (stored.Servers.FirstOrDefault(x => Same(x) && string.Equals(x.Name, s.Name, StringComparison.OrdinalIgnoreCase)) is { } named) return named;
+        var same = stored.Servers.Where(Same).Take(2).ToList();
+        return same.Count == 1 ? same[0] : null;
     }
+}
+
+/// <summary>
+/// A TrueNAS server's port: a whole number is kept (normalizing makes one out of range 443), and anything else (null, a
+/// string, a fraction) is 443, never an exception that would cost the rest of the settings file.
+/// </summary>
+internal sealed class TrueNasPortJsonConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var n)) return n;
+        reader.Skip();
+        return TrueNasConfig.DefaultPort;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
 }

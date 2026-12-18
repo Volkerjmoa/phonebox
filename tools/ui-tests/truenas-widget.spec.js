@@ -58,6 +58,15 @@ test('the pools view shows each pool with its space, layout and last scrub, then
   await expect(boot.locator('.tn-ring > b')).toHaveText('10%');
 });
 
+test('a 3 × 2 tile still shows the health and the meters, and the pools', async ({ page }) => {
+  await open(page, config([{ id: 'tn', type: 'truenas', x: 0, y: 0, w: 3, h: 2, options: {} }]));
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.tn-health')).toBeVisible();
+  await expect(card.locator('.tn-meter.cpu .tn-v')).toBeVisible();
+  await open(page, config([{ id: 'tn', type: 'truenas', x: 0, y: 0, w: 3, h: 2, options: { show: 'pools' } }]));
+  await expect(page.locator('.w-truenas .tn-pool').first().locator('.tn-ring')).toBeVisible();
+});
+
 test('a server name that is not there, and the setting off, say so', async ({ page }) => {
   await open(page, config(big({ server: 'Backup' })));
   await expect(page.locator('.w-truenas .empty')).toHaveText('No server with this name');

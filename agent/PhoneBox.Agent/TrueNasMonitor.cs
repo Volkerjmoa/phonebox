@@ -404,9 +404,10 @@ internal sealed class TrueNasRpc : IAsyncDisposable
     /// </summary>
     internal static string ErrorKind(JsonElement err)
     {
-        var code = err.TryGetProperty("code", out var c) && c.TryGetInt32(out var n) ? n : 0;
-        var errno = err.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object && d.TryGetProperty("error", out var e) && e.TryGetInt32(out var x) ? x : 0;
+        var code = err.TryGetProperty("code", out var c) && c.ValueKind == JsonValueKind.Number && c.TryGetInt32(out var n) ? n : 0;
         if (code == -32601) return "version";
+        var errno = err.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object && d.TryGetProperty("error", out var e)
+            && e.ValueKind == JsonValueKind.Number && e.TryGetInt32(out var x) ? x : 0;
         return errno switch { 13 => "role", 207 => "auth", _ => "other" };
     }
 
@@ -503,7 +504,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var want = (w.Str("server") ?? "").Trim();
             var s = want.Length == 0 ? servers[0] : servers.FirstOrDefault(x => string.Equals(x.Name, want, StringComparison.OrdinalIgnoreCase));
             if (s is null) continue;
-            var live = (w.Str("show") ?? "overview") == "overview";
+            var live = w.Str("show") != "pools"; // as the phone draws it: anything but "pools" is the overview
             shown[s.Name!] = (s, live || (shown.TryGetValue(s.Name!, out var before) && before.Item2));
         }
         return shown;
@@ -570,7 +571,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                         if (TrueNasReport.Text(p, "collection", 64) == "reporting.realtime" && p.TryGetProperty("fields", out var f))
                             link.Live = TrueNasReport.Live(f, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
                     };
-                    await rpc.CallAsync("core.subscribe", ["reporting.realtime"], ct);
+                    // a key whose role may not read the live figures still shows the rest
+                    try { await rpc.CallAsync("core.subscribe", ["reporting.realtime"], ct); }
+                    catch (TrueNasFailure f) when (Optional(f)) { rpc.OnEvent = null; }
                 }
                 var reported = link.ErrorKind is not null;
                 while (!ct.IsCancellationRequested)
@@ -593,14 +596,20 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 link.ErrorKind = kind;
                 link.State = Error;
                 link.Live = null;
-                try { await Task.Delay(wait, ct); } catch (OperationCanceledException) { return; }
-                // a refused or expired key, a missing role or a changed certificate will not fix itself soon: wait long
-                wait = kind is "auth" or "expired" or "role" or "pinChanged" or "config"
-                    ? MaxRetry
-                    : TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
+                // a refused or expired key, a missing role or a changed certificate will not fix itself soon: wait long,
+                // from the first failure on; anything else waits longer each time
+                var lasting = kind is "auth" or "expired" or "role" or "pinChanged" or "config";
+                try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
+                if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
             }
         }
     }
+
+    /// <summary>
+    /// An optional read that may be left out: one the key's role may not make or this version does not have. A lost
+    /// connection or a timeout is not: it fails the round, which is then retried.
+    /// </summary>
+    private static bool Optional(TrueNasFailure f) => f.Kind is "role" or "version";
 
     /// <summary>One round of reads: the system, the pools with their root datasets' space, and the boot pool.</summary>
     private static async Task ReadAsync(TrueNasRpc rpc, Link link, CancellationToken ct)
@@ -622,11 +631,11 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                     new Dictionary<string, object> { ["extra"] = new Dictionary<string, object> { ["retrieve_children"] = false, ["properties"] = new[] { "used", "available" } } },
                 ], ct);
             }
-            catch (TrueNasFailure) { /* the vdevs' raw size then stands in */ }
+            catch (TrueNasFailure f) when (Optional(f)) { /* the vdevs' raw size then stands in */ }
         }
         TrueNasPool? boot = null;
         try { boot = TrueNasReport.Pool(await rpc.CallAsync("boot.get_state", [], ct)); }
-        catch (TrueNasFailure) { /* a key without the read-only admin role sees no boot pool; the rest still shows */ }
+        catch (TrueNasFailure f) when (Optional(f)) { /* a key whose role may not read it sees no boot pool; the rest still shows */ }
         link.Info = TrueNasReport.Info(info, now);
         link.Pools = TrueNasReport.Pools(pools, datasets);
         link.Boot = boot;
@@ -661,8 +670,13 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             {
                 try
                 {
+                    // each local address in turn, as the pinned connection does; the handshake only, nothing is sent
                     var local = await KlipperMonitor.LocalAddressesAsync(s.Host!, resolve, ct);
-                    return new(false, "unpinned", await BambuMonitor.ReadCertificateAsync(local[0].ToString(), s.Port, ct), null, null);
+                    for (var i = 0; ; i++)
+                    {
+                        try { return new(false, "unpinned", await BambuMonitor.ReadCertificateAsync(local[i].ToString(), s.Port, ct), null, null); }
+                        catch (MqttFailure) when (i < local.Count - 1) { }
+                    }
                 }
                 catch (KlipperMonitor.NotLocalException) { return new(false, "notLocal", null, null, null); }
                 catch (SocketException) { return new(false, "dns", null, null, null); }
@@ -675,8 +689,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             {
                 await using var rpc = await TrueNasRpc.ConnectAsync(s, resolve, trust, ct);
                 await rpc.LoginAsync(s.Username, s.ApiKey, ct);
-                var info = TrueNasReport.Info(await rpc.CallAsync("system.info", [], ct), 0);
-                return new(true, null, trust.Seen, info?.Hostname, info?.Version);
+                // logged in, but no system report: not the API this widget reads
+                if (TrueNasReport.Info(await rpc.CallAsync("system.info", [], ct), 0) is not { } info) return new(false, "notTrueNas", null, null, null);
+                return new(true, null, trust.Seen, info.Hostname, info.Version);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (TrueNasFailure f) { return new(false, f.Kind, f.Kind == "pinChanged" ? trust.Seen : null, null, null); }

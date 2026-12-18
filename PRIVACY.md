@@ -81,8 +81,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   server's name, the connection's state (only the kind of an error) and what the server last said: its host name,
   version, uptime, CPU model and thread count, load averages, the live CPU use and temperature, memory and network rates,
   and each pool's name, health, space, layout, disk and error counts and last scan. Never the address, the port, the
-  user, the key, the fingerprint or the server's serial number (the agent drops it from the answer). Nothing of it is
-  written to disk.
+  user, the key, the fingerprint or the server's serial number (the agent drops it from the answer). Nothing of what
+  the server says is written to disk. The previous key stays in `config.json.bak` until the next save, and clearing it
+  in Settings does not revoke it in TrueNAS: to retire a key, delete it there.
 - **Website status**: each site's name, address, expected status, word and pinned certificate fingerprint, entered in
   **Settings › General › Website status**, are stored in `config.json` on this computer. The address is never sent to the
   phone or written to the log, since it can carry a token. The phone gets each site's name, an id made from it, and the

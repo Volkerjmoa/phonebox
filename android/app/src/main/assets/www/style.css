@@ -1984,7 +1984,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 /* a 3 × 2 tile is about 158 × 88 px inside on a phone, a 4 × 3 widget 219 × 142: the 4 × 3 keeps the full view */
 @container (max-height: 120px) or (max-width: 180px) {
   .kp-card { gap: 4px; }
-  .kp-card > :not(.kp-head):not(.kp-mini):not(.st-error) { display: none; }
+  .kp-card:not(.tn-card) > :not(.kp-head):not(.kp-mini):not(.st-error) { display: none; }
   .kp-mini { display: flex; flex-direction: column; gap: 5px; }
   .kp-head { font-size: 12px; gap: 6px; }
   .kp-head .mq-dot { width: 8px; height: 8px; }
