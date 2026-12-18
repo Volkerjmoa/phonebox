@@ -143,7 +143,8 @@ export function createStage(look, env) {
         const on = i === index;
         li.className = 'sc-l' + (on ? ' on' : '') + (lines[i].text ? '' : ' gap');
         li.style.setProperty('--d', String(Math.min(6, Math.abs(i - index))));
-        if (lines[i].text && on !== (S.live === i)) {
+        // the sung line is made again whenever the stage is built again (a tap on it, say): build() has cleared the word records
+        if (lines[i].text && (on || S.live === i)) {
           if (on) li.replaceChildren(words(groupsOf(i), 'cw')); else li.replaceChildren(lines[i].text);
         }
       });
