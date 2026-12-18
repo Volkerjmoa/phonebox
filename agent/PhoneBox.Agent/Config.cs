@@ -278,7 +278,7 @@ public sealed class AgentConfig
         shortcuts = Shortcuts.Select(s =>
         {
             var pic = shortcutIcon?.Invoke(s);
-            return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, iconStyle = s.IconStyle, toggle = s.Toggle || s.Cmd is "builtin:mute" or PhoneDevices.MicCmd, hold = s.LongPress is not null,
+            return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, iconStyle = s.IconStyle, toggle = s.Toggle || PhoneBox.Agent.Shortcuts.HasOwnState(s.Cmd), hold = s.LongPress is not null,
                 // the sub page the key opens, only while this phone has it: otherwise the key is an ordinary one
                 subPage = s.SubPage is not null && PagesFor(deviceId).Any(p => p.Id == s.SubPage && p.Enabled) ? s.SubPage : null, s.SubPageHold,
                 cycle = s.Cmd == "builtin:cycle" && s.Cycle is { Count: > 0 }, iconRev = pic?.Rev, iconUpload = pic?.Upload == true };
@@ -638,8 +638,13 @@ public sealed class DisplayConfig
     /// </summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool PhoneCardEdit { get; set; }
-    /// <summary>default, amoled, midnight, warm, graphite, white, instrument, terminal, neumorphism, depth or system (white in a light system theme, default in a dark one).</summary>
+    /// <summary>default, amoled, midnight, warm, graphite, white, instrument, terminal, neumorphism, depth, umber, slate, paper or system (white in a light system theme, default in a dark one).</summary>
     public string Theme { get; set; } = "default";
+    /// <summary>The panel's typeface (Settings › Display › Font): "system" (the default), "rounded", "serif" or "mono", each a
+    /// stack of fonts the phone already has. An uploaded font (Custom font) still wins for a widget that chooses it.</summary>
+    // a hand-edited number or object reads as "system" instead of stopping the whole file from loading
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string FontStyle { get; set; } = "system";
     /// <summary>Reduce motion and fast widget refreshes on e-ink displays.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool EInk { get; set; }
@@ -2242,7 +2247,8 @@ public sealed partial class ConfigStore(string path)
         if (c.Display.Appearance is { } globalAppearance) globalAppearance.ArtTint = null; // the global level is display.artTint
         c.Display.CustomFontWeights = c.Display.CustomFontWeights?.Normalized();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
-        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "system" ? c.Display.Theme : "default";
+        c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "umber" or "slate" or "paper" or "system" ? c.Display.Theme : "default";
+        c.Display.FontStyle = c.Display.FontStyle is "rounded" or "serif" or "mono" ? c.Display.FontStyle : "system";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
         c.Display.ArtTint = ArtTintJsonConverter.Normalize(c.Display.ArtTint);
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
@@ -2458,6 +2464,8 @@ public sealed partial class ConfigStore(string path)
             // a cycle key runs the next key, not a command of its own: an on / off setting would bypass the cycle
             if (s.Cmd == "builtin:cycle") { s.Toggle = false; s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
         }
+        // these keys read their state from the computer: a state key or an off action left from another command would win
+        foreach (var s in c.Shortcuts.Where(s => PhoneBox.Agent.Shortcuts.HasOwnState(s.Cmd))) { s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
         // a value goes only to a key that starts a program or opens an address, and never to an on / off key
         foreach (var s in c.Shortcuts) s.Value = ShortcutValues.Normalize(s);
         c.Phones = (c.Phones ?? []).Where(p => p is not null && !string.IsNullOrWhiteSpace(p.Id)).GroupBy(p => p.Id).Select(g => g.First()).Take(20).ToList();

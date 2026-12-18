@@ -63,7 +63,7 @@ html[data-theme="instrument"] .dcf-cap,
 html[data-theme="instrument"] .wc-n,
 html[data-theme="instrument"] .session-cell span,
 html[data-theme="instrument"] .nu-when {
-  font-family: var(--ins-font);
+  font-family: var(--w-font, var(--panel-font, var(--ins-font)));
 }
 
 html[data-theme="instrument"] .w-title,
@@ -175,7 +175,7 @@ html[data-theme="instrument"] .key {
   transition: transform .08s cubic-bezier(.2, 0, 0, 1), box-shadow .08s cubic-bezier(.2, 0, 0, 1);
 }
 html[data-theme="instrument"] .key:active { transform: translateY(1px); filter: none; box-shadow: inset 0 -1px 0 var(--k, var(--dim)); }
-html[data-theme="instrument"] .key .k-label { color: var(--text); font-family: var(--ins-font); }
+html[data-theme="instrument"] .key .k-label { color: var(--text); font-family: var(--w-font, var(--panel-font, var(--ins-font))); }
 html[data-theme="instrument"] .key.k-cover { box-shadow: none; }
 
 /* ---------- page change: a quick cut with a small shift, no blur ---------- */

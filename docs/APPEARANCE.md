@@ -172,6 +172,22 @@ glass, sheen and shadows are replaced by a solid card with a plain border.
 
 The screenshots use the web demo's sample data.
 
+## Quiet themes and Font
+
+**Settings › Display › Theme** also has three quiet themes: **Umber** (a warm dark), **Slate** (a blue-grey dark) and
+**Paper** (a soft light). They use flat surfaces, a muted accent (a stock teal accent becomes the theme's own), small
+corners and no glow behind the pages. Each keeps its text at 4.5:1 or more on its surfaces. Paper is drawn with the
+White theme's rules.
+
+**Settings › Display › Font** sets the panel's typeface: **System** (the default), **Rounded**, **Serif** or **Mono**.
+Each is a list of fonts the phone already has, so nothing is downloaded; where a listed font is missing, the next one
+is used. The order is: a widget whose Appearance font is set uses that font; a widget set to **Custom font** uses the
+uploaded file; any other widget uses the Font choice; with System, the panel keeps its usual font. It is saved as
+`display.fontStyle`.
+
+The Terminal and Instrument themes set their own font on some labels, figures and buttons. With System they keep it;
+with Serif, Rounded or Mono the Font choice replaces it there too, and a widget's own Appearance font still wins there too, on its inner labels and figures as well as its buttons.
+
 ## Wallpaper
 
 **Settings › Display › Wallpaper** puts a picture of your own (JPEG, PNG or WEBP, up to 4 MB) behind every page.

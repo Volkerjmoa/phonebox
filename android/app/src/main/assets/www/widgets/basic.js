@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, gpuFan, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, gpuFan, gpuPower, store, t, tick, toast, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -3058,6 +3058,144 @@ W.inbox = {
     const clear = h('button', 'mini-btn', tp('Clear'));
     clear.addEventListener('click', () => { haptic(); D.notes = []; store.set('notes', []); emit('notes'); });
     box.append(h('div', 'w-title', en('Notifications'), clear), list);
+    // the notes whose text is shown in full; kept here, as the list is drawn anew on every change
+    const expanded = new WeakSet();
+    // which notification each row belongs to, so that a list drawn anew can find it again
+    const owner = new WeakMap();
+    // one notification leaves the list and the saved ones are written again, as Clear does
+    const removeNote = (n) => {
+      D.notes = D.notes.filter((x) => x !== n);
+      store.set('notes', D.notes.filter((x) => !x.transient));
+      emit('notes');
+    };
+    const shade = (n) => LEVEL_COLOR[n.level] || 'var(--dim)';
+    // the rows that are sliding out: drawn again at their end position until they are removed, never back in place
+    const leaving = new WeakMap();
+    // the row (with its dismiss button) slides out and is then removed; with reduced motion it is removed at once
+    const leave = (n, wrap, dir) => {
+      if (wrap.dataset.gone) return;
+      wrap.dataset.gone = '1';
+      leaving.set(n, dir);
+      if (scrollBehavior() === 'auto') { removeNote(n); return; }
+      wrap.classList.remove('dragging');
+      wrap.style.transform = `translateX(${dir * 110}%)`;
+      wrap.style.opacity = '0';
+      setTimeout(() => removeNote(n), 200);
+    };
+    // a row expands when the text it shows is cut off: the text under its title, or a title or text on one line
+    // that is ellipsized. Text that fits, and a title-only row with nothing hidden, do not expand.
+    const cutOff = (e) => {
+      const t2 = e.querySelector('.ib-t');
+      if (t2) return t2.scrollHeight > t2.clientHeight + 1;
+      const b = e.querySelector('.ib-h b');
+      return !!b && b.scrollWidth > b.clientWidth + 1;
+    };
+    // a note with no text has nothing to show in full, whatever its title does: only text can expand
+    const canExpand = (e, n) => expanded.has(n) || (!!n.text && cutOff(e));
+    const row = (n) => {
+      const pic = n.icon ? notePic(n.icon) : null;
+      // with a title the text is in a line of its own; without one, the text is the heading
+      const body = n.title && n.text ? h('div', 'ib-t', n.text) : null;
+      const e = h('div', 'ib-i', h('div', 'ib-h', h('b', null, ...(pic ? [pic] : []), n.title || n.text), h('span', null, ago(n.at))), body);
+      e.style.setProperty('--lc', shade(n));
+      if (!body) e.classList.add('ib-only');
+      if (PREVIEW) return e; // the settings preview is not interactive
+      const wrap = h('div', 'ib-wrap', e);
+      wrap.style.setProperty('--lc', shade(n)); // the dismiss button is a sibling of the row, so it needs the colour too
+      owner.set(wrap, n);
+      e.tabIndex = 0;
+      e.setAttribute('role', 'button');
+      const expand = (on) => {
+        if (on) expanded.add(n); else expanded.delete(n);
+        e.classList.toggle('open', on);
+        if (canExpand(e, n)) e.setAttribute('aria-expanded', String(on));
+      };
+      if (leaving.has(n)) {
+        // already on its way out: it stays where it is going, and takes no more touches or keys
+        wrap.dataset.gone = '1';
+        wrap.style.transform = `translateX(${leaving.get(n) * 110}%)`;
+        wrap.style.opacity = '0';
+      }
+      expand(expanded.has(n));
+      // the dismiss button: a real button, shown on hover and focus (and always on a touch screen), outside the row
+      // so that a tap on it neither expands the row nor starts a swipe
+      const x = h('button', 'ib-x', '\u00d7');
+      x.type = 'button';
+      x.setAttribute('aria-label', t('panel.dismiss'));
+      x.title = t('panel.dismiss');
+      x.addEventListener('click', () => { haptic(); leave(n, wrap, -1); });
+      wrap.append(x);
+      // a touch or mouse drag: a sideways one moves the row, anything more up or down is left to the list's scroll
+      // (touch-action on the row is pan-y, so the browser never pans the pager from here)
+      let g = null; // { id, x, y, at, mode: 'wait' | 'drag' | 'scroll', dx }
+      const onWindowEnd = (ev) => end(ev, ev.type === 'pointercancel');
+      const stopWatching = () => {
+        window.removeEventListener('pointerup', onWindowEnd, true);
+        window.removeEventListener('pointercancel', onWindowEnd, true);
+      };
+      e.addEventListener('pointerdown', (ev) => {
+        if (g || wrap.dataset.gone || (ev.pointerType === 'mouse' && ev.button !== 0)) return;
+        g = { id: ev.pointerId, x: ev.clientX, y: ev.clientY, at: Date.now(), mode: 'wait', dx: 0 };
+        // the release may land anywhere on the page, not only on this row: the press is watched from the window
+        window.addEventListener('pointerup', onWindowEnd, true);
+        window.addEventListener('pointercancel', onWindowEnd, true);
+      });
+      e.addEventListener('pointermove', (ev) => {
+        if (!g || ev.pointerId !== g.id || g.mode === 'scroll') return;
+        const dx = ev.clientX - g.x, dy = ev.clientY - g.y;
+        if (g.mode === 'wait') {
+          if (Math.max(Math.abs(dx), Math.abs(dy)) < 12) return;
+          if (Math.abs(dx) < 2 * Math.abs(dy)) { g.mode = 'scroll'; return; }
+          g.mode = 'drag';
+          // a mouse drag keeps the row's events when the pointer leaves it; a touch already has its implicit capture
+          if (ev.pointerType === 'mouse') try { e.setPointerCapture(ev.pointerId); } catch (_) {}
+          window.getSelection?.()?.removeAllRanges?.(); // a mouse drag does not select the text it runs over
+          wrap.classList.add('dragging');
+        }
+        g.dx = dx;
+        wrap.style.transform = `translateX(${dx}px)`;
+        wrap.style.opacity = String(Math.max(0.4, 1 - Math.abs(dx) / (wrap.offsetWidth || 1)));
+      });
+      function end(ev, cancelled) {
+        if (!g || ev.pointerId !== g.id) return;
+        const s = g;
+        g = null;
+        stopWatching();
+        // the list was drawn anew under the press (a notification arrived): this row is gone and its replacement
+        // already shows the stored state, so the release changes nothing
+        if (!e.isConnected) return;
+        if (s.mode === 'wait') { if (!cancelled && canExpand(e, n)) expand(!expanded.has(n)); return; }
+        if (s.mode !== 'drag') return;
+        wrap.classList.remove('dragging');
+        const dx = cancelled ? 0 : s.dx;
+        const quick = Math.abs(dx) >= 40 && Math.abs(dx) >= 0.5 * (Date.now() - s.at);
+        if (!cancelled && (Math.abs(dx) >= (wrap.offsetWidth || 1) * 0.4 || quick)) {
+          haptic();
+          leave(n, wrap, dx < 0 ? -1 : 1);
+        } else {
+          wrap.style.transform = '';   // springs back
+          wrap.style.opacity = '';
+        }
+      }
+      e.addEventListener('pointerup', (ev) => end(ev, false));
+      e.addEventListener('pointercancel', (ev) => end(ev, true));
+      // the capture was taken away (the list scrolled or the widget was redrawn under the finger): the press is over
+      e.addEventListener('lostpointercapture', (ev) => end(ev, true));
+      // a press that is not captured (a wait or a scroll) is forgotten when the pointer leaves; a captured drag goes on
+      e.addEventListener('pointerleave', (ev) => { if (g && g.mode !== 'drag' && ev.pointerId === g.id) { g = null; stopWatching(); } });
+      // keyboard: Enter or Space shows or hides the text, Delete or Backspace removes the row (Tab reaches the button)
+      e.addEventListener('keydown', (ev) => {
+        if (ev.key === 'Enter' || ev.key === ' ') {
+          if (!canExpand(e, n)) return;
+          ev.preventDefault();
+          expand(!expanded.has(n));
+        } else if (ev.key === 'Delete' || ev.key === 'Backspace') {
+          ev.preventDefault();
+          leave(n, wrap, -1);
+        }
+      });
+      return wrap;
+    };
     let shown = '';
     return {
       update(kind) {
@@ -3065,12 +3203,24 @@ W.inbox = {
         if (key === shown && kind === 'tick') return;
         shown = key;
         hideWhenEmpty(!D.notes.length);
-        list.replaceChildren(...(D.notes.length ? D.notes.map((n) => {
-          const pic = n.icon ? notePic(n.icon) : null;
-          const e = h('div', 'ib-i', h('div', 'ib-h', h('b', null, ...(pic ? [pic] : []), n.title || n.text), h('span', null, ago(n.at))), n.title && n.text ? h('div', 'ib-t', n.text) : null);
-          e.style.setProperty('--lc', LEVEL_COLOR[n.level] || 'var(--dim)');
-          return e;
-        }) : [h('div', 'empty', t('w.notifyEmpty'))]));
+        // keyboard focus: where it is now, by notification and by control (the row or its dismiss button)
+        const cur = document.activeElement;
+        const at = cur && list.contains(cur) ? Array.prototype.indexOf.call(list.children, cur.closest('.ib-wrap') || cur) : -1;
+        const note = at >= 0 ? owner.get(list.children[at]) : undefined;
+        const onDismiss = !!cur && cur.classList.contains('ib-x');
+        list.replaceChildren(...(D.notes.length ? D.notes.map(row) : [h('div', 'empty', t('w.notifyEmpty'))]));
+        // now that the rows are laid out, a row says whether it can expand
+        for (const w of list.children) {
+          const n = owner.get(w), e = w.querySelector?.('.ib-i');
+          if (!n || !e) continue;
+          if (canExpand(e, n)) e.setAttribute('aria-expanded', String(expanded.has(n))); else e.removeAttribute('aria-expanded');
+        }
+        if (at < 0) return;
+        // the same notification if it is still listed, else the one that took the removed row's place
+        const same = note && Array.prototype.find.call(list.children, (w) => owner.get(w) === note);
+        const target = same || list.children[Math.min(at, list.children.length - 1)];
+        const el = same && onDismiss ? target.querySelector('.ib-x') : target?.querySelector?.('.ib-i') || target;
+        el?.focus?.({ preventScroll: true });
       },
     };
   },

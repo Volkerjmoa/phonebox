@@ -44,6 +44,8 @@ header {
 header img { width: 28px; height: 28px; }
 header h1 { font-size: var(--fs-lg); margin: 0; font-weight: 650; }
 header .ver { color: var(--muted); font-size: var(--fs-sm); }
+/* the header is sticky at every width, so a jump (a nav link, Live preview, a scrollIntoView) lands its target below it */
+html { scroll-padding-top: var(--hdr-h, 61px); }
 .pill { font-size: var(--fs-sm); padding: var(--sp-1) var(--sp-2); border-radius: var(--r-pill); background: var(--panel-2); border: 1px solid var(--line); display: inline-flex; gap: var(--sp-1); align-items: center; }
 .pill i { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
 .pill.on i { background: var(--ok); box-shadow: 0 0 6px var(--ok); }
@@ -199,7 +201,7 @@ input[type=search] { background: var(--panel-2); border: 1px solid var(--line); 
 .pal-chip { display: inline-flex; gap: 6px; align-items: center; min-height: 28px; padding: 2px var(--sp-2); border-radius: var(--r-pill); border: 1px solid var(--line); background: none; color: var(--text); font: inherit; font-size: var(--fs-sm); cursor: pointer; touch-action: manipulation; }
 .pal-chip:hover:not(:disabled) { background: var(--panel-2); border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }
 .pal-chip:disabled { opacity: .45; cursor: default; }
-.pal-chip[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
+.pal-chip[aria-pressed="true"], .pal-chip[aria-pressed="true"]:hover:not(:disabled) { background: var(--accent); border-color: transparent; color: var(--accent-ink); font-weight: 600; }
 .pal-chip-n { font-variant-numeric: tabular-nums; opacity: .75; }
 .pal-count { min-height: 16px; margin: 0 0 6px; font-size: 12px; color: var(--muted); }
 .pal-meta { display: block; margin-top: 1px; font-size: 11px; font-style: normal; color: var(--muted); }
@@ -501,7 +503,9 @@ dd { margin: 0; word-break: break-all; }
 .dirty-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); }
 .dirty { display: none; align-items: center; gap: 7px; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .is-dirty .dirty { display: inline-flex; animation: pb-in .18s var(--ease) backwards; }
-@media (max-width: 1000px) { .dirty span { display: none; } }
+/* the text stays on narrow windows too: a colour dot alone does not say there are unsaved changes */
+.hdr-field { display: inline-flex; align-items: center; gap: var(--sp-1); font-size: var(--fs-sm); color: var(--muted); min-width: 0; }
+.hdr-sel { padding: 5px 8px; border-radius: 8px; border: 1px solid var(--line); background: var(--panel-2); color: var(--text); font-size: 12.5px; max-width: 160px; min-width: 0; }
 .split { position: relative; display: inline-flex; }
 .split #openPhonePick { padding-inline: 8px; margin-inline-start: -1px; border-start-start-radius: 0; border-end-start-radius: 0; }
 .split:has(#openPhonePick:not([hidden])) #openPhone { border-start-end-radius: 0; border-end-end-radius: 0; }
@@ -690,10 +694,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 @media (max-width: 800px) {
   nav a { flex: none; min-height: 44px; display: flex; align-items: center; white-space: nowrap; }
   header { flex-wrap: wrap; padding: 10px 16px; gap: 10px; }
+  .hdr-field { flex: 1 1 140px; } /* the two pickers share a row; Open on phone, Revert and Save take the next */
+  .hdr-sel { flex: 1; width: 100%; max-width: none; }
   #openPhoneSplit { margin-left: auto; } /* wrapped to a new row, its menu would open past the left edge */
   input, select, textarea { font-size: 16px; } /* below 16px iOS zooms the page on focus */
 }
-@media (max-width: 600px) { header { position: static; } } /* a wrapped sticky header would eat a third of the screen */
+/* on a phone each picker takes a row of its own: two side by side clipped "Follow system" and longer languages */
+@media (max-width: 600px) { .hdr-field, .dirty { flex: 1 1 100%; } header .btn { padding-inline: var(--sp-2); } } /* the unsaved text gets a row when it shows, so Save keeps the buttons' row */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
   .toast { transform: translate(-50%, 0); }
@@ -715,12 +722,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   <span class="pill" id="phone"><i></i><span data-i18n="s.phoneStatus">Phone…</span></span>
   <button class="btn sm upd-top" id="updTop" hidden></button>
   <div class="spacer"></div>
-  <select id="themeSel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px">
-    <option value="auto" data-i18n="lang.auto">Follow system</option>
-    <option value="light" data-i18n="s.colorScheme.light">Light</option>
-    <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
-  </select>
-  <select id="langSel" data-i18n-title="lang.label" title="Language" aria-label="Language" style="padding:5px 8px;border-radius:8px;border:1px solid var(--line);background:var(--panel-2);color:var(--text);font-size:12.5px;max-width:160px"></select>
+  <label class="hdr-field"><span data-i18n="s.display.theme">Theme</span>
+    <select id="themeSel" class="hdr-sel" data-i18n-title="s.display.theme" data-i18n-aria="s.display.theme" title="Theme" aria-label="Theme">
+      <option value="auto" data-i18n="lang.auto">Follow system</option>
+      <option value="light" data-i18n="s.colorScheme.light">Light</option>
+      <option value="dark" data-i18n="s.colorScheme.dark">Dark</option>
+    </select></label>
+  <label class="hdr-field"><span data-i18n="lang.label">Language</span>
+    <select id="langSel" class="hdr-sel" data-i18n-title="lang.label" data-i18n-aria="lang.label" title="Language" aria-label="Language"></select></label>
   <span class="dirty" role="status" data-i18n-title="s.unsavedChanges" title="Unsaved changes"><i class="dirty-dot"></i><span data-i18n="s.unsavedChanges">Unsaved changes</span></span>
   <button class="btn primary" id="restartBtn" hidden title="Wi-Fi settings change after a restart" data-i18n="s.restartApply" data-i18n-title="s.restartApplyTitle">Restart to apply</button>
   <span class="split" id="openPhoneSplit">
@@ -1183,7 +1192,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" style="margin:0"><label data-i18n="lang.label">Language</label>
             <select data-bind="display.language" id="displayLangSel"></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.theme">Theme</label>
-            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="system" data-i18n="lang.auto">Follow system</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option><option value="neumorphism" data-i18n="s.display.theme.neumorphism">Neumorphism</option><option value="depth" data-i18n="s.display.theme.depth">Depth</option></select></div>
+            <select data-bind="display.theme"><option value="default" data-i18n="s.display.theme.default">Default</option><option value="system" data-i18n="lang.auto">Follow system</option><option value="amoled" data-i18n="s.display.theme.amoled">AMOLED black</option><option value="midnight" data-i18n="s.display.theme.midnight">Midnight blue</option><option value="warm" data-i18n="s.display.theme.warm">Warm</option><option value="graphite" data-i18n="s.display.theme.graphite">Graphite</option><option value="white" data-i18n="s.display.theme.white">White</option><option value="instrument" data-i18n="s.display.theme.instrument">Instrument</option><option value="terminal" data-i18n="s.display.theme.terminal">Terminal</option><option value="neumorphism" data-i18n="s.display.theme.neumorphism">Neumorphism</option><option value="depth" data-i18n="s.display.theme.depth">Depth</option><option value="umber" data-i18n="s.display.theme.umber">Umber</option><option value="slate" data-i18n="s.display.theme.slate">Slate</option><option value="paper" data-i18n="s.display.theme.paper">Paper</option></select></div>
+          <div class="field" style="margin:0"><label data-i18n="s.display.font">Font</label>
+            <select data-bind="display.fontStyle"><option value="system" data-i18n="s.display.font.system">System</option><option value="rounded" data-i18n="s.display.font.rounded">Rounded</option><option value="serif" data-i18n="s.display.font.serif">Serif</option><option value="mono" data-i18n="s.display.font.mono">Mono</option></select></div>
           <div class="field" style="margin:0"><label data-i18n="s.display.accent">Accent colour</label><input type="color" data-bind="display.accent" style="width:56px;height:36px;padding:2px"></div>
           <div class="field" style="margin:0"><label for="displayArtTint" data-i18n="s.display.artTint">Tint the background with the album art</label>
             <select id="displayArtTint" data-bind="display.artTint" data-type="artTint"><option value="off" data-i18n="s.artTint.off">Off</option><option value="subtle" data-i18n="s.artTint.subtle">Subtle</option><option value="vivid" data-i18n="s.artTint.vivid">Vivid</option><option value="immersive" data-i18n="s.artTint.immersive">Immersive</option></select></div>
@@ -1751,7 +1762,7 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="updates.auto"><span></span></label> <span data-i18n="s.updates.auto">Install new releases automatically</span></div>
         <p class="hint" style="margin:0 0 12px"><span data-i18n="s.upd.checksBefore">Checks</span> <span id="updRepo"></span> <span data-i18n="s.upd.checksAfter">on GitHub every 6 hours. The phone app is installed over USB without a prompt on the phone; the agent replaces its own files and restarts.</span></p>
         <dl id="updInfo"></dl>
-        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updState"></span></div>
+        <div class="row" style="margin-top:12px"><button class="btn" id="updCheck" data-i18n="s.updates.check">Check now</button><button class="btn" id="updChangelog" data-i18n="s.updates.changelog">See changelog</button><button class="btn primary" id="updApply" hidden data-i18n="s.updates.apply">Update now</button><span class="hint" id="updManaged" hidden></span><span class="hint" id="updState"></span></div>
       </div>
     </section>
 
@@ -1839,6 +1850,7 @@ codex</pre>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
 <script src="../panel/locale-zz-agenda.js"></script>
@@ -1874,6 +1886,7 @@ codex</pre>
 <script src="../panel/locale-zz-phone-oled.js"></script>
 <script src="../panel/locale-zz-screen-camera.js"></script>
 <script src="../panel/locale-zz-customfont.js"></script>
+<script src="../panel/locale-zz-quiet-themes.js"></script>
 <script src="../panel/locale-zz-tab-camera.js"></script>
 <script src="../panel/locale-zz-phone-access.js"></script>
 <script src="../panel/locale-zz-lan-extra-hosts.js"></script>
@@ -1908,6 +1921,8 @@ codex</pre>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
+<script src="../panel/locale-zz-screens-key.js"></script>
+<script src="../panel/locale-zz-packaged.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2140,6 +2155,8 @@ const PRESETS_MACOS = [
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
 ];
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
+// keys that read their on / off state from the computer (Shortcuts.HasOwnState)
+const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -2151,6 +2168,7 @@ const PRESETS = [
   ['taskmgr.exe', 'Task Manager'],
   ['builtin:mute', 'Built-in: toggle mute'],
   ['builtin:monitor-off', 'Built-in: turn monitors off'],
+  ['builtin:screens', 'Built-in: screens off / on (one key, each monitor)'],
   ['builtin:lock', 'Built-in: lock the PC'],
   ['builtin:wake', 'Built-in: wake a computer (Wake-on-LAN; args: MAC)'],
   ['builtin:phone-mic', 'Built-in: phone mic mute / unmute (args: mute or unmute to set it)'],
@@ -2506,7 +2524,8 @@ function uprightSpot(page, ww, hh, minW, minH, at = (o) => gridLib.uprightPlace(
   const cols = EDITOR_SCREENS.upright.cols, rows = EDITOR_SCREENS.upright.rows, size = gridLib.portraitSize({ w: ww, h: hh }, cols);
   return freeSpot(page, size.w, size.h, minW, minH, cols, rows, at);
 }
-/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself. */
+/** Add to landscape, then to a custom upright layout if it has room. Automatic upright packs it itself.
+ *  Editing a custom upright layout, a widget that fits there but not in landscape goes in upright only (#1939). */
 function newWidgetSpot(page, ww, hh, minW, minH) {
   let spot;
   if (!uprightOn()) spot = freeSpot(page, ww, hh, minW, minH);
@@ -2516,11 +2535,14 @@ function newWidgetSpot(page, ww, hh, minW, minH) {
     spot = freeSpot(page, ww, hh, minW, minH, cols, catalog.rows || 6, landscape)
       || (tabletRowsOn() ? freeSpot(page, ww, hh, minW, minH, cols, catalog.maxRows || 18, landscape) : null);
   }
-  if (spot && ownUpright(page)) {
-    const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (!ownUpright(page)) return spot;
+  const upright = uprightSpot(page, ww, hh, minW, minH);
+  if (spot) {
     if (upright) spot.upright = upright;
+    return spot;
   }
-  return spot;
+  // Left off landscape; the landscape editor lists it to place once there is room.
+  return uprightOn() && upright ? { x: 0, y: 0, w: ww, h: hh, landscapeHidden: true, upright } : null;
 }
 
 // Widgets that arrive through Apply JSON or an imported page file can lack a grid position. Without one a drag
@@ -3337,6 +3359,7 @@ function addWidget(d, cell = null) {
   } else spot = newWidgetSpot(p, d.w, d.h, d.minW, d.minH);
   if (!spot) { toast(t('s.js.noFreeSpace'), true); return; }
   p.widgets.push({ id: '', type: d.type, ...spot, options: defaultOptions(d.type) });
+  if (spot.landscapeHidden) toast(t('s.js.addedUprightOnly'));
   tidyUpright(p);
   selWidget = p.widgets.length - 1;
   rememberWidget(d.type);
@@ -3389,7 +3412,7 @@ function renderInspector() {
           if (!spot) { toast(t('s.js.noFreeSpaceCopy'), true); return; }
           const copy = { ...JSON.parse(JSON.stringify(w)), id: '', ...spot };
           if (!spot.upright) delete copy.upright;
-          delete copy.landscapeHidden;
+          if (!spot.landscapeHidden) delete copy.landscapeHidden;
           p.widgets.push(copy); tidyUpright(p); selWidget = p.widgets.length - 1; changed(); renderCanvas(); renderInspector(); renderPalette();
         } }, t('s.js.dup')),
         h('button', { class: 'btn sm danger', onclick: () => {
@@ -7247,8 +7270,22 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => upd('cmd', e.target.value, false) });
-  const preset = h('select', { onchange: (e) => { if (e.target.value) { cmdIn.value = e.target.value; upd('cmd', e.target.value, false); cmdIn.focus(); } e.target.value = ''; } },
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
+  const setCmd = (cmd) => {
+    if (OWN_STATE_CMDS.includes(cmd.trim())) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
+    upd('cmd', cmd, false);
+  };
+  const cmdIn = h('input', { type: 'text', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
+  const preset = h('select', { onchange: (e) => {
+    const cmd = e.target.value;
+    e.target.value = '';
+    if (!cmd) return;
+    setCmd(cmd);
+    // the on / off fields change with an own-state command
+    if (OWN_STATE_CMDS.includes(cmd)) { renderEditor(); return; }
+    cmdIn.value = cmd;
+    cmdIn.focus();
+  } },
     ...presets().map(([v, l]) => h('option', { value: v }, tl(l))));
 
   ed.append(
@@ -7413,8 +7450,10 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
   const isMute = s.cmd === 'builtin:mute';
+  // these keys read their state from the computer, so they are always on / off keys
+  const ownState = OWN_STATE_CMDS.includes((s.cmd || '').trim());
   if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isMute, disabled: isMute, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+    h('input', { type: 'checkbox', checked: !!s.toggle || ownState, disabled: ownState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
     isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
@@ -7431,7 +7470,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     fill();
     fields.push(box);
   }
-  if (s.toggle && !isMute) {
+  if (s.toggle && !ownState) {
     fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
       tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
     if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
@@ -8663,13 +8702,17 @@ function renderUpdate(u) {
   $('updRepo').textContent = cfg.updates?.repo || 'ersinkoc/phonebox';
   const line = (k, v) => [h('dt', {}, k), h('dd', {}, v)];
   $('updInfo').replaceChildren(
-    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
+    ...line(t('s.adv.agent'), s.agentVersion + (s.agentUpdate ? ` → ${s.latest}` : ' ' + t('s.adv.upToDate')) + (u.installed || u.managedBy ? '' : ' · ' + t('s.adv.notInstalledCopy'))),
     ...line(t('s.adv.phoneApp'), s.appVersion ? s.appVersion + (s.appUpdate ? ` → ${s.latest} ` + t('s.adv.needsUsb') : ' ' + t('s.adv.upToDate')) : t('s.adv.notSeenYet')),
     ...line(t('s.adv.latestRelease'), s.latest ? s.latest : '—'),
     ...line(t('s.adv.lastCheck'), s.lastCheck ? new Date(s.lastCheck).toLocaleString() : t('s.adv.notYet')));
   // a copy outside the installed folder never updates itself (the line above says so): no button that does nothing (#497)
   const agentUpdate = s.agentUpdate && u.installed;
   $('updApply').hidden = !(agentUpdate || s.appUpdate);
+  // a package manager updates a packaged agent (#1934): say so where the button would be
+  const managedUpdate = !!(s.agentUpdate && u.managedBy);
+  $('updManaged').hidden = !managedUpdate;
+  $('updManaged').textContent = managedUpdate ? t('s.upd.packaged', { v: s.latest }) : '';
   // the same update, in the header: it is the one thing on this page that changes the agent itself
   const top = $('updTop'), busy = !!s.state && s.state !== 'idle' && s.state !== 'checking';
   top.hidden = !(agentUpdate || s.appUpdate);
@@ -9970,6 +10013,20 @@ function filterIndex(query) {
 }
 
 function bindIndex() {
+  // a link to a section is handled here: the browser's own jump runs before the section is shown and can stop short under
+  // the header. The hash is still set, so Back and Forward keep working through hashchange.
+  $('nav')?.addEventListener('click', (e) => {
+    const a = e.target.closest?.('a[href^="#"]');
+    if (!a || a.getAttribute('href') === location.hash) return;
+    // a modified or non-primary click (open in a new tab or window, download) keeps the browser's own behaviour
+    if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey
+      || a.hasAttribute('target') || a.hasAttribute('download')) return;
+    const target = document.getElementById(a.getAttribute('href').slice(1));
+    if (target?.tagName !== 'SECTION') return;
+    e.preventDefault();
+    history.pushState(null, '', location.pathname + location.search + a.getAttribute('href'));
+    route();
+  });
   const input = $('idxFilter');
   if (input) {
     input.addEventListener('input', () => filterIndex(input.value));
@@ -9995,6 +10052,15 @@ function route({ keepView = false } = {}) {
   if (id === 'pages') fillSubKeys();
   if (focused && !keepView) window.scrollTo(0, 0);
   fitLeads();
+  // a section link from the index lands below the header (see the click handler in bindIndex)
+  const sectionLink = !focused && !keepView && !askedGuide && location.hash.length > 1 && r.legacy;
+  if (sectionLink && document.getElementById(id)?.tagName === 'SECTION') {
+    // the layout position, not the box on screen: a section fades in with a short transform (pb-in) that would shift the box
+    const el = document.getElementById(id);
+    let top = 0;
+    for (let n = el; n; n = n.offsetParent) top += n.offsetTop;
+    window.scrollTo(0, Math.max(0, top - $('hdr').getBoundingClientRect().bottom));
+  }
   if (askedGuide && !$('setupGuide').hidden) $('setupGuide').scrollIntoView({ block: 'nearest' });
 }
 window.addEventListener('hashchange', () => route());

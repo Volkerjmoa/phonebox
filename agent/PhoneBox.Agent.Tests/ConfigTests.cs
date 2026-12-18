@@ -1700,10 +1700,26 @@ public class DisplayThemeConfigTests
     [InlineData("""{"display":{"theme":"terminal"}}""", "terminal")]
     [InlineData("""{"display":{"theme":"neumorphism"}}""", "neumorphism")]
     [InlineData("""{"display":{"theme":"depth"}}""", "depth")]
+    [InlineData("""{"display":{"theme":"umber"}}""", "umber")]
+    [InlineData("""{"display":{"theme":"slate"}}""", "slate")]
+    [InlineData("""{"display":{"theme":"paper"}}""", "paper")]
     [InlineData("""{"display":{"theme":"system"}}""", "system")]
     [InlineData("""{"display":{"theme":"unknown"}}""", "default")]
     public void NormalizesThemeOnSave(string input, string expected) =>
         Assert.Equal(expected, SavedDisplay(input).Theme);
+
+    [Theory]
+    [InlineData("""{"display":{"fontStyle":"rounded"}}""", "rounded")]
+    [InlineData("""{"display":{"fontStyle":"serif"}}""", "serif")]
+    [InlineData("""{"display":{"fontStyle":"mono"}}""", "mono")]
+    [InlineData("""{"display":{"fontStyle":"system"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":"Comic Sans"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":"sans-serif-rounded"}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":null}}""", "system")]
+    [InlineData("""{"display":{"fontStyle":2}}""", "system")]
+    [InlineData("{}", "system")]
+    public void NormalizesFontStyleOnSave(string input, string expected) =>
+        Assert.Equal(expected, SavedDisplay(input).FontStyle);
 
     [Theory]
     [InlineData("""{"display":{"eInk":true}}""", true)]
