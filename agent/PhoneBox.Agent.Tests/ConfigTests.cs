@@ -483,6 +483,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DisplayTapSoundIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.TapSound);
+        Assert.True(Load("""{ "display": { "tapSound": true } }""").Display.TapSound);
+        Assert.False(Load("""{ "display": { "tapSound": "true" } }""").Display.TapSound);
+    }
+
+    [Fact]
     public void DisplayApprovalSoundIsOffUntilTurnedOn()
     {
         Assert.False(Load("{}").Display.ApprovalSound);

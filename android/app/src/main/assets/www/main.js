@@ -117,7 +117,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -247,7 +247,7 @@ export async function api(path, method = 'GET', timeout = 2500) {
   } finally { clearTimeout(timer); }
 }
 
-export const haptic = () => { try { bridge && bridge.haptic(); } catch (_) {} };
+export const haptic = () => { try { bridge && bridge.haptic(); } catch (_) {} tapClick(); };
 export function buzz(pattern, strength = 0) {
   if (!bridge || nightOn || cfg.display?.vibrate === false) return;
   try {
@@ -272,23 +272,34 @@ const CHIME_RESUME_LEAD = 0.4;
  * schedule(ctx, lead) schedules the sound to start lead seconds after the context's clock and returns how long it
  * lasts, in seconds.
  */
-export const playSound = (schedule) => {
+export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) => {
   try {
     if (nightOn) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
     if (!Ctx) return;
     if (!chimeCtx) chimeCtx = new Ctx();
     const ctx = chimeCtx;
+    const sleepAfter = (sec) => {
+      clearTimeout(chimeIdle);
+      chimeIdle = setTimeout(() => {
+        try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
+      }, sec * 1000);
+    };
     const play = (lead) => {
       try {
         const length = +schedule(ctx, lead) || 0;
-        clearTimeout(chimeIdle);
-        chimeIdle = setTimeout(() => {
-          try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-        }, (lead + length + 1) * 1000);
+        sleepAfter(lead + length + awakeSec);
       } catch (_) {}
     };
     if (ctx.state !== 'suspended') { play(0.02); return; }
+    // A sound that is only right at once (a tap's click) is not played late: it wakes the output for the next one.
+    if (onlyIfAwake) {
+      clearTimeout(chimeIdle);
+      const r = ctx.resume();
+      const awake = () => sleepAfter(awakeSec);
+      if (r && r.then) r.then(awake, () => {}); else awake();
+      return;
+    }
     // Suspended after the last sound, or made without a tap in a desktop browser (the phone's WebView allows
     // playback). The sound is scheduled only once it runs again, and later than usual. A resume
     // that takes seconds (a browser waiting for a tap) drops the sound; it would play long after its moment.
@@ -318,6 +329,31 @@ export const chime = (volume, tone = false) => {
 };
 /** The tone chosen in Settings › Display for a sound ('finish', 'approval' or 'notify'), or the one it always had (#1210). */
 export const soundTone = (sound) => PhoneBoxTones.pick(cfg.display?.[sound + 'Tone'], sound);
+
+// A short click on every tap that gives haptic feedback, when Settings › Display › Tap sound is on. It rings at a
+// third of the chimes' level, so a panel used all day isn't loud. A sleeping output takes 0.3 to 0.4 s to wake on a
+// slow phone (CHIME_RESUME_LEAD), far too late for a click: the first tap after a quiet spell only wakes it, and it
+// then stays awake for TAP_AWAKE_SEC so the taps that follow click on time.
+const TAP_AWAKE_SEC = 20;
+function tapClick() {
+  if (cfg.display?.tapSound !== true) return;
+  const peak = Math.min(100, Math.max(10, +cfg.display.finishSoundVolume || 70)) / 100 * 0.4 / 3;
+  playSound((ctx, lead) => {
+    const t = ctx.currentTime + lead;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(1800, t);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(peak, t + 0.002);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.03);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t);
+    osc.stop(t + 0.035);
+    return 0.035;
+  }, { awakeSec: TAP_AWAKE_SEC, onlyIfAwake: true });
+}
 
 const customSounds = new Map();
 const playBuffer = (buf, volume) => {
