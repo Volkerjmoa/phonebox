@@ -169,7 +169,7 @@ internal sealed class LinuxSilenceSink : IDisposable
     private int _disposeStarted;
 
     /// <summary>Identity and prior routing of a PipeWire playback stream moved during a silence lease.</summary>
-    internal sealed record TrackedStream(int NodeId, long? Serial, string? NodeName, string? PreviousTarget, string? PreviousTargetType);
+    internal sealed record TrackedStream(int NodeId, long? Serial, string? NodeName, string? PreviousTarget, string? PreviousTargetType, long? SilenceTargetSerial = null);
 
     internal sealed record RecoveryState(
         int Pid,
@@ -197,7 +197,7 @@ internal sealed class LinuxSilenceSink : IDisposable
     /// Ref-counted lease on the silent virtual sink. Reuses the active sink when a second phone starts listening
     /// concurrently; tears down and restores the computer's speakers only when the last lease ends.
     /// </summary>
-    public async Task<IAsyncDisposable> AcquireAsync(CancellationToken ct)
+    public async Task<IAsyncDisposable> AcquireAsync(CancellationToken ct, Action? onLastRelease = null)
     {
         if (!Supported)
             throw new ListenDeviceUnavailableException(new InvalidOperationException("Silencing speakers requires PipeWire (pw-cat, wpctl, pw-dump) on Linux."));
@@ -210,7 +210,7 @@ internal sealed class LinuxSilenceSink : IDisposable
             if (_refCount > 0)
             {
                 _refCount++;
-                return new Lease(this);
+                return new Lease(this, onLastRelease);
             }
 
             // If a prior release or startup recovery failed to restore, retry before starting a new lease so recovery
@@ -227,9 +227,13 @@ internal sealed class LinuxSilenceSink : IDisposable
                 ClearInMemoryState();
             }
 
+            var hasPwMetadata = _sys.Has("pw-metadata");
+            if (!hasPwMetadata && !_sys.Has("pactl"))
+                throw new ListenDeviceUnavailableException(clientMessage: "Silencing speakers requires pw-metadata or pactl to move active playback streams.");
+
             var (origId, origName) = await ReadDefaultSinkAsync(ct);
             if ((origId is null && string.IsNullOrEmpty(origName))
-                || (!_sys.Has("pw-metadata") && _sys.Has("pactl") && string.IsNullOrEmpty(origName)))
+                || (!hasPwMetadata && string.IsNullOrEmpty(origName)))
                 throw new ListenDeviceUnavailableException(new InvalidOperationException("Cannot identify the current default PipeWire sink."));
 
             var started = _sys.StartVirtualSink(SinkNodeName, SinkDescription)
@@ -262,37 +266,39 @@ internal sealed class LinuxSilenceSink : IDisposable
 
                 // Move only streams that were on the old default sink, preserving per-app routes to other outputs.
                 // Prefer native PipeWire (pw-dump + pw-metadata); fall back to pactl when pw-metadata is absent.
-                if (_sys.Has("pw-metadata"))
+                if (hasPwMetadata)
                 {
                     usedPwMetadata = true;
                     var dump = await _sys.RunAsync("pw-dump", ct)
                         ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to inspect PipeWire graph."));
                     var origNodeId = origId ?? (!string.IsNullOrEmpty(origName) ? ParseAudioSinkNode(dump, origName)?.Id : null);
-                    var candidates = origNodeId is { } oid ? FilterPipeWireStreamsOnSink(dump, oid) : [];
-                    if (candidates.Count > 0)
+                    if (origNodeId is { } oid)
                     {
-                        // Persist candidate stream identities and prior target.object before moving so SIGKILL or
-                        // cancellation mid-loop still recovers them safely without touching reused node IDs.
-                        movedStreams.AddRange(candidates);
-                        moved.AddRange(candidates.Select(c => c.NodeId));
-                        SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, UsedPwMetadata: true, MovedStreams: movedStreams));
-                    }
-                    foreach (var stream in candidates)
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        await _sys.RunAsync("pw-metadata", ct, stream.NodeId.ToString(), "target.object", virtualSerial.ToString());
-                    }
-                    if (candidates.Count > 0 && origNodeId is { } checkOrigId)
-                    {
-                        // Always verify in a fresh graph that candidate streams left the speakers (WirePlumber may
-                        // relink asynchronously or refuse moving when linking.allow-moving-streams is disabled).
-                        if (!await WaitForPipeWireStreamsOffSinkAsync(checkOrigId, candidates, ct))
+                        foreach (var stream in FilterPipeWireStreamsOnSink(dump, oid))
+                        {
+                            ct.ThrowIfCancellationRequested();
+                            var liveDump = await _sys.RunAsync("pw-dump", ct)
+                                ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to recheck the PipeWire playback stream."));
+                            var live = FilterPipeWireStreamsOnSink(liveDump, oid)
+                                .FirstOrDefault(candidate => candidate.NodeId == stream.NodeId
+                                    && MatchesStreamIdentity(stream, (candidate.Serial, candidate.NodeName)));
+                            if (live is null) continue;
+
+                            // Save the current route before each write so interrupted acquisition can restore it.
+                            movedStreams.Add(live with { SilenceTargetSerial = virtualSerial });
+                            moved.Add(live.NodeId);
+                            SaveRecoveryOrThrow(new RecoveryState(pid, startTime, origId, origName, moved, UsedPwMetadata: true, MovedStreams: movedStreams));
+                            await _sys.RunAsync("pw-metadata", ct, live.NodeId.ToString(), "target.object", virtualSerial.ToString());
+                        }
+
+                        // WirePlumber may relink asynchronously or refuse to move a stream.
+                        if (!await WaitForPipeWireStreamsOffSinkAsync(oid, ct))
                             throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to move active playback stream off the computer speakers."));
                     }
                     if (!await WaitForWpctlDefaultAsync(SinkNodeName, ct))
                         throw new ListenDeviceUnavailableException(new InvalidOperationException("PipeWire default sink did not switch to the virtual sink."));
                 }
-                else if (!string.IsNullOrEmpty(origName) && _sys.Has("pactl"))
+                else
                 {
                     var sinksShort = await _sys.RunAsync("pactl", ct, "list", "short", "sinks")
                         ?? throw new ListenDeviceUnavailableException(new InvalidOperationException("Failed to list PipeWire sinks."));
@@ -330,12 +336,12 @@ internal sealed class LinuxSilenceSink : IDisposable
                 _refCount = 1;
                 _log.LogInformation("listen silence sink active (node {SinkId}, previous {PrevId}/{PrevName}, moved {Count} stream(s), backend {Backend})",
                     virtualId, origId, origName, usedPwMetadata ? movedStreams.Count : moved.Count, usedPwMetadata ? "pw-metadata" : "pactl");
-                return new Lease(this);
+                return new Lease(this, onLastRelease);
             }
             catch
             {
                 var restored = await RestoreAndCleanupLockedAsync(pid, startTime, origId, origName, moved, movedStreams, usedPwMetadata,
-                    restoreDefault: defaultChanged, deleteRecovery: recoveryWritten, cleanUnmovedTargets: true);
+                    restoreDefault: defaultChanged, deleteRecovery: recoveryWritten);
                 if (!restored && defaultChanged)
                     SetPendingRestoreState(pid, startTime, origId, origName, moved, movedStreams, usedPwMetadata);
                 throw;
@@ -347,7 +353,7 @@ internal sealed class LinuxSilenceSink : IDisposable
         }
     }
 
-    private async Task ReleaseAsync()
+    private async Task ReleaseAsync(Action? onLastRelease)
     {
         if (Volatile.Read(ref _disposeStarted) != 0) return;
         try { await _gate.WaitAsync(CancellationToken.None); }
@@ -358,6 +364,7 @@ internal sealed class LinuxSilenceSink : IDisposable
             if (--_refCount > 0) return;
             var restored = await RestoreAndCleanupLockedAsync(_sinkPid, _sinkStartTime, _previousSinkId, _previousSinkName, _movedInputs, _movedStreams, _usedPwMetadata, restoreDefault: true);
             if (restored) ClearInMemoryState();
+            onLastRelease?.Invoke();
         }
         finally
         {
@@ -471,8 +478,7 @@ internal sealed class LinuxSilenceSink : IDisposable
         List<TrackedStream> movedStreams,
         bool usedPwMetadata,
         bool restoreDefault = true,
-        bool deleteRecovery = true,
-        bool cleanUnmovedTargets = false)
+        bool deleteRecovery = true)
     {
         var defaultOk = !restoreDefault || await RestoreDefaultSinkLockedAsync(prevId, prevName);
 
@@ -500,28 +506,18 @@ internal sealed class LinuxSilenceSink : IDisposable
                 }
                 else
                 {
-                    var virtualNode = ParseAudioSinkNode(dump, SinkNodeName);
-                    var virtualNodeId = virtualNode?.Id;
-                    var virtualSerialStr = virtualNode is { } vn ? vn.Serial.ToString() : null;
+                    var liveVirtualSerial = ParseAudioSinkNode(dump, SinkNodeName)?.Serial;
                     var liveStreams = ParsePipeWireStreams(dump);
-                    var linksByStream = ParsePipeWireStreamLinks(dump);
-                    var liveTargets = cleanUnmovedTargets ? ParsePipeWireStreamTargets(dump) : null;
+                    var liveTargets = ParsePipeWireStreamTargets(dump);
                     foreach (var stream in movedStreams)
                     {
                         if (!liveStreams.TryGetValue(stream.NodeId, out var live) || !MatchesStreamIdentity(stream, live))
                             continue; // ended or node ID was reused by a different stream
 
-                        var linkedSinks = linksByStream.GetValueOrDefault(stream.NodeId);
-                        var shouldRestore = virtualNodeId is { } vid
-                            ? linkedSinks is not null && linkedSinks.Contains(vid)
-                            : linkedSinks is null || linkedSinks.Count == 0;
-                        if (!shouldRestore && cleanUnmovedTargets && virtualSerialStr is not null
-                            && liveTargets!.TryGetValue(stream.NodeId, out var curTarget)
-                            && string.Equals(curTarget.Value, virtualSerialStr, StringComparison.Ordinal))
-                        {
-                            shouldRestore = true;
-                        }
-                        if (!shouldRestore) continue;
+                        var silenceSerial = stream.SilenceTargetSerial ?? liveVirtualSerial;
+                        if (silenceSerial is null || !liveTargets.TryGetValue(stream.NodeId, out var currentTarget)
+                            || !string.Equals(currentTarget.Value, silenceSerial.Value.ToString(), StringComparison.Ordinal))
+                            continue;
 
                         string? res;
                         if (!string.IsNullOrEmpty(stream.PreviousTarget))
@@ -602,25 +598,13 @@ internal sealed class LinuxSilenceSink : IDisposable
         return false;
     }
 
-    private async Task<bool> WaitForPipeWireStreamsOffSinkAsync(int origSinkNodeId, IReadOnlyList<TrackedStream> candidates, CancellationToken ct)
+    private async Task<bool> WaitForPipeWireStreamsOffSinkAsync(int origSinkNodeId, CancellationToken ct)
     {
         for (var i = 0; i < 15 && !ct.IsCancellationRequested; i++)
         {
             var dump = await _sys.RunAsync("pw-dump", ct);
-            if (dump is not null)
-            {
-                var stillOnOrig = FilterPipeWireStreamsOnSink(dump, origSinkNodeId);
-                var anyStillOnOrig = false;
-                foreach (var c in candidates)
-                {
-                    if (stillOnOrig.Any(live => live.NodeId == c.NodeId && MatchesStreamIdentity(c, (live.Serial, live.NodeName))))
-                    {
-                        anyStillOnOrig = true;
-                        break;
-                    }
-                }
-                if (!anyStillOnOrig) return true;
-            }
+            if (dump is not null && FilterPipeWireStreamsOnSink(dump, origSinkNodeId).Count == 0)
+                return true;
             await Task.Delay(_pollDelayMs, ct);
         }
         return false;
@@ -1010,10 +994,10 @@ internal sealed class LinuxSilenceSink : IDisposable
         }
     }
 
-    private sealed class Lease(LinuxSilenceSink owner) : IAsyncDisposable
+    private sealed class Lease(LinuxSilenceSink owner, Action? onLastRelease) : IAsyncDisposable
     {
         private int _released;
         public ValueTask DisposeAsync() =>
-            Interlocked.Exchange(ref _released, 1) == 0 ? new ValueTask(owner.ReleaseAsync()) : ValueTask.CompletedTask;
+            Interlocked.Exchange(ref _released, 1) == 0 ? new ValueTask(owner.ReleaseAsync(onLastRelease)) : ValueTask.CompletedTask;
     }
 }

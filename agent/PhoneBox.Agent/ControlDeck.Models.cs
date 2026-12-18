@@ -155,5 +155,8 @@ internal static class ListenStartup
 }
 
 /// <summary>The output chosen for Listen to PC audio is not there (unplugged, disabled, or not an output).</summary>
-public sealed class ListenDeviceUnavailableException(Exception? inner = null)
-    : Exception("The output chosen for Listen to PC audio is not available", inner);
+public sealed class ListenDeviceUnavailableException(Exception? inner = null, string? clientMessage = null)
+    : Exception(clientMessage ?? "The output chosen for Listen to PC audio is not available", inner)
+{
+    public string? ClientMessage { get; } = clientMessage;
+}

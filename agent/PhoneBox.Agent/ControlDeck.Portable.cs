@@ -208,9 +208,19 @@ internal sealed class PortableDeckNative(
     public IReadOnlyList<DeckItem> MidiPorts() => [];
     public void Midi(int port, string message, int value) => throw new NotSupportedException("Native MIDI requires Windows");
 
-    private (long At, string? Sink)? _pwDefaultCache;
+    private (long At, PipeWireTarget Target)? _pwDefaultCache;
+    private int _pwDefaultGeneration;
 
-    public void InvalidateListenTarget() { lock (_gate) _pwDefaultCache = null; }
+    private readonly record struct PipeWireTarget(string? Sink, bool ConnectionFailed = false);
+
+    public void InvalidateListenTarget()
+    {
+        lock (_gate)
+        {
+            _pwDefaultCache = null;
+            _pwDefaultGeneration++;
+        }
+    }
 
     public string? ListenUnavailableReason() => ListenUnavailableReasonAsync(CancellationToken.None).GetAwaiter().GetResult();
 
@@ -224,10 +234,12 @@ internal sealed class PortableDeckNative(
         if (!hasPwTools && !hasPulseTools)
             return "Listen to PC audio on Linux requires PipeWire (pw-cat and wpctl) or pulseaudio-utils (pactl and parec).";
 
-        if (hasPwTools && await TryPipeWireTargetAsync(ct) is not null)
-            return null;
+        var target = hasPwTools ? await ProbePipeWireTargetAsync(ct) : default;
+        if (target.Sink is not null) return null;
         if (hasPulseTools && pulse!.DefaultMonitor() is not null)
             return null;
+        if (target.ConnectionFailed)
+            return "Listen to PC audio could not connect to PipeWire. Make sure PipeWire is running.";
 
         return "Listen to PC audio on Linux could not find the default PipeWire output monitor.";
     }
@@ -242,8 +254,9 @@ internal sealed class PortableDeckNative(
     /// </summary>
     public async IAsyncEnumerable<DeckAudioPacket> Listen([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
     {
-        if (HasPipeWireTools() && await TryPipeWireTargetAsync(ct) is { } pwSink)
+        if (HasPipeWireTools() && (await ProbePipeWireTargetAsync(ct)).Sink is { } pwSink)
         {
+            ct.ThrowIfCancellationRequested();
             if (startPipeWireCapture(PipeWireListenArgs(pwSink)) is { } pwCapture)
             {
                 var sawBytes = false;
@@ -254,10 +267,15 @@ internal sealed class PortableDeckNative(
             // pw-cat failed to start or exited immediately with no data (e.g. older PipeWire without --raw or
             // stream.capture.sink): fall back to parec on the Pulse monitor when available.
         }
-        if (pulse?.DefaultMonitor() is { } target && startCapture(ListenArgs(target.Monitor)) is { } pulseCapture)
+        ct.ThrowIfCancellationRequested();
+        if (HasPulseTools() && pulse?.DefaultMonitor() is { } target)
         {
-            await foreach (var packet in StreamCaptureAsync(pulseCapture, null, ct))
-                yield return packet;
+            ct.ThrowIfCancellationRequested();
+            if (startCapture(ListenArgs(target.Monitor)) is { } pulseCapture)
+            {
+                await foreach (var packet in StreamCaptureAsync(pulseCapture, null, ct))
+                    yield return packet;
+            }
         }
     }
 
@@ -356,20 +374,22 @@ internal sealed class PortableDeckNative(
 
     private bool HasPulseTools() => pulse is not null && (captureStarter is not null || Sh.Which("parec") is not null);
 
-    private async Task<string?> TryPipeWireTargetAsync(CancellationToken ct)
+    private async Task<PipeWireTarget> ProbePipeWireTargetAsync(CancellationToken ct)
     {
-        if (!HasPipeWireTools()) return null;
+        ct.ThrowIfCancellationRequested();
         var now = Environment.TickCount64;
+        int generation;
         lock (_gate)
         {
             if (_pwDefaultCache is { } cached && now - cached.At < 2000)
-                return cached.Sink;
+                return cached.Target;
+            generation = _pwDefaultGeneration;
         }
-        string? resolved = null;
+        PipeWireTarget target = default;
         if (pipeWireDefaultSink is not null)
         {
             var custom = pipeWireDefaultSink();
-            resolved = !string.IsNullOrWhiteSpace(custom) && !custom.StartsWith('-') ? custom.Trim() : null;
+            target = new(!string.IsNullOrWhiteSpace(custom) && !custom.StartsWith('-') ? custom.Trim() : null);
         }
         else if (Sh.Which("wpctl") is { } wpctl)
         {
@@ -387,13 +407,20 @@ internal sealed class PortableDeckNative(
                 psi.ArgumentList.Add("@DEFAULT_AUDIO_SINK@");
                 var res = await ToolProcess.RunAsync(psi, TimeSpan.FromMilliseconds(3000), ct);
                 if (res.ExitCode == 0)
-                    resolved = LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(res.Output);
+                    target = new(LinuxSilenceSink.ParseDefaultSinkNameFromWpctl(res.Output));
+                else if (res.Error.Contains("connect to PipeWire", StringComparison.OrdinalIgnoreCase))
+                    target = new(null, ConnectionFailed: true);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
-            catch { resolved = null; }
+            catch { }
         }
-        lock (_gate) _pwDefaultCache = (Environment.TickCount64, resolved);
-        return resolved;
+        ct.ThrowIfCancellationRequested();
+        lock (_gate)
+        {
+            if (generation == _pwDefaultGeneration)
+                _pwDefaultCache = (Environment.TickCount64, target);
+        }
+        return target;
     }
 
     private static Capture? StartPwCat(IReadOnlyList<string> args) => StartCaptureProcess("pw-cat", args);

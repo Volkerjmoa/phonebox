@@ -312,10 +312,13 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.False(File.Exists(RecoveryFile));
     }
 
-    [Fact]
-    public async Task ListenWhenCaptureToolsUnavailableReturns503WithoutChangingSink()
+    [Theory]
+    [InlineData(false, "pulseaudio-utils")]
+    [InlineData(true, "pw-metadata or pactl")]
+    public async Task ListenWithoutRequiredToolsReturns503WithoutChangingSink(bool canCapture, string expectedMessage)
     {
         if (!OperatingSystem.IsLinux() && !OperatingSystem.IsWindows()) return;
+        if (canCapture && !OperatingSystem.IsLinux()) return;
         Directory.CreateDirectory(_dir);
         var cfgPath = Path.Combine(_dir, "config.json");
         await File.WriteAllTextAsync(cfgPath, """
@@ -329,9 +332,9 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             }
             """);
 
-        var fake = new FakeSystem();
+        var fake = new FakeSystem { HasPactl = false };
         using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
-        using var native = new UnavailableListenNative();
+        using IDeckNative native = canCapture ? new EmptyListenNative() : new UnavailableListenNative();
         using var deck = new ControlDeck(new ConfigStore(cfgPath), native, NullLogger<ControlDeck>.Instance, silenceSink: sink);
 
         var ctx = new DefaultHttpContext();
@@ -341,7 +344,8 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         await deck.Listen(null, "home/m", ctx.Response, CancellationToken.None);
 
         Assert.Equal(503, ctx.Response.StatusCode);
-        Assert.Contains("pulseaudio-utils", System.Text.Encoding.UTF8.GetString(body.ToArray()));
+        Assert.Contains(expectedMessage, System.Text.Encoding.UTF8.GetString(body.ToArray()));
+        Assert.Equal(57, fake.CurrentDefaultId);
         Assert.Equal(0, fake.StartCount);
         Assert.Empty(fake.Commands);
         Assert.False(File.Exists(RecoveryFile));
@@ -463,6 +467,51 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.Null(await cached.ListenUnavailableReasonAsync(CancellationToken.None));
         Assert.Equal(2, probeCount);
     }
+
+    [Fact]
+    public async Task LastSilenceLeaseInvalidatesCachedListenTarget()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var fake = new FakeSystem();
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+        using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        var captures = new List<string>();
+        using var native = new PortableDeckNative(
+            new AudioControl(), media, _ => null, pulse: null,
+            pipeWireDefaultSink: () => fake.CurrentDefaultId == 72 ? LinuxSilenceSink.SinkNodeName : "alsa_output.speakers",
+            pipeWireCaptureStarter: args =>
+            {
+                captures.Add(Assert.Single(args, a => a.StartsWith("--target=", StringComparison.Ordinal)));
+                return null;
+            });
+
+        var first = await sink.AcquireAsync(CancellationToken.None, native.InvalidateListenTarget);
+        var last = await sink.AcquireAsync(CancellationToken.None, native.InvalidateListenTarget);
+        Assert.Null(await native.ListenUnavailableReasonAsync(CancellationToken.None));
+        await first.DisposeAsync();
+        await foreach (var _ in native.Listen(CancellationToken.None)) { }
+        await last.DisposeAsync();
+        await foreach (var _ in native.Listen(CancellationToken.None)) { }
+
+        Assert.Equal(["--target=phonebox-phone-audio", "--target=alsa_output.speakers"], captures);
+    }
+
+    [Fact]
+    public async Task CancelledPipeWireProbeDoesNotStartCapture()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        using var ct = new CancellationTokenSource();
+        using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        using var native = new PortableDeckNative(
+            new AudioControl(), media, _ => null, pulse: null,
+            pipeWireDefaultSink: () => { ct.Cancel(); return "alsa_output.speakers"; },
+            pipeWireCaptureStarter: _ => throw new InvalidOperationException("Cancelled capture started."));
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(async () =>
+        {
+            await foreach (var _ in native.Listen(ct.Token)) { }
+        });
+    }
 #endif
 
     [Fact]
@@ -500,11 +549,11 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         Assert.Contains("pw-metadata 85 target.object 7200", fake.Commands);
         Assert.DoesNotContain(fake.Commands, c => c.StartsWith("pactl", StringComparison.Ordinal));
 
-        // While listening, user explicitly routes stream 84 to headphones (63).
-        fake.InputSinks[84] = 63;
+        // The user routes stream 84 to headphones before WirePlumber updates its link.
+        fake.StreamTargets[84] = ("6300", null);
 
         await lease.DisposeAsync();
-        Assert.Equal(63, fake.InputSinks[84]); // explicit user route preserved!
+        Assert.Equal(("6300", (string?)null), fake.StreamTargets[84]);
         Assert.Equal(57, fake.InputSinks[85]); // restored via pw-metadata -d!
         Assert.DoesNotContain("pw-metadata -d 84 target.object", fake.Commands);
         Assert.Contains("pw-metadata -d 85 target.object", fake.Commands);
@@ -529,6 +578,28 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         await using var lease = await sink.AcquireAsync(CancellationToken.None);
         Assert.NotNull(persistedAtMoveTime);
         Assert.Contains(84, persistedAtMoveTime);
+    }
+
+    [Fact]
+    public async Task AcquireLeavesReplacementStreamWithReusedIdAlone()
+    {
+        var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
+        var dumpCount = 0;
+        fake.OnDump = () =>
+        {
+            if (++dumpCount != 3) return;
+            fake.StreamSerials[84] = 99999;
+            fake.StreamNames[84] = "replacement";
+            fake.StreamTargets[84] = ("5700", null);
+        };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await Assert.ThrowsAsync<ListenDeviceUnavailableException>(() => sink.AcquireAsync(CancellationToken.None));
+
+        Assert.DoesNotContain(fake.Commands, c => c.StartsWith("pw-metadata", StringComparison.Ordinal));
+        Assert.Equal(("5700", (string?)null), fake.StreamTargets[84]);
+        Assert.Equal(57, fake.CurrentDefaultId);
+        Assert.False(File.Exists(RecoveryFile));
     }
 
     [Fact]
@@ -592,6 +663,24 @@ public sealed class LinuxSilenceSinkTests : IDisposable
     }
 
     [Fact]
+    public async Task StartupRecoveryRestoresSavedTargetWhenVirtualSinkIsAlreadyGone()
+    {
+        Directory.CreateDirectory(_dir);
+        var saved = new LinuxSilenceSink.RecoveryState(
+            4242, 99999, 57, "alsa_output.speakers", [84], UsedPwMetadata: true,
+            MovedStreams: [new LinuxSilenceSink.TrackedStream(84, 84000, "app-84", "5700", null, SilenceTargetSerial: 7200)]);
+        await File.WriteAllTextAsync(RecoveryFile, JsonSerializer.Serialize(saved));
+        var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
+        fake.StreamTargets[84] = ("7200", null);
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+
+        await sink.RecoverOnStartupAsync();
+
+        Assert.Equal(("5700", (string?)null), fake.StreamTargets[84]);
+        Assert.False(File.Exists(RecoveryFile));
+    }
+
+    [Fact]
     public async Task RestorePutsPreviousTargetObjectBackInsteadOfDeleting()
     {
         var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false };
@@ -637,6 +726,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
 
         var fake = new FakeSystem { HasPwMetadata = true, HasPactl = false, AlivePids = { 4242 }, FailPwDump = true };
         fake.InputSinks[84] = 72;
+        fake.StreamTargets[84] = ("7200", null);
         using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
 
         // Startup recovery fails because pw-dump is unavailable.
@@ -773,6 +863,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
         public int SpeakersNodeId { get; set; } = 57;
         public int CurrentDefaultId { get; private set; } = 57;
         public Action<int>? OnMoveAttempt { get; set; }
+        public Action? OnDump { get; set; }
         public HashSet<int> FailMoveInputs { get; } = [];
         public HashSet<int> VanishOnMoveInputs { get; } = [];
         public int StartCount { get; private set; }
@@ -895,6 +986,7 @@ public sealed class LinuxSilenceSinkTests : IDisposable
 
             if (tool == "pw-dump")
             {
+                OnDump?.Invoke();
                 if (FailPwDump) return Task.FromResult<string?>(null);
                 var nodes = new List<object>
                 {

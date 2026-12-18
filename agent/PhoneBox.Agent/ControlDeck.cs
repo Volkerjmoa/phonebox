@@ -844,7 +844,7 @@ public sealed partial class ControlDeck : BackgroundService
                 return;
             }
             if (silence) await _silenceRecovery.WaitAsync(listening.Token);
-            await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token) : null;
+            await using var silentLease = silence ? await _silenceSink.AcquireAsync(listening.Token, _native.InvalidateListenTarget) : null;
             if (silence) _native.InvalidateListenTarget();
             if (!StillWanted()) { response.StatusCode = 403; return; }
             var sentAny = false;
@@ -876,6 +876,11 @@ public sealed partial class ControlDeck : BackgroundService
             // no fallback: another output would send sound the user did not choose
             _log.LogWarning("listen to PC audio: {Msg}", ex.Message);
             response.StatusCode = 503;
+            if (ex.ClientMessage is { } message && !listening.IsCancellationRequested)
+            {
+                response.ContentType = "text/plain; charset=utf-8";
+                await response.WriteAsync(message, listening.Token);
+            }
         }
         finally
         {
