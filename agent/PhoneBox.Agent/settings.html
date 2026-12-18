@@ -2157,6 +2157,7 @@ const PRESETS_MACOS = [
 const presets = () => (osName === 'linux' ? PRESETS_LINUX : osName === 'macos' ? PRESETS_MACOS : PRESETS);
 // keys that read their on / off state from the computer (Shortcuts.HasOwnState)
 const OWN_STATE_CMDS = ['builtin:mute', 'builtin:screens', 'builtin:phone-mic'];
+const ownState = (cmd) => OWN_STATE_CMDS.includes((cmd || '').trim());
 const PRESETS = [
   ['', 'Pick a preset…'],
   ['wt.exe', 'Windows Terminal'],
@@ -7271,14 +7272,13 @@ function renderEditor() {
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
   // a key that reads its state from the computer drops the state key and off action the editor no longer shows
-  const ownState = (cmd) => OWN_STATE_CMDS.includes((cmd || '').trim());
-  // the on / off controls follow the command into and out of the own-state set; the redraw keeps the caret in the
-  // command field, so typing goes on
+  // the on / off controls (and the mute label) follow the command into, out of and within the own-state set; the redraw
+  // keeps the caret in the command field, so typing goes on
   const setCmd = (cmd) => {
-    const was = ownState(s.cmd);
+    const old = (s.cmd || '').trim();
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
-    if (was === ownState(cmd)) return;
+    if (old === cmd.trim() || !(ownState(old) || ownState(cmd))) return;
     const at = cmdIn.selectionStart ?? cmd.length;
     renderEditor();
     const field = $('keyCmd');

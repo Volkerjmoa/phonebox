@@ -56,3 +56,15 @@ test('leaving an own-state command brings the on / off controls back at once, ty
   await expect(page.locator('#keyCmd')).toHaveValue('builtin:mutex');
   await expect(page.locator('#keyCmd')).toBeFocused();
 });
+
+test('moving within the own-state set redraws the switch label, and other keys still open their editor', async ({ page }) => {
+  await editor(page);
+  const label = page.locator('#editor label.check').first();
+  const presets = page.locator('#editor select:has(option[value="builtin:screens"])');
+  await presets.selectOption('builtin:mute');
+  await expect(label).toContainText('muted');
+  await presets.selectOption('builtin:screens');
+  await expect(label).not.toContainText('muted');
+  await expect(page.locator('#editor label.check input[type="checkbox"]').first()).toBeDisabled();
+  await expect(page.locator('#keyCmd')).toHaveValue('builtin:screens');
+});
