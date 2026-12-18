@@ -512,6 +512,62 @@ public sealed class LinuxSilenceSinkTests : IDisposable
             await foreach (var _ in native.Listen(ct.Token)) { }
         });
     }
+
+    [Fact]
+    public async Task ProbeThatKeepsOverlappingInvalidationsNamesNoSinkAndIsNotCached()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        // Every probe finishes after the target was invalidated, so what it saw may be a sink that is already gone.
+        var probes = 0;
+        using var media = new MediaMonitor(NullLogger<MediaMonitor>.Instance);
+        PortableDeckNative? native = null;
+        native = new PortableDeckNative(
+            new AudioControl(), media, _ => null, pulse: null,
+            pipeWireDefaultSink: () => { probes++; native!.InvalidateListenTarget(); return "removed-virtual-sink"; },
+            pipeWireCaptureStarter: _ => throw new InvalidOperationException("Capture must not start on a removed sink."));
+        using var _native = native;
+
+        var reason = await native.ListenUnavailableReasonAsync(CancellationToken.None);
+
+        // the retry budget (4 attempts) is spent, and no sink is named: the capture cannot be pointed at the removed one
+        Assert.Equal(4, probes);
+        Assert.Contains("default PipeWire output monitor", reason);
+        // nothing was cached from the invalidated probes, so the next request probes again
+        await native.ListenUnavailableReasonAsync(CancellationToken.None);
+        Assert.Equal(8, probes);
+    }
+
+    [Fact]
+    public async Task FailedSilenceAcquisitionStillInvalidatesTheListenTarget()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        Directory.CreateDirectory(_dir);
+        var cfgPath = Path.Combine(_dir, "config.json");
+        await File.WriteAllTextAsync(cfgPath, """
+            {
+              "controls": { "allowListening": true, "linuxListening": true },
+              "pages": [{
+                "id": "home",
+                "enabled": true,
+                "widgets": [{ "id": "m", "type": "media", "options": { "listen": true, "silenceSpeakers": true } }]
+              }]
+            }
+            """);
+
+        // acquiring throws (the default never switches to the virtual sink): no lease exists, yet recovery inside the
+        // acquisition may already have restored the speakers and removed the virtual sink
+        var fake = new FakeSystem { NeverSwitchPulseDefault = true };
+        using var sink = new LinuxSilenceSink(fake, NullLogger.Instance, RecoveryFile, pollDelayMs: 1);
+        using var native = new EmptyListenNative();
+        using var deck = new ControlDeck(new ConfigStore(cfgPath), native, NullLogger<ControlDeck>.Instance, silenceSink: sink);
+
+        var ctx = new DefaultHttpContext();
+        ctx.Response.Body = new MemoryStream();
+        await deck.Listen(null, "home/m", ctx.Response, CancellationToken.None);
+
+        Assert.Equal(503, ctx.Response.StatusCode);
+        Assert.True(native.Invalidations >= 1, "the cached listen target must be dropped when acquisition fails");
+    }
 #endif
 
     [Fact]
@@ -822,6 +878,8 @@ public sealed class LinuxSilenceSinkTests : IDisposable
 
     private sealed class EmptyListenNative : IDeckNative
     {
+        public int Invalidations { get; private set; }
+        public void InvalidateListenTarget() => Invalidations++;
         public async IAsyncEnumerable<DeckAudioPacket> Listen([System.Runtime.CompilerServices.EnumeratorCancellation] CancellationToken ct)
         {
             await Task.CompletedTask;
