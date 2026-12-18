@@ -52,7 +52,7 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 <sub>Example layouts with demo data.</sub></p>
 
 PhoneBox pairs a full-screen **Android app** with a small **desktop agent**. Build your panel in a browser-based
-visual editor: **165 widgets**, **35 templates**, multiple pages and a live preview. Connect several phones with
+visual editor: **166 widgets**, **35 templates**, multiple pages and a live preview. Connect several phones with
 their own layouts, or switch one phone between paired computers.
 
 ## What you can do
@@ -191,6 +191,7 @@ Musl Linux (such as Alpine) has no release build. See the [full compatibility ta
 | [Klipper printers](docs/KLIPPER.md) | Snapmaker U1 and other Klipper printers with Moonraker, and the Klipper printer widget |
 | [Bambu Lab printers](docs/BAMBU.md) | Connecting Bambu Lab printers on your network and the Bambu Lab printer widget |
 | [OctoPrint printers](docs/OCTOPRINT.md) | OctoPi and other OctoPrint servers, and the OctoPrint printer widget |
+| [TrueNAS](docs/TRUENAS.md) | Reading a TrueNAS server with a read-only API key, and the TrueNAS widget |
 | [Website status](docs/WEBSITES.md) | Checking your websites from the computer, the Website status widget and the "a website is down" rule |
 | [Jellyfin](docs/JELLYFIN.md) | Connecting a Jellyfin server and the Jellyfin widget: now playing, continue watching and latest additions |
 | [Steam widgets](docs/STEAM.md) | Steam friends and friend activity, and the Steam Web API key |

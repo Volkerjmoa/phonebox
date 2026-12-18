@@ -133,9 +133,9 @@ phone's **Battery care** and the **Device batteries** widget.
 | **Time** | Clock (with status line and weather) · Analog clock (any time zone) · **Word clock** · World clocks · Calendar · **Next up** · Time progress (day / week / month / year) · Countdown · **Prayer times** (offline daily Islamic prayer times with live countdown) · Pomodoro · **Focus history** · Quick timer · Stopwatch · **Next alarm** (the phone's next alarm, the one in the status bar, with a countdown; tap to open it in the app that set it; phone app only) |
 | **Weather & sky** | Weather · Forecast (hourly / 7 days) · Sun & moon (daylight left, UV, moon phase) · **Moon** · Air quality (European AQI, PM2.5, PM10, O₃, NO₂) |
 | **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile (**Show the model and more sensors**, off by default: a CPU or GPU tile names the model in its label and shows temperature and power below it, the GPU tile also the fan, memory and clock; the **Disk used** metric shows one drive's used share and used / total GB, the system drive unless **Drive** picks another) · Gauge · Chart (both with Disk too) · GPU details · Memory & disks · Top processes · Processes · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
-| **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline, Kiro; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
+| **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline, Kiro; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub (with optional review-inbox counters and a Layout choice: Lists / Counters / Counters+lists; the Needs me counter's unanswered-threads part covers the 8 most recently updated open PRs with up to 10 review threads each, while the changes-requested part is an exact global search) · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
 | **Personal** | **Agenda** (Google / Outlook / iCloud calendars, or on macOS the Calendar app's own) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
-| **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
+| **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **TrueNAS** (a TrueNAS server, read-only: its uptime, CPU, memory and network and whether its pools are healthy, or each pool's space, errors and last scrub; see [below](#truenas) and [TRUENAS.md](TRUENAS.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
 
 Widgets scale to the size you give them. Weather, air quality, rates, crypto and Hacker News come straight from free
 public APIs ([Open-Meteo](https://open-meteo.com), [Frankfurter](https://frankfurter.dev), [CoinGecko](https://www.coingecko.com),
@@ -577,6 +577,15 @@ IP address and an API key from OctoPrint › Settings › Application Keys in **
 a widget shows it, and only reads. It draws the same card as the Klipper printer widget. More in
 [OCTOPRINT.md](OCTOPRINT.md).
 
+### TrueNAS
+
+The **TrueNAS** widget reads a TrueNAS server (25.04 or later) through its API, with the key of a read-only user.
+Create the user in TrueNAS with the built-in group `truenas_readonly_administrators` and an API key for it, then enter
+the server's IP address, its HTTPS port, the user and the key in **Settings › General › TrueNAS servers** and press
+**Test** twice: the first only reads and pins the server's certificate, the second logs in to that certificate only.
+The widget's **Show** option picks the overview or the pools. The agent connects only while a widget shows the server,
+only reads, and never queries the disks themselves. More in [TRUENAS.md](TRUENAS.md).
+
 ### Task board (Trello)
 
 The **Task board** widget lists the open Trello cards assigned to you by due date, overdue ones in red, with their board,
@@ -664,6 +673,15 @@ has to lie within the hidden widget's rows. So a Now playing card next to a Lyri
 and fills the pair without them. The settings preview keeps the widget in place, so the layout can still be arranged.
 Inside a **Smart Stack** the option does nothing: a widget in a stack is not placed on the page by itself, so there are no
 cells to hand over, and the stack keeps showing it.
+
+## CPU clock
+
+On Windows, enable **Options → Remote Web Server → Run** in LibreHardwareMonitor.
+In **Metric tile**, **Gauge** or **Chart**, choose **CPU clock (max)** for the fastest core
+in the current sample, **CPU clock (avg)** for the mean across reporting cores, or
+**CPU core clock** and enter the **Core number** shown in CPU details. To compare
+individual cores, add one widget per core. Readings are in GHz. Missing readings show
+a dash and clear the affected history.
 
 ## Synced lyrics
 
@@ -774,7 +792,7 @@ section.
   In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
   does. Click the heading to fold or unfold them; with more than three they start folded.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
-- **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
+- **General**: weather location search, the temperature unit (°C or °F) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [TrueNAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
   it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off); theme and accent colour, the album art tint (*Off*, *Subtle*, *Vivid* or *Immersive*, see [Appearance](APPEARANCE.md#album-art-tint); a page can have its own in **Page appearance**), orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
   vibration, including the **Completion vibration pattern** and **Completion vibration strength** in Display.
@@ -1485,8 +1503,10 @@ macOS). The separate **Watch GitHub Copilot sessions in running WSL distribution
 same files in the running distros' default users' homes; it works without the host switch, and a stopped distribution
 is never started. Turning a source off stops reading it and removes its rows on the next refresh. Prompts, replies,
 tool arguments and `activity_items.preview` are never selected, stored or sent. Titles are shared only while **Show
-GitHub Copilot session titles on the phone** is on (off by default). Copilot quotas are separate and configured with the
-other AI quota providers.
+GitHub Copilot session titles on the phone** is on (off by default). A database that is locked, or that sits in a WSL
+distribution (read every 20 seconds there), may be copied whole, with its SQLite sidecar files, into a private temporary
+folder that only your user can open; the copy is read there and the folder is deleted right after. Copilot quotas are
+separate and configured with the other AI quota providers.
 
 Kiro sessions (opt-in: **Settings › General › Kiro sessions**, off by default) show recent Kiro chats, from the IDE
 and the CLI alike, from `~/.kiro/sessions` (or `KIRO_HOME`): the workspace folder, the model, the status (working,
@@ -1703,6 +1723,51 @@ switch in the same place, also off by default). Their 2.4 GHz dongle answers on 
 it for the device info, and the answer carries the battery level. Nothing is changed on the mouse, and it answers only
 while it is switched on; the level comes with no charging state. The widget names a mouse by its English model name
 (VGN Dragonfly 3 Turbo+, VGN Dragonfly F1 V5 Turbo+…).
+
+**Device batteries on Linux.** UPower continues to work without USB access. To also query 2.4 GHz receivers,
+turn on **Settings › General › Device batteries › Read battery levels from Linux USB receivers**. This is
+off by default. Wake the mouse and keyboard. If a receiver stops answering, PhoneBox waits one minute before
+trying again, increasing to five minutes. A successful reply resets the delay.
+
+| Device tested on Fedora 45 | USB ID | USB revision (bcdDevice) | Information |
+| --- | --- | --- | --- |
+| VXE R1 (1 kHz) | 373b:1085 | 0110 | Level and estimated charging from the cable flag |
+| AULA F75 | 3554:fa09 | 3001 | Level only |
+| GameSir Cyclone 2 (XInput) | 3537:100b | 0116 | Level and cable flag |
+
+Names are inferred from the receiver. Other models may share these IDs. USB revisions are not firmware versions.
+Bluetooth and other controller modes use different protocols.
+
+**Permissions.** The agent needs read and write access to the matching hidraw interface. On a system using
+systemd-logind, put the following in `/etc/udev/rules.d/70-phonebox-receivers.rules`, keeping only the
+receiver lines you need. The first rule selects USB interface 01 on the tested receivers. The remaining
+rules match the HID parent separately and grant access to the active local user. A composite interface may
+also carry input events. Keep the agent unprivileged.
+
+```udev
+SUBSYSTEM=="hidraw", ATTRS{bInterfaceNumber}=="01", ENV{.phonebox_interface}="1"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:373B:1085.*", MODE="0600", TAG+="uaccess"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:3554:FA09.*", MODE="0600", TAG+="uaccess"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:3537:100B.*", MODE="0600", TAG+="uaccess"
+```
+
+Run `sudo udevadm control --reload-rules` and reconnect the receivers. Turning off the switch stops
+PhoneBox queries. To revoke the OS permission, remove the rule, reload the rules and reconnect.
+
+**Status requests.** The following layouts come from the linked public protocol implementations.
+Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
+
+- [VXE R1](https://github.com/tunkyothedev/vxe-control/blob/c9326da358c077d5cf3a75f1737b8693b2422bfd/crates/vxe-protocol/src/lib.rs)
+  uses 17 bytes. `08 03` checks the link and `08 04` asks for battery status. The final byte
+  (`4A` or `49`) makes the sum modulo 256 equal to `55`.
+- [AULA F75](https://github.com/lukatasev/aula-f75/blob/65096f4abef71f916bfb14703419198c440a7031/src/aula/transport.py)
+  uses 20 bytes. `13 07 01` checks the link and `13 4A 01` asks for status. The last byte
+  (`1B` or `5E`) is the sum of the preceding bytes modulo 256.
+- [Cyclone 2](https://github.com/vdemonchy/cyclone2-linux/blob/3ea3249cb79cff8914e9cbc666a653529a567d5e/internal/protocol/protocol.go)
+  uses `0F 03` followed by 62 zero bytes to wake the state stream. The state reply itself indicates
+  presence. There is no separate link query. The request leaves the target and payload zero, so it
+  does not select the LED register writer (target `20`) or send settings. PhoneBox accepts only 64-byte
+  `12` reports with a binary cable flag at byte 35, a percentage at 36 and zero at 37.
 
 ## Security & privacy
 

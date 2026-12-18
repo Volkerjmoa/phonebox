@@ -182,6 +182,8 @@ public sealed class AgentConfig
     public BambuConfig Bambu { get; set; } = new();
     /// <summary>OctoPrint printers on the local network (off by default). The phone gets their names and state, never their addresses or API keys.</summary>
     public OctoPrintConfig OctoPrint { get; set; } = new();
+    /// <summary>TrueNAS servers on the local network, read with a read-only API key (off by default). The phone gets their names and state, never their addresses, users or keys.</summary>
+    public TrueNasConfig TrueNas { get; set; } = new();
     /// <summary>Websites checked with a plain GET for the Website status widget and the "a website is down" rule (off by default). The phone gets their names and results, never their addresses.</summary>
     public WebsiteConfig Websites { get; set; } = new();
 
@@ -949,6 +951,9 @@ public sealed class BatteriesConfig
     /// <summary>Read the batteries of VGN wireless mice on their 2.4 GHz dongle (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Vgn { get; set; }
+    /// <summary>Allow status requests to supported 2.4 GHz USB receivers on Linux.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool LinuxReceivers { get; set; }
     /// <summary>Read the batteries of Logitech devices over their USB receiver or cable (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Logitech { get; set; }
@@ -1929,7 +1934,7 @@ public sealed partial class ConfigStore(string path)
 
     /// <summary>
     /// Puts back each write-only secret the settings page leaves out of a save: the MQTT password, the Slack token, the
-    /// Ollama and Jellyfin API keys, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes, the Trello key and token the mail accounts' passwords and the Gitea access token. Every check runs on its own; true when any
+    /// Ollama and Jellyfin API keys, the Klipper and OctoPrint printers' API keys, the Bambu Lab printers' access codes, the TrueNAS servers' API keys, the Trello key and token the mail accounts' passwords and the Gitea access token. Every check runs on its own; true when any
     /// put one back, so the body is written again from <paramref name="proposed"/>.
     /// </summary>
     internal static bool KeepWriteOnly(AgentConfig? proposed, AgentConfig current)
@@ -1945,6 +1950,7 @@ public sealed partial class ConfigStore(string path)
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
         kept |= OctoPrintConfig.KeepApiKeys(proposed, current.OctoPrint);
+        kept |= TrueNasConfig.KeepApiKeys(proposed, current.TrueNas);
         kept |= TrelloConfig.KeepSecrets(proposed, current.Trello);
         kept |= GiteaConfig.KeepSecrets(proposed, current.Gitea);
         kept |= MailConfig.KeepPasswords(proposed, current.Mail);
@@ -2550,6 +2556,7 @@ public sealed partial class ConfigStore(string path)
         c.Klipper = KlipperConfig.Normalized(c.Klipper);
         c.Bambu = BambuConfig.Normalized(c.Bambu);
         c.OctoPrint = OctoPrintConfig.Normalized(c.OctoPrint);
+        c.TrueNas = TrueNasConfig.Normalized(c.TrueNas);
         c.Websites = WebsiteConfig.Normalized(c.Websites);
         c.Trello = TrelloConfig.Normalized(c.Trello);
         c.Gitea = GiteaConfig.Normalized(c.Gitea);

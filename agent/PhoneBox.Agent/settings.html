@@ -93,7 +93,7 @@ input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 .tone-row .btn:disabled { opacity: .55; }
 .ha-row { padding: 8px 0; border-bottom: 1px solid var(--line, rgba(255,255,255,.08)); }
 .ha-row input[type=text] { min-width: 0; }
-.klipper-printer input[type=password], .octoprint-printer input[type=password], #jellyfinKey { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
+.klipper-printer input[type=password], .octoprint-printer input[type=password], .truenas-server input[type=password], #jellyfinKey { background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; outline: none; }
 #mqttSubs input[aria-invalid="true"] { border-color: var(--danger); }
 
 /* switch */
@@ -1112,6 +1112,14 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <button class="btn sm" id="octoprintAdd" data-i18n="s.klipper.add">＋ Add a printer</button>
       </div>
 
+      <div class="card" data-status="trueNas.enabled" data-area="connections" id="truenasCard">
+        <h3 data-i18n="s.truenas.title">TrueNAS servers</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read TrueNAS servers (for the TrueNAS widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.truenas.hint">The agent only reads the server's state, pools and live figures over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Enter the IP address, the HTTPS port of the web interface (443 unless you changed it), the user and an API key of a read-only user, then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.</p>
+        <div id="truenasServers"></div>
+        <button class="btn sm" id="truenasAdd" data-i18n="s.truenas.add">＋ Add a server</button>
+      </div>
+
       <div class="card" data-status="websites.enabled" data-area="connections" id="websitesCard">
         <h3 data-i18n="s.websites.title">Website status</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="websites.enabled" aria-labelledby="websitesEnabledLabel"><span></span></label> <span id="websitesEnabledLabel" data-i18n="s.websites.enable">Check websites (for the Website status widget and the "a website is down" rule)</span></div>
@@ -1391,16 +1399,22 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="charge.reminderAutoDismiss"> <span data-i18n="s.battery.reminderAutoDismiss">Dismiss reminders after three seconds</span></label>
       </div>
 
-      <div class="card" data-status="batteries.corsair,batteries.sonix,batteries.vgn,batteries.logitech" data-area="device" id="deviceBatteriesCard">
+      <div class="card" data-status="batteries.corsair,batteries.sonix,batteries.vgn,batteries.logitech,batteries.linuxReceivers" data-area="device" id="deviceBatteriesCard">
         <h3 data-i18n="s.devBatteries.title">Device batteries</h3>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.corsairHint">Show Corsair wireless headsets, mice and keyboards on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.</p>
-        <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.sonixHint">Show AULA and AJAZZ wireless keyboards on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.</p>
-        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.sonix" aria-labelledby="sonixBatteriesLabel"><span></span></label> <span id="sonixBatteriesLabel" data-i18n="s.devBatteries.sonix">Read AULA and AJAZZ keyboard batteries</span></div>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.vgnHint">Show VGN wireless mice on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the mouse, and it answers only while it is switched on.</p>
-        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.vgn" aria-labelledby="vgnBatteriesLabel"><span></span></label> <span id="vgnBatteriesLabel" data-i18n="s.devBatteries.vgn">Read VGN device batteries</span></div>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.logitechHint">Show Logitech wireless mice, keyboards and headsets on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and G HUB keeps working.</p>
-        <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.logitech" aria-labelledby="logitechBatteriesLabel"><span></span></label> <span id="logitechBatteriesLabel" data-i18n="s.devBatteries.logitech">Read Logitech device batteries</span></div>
+        <div id="windowsBatteries">
+          <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.corsairHint">Show Corsair wireless headsets, mice and keyboards on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and iCUE keeps working.</p>
+          <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="batteries.corsair" aria-labelledby="corsairBatteriesLabel"><span></span></label> <span id="corsairBatteriesLabel" data-i18n="s.devBatteries.corsair">Read Corsair device batteries</span></div>
+          <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.sonixHint">Show AULA and AJAZZ wireless keyboards on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the keyboard, and it answers only while it is switched to 2.4 GHz mode.</p>
+          <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.sonix" aria-labelledby="sonixBatteriesLabel"><span></span></label> <span id="sonixBatteriesLabel" data-i18n="s.devBatteries.sonix">Read AULA and AJAZZ keyboard batteries</span></div>
+          <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.vgnHint">Show VGN wireless mice on the Device batteries widget (off by default). PhoneBox then asks their 2.4 GHz dongle for the battery level. Nothing is changed on the mouse, and it answers only while it is switched on.</p>
+          <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.vgn" aria-labelledby="vgnBatteriesLabel"><span></span></label> <span id="vgnBatteriesLabel" data-i18n="s.devBatteries.vgn">Read VGN device batteries</span></div>
+          <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.logitechHint">Show Logitech wireless mice, keyboards and headsets on the Device batteries widget (off by default). PhoneBox then asks their USB receiver, or the device on its cable, for the battery level and charging state. Nothing is changed on the device, and G HUB keeps working.</p>
+          <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.logitech" aria-labelledby="logitechBatteriesLabel"><span></span></label> <span id="logitechBatteriesLabel" data-i18n="s.devBatteries.logitech">Read Logitech device batteries</span></div>
+        </div>
+        <div id="linuxBatteries" hidden>
+          <p class="hint" style="margin:0 0 12px" data-i18n="s.devBatteries.linuxReceiversHint">Off by default. Sends status requests to the 2.4 GHz receivers for VXE R1, AULA F75 and GameSir Cyclone 2 (XInput). Requires read and write access to hidraw.</p>
+          <div class="row"><label class="switch"><input type="checkbox" data-bind="batteries.linuxReceivers" aria-labelledby="linuxBatteriesLabel"><span></span></label> <span id="linuxBatteriesLabel" data-i18n="s.devBatteries.linuxReceivers">Read battery levels from Linux USB receivers</span></div>
+        </div>
       </div>
 
       <div class="card" data-status="cursor.sessions" data-area="ai">
@@ -1874,6 +1888,7 @@ codex</pre>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
+<script src="../panel/locale-zz-truenas.js"></script>
 <script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
@@ -1891,6 +1906,7 @@ codex</pre>
 <script src="../panel/locale-zz-spectrum-source.js"></script>
 <script src="../panel/locale-zz-clipboard.js"></script>
 <script src="../panel/locale-zz-ghnotes.js"></script>
+<script src="../panel/locale-zz-ghcounters.js"></script>
 <script src="../panel/locale-zz-phoneapps.js"></script>
 <script src="../panel/locale-zz-computernotifications.js"></script>
 <script src="../panel/locale-zz-wifiadb.js"></script>
@@ -1929,6 +1945,7 @@ codex</pre>
 <script src="../panel/locale-zz-opencodego.js"></script>
 <script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
+<script src="../panel/locale-zz-cpu-clock.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
 <script src="../panel/locale-zz-quota-list.js"></script>
@@ -1939,6 +1956,7 @@ codex</pre>
 <script src="../panel/locale-zz-editor-layout.js"></script>
 <script src="../panel/locale-zz-sonix.js"></script>
 <script src="../panel/locale-zz-vgn.js"></script>
+<script src="../panel/locale-zz-linux-receivers.js"></script>
 <script src="../panel/locale-zz-ring-pages.js"></script>
 <script src="../panel/locale-zz-page-animations.js"></script>
 <script src="../panel/locale-zz-page-swipe.js"></script>
@@ -5742,6 +5760,91 @@ async function renderOctoPrintState() {
   } catch (_) {}
 }
 setInterval(renderOctoPrintState, 3000);
+// TrueNAS servers: one row per server. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
+// The certificate is pinned as for the Bambu Lab printers: Test with no pin only reads the certificate and fills in its
+// fingerprint (nothing else is sent); the key goes on the next Test, to that certificate only; another certificate is
+// refused before the key is sent, and only a press on "Pin the new certificate" replaces the pin
+const TRUENAS_MAX = 4;
+const truenasError = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network'
+  : ['notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(kind) ? kind : 'other'));
+const truenasTested = new WeakMap(); // server → when its test answered, so the live state does not overwrite the answer at once
+const truenasEdited = new WeakSet(); // servers edited since the settings were loaded: the live state is the saved server's, not theirs
+function renderTrueNas() {
+  const rows = cfg.trueNas.servers ??= [];
+  $('truenasServers').replaceChildren(...rows.map((p, i) => {
+    let testRun = 0;
+    const edited = () => { truenasEdited.add(p); testRun++; state.textContent = ''; repin.hidden = true; };
+    const text = (key, label, flex, max) => h('input', { type: 'text', class: key === 'name' ? '' : 'technical-input', value: p[key] ?? '', placeholder: label, 'aria-label': label, maxlength: max, spellcheck: 'false', autocomplete: 'off', style: { flex, minWidth: '0' }, oninput: (e) => { p[key] = e.target.value; edited(); changed(); } });
+    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? 443, placeholder: '443', 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
+      oninput: (e) => { p.port = Number(e.target.value) || 443; edited(); changed(); } });
+    // the saved key is never sent back: left out, the agent keeps it; "" (Remove the saved key) removes it
+    const saved = !!p.apiKeySet && p.apiKey !== '';
+    if (p.apiKeySet && p.apiKey === '') markRemoving(p);
+    const key = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', maxlength: 256, value: typeof p.apiKey === 'string' ? p.apiKey : '',
+      placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
+      oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
+    const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
+    const state = h('span', { class: 'hint truenas-state', role: 'status' });
+    const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
+    const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
+    // a new pin is an edit: the live state is the saved pin's until the next save (the test's message stays)
+    const pin = (fingerprint) => { p.fingerprint = fingerprint; fp.textContent = fingerprint; truenasEdited.add(p); changed(); };
+    const runTest = async () => {
+      truenasTested.set(p, Date.now());
+      const run = ++testRun;
+      repin.hidden = true;
+      state.textContent = t('panel.connecting');
+      let text;
+      try {
+        const { apiKeySet, ...sent } = p; // a typed key goes along; otherwise the agent uses the stored one, with the stored pin only
+        // another row with the same name: Save keeps neither row's key, so the test does not take one either (it asks for the key)
+        const same = (x) => String(x.name ?? '').trim().toLowerCase() === String(p.name ?? '').trim().toLowerCase();
+        if (sent.apiKey == null && rows.some((x) => x !== p && same(x))) sent.apiKey = '';
+        const r = await (await fetch('/api/truenas/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(sent) })).json();
+        // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
+        if (run !== testRun || !row.isConnected) return;
+        if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
+        else if (r.ok) text = t('s.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.errorKind === 'pinChanged' && r.fingerprint) {
+          text = t('s.truenas.pinChanged');
+          repin.hidden = false;
+          repin.onclick = () => { pin(r.fingerprint); repin.hidden = true; state.textContent = t('s.bambu.repinned'); };
+        } else text = truenasError(r.errorKind);
+      } catch (_) { text = truenasError('other'); }
+      if (run === testRun && row.isConnected) state.textContent = text;
+    };
+    const row = h('div', { class: 'ha-row truenas-server' },
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
+        text('username', t('s.truenas.user'), '1 1 100px', 32), key,
+        h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
+      h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
+      h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp));
+    row.truenasServer = p;
+    return row;
+  }));
+  $('truenasAdd').disabled = rows.length >= TRUENAS_MAX;
+}
+$('truenasAdd').onclick = () => {
+  const rows = cfg.trueNas.servers ??= [];
+  if (rows.length >= TRUENAS_MAX) return;
+  rows.push({ name: '', host: '', port: 443, username: '' });
+  renderTrueNas();
+  $('truenasServers').querySelector('.truenas-server:last-child input')?.focus();
+  changed();
+};
+// each server's live state, while the section is on; matched by name, which the agent keeps unique
+async function renderTrueNasState() {
+  if (document.hidden || !cfg?.trueNas?.enabled) return;
+  try {
+    const r = await (await fetch('/api/truenas', { cache: 'no-store' })).json();
+    for (const row of $('truenasServers').children) {
+      const p = row.truenasServer, s = (r.servers || []).find((x) => x.name === String(p?.name || '').trim());
+      if (!p || !s || truenasEdited.has(p) || Date.now() - (truenasTested.get(p) || 0) < 15000) continue;
+      row.querySelector('.truenas-state').textContent = s.state === 'connected' ? t('s.cd.connected') : s.state === 'connecting' ? t('panel.connecting') : s.state === 'error' ? truenasError(s.errorKind) : '';
+    }
+  } catch (_) {}
+}
+setInterval(renderTrueNasState, 3000);
 // Website status: one row per site. Test checks the address typed in the row once; a certificate it refused can be pinned
 // with one press (there is no switch to skip the check)
 const WEBSITES_MAX = 8;
@@ -8295,6 +8398,7 @@ function bindForm() {
   renderKlipper();
   renderBambu();
   renderOctoPrint();
+  renderTrueNas();
   renderWebsites();
   renderMail();
   renderJellyfin();
@@ -8441,7 +8545,9 @@ async function loadInfo() {
     $('cameraScreen').hidden = false;
     $('cameraAddScreen').hidden = osName !== 'windows'; // ffmpeg's gdigrab: Windows only; a browser tab works everywhere
     if ($('phoneMicCard')) { $('phoneMicCard').hidden = osName !== 'windows'; if (osName === 'windows') renderPhoneMicState(); }
-    $('deviceBatteriesCard').hidden = osName !== 'windows'; // the Corsair reader is Windows only
+    $('deviceBatteriesCard').hidden = osName !== 'windows' && osName !== 'linux';
+    $('windowsBatteries').hidden = osName !== 'windows';
+    $('linuxBatteries').hidden = osName !== 'linux';
     $('computerTimeCard').hidden = osName !== 'windows'; // recording is Windows only for now
     $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
     $('followWindowsLockOption').style.display = osName === 'windows' ? '' : 'none';
@@ -8544,7 +8650,7 @@ function fillDefaults() {
   cfg.nvidiaSmi ??= true;
   cfg.batteries ??= { corsair: false };
   cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
-  cfg.copilot = (cfg.copilot && typeof cfg.copilot === 'object') ? cfg.copilot : {};
+  cfg.copilot = (cfg.copilot && typeof cfg.copilot === 'object' && !Array.isArray(cfg.copilot)) ? cfg.copilot : {};
   if (typeof cfg.copilot.sessions !== 'boolean') cfg.copilot.sessions = false;
   if (typeof cfg.copilot.watchWsl !== 'boolean') cfg.copilot.watchWsl = false;
   if (typeof cfg.copilot.shareSessionTitles !== 'boolean') cfg.copilot.shareSessionTitles = false;
@@ -8565,6 +8671,7 @@ function fillDefaults() {
   cfg.mail ??= { enabled: false, everySec: 120, accounts: [] };
   cfg.bambu ??= { enabled: false, printers: [] };
   cfg.octoPrint ??= { enabled: false, printers: [] };
+  cfg.trueNas ??= { enabled: false, servers: [] };
   cfg.websites ??= { enabled: false, everySec: 60, sites: [] };
   cfg.jellyfin ??= { enabled: false };
   cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };

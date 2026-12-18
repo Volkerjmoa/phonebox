@@ -16735,6 +16735,46 @@
   for (const [lang, label] of Object.entries(WORKBUDDY_HISTORY_LABEL)) {
     CATALOG[lang] = { ...CATALOG[lang], 'WorkBuddy history': label };
   }
+  // The edition filter and the badge it badges with (Step 3, #1979): the sessions
+  // widget's three filter buttons and the Global edition's row badge. Labels follow
+  // the official product names — "China Edition" / "Global Edition". The filter
+  // appears only where both editions run, but every language carries the words.
+  // Written into PANEL beside the exchange panel entries, so tp() finds them.
+  const WORKBUDDY_EDITION_PANEL = {
+    en: ['All', 'China Edition', 'Global Edition'],
+    tr: ['Tümü', 'China Edition', 'Global Edition'],
+    de: ['Alle', 'China Edition', 'Global Edition'],
+    fr: ['Tout', 'China Edition', 'Global Edition'],
+    es: ['Todos', 'China Edition', 'Global Edition'],
+    it: ['Tutti', 'China Edition', 'Global Edition'],
+    pt: ['Todos', 'China Edition', 'Global Edition'],
+    'pt-BR': ['Todos', 'China Edition', 'Global Edition'],
+    ro: ['Toate', 'China Edition', 'Global Edition'],
+    nl: ['Alles', 'China Edition', 'Global Edition'],
+    pl: ['Wszystko', 'China Edition', 'Global Edition'],
+    ru: ['Все', 'China Edition', 'Global Edition'],
+    el: ['Όλα', 'China Edition', 'Global Edition'],
+    vi: ['Tất cả', 'China Edition', 'Global Edition'],
+    zh: ['全部', '中国版', '国际版'],
+    ja: ['すべて', 'China Edition', 'Global Edition'],
+    ko: ['전체', 'China Edition', 'Global Edition'],
+    id: ['Semua', 'China Edition', 'Global Edition'],
+    th: ['ทั้งหมด', 'China Edition', 'Global Edition'],
+    uk: ['Усі', 'China Edition', 'Global Edition'],
+    hi: ['सभी', 'China Edition', 'Global Edition'],
+    cs: ['Vše', 'China Edition', 'Global Edition'],
+    ar: ['الكل', 'China Edition', 'Global Edition'],
+    fa: ['همه', 'China Edition', 'Global Edition'],
+    'zh-Hant': ['全部', '中國版', '國際版'],
+  };
+  for (const [lang, [all, cn, global]] of Object.entries(WORKBUDDY_EDITION_PANEL)) {
+    // English is skipped: PANEL has no en table (tp() falls back to the literal itself),
+    // and creating one here would make the coverage test read a three-key en table as
+    // an incomplete dictionary.
+    if (lang === 'en') continue;
+    if (!PANEL[lang]) PANEL[lang] = {};
+    Object.assign(PANEL[lang], { 'All': all, 'China Edition': cn, 'Global Edition': global });
+  }
   const GUBA_CATALOG = {
     "en": {
       "Stock forum": "Stock forum",

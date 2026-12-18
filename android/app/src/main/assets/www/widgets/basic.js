@@ -821,6 +821,10 @@ function networkScaleFloor(kilobytesPerSec) {
   return Number.isFinite(bps) && bps > 0 ? bps : 0;
 }
 
+function metricLabel(m, key = 'label') {
+  return tp(m[key]) + (m.suffix || '');
+}
+
 W.stat = {
   needs: ['state'],
   create(box, { o }) {
@@ -831,7 +835,7 @@ W.stat = {
     let c = color(m.color);
     box.style.setProperty('--c', c);
     const canvas = h('canvas');
-    const lbl = h('div', 't-label', tp(m.label));
+    const lbl = h('div', 't-label', metricLabel(m));
     const val = h('b', null, '—'), unit = h('small'), sub = h('div', 't-sub', ' ');
     box.append(canvas, lbl, h('div', 't-val', val, unit), sub);
     // "Show the model and more sensors": a CPU or GPU tile carries the model in the label, so the line below can hold
@@ -873,7 +877,7 @@ W.stat = {
           sub2.replaceChildren(h('bdi', null, more.join(' · ') || ' '));
         }
         sub.replaceChildren(h('bdi', null, line || ' '));
-        chart(canvas, [{ data: hist[m.hist || o.metric] || hist.cpu, color: c, max: Math.max(floor, m.max(s)) }]);
+        chart(canvas, [{ data: hist[m.hist || o.metric] || (m.hist ? [] : hist.cpu), color: c, max: Math.max(floor, m.max(s)) }]);
       },
     };
   },
@@ -884,7 +888,7 @@ W.gauge = {
   create(box, { o }) {
     const m = metricOf(o.metric, o) || METRICS.cpu;
     box.style.setProperty('--q', color(m.color));
-    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', tp(m.label));
+    const dial = h('div', 'g-dial'), pct = h('div', 'g-val'), sub = h('div', 'g-sub'), lbl = h('div', 'g-label', metricLabel(m));
     box.append(dial, lbl, sub);
     dial.append(pct);
     if (o.metric === 'cpu') bindCpuDetails(box);
@@ -924,12 +928,11 @@ W.chart = {
     const keys = requested.filter(known);
     const missing = [...new Set(requested.filter(k => typeof k === 'string' && !known(k)))].join(', ');
     if (!keys.length) keys.push('cpu');
-    // the Drive option picks the disk for a "disk" series
     const metrics = Object.fromEntries(keys.map((k) => [k, metricOf(k, o)]));
     const single = keys.length === 1 ? metrics[keys[0]] : null;
     const isNet = keys.every((k) => k === 'down' || k === 'up');
     const floor = networkScaleFloor(o.netMinKBps);
-    const label = single ? tp(single.name) : isNet ? tp('Network') : keys.map((k) => tp(metrics[k].name)).join(' · ');
+    const label = single ? metricLabel(single, 'name') : isNet ? tp('Network') : keys.map((k) => metricLabel(metrics[k], 'name')).join(' · ');
     box.style.setProperty('--c', color((single || metrics[keys[0]]).color));
     const head = h('div', 's-head', h('span', 's-label', label), h('span', 's-name', ''));
     const main = h('div', 's-main');
@@ -957,7 +960,7 @@ W.chart = {
           main.replaceChildren(...keys.map((k, i) => {
             const mm = metrics[k];
             const [v, u] = metricText(mm, s);
-            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : tp(mm.label) + ' '), h('b', null, v + ' ' + u));
+            const e = h('span', 'multi', (k === 'down' ? '↓ ' : k === 'up' ? '↑ ' : metricLabel(mm) + ' '), h('b', null, v + ' ' + u));
             if (white) {
               const dash = whiteChartDash(i);
               const ns = 'http://www.w3.org/2000/svg';
@@ -982,7 +985,7 @@ W.chart = {
         }
         chart(canvas, keys.map((k) => {
           const m = metrics[k];
-          return { data: hist[m.hist || k], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
+          return { data: hist[m.hist || k] || [], color: color(m.color), max: Math.max(m.rate ? floor : 0, m.max(s)) };
         }), { grid: true });
       },
     };
@@ -1334,7 +1337,31 @@ W.sessions = {
     const head = h('div', 'w-head', h('span', 's-label', t('w.sessions')), light, sum);
     // Grid (the default): as many sessions side by side as fit; List: one per row, with room for the whole title (#1147)
     const list = h('div', 's-list' + (o.layout === 'list' ? ' s-rows' : ''), h('div', 'empty', t('sess.waitingData')));
-    box.append(head, list);
+    // Edition filter, between the headline and the list (Step 3). The agent names the editions
+    // it runs in D.work.workbuddy.editions; the bar shows only on a machine with both
+    // (a single-edition user sees no new UI, per #1979), judged per frame in update().
+    // "all" keeps the row order the feed already chose; "cn"/"global" filter by the id prefix
+    // the row itself carries (workbuddy: / workbuddy-ai:), so no extra state is read.
+    const wbFilter = h('div', 'wb-editions', [
+      ['all', tp('All')],
+      ['cn', tp('China Edition')],
+      ['global', tp('Global Edition')],
+    ].map(([id, label]) => {
+      const b = h('button', 'wb-edition', label);
+      b.type = 'button';
+      b.dataset.edition = id;
+      b.setAttribute('aria-pressed', 'false');
+      b.addEventListener('click', () => { haptic(); edition = id; paintEditions(); update(); });
+      return b;
+    }));
+    wbFilter.hidden = true;
+    // the edition the filter shows; "all" until a button is tapped, reset when the frame stops carrying both
+    let edition = 'all';
+    const paintEditions = () => {
+      for (const b of wbFilter.children) b.setAttribute('aria-pressed', String(b.dataset.edition === edition));
+    };
+    paintEditions();
+    box.append(head, wbFilter, list);
     box.style.setProperty('--c', '#d97757');
 
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
@@ -1801,9 +1828,16 @@ W.sessions = {
         }
         // Without a work frame there is nothing to judge: the dot goes away instead of keeping the colour of a frame
         // the phone no longer has. A green one there would claim "all clear" about a computer it cannot see.
-        if (!sessions) { if (light) light.hidden = true; return; }
+        if (!sessions) { if (light) light.hidden = true; wbFilter.hidden = true; edition = 'all'; paintEditions(); return; }
         // no session at all is nothing to show (a finished or unknown one is still a session)
         hideWhenEmpty(sessions.length === 0);
+        // The edition filter exists only on a machine running both editions (#1979): the agent
+        // sends the ids of the folders it found, and anything short of both hides the bar and
+        // resets the view to all. An older agent sends no editions and nothing changes here.
+        const bothEditions = Array.isArray(D.work?.workbuddy?.editions)
+          && D.work.workbuddy.editions.includes('cn') && D.work.workbuddy.editions.includes('global');
+        wbFilter.hidden = !bothEditions;
+        if (!bothEditions && edition !== 'all') { edition = 'all'; paintEditions(); }
         // The light follows only WorkBuddy's rows and its own prompts (lightOf decides); the headline and the list below
         // keep describing every tool. Written only when the colour changes: the dot is meant to be ignored until it
         // moves, so nothing here may cause a repaint for its own sake. The count is taken here rather than passed in as
@@ -1840,7 +1874,16 @@ W.sessions = {
         // off here — the row stays as it was, and the steps keep living in the details panel.
         const detail = D.work?.workbuddy?.progressDetail === 'compact' ? 'compact'
           : D.work?.workbuddy?.progressDetail === 'full' ? 'full' : 'off';
-        const rows = sorted.length ? sorted.map((s) => {
+        // Which edition a row belongs to, read off the id's own prefix — no new field.
+        // A non-WorkBuddy row (Claude, Codex…) carries no edition at all: nothing
+        // badges it, so under a named edition it would read as that edition's
+        // chat — it answers only to All, the view that loses no row.
+        const editionOf = (s) => !bothEditions ? 'all'
+          : String(s.id || '').startsWith('workbuddy-ai:') ? 'global'
+          : s.tool === 'workbuddy' ? 'cn' : 'all';
+        const shown = edition === 'all' ? sorted
+          : sorted.filter((s) => editionOf(s) === edition);
+        const rows = shown.length ? shown.map((s) => {
           // a stale row is one the agent itself judged not recent (WorkBuddy's flag, judged on the
           // computer's clock — the phone never compares its own clock to the computer's): it dims
           // and gets the badge, because the dot it shows is only as fresh as the feed. Other tools
@@ -1876,6 +1919,11 @@ W.sessions = {
             ].filter(Boolean).join(' · ')), bar, list),
             h('span', 'ds', shortDur(Date.now() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);
+          // The edition badge rides where the stale badge sits, and only the Global chat
+          // wears one: its edition is the one this machine did not run before this work
+          // (a CN chat reads as the default and stays unbadged; Claude and friends carry
+          // no edition at all). The stale badge and this one can co-occur.
+          if (editionOf(s) === 'global') row.append(h('span', 'edition-badge', tp('Global Edition')));
           row.type = 'button';
           row.addEventListener('click', () => openDetails(s));
           return row;
@@ -2043,22 +2091,56 @@ W.github = {
       }
       return row;
     };
-    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),
+    // Counter row elements
+    const counterRow = h('div', 'gh-counters');
+    const toReviewCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.toReview')), h('span', 'gh-c-value'));
+    const myPrsCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.myPrs')), h('span', 'gh-c-value'));
+    const needsMeCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.needsMe')), h('span', 'gh-c-value'));
+    const ciFailedCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.ciFailed')), h('span', 'gh-c-value'));
+    const mentionsCounter = h('span', 'gh-counter', h('span', 'gh-c-label', t('w.gh.mentions')), h('span', 'gh-c-value'));
+    counterRow.append(toReviewCounter, myPrsCounter, needsMeCounter, ciFailedCounter, mentionsCounter);
+    counterRow.style.display = 'none';
+
+    // Container for lists
+    const listsContainer = h('div', 'gh-lists');
+    listsContainer.append(
       noteSec, notes,
       h('div', 'gh-sec', h('span', null, tp('Review requests')), rc), rev,
-      h('div', 'gh-sec', h('span', null, tp('My pull requests')), mc), mine, err);
+      h('div', 'gh-sec', h('span', null, tp('My pull requests')), mc), mine
+    );
+
+    box.append(h('div', 'w-head', h('span', 's-label', 'GitHub'), user, bell),
+      counterRow, listsContainer, err);
     return {
       update() {
         const g = D.work?.github;
         if (!g) return;
         // the list is the widget's own option (off by default); the agent sends no titles while no widget asks for them
         const items = o?.notifications === true ? g.notificationItems || [] : [];
+        
+        // Check if any counter option is enabled
+        const hasCounters = o?.countToReview === true || o?.countMyPrs === true || o?.countNeedsMe === true || o?.countCiFailed === true || o?.countMentions === true;
+        const layout = o?.layout || 'lists';
+        
+        // If counters is null (all options off) render exactly today's card
+        const counters = g.counters;
+        
+        // Determine effective layout: if layout is 'counters' but no counter option is on, fall back to 'lists'
+        const effectiveLayout = layout === 'counters' && !hasCounters ? 'lists' : layout;
+        
         // notifications get up to half the rows, and only rows the two pull request lists (one row each at least) leave
         // over: a short widget shows no notification rows rather than clipping its pull requests
-        const withNotes = Math.floor((box.clientHeight - 118) / 25);
+        // When the counter row is shown (any layout that also shows the lists), its height comes off the lists
+        const counterRowHeight = counterRow.offsetHeight || 25;
+        const countersShownAboveLists = hasCounters && effectiveLayout !== 'counters';
+        const listAvailableHeight = countersShownAboveLists ? box.clientHeight - counterRowHeight - 40 : null;
+        
+        const withNotes = listAvailableHeight !== null ? Math.floor(listAvailableHeight / 25) : Math.floor((box.clientHeight - 118) / 25);
         const nNotes = items.length ? Math.max(0, Math.min(items.length, Math.floor(withNotes / 2), withNotes - 2)) : 0;
         noteSec.style.display = notes.style.display = nNotes ? '' : 'none';
-        const rows = nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25));
+        const rows = listAvailableHeight !== null 
+          ? (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((listAvailableHeight - 20) / 25)))
+          : (nNotes ? withNotes - nNotes : Math.max(1, Math.floor((box.clientHeight - 90) / 25)));
         nc.textContent = g.notifications >= 50 ? '50+' : g.notifications;
         notes.replaceChildren(...items.slice(0, nNotes).map(noteRow));
         user.textContent = g.user ? '@' + g.user : '';
@@ -2069,6 +2151,100 @@ W.github = {
         rev.replaceChildren(...(g.reviewRequests.length ? g.reviewRequests.slice(0, nRev).map((p) => prRow(p, false)) : [h('div', 'gh-pr', t('w.noReviews'))]));
         mine.replaceChildren(...(g.myPrs.length ? g.myPrs.slice(0, Math.max(1, rows - nRev)).map((p) => prRow(p, true)) : [h('div', 'gh-pr', t('w.noPrs'))]));
         err.textContent = g.error ? 'GitHub: ' + g.error : '';
+
+        // Handle counters
+        if (hasCounters) {
+          // To review counter: me / team
+          if (o.countToReview === true) {
+            const tr = counters?.toReview;
+            const trEl = toReviewCounter.querySelector('.gh-c-value');
+            if (tr === null || tr === undefined || tr.available === false) {
+              trEl.textContent = t('w.gh.unavailable');
+            } else if (tr && (tr.me > 0 || tr.team > 0)) {
+              const parts = [];
+              if (tr.me > 0) parts.push(tr.me + ' ' + t('w.gh.me'));
+              if (tr.team > 0) parts.push(tr.team + ' ' + t('w.gh.team'));
+              trEl.textContent = parts.join(' / ');
+            } else {
+              trEl.textContent = '0';
+            }
+            toReviewCounter.style.display = '';
+          } else {
+            toReviewCounter.style.display = 'none';
+          }
+
+          // My PRs counter
+          if (o.countMyPrs === true) {
+            const mp = counters?.myPrs;
+            const mpEl = myPrsCounter.querySelector('.gh-c-value');
+            if (mp === null || mp === undefined) {
+              mpEl.textContent = t('w.gh.unavailable');
+            } else {
+              mpEl.textContent = mp >= 50 ? '50+' : mp;
+            }
+            myPrsCounter.style.display = '';
+          } else {
+            myPrsCounter.style.display = 'none';
+          }
+
+          // Needs me counter: sum of changesRequested + unansweredThreads
+          if (o.countNeedsMe === true) {
+            const nm = counters?.needsMe;
+            const nmEl = needsMeCounter.querySelector('.gh-c-value');
+            if (nm === null || nm === undefined || nm.changesRequested == null) {
+              nmEl.textContent = t('w.gh.unavailable');
+            } else {
+              const sum = nm.changesRequested + (nm.unansweredThreads || 0);
+              nmEl.textContent = sum >= 50 ? '50+' : sum;
+            }
+            needsMeCounter.style.display = '';
+          } else {
+            needsMeCounter.style.display = 'none';
+          }
+
+          // CI failed counter
+          if (o.countCiFailed === true) {
+            const cf = counters?.ciFailed;
+            const cfEl = ciFailedCounter.querySelector('.gh-c-value');
+            if (cf === null || cf === undefined) {
+              cfEl.textContent = t('w.gh.unavailable');
+            } else {
+              cfEl.textContent = cf >= 50 ? '50+' : cf;
+            }
+            ciFailedCounter.style.display = '';
+          } else {
+            ciFailedCounter.style.display = 'none';
+          }
+
+          // Mentions counter
+          if (o.countMentions === true) {
+            const mt = counters?.mentions;
+            const mtEl = mentionsCounter.querySelector('.gh-c-value');
+            if (mt === null || mt === undefined) {
+              mtEl.textContent = t('w.gh.unavailable');
+            } else {
+              mtEl.textContent = mt >= 50 ? '50+' : mt;
+            }
+            mentionsCounter.style.display = '';
+          } else {
+            mentionsCounter.style.display = 'none';
+          }
+
+          // Show counter row if any counter is visible
+          const visibleCounters = [...counterRow.children].filter(c => c.style.display !== 'none');
+          counterRow.style.display = visibleCounters.length > 0 ? '' : 'none';
+        } else {
+          counterRow.style.display = 'none';
+        }
+
+        // Handle layout
+        if (effectiveLayout === 'counters') {
+          listsContainer.style.display = 'none';
+        } else if (effectiveLayout === 'counters+lists') {
+          listsContainer.style.display = '';
+        } else {
+          listsContainer.style.display = '';
+        }
       },
     };
   },

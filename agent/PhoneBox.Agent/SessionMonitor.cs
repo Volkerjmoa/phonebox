@@ -301,10 +301,17 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
-            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
-            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
-            try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
+            // One `wsl.exe --list --running` query per round at most, asked only when a WSL read is due, and shared by
+            // the Copilot and the Claude Code/Cursor WSL reads that follow it.
+            // The quick Claude Code/Cursor reads go first, so they follow the query directly; the Copilot copies come after.
+            var wslRunning = new Lazy<IReadOnlyList<WslHomes.Entry>>(() => WslHomes.Running());
+            IReadOnlyList<AgentSession> wslRows = [], copilotRows = [];
+            try { wslRows = ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl, () => wslRunning.Value); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
+            try { copilotRows = CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, () => wslRunning.Value, OperatingSystem.IsWindows(), cache: _copilotStoreCache); }
+            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
+            list.AddRange(copilotRows);
+            list.AddRange(wslRows);
             _pub = new(list, extraDirs);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             KiroTranscript.Trim(list.Where(s => s.Tool == "kiro").Select(s => s.Id["kiro:".Length..]), config?.Get().Kiro.ShareConversation ?? false);
@@ -1785,11 +1792,30 @@ public static class WorkFeed
             workbuddy = workbuddy is null ? null : new { installed = hookInstalled, approvals = workbuddy.PhoneApprovals, sessions = workbuddy.Sessions,
                 // how far the session row itself draws a chat's steps; the panel reads it from this frame
                 // Task usage is fetched on demand from /api/work/usage?id=, never read or sent per frame.
-                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant() },
+                progressDetail = workbuddy.ProgressDetail.ToString().ToLowerInvariant(),
+                // which editions this machine runs, so the phone's badge and edition
+                // filter exist only on a machine with both installed (a single-edition
+                // user sees no new UI at all). Folder existence is the whole question:
+                // the same check the readers themselves gate on.
+                editions = Editions(homeDir) },
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
         };
+    }
+
+    /// <summary>The edition folders this machine runs, in a stable order (CN first, then the
+    /// Global one beside it). Checked by folder existence only — the same gate every reader
+    /// uses — so the answer costs two stat calls per work frame and a machine with one
+    /// edition answers a one-item list, which the phone reads as "no edition UI".</summary>
+    internal static IReadOnlyList<string> Editions(string? homeDir)
+    {
+        var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+        var list = new List<string>(2);
+        foreach (var edition in new[] { WorkBuddyEdition.Cn, WorkBuddyEdition.Global })
+            if (Directory.Exists(Path.Combine(home, edition.Folder)))
+                list.Add(edition.Id);
+        return list;
     }
 
     /// <summary>
