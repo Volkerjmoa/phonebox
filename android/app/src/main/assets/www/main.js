@@ -5737,4 +5737,7 @@ startCardEdit();
 window.__pbUp = true;
 // A slow module graph can still arrive after the watchdog spoke: with the boot warning left in place the panel would
 // report a failure while working normally.
-if (window.__pbClear) window.__pbClear('the panel did not finish booting');
+if (window.__pbClear) {
+  window.__pbClear('the panel did not finish booting');
+  window.__pbClear('Panel recovery:');
+}

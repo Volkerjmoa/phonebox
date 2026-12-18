@@ -77,6 +77,33 @@ test('a failed recovery read is reported only if normal startup has not succeede
   }
 });
 
+test('normal startup clears an earlier recovery failure on the same page', async ({ page }) => {
+  const root = 'http://appassets.androidplatform.net/assets/www/';
+  await page.addInitScript(() => { window.Android = {}; });
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  await page.route('**/*', async route => {
+    const req = route.request();
+    if (!req.url().startsWith(root)) return route.fulfill({ json: {} });
+    const file = req.url().slice(root.length);
+    if (file === 'main.js') {
+      if (req.resourceType() === 'fetch') return route.fulfill({ status: 503, body: '' });
+      await gate;
+    }
+    return route.fulfill({ path: require('path').join(__dirname, '../../android/app/src/main/assets/www', file) });
+  });
+  await frozenClock(page);
+  try {
+    await page.goto(root + 'index.html', { waitUntil: 'commit' });
+    await started(page);
+    await page.clock.runFor(8500);
+    await expect(page.locator('#jsfail')).toContainText('Panel recovery: main.js 503');
+  } finally { release(); }
+  await page.clock.resume();
+  await page.waitForFunction(() => window.__pbUp === true);
+  await expect(page.locator('#jsfail')).toBeHidden();
+});
+
 // the page's clock stands still until the test moves it, so the 8 s and 40 s do not depend on how fast the page loads
 async function frozenClock(page) {
   await page.clock.install({ time: 0 });
