@@ -40,8 +40,16 @@ internal static class WorkBuddyDb
     }
 
     /// <summary>The absolute path of WorkBuddy's store for an edition resolver, or null when there is no root.</summary>
-    internal static string? Path(IConfigPathResolver resolver) =>
-        resolver.DataRoot.Length == 0 ? null : System.IO.Path.Combine(resolver.DataRoot, "workbuddy.db");
+    internal static string? Path(IConfigPathResolver resolver)
+    {
+        var root = resolver.DataRoot;
+        // Match the string API's no-home contract and keep the absolute-path promise: a caller passing an
+        // empty home gets a relative DataRoot (".workbuddy"), which must not be resolved against the Agent's
+        // working directory. Only rooted roots are accepted.
+        return root.Length == 0 || !System.IO.Path.IsPathRooted(root)
+            ? null
+            : System.IO.Path.Combine(root, "workbuddy.db");
+    }
 
     /// <summary>
     /// Open a read-only handle with query_only set, following the repository's Hermes pattern. The caller
