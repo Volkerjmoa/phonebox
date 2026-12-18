@@ -225,6 +225,42 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task AQuickOffAndOnWhileTheAnswerIsPublishedPutsTheEarlierReadingBack()
+    {
+        var store = Store();
+        const string options = """{"provider":"copilot"}""";
+        Configure(store, """["copilot"]""", options);
+        var clock = new Clock();
+        var handler = new Api(HttpStatusCode.OK, Paid);
+        bool arm = false;
+        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        {
+            HttpHandler = handler,
+            ReadCopilotToken = _ =>
+            {
+                if (arm) clock.OnNextTimestamp = () =>
+                {
+                    Configure(store, """["claude"]""", options);
+                    Configure(store, """["copilot"]""", options);
+                };
+                return Task.FromResult<string?>(Token);
+            },
+            CopilotClock = clock,
+        };
+        var now = Now.ToUnixTimeMilliseconds();
+        await monitor.CopilotTickAsync(default);
+        var before = Assert.Single(monitor.Snapshot(now));
+
+        clock.Elapsed = TimeSpan.FromMinutes(5);
+        handler.Body = Free;
+        arm = true;
+        await monitor.CopilotTickAsync(default);
+        Assert.Null(clock.OnNextTimestamp);
+        Assert.Equal(2, handler.Calls);
+        Assert.Equal(before, Assert.Single(monitor.Snapshot(now)));
+    }
+
+    [Fact]
     public async Task AQuickOffAndOnDuringTheCliCallStillSendsNothingAndDoesNotDelayTheNextPoll()
     {
         var store = Store();
@@ -310,8 +346,16 @@ public sealed class CopilotQuotaTests : IDisposable
     private sealed class Clock : TimeProvider
     {
         public TimeSpan Elapsed { get; set; }
+        // Runs once, at the next timestamp read; the tick reads one while it publishes its answer.
+        public Action? OnNextTimestamp { get; set; }
         public override long TimestampFrequency => TimeSpan.TicksPerSecond;
-        public override long GetTimestamp() => Elapsed.Ticks;
+        public override long GetTimestamp()
+        {
+            var hook = OnNextTimestamp;
+            OnNextTimestamp = null;
+            hook?.Invoke();
+            return Elapsed.Ticks;
+        }
         public override DateTimeOffset GetUtcNow() => Now;
     }
 

@@ -34,14 +34,12 @@ public sealed partial class QuotaMonitor
         var gate = new Lock();
         bool withdrawn = false, requested = false, done = false;
         QuotaProvider? result = null, previous = null, published = null;
-        // Puts the earlier reading back when this tick's answer was published but consent was withdrawn around then.
-        void Unpublish() { if (published is not null) Interlocked.CompareExchange(ref _copilot, previous, published); }
         void OnReplaced(AgentConfig cfg)
         {
             if (cfg.ShowCopilotQuota()) return;
             lock (gate)
             {
-                if (done) { Unpublish(); return; } // a save already in flight when the tick ended
+                if (done) return; // a save that reached the listener as the tick ended; the version check below covers it
                 withdrawn = true;
                 // under the settings lock: CancelAsync runs the callbacks elsewhere; consent is disposed only after done
                 _ = consent.CancelAsync();
@@ -93,6 +91,8 @@ public sealed partial class QuotaMonitor
         }
         finally
         {
+            // Read under the settings lock, so a save is entirely before (and reached the listener) or after (and moves it).
+            var before = config?.GetLive().Version;
             lock (gate)
             {
                 if (!withdrawn && result is not null)
@@ -106,8 +106,10 @@ public sealed partial class QuotaMonitor
                 done = true;
             }
             if (config is not null) config.Replaced -= OnReplaced;
-            // a save that turned Copilot off just before the listener went may not have reached it
-            if (published is not null && !IsCopilotEnabled()) Unpublish();
+            // A save from then on may have missed the listener, and a quick off and on leaves no trace but the version:
+            // any save in that short window puts the earlier reading back.
+            if (published is not null && config is not null && config.GetLive().Version != before)
+                Interlocked.CompareExchange(ref _copilot, previous, published);
         }
     }
 
