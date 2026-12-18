@@ -11,10 +11,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Settings and layouts**: `config.json` in `%APPDATA%\PhoneBox` (Windows), `~/.config/PhoneBox` (Linux) or
   `~/Library/Application Support/PhoneBox` (macOS), plus `data.json` (pushed values and notifications) next to it.
   On macOS and Linux these files are readable only by your user (0600). The local settings API gives the keys and tokens
-  in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich) only to the
-  settings page in your browser; other requests get the settings without them. This is not a login: a program running on
-  this computer can imitate the page (see [SECURITY.md](SECURITY.md)). Private addresses you enter (calendars, feeds,
-  cameras with their passwords) and your shortcuts' commands are not left out.
+  in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich, and IP camera
+  addresses, which usually hold the camera's password) only to the settings page in your browser; other requests get
+  the settings without them. This is not a login: a program running on
+  this computer can imitate the page (see [SECURITY.md](SECURITY.md)). Other private addresses you enter (calendars,
+  feeds, websites) and your shortcuts' commands are not left out.
 - **Output selection pictures** are stored in `icons/outputs` next to `config.json` and shared only with your
   connected phone or paired browser panel when a saved widget uses them.
 - **Wallpaper and page pictures**: the wallpaper (Settings › Display) and the pictures you choose for a page's photo
