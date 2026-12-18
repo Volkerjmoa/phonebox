@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **AI quotas and CodexBar: no flash every 30 seconds** ([#1976](https://github.com/ersinkoc/phonebox/issues/1976)): the cards are drawn again only when something on them changed, instead of on every quota poll and every 30 s tick. On Safari (an iPad on the Browser Panel) the redraw showed as a flash. Reported by @Wesleycoo007.
+
+- **Settings: News feeds move up and down** ([#1967](https://github.com/ersinkoc/phonebox/issues/1967)): each feed has ▲ and ▼ buttons, so a feed added later can sit next to the ones in its category. The widget still shows headlines newest first. Requested by @jeffinyorktown.
+
 - **Android: the panel leaves the phone's auto-rotate setting alone** ([#1966](https://github.com/ersinkoc/phonebox/issues/1966)): the panel asks for landscape, portrait or "follow the phone" in the form that respects the phone's rotation lock, so a phone with auto-rotate off keeps it off and the panel stays in its orientation instead of turning with the sensor. Reported by @s1len7.
 
 - **Panel: no night screen before the first settings arrive**: on a phone that has never had settings, the default night schedule (00:30 to 07:30) no longer blacks out the panel for its first second, and new settings that turn the night screen off take effect at once instead of at the next tick. It took the first touches after midnight, which also broke the notification tests in CI.
