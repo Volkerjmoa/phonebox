@@ -1324,7 +1324,8 @@ public static class AppRestart
         if (string.Equals(Path.GetFileNameWithoutExtension(executable), "dotnet", StringComparison.OrdinalIgnoreCase))
             // only a framework-dependent agent runs under dotnet; Assembly.Location is empty in a single-file app
             start.ArgumentList.Add(Path.Combine(AppContext.BaseDirectory, typeof(AppRestart).Assembly.GetName().Name + ".dll"));
-        foreach (var arg in args.Where(a => a != "--restart")) start.ArgumentList.Add(arg);
+        // --open-settings opened the page at the first start; the page already open follows the restart on its own (#1982)
+        foreach (var arg in args.Where(a => a is not "--restart" and not "--open-settings")) start.ArgumentList.Add(arg);
         start.ArgumentList.Add("--restart");
         return start;
     }
