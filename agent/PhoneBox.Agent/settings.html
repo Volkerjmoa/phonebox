@@ -1929,6 +1929,7 @@ codex</pre>
 <script src="../panel/locale-zz-screens-key.js"></script>
 <script src="../panel/locale-zz-lyric-styles.js"></script>
 <script src="../panel/locale-zz-packaged.js"></script>
+<script src="../panel/locale-zz-quota-ring.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -2467,7 +2468,10 @@ function widgetSummary(w) {
     case 'shortcuts': return (o.ids?.length ? tcv('{n} keys', { n: o.ids.length }) : tc('all keys')) + ' · ' + tcv('{n} columns', { n: o.columns || 4 });
     case 'worldclock': return (o.zones || d.options[0]?.default || []).map((z) => z.split('=')[0]).join(' · ');
     case 'quotas': case 'codexbar': return (Array.isArray(o.providers) ? o.providers : sharedProviders()).join(' + ');
-    case 'quotaring': return `${choice('provider')} · ${choice('limit').split(' (')[0]}`;
+    case 'quotaring': {
+      const limits = [choice('limit'), ...(o.limit2 ? [choice('limit2')] : []), ...(o.limit3 ? [choice('limit3')] : [])].map((s) => s.split(' (')[0]);
+      return `${choice('provider')} · ${limits.join(' + ')}`;
+    }
     case 'analog': return o.label || o.zone || '';
     case 'topprocs': case 'breathe': return choice(w.type === 'topprocs' ? 'sort' : 'pattern');
     case 'gpu': return choice('adapter');

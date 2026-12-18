@@ -175,7 +175,7 @@ body.no-page-swipe #pager { touch-action: pan-y; }
 [dir="rtl"] .grid > .w { direction: rtl; }
 [dir="rtl"] input[type="range"] { direction: ltr; }
 /* Charts and playback controls use physical x coordinates; command output keeps its terminal order. */
-[dir="rtl"] :where(canvas, .bar, .times, .track, .deck-meter, .cmd-o, .fh-days) { direction: ltr; unicode-bidi: isolate; }
+[dir="rtl"] :where(canvas, .bar, .times, .track, .qr-bar-track, .deck-meter, .cmd-o, .fh-days) { direction: ltr; unicode-bidi: isolate; }
 .w {
   --tile-card: rgba(var(--card-rgb), calc(var(--card-alpha) * var(--tile-fill, 1)));
   position: relative; min-width: 0; min-height: 0; overflow: hidden; container-type: size;
@@ -798,8 +798,8 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
   position: absolute; top: 0; right: 0; bottom: 0; left: 0; margin: auto; transform: rotate(-90deg); overflow: visible;
   width: 100%; height: 100%; width: min(100cqw, 100cqh); height: min(100cqw, 100cqh);
 }
-.q-dial .pace-outline { display: none; }
-.q-dial .pace { stroke: rgba(255, 255, 255, .85); stroke-width: 2.5; stroke-linecap: round; }
+:is(.q-dial, .g-dial) .pace-outline { display: none; }
+:is(.q-dial, .g-dial) .pace { stroke: rgba(255, 255, 255, .85); stroke-width: 2.5; stroke-linecap: round; }
 .q-pct {
   position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
   font-size: 24px; font-size: max(12px, calc(min(100cqw, 100cqh) * .21)); font-weight: 500; letter-spacing: -0.02em;
@@ -2132,7 +2132,51 @@ html.beat-4 .w-onair.on .oa-sign { box-shadow: 0 0 34px rgba(239, 68, 68, .9); }
 .oa-sub { font-size: clamp(10px, 9cqh, 14px); color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .w-onair.on .oa-sub { color: #fecaca; }
 .w-battery, .w-quotaring { display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 6px; gap: 1px; }
-.g-sub.hot { color: #f87171; }
+.g-sub.hot, .qr-bar-reset.hot { color: #f87171; }
+.w-quotaring .g-label { max-width: 100%; overflow: hidden; text-overflow: ellipsis; text-align: center; }
+.qr-dual-dial { height: min(56cqh, 80cqw); }
+.qr-dual-dial :is(.bg, .fg) { stroke-width: 7; }
+.qr-dual-val { flex-direction: column; line-height: 1.05; font-size: initial; }
+.qr-v1 { font-size: min(11cqh, 16cqw); font-weight: 600; }
+.qr-v2 { font-size: min(8.5cqh, 12.5cqw); font-weight: 500; opacity: .78; }
+.qr-v1 small, .qr-v2 small { font-size: .6em; color: var(--muted); margin-left: 1px; }
+.qr-dual-subs { display: flex; flex-direction: column; align-items: center; max-width: 100%; min-width: 0; }
+.qr-dual-sub { line-height: 1.2; }
+.w-quotaring.qr-bars-mode { align-items: stretch; justify-content: flex-start; padding: 7px 10px; gap: 4px; }
+.qr-head { display: flex; align-items: baseline; gap: 5px; font-size: clamp(10px, 6.5cqh, 13px); font-weight: 700; min-width: 0; flex: none; }
+.qr-logo { color: var(--q, var(--text)); flex: none; }
+.qr-name { color: var(--q, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.qr-empty { flex: 1; display: grid; place-items: center; text-align: center; font-size: clamp(10px, 6cqh, 12px); color: var(--muted); }
+.qr-bars { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 4px; }
+.qr-bar-row { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: baseline; gap: 2px 6px; min-width: 0; }
+.qr-bar-lbl { grid-column: 1; grid-row: 1; font-size: clamp(9.5px, 6cqh, 12.5px); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.qr-bar-reset { grid-column: 2; grid-row: 1; font-size: clamp(9px, 5.5cqh, 11.5px); color: var(--muted); white-space: nowrap; }
+.qr-bar-pct { grid-column: 3; grid-row: 1; font-size: clamp(9.5px, 6cqh, 12.5px); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.qr-bar-track { grid-column: 1 / -1; grid-row: 2; position: relative; height: clamp(5px, 4cqh, 8px); border-radius: 999px; background: rgba(255, 255, 255, .08); }
+.qr-bar-fill { display: block; height: 100%; border-radius: 999px; transition: width .6s ease; }
+.qr-bar-pace { position: absolute; top: -2px; bottom: -2px; width: 2px; border-radius: 1px; background: rgba(255, 255, 255, .9); transform: translateX(-50%); pointer-events: none; }
+@container (max-width: 190px) {
+  .qr-bar-row { grid-template-columns: minmax(0, 1fr) auto; gap: 3px 4px; }
+  .qr-bar-pct { grid-column: 2; grid-row: 1; }
+  .qr-bar-reset { grid-column: 1 / -1; grid-row: 3; font-size: 8.5px; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+  .qr-bar-lbl { font-size: 9px; white-space: normal; overflow-wrap: anywhere; line-height: 1.1; }
+  .qr-bar-pct { font-size: 9px; }
+  .qr-bar-track { height: 4px; }
+}
+@container (max-width: 190px) and (max-height: 135px) {
+  .qr-bars[data-n="3"] .qr-bar-reset { display: none; }
+}
+@container (max-width: 165px) {
+  .w-quotaring.qr-bars-mode { padding: 5px 7px; gap: 2px; }
+  .w-quotaring .g-dial { height: min(52cqh, 74cqw); }
+  .w-quotaring .qr-dual-dial { height: min(48cqh, 68cqw); }
+  .w-quotaring .g-label { font-size: clamp(8.5px, 7.2cqw, 11px); letter-spacing: 0; white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+  .w-quotaring .g-sub { font-size: clamp(8.5px, 7cqw, 10.5px); white-space: normal; overflow-wrap: anywhere; line-height: 1.15; }
+  .qr-dual-sub.has-rst :is(.qr-lbl, .qr-sep) { display: none; }
+}
+@container (max-height: 95px) {
+  .w-quotaring .g-sub, .w-quotaring .qr-dual-subs { display: none; }
+}
 
 /* ---------- top processes ---------- */
 .w-topprocs { padding: 9px 12px; display: flex; flex-direction: column; gap: 5px; }
@@ -3335,19 +3379,23 @@ body[data-theme="white"] .q-dot:not(.active) { background: var(--line); }
 
 /* Gauge colours set by a widget can be too light against white, even in grayscale. */
 body[data-theme="white"] .w .q-card { background: var(--card); }
-body[data-theme="white"] :is(.q-logo, .q-plan, .g-label) { color: var(--text); }
+body[data-theme="white"] :is(.q-logo, .q-plan, .g-label, .qr-logo, .qr-name) { color: var(--text); }
 body[data-theme="white"] .q-plan { background: var(--card-hi); }
 
 body[data-theme="white"] .q-pace.over { font-weight: 700; }
+body[data-theme="white"] .qr-bar-reset.hot { color: var(--err); }
 body[data-theme="white"] :is(.q-dial, .g-dial) .bg { stroke: var(--line); stroke-width: 6; }
+body[data-theme="white"] :is(.q-dial, .g-dial).qr-dual-dial .bg { stroke-width: 5; }
 body[data-theme="white"] :is(.q-dial, .g-dial) .fg { filter: none; }
-body[data-theme="white"] .q-dial .pace-outline {
+body[data-theme="white"] :is(.q-dial, .g-dial) .pace-outline {
   display: inline;
   stroke: var(--text);
   stroke-width: 4.5;
   stroke-linecap: round;
 }
-body[data-theme="white"] .q-dial .pace { stroke: var(--bg); }
+body[data-theme="white"] :is(.q-dial, .g-dial) .pace { stroke: var(--bg); }
+body[data-theme="white"] .qr-bar-track { background: var(--line); }
+body[data-theme="white"] .qr-bar-pace { width: 3px; background: var(--bg); border: 1px solid var(--text); }
 
 /* Colours a widget or the art sets for dark surfaces. Titles stay muted, except a pushed value's title, whose colour
    is its level; text in the accent or the album colour is darkened so it keeps its hue on white. */

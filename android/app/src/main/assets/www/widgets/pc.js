@@ -2501,28 +2501,159 @@ W.topprocs = {
   },
 };
 
+const parseQuotaLimit = (v) => (v === '' || v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+
+const quotaLimitColor = (l) => (l.percent >= 95 || l.severity === 'critical'
+  ? 'var(--err)'
+  : l.percent >= 80 || l.severity === 'warning'
+    ? 'var(--warn)'
+    : 'var(--q)');
+
+// Concentric outer/inner rings with individual pace markers; SVG is rotated -90deg by CSS so 0 is 12 o'clock.
+function dualRingSvg(pct1, el1, col1, pct2, el2, col2) {
+  const layer = (r, pct, el, cls, style, t1, t2) => {
+    const c = 2 * Math.PI * r;
+    const off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
+    let tick = '';
+    if (el != null) {
+      const a = el * 2 * Math.PI;
+      const pt = (rad) => [50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad].map((v) => v.toFixed(1));
+      const [x1, y1] = pt(t1), [x2, y2] = pt(t2);
+      const pts = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+      tick = `<line class="pace-outline" ${pts}/><line class="pace" ${pts}/>`;
+    }
+    return `<circle class="bg ${cls}" cx="50" cy="50" r="${r}"/>` +
+      `<circle class="fg ${cls}" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" style="${style}"/>${tick}`;
+  };
+  const s1 = `stroke:${col1}`;
+  // Dim the inner ring slightly only on the shared brand colour so warning/critical thresholds stay vivid.
+  const s2 = `stroke:${col2}${col2 === 'var(--q)' ? ';opacity:.68' : ''}`;
+  return `<svg viewBox="0 0 100 100">${layer(43, pct1, el1, 'qr-out', s1, 37.5, 48.5)}${layer(31, pct2, el2, 'qr-in', s2, 25.5, 36.5)}</svg>`;
+}
+
 W.quotaring = {
   needs: ['quotas', 'tick'],
-  create(box, { o }) {
-    const prov = o.provider || 'claude', idx = Number(o.limit) || 0;
+  create(box, { o, at }) {
+    const prov = o.provider || 'claude';
+    const layoutOpt = ['single', 'dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
+    const idx1 = parseQuotaLimit(o.limit) ?? 0;
+    const indices = layoutOpt === 'single'
+      ? [idx1]
+      : [idx1, parseQuotaLimit(o.limit2), parseQuotaLimit(o.limit3)].filter((v) => v != null);
     const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
     const paint = () => box.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
     paint();
-    const dial = dialEl(), label = h('div', 'g-label'), sub = h('div', 'g-sub');
-    box.append(dial, label, sub);
-    let last = 0;
+
+    let last = 0, lastAuto = '', resolvedCount = indices.length;
+    // Wide widgets suit stacked horizontal bars; compact/square widgets fit rings.
+    const resolveMode = (count) => {
+      if (layoutOpt !== 'auto') return layoutOpt;
+      const w = box.clientWidth || at?.w || 1;
+      const hh = box.clientHeight || at?.h || 1;
+      if (w >= hh * 1.45) return 'bars';
+      return count >= 2 ? 'dual' : 'single';
+    };
+    const resetTextOf = (p, l) => fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
+    const emptyMsg = (p) => tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
+
+    const renderSingle = (p, l) => {
+      box.classList.remove('qr-bars-mode', 'qr-dual-mode');
+      const dial = dialEl(), label = h('div', 'g-label'), sub = h('div', 'g-sub');
+      if (!l) {
+        dial.set(0, '—');
+        label.textContent = `${st.logo} ${p?.name || prov}`;
+        sub.textContent = emptyMsg(p);
+      } else {
+        const pace = paceInfo(l);
+        dial.style.setProperty('--qc', quotaLimitColor(l));
+        dial.set(l.percent, Math.round(l.percent), '%', pace?.elapsed);
+        label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
+        sub.textContent = resetTextOf(p, l);
+        if (pace?.cls === 'over') sub.className = 'g-sub hot';
+      }
+      box.replaceChildren(dial, label, sub);
+    };
+
+    const renderDual = (p, l1, l2) => {
+      // Fall back to a single clean ring when only one limit is available.
+      if (!l1 || !l2) { renderSingle(p, l1); return; }
+      box.classList.remove('qr-bars-mode');
+      box.classList.add('qr-dual-mode');
+      const p1 = paceInfo(l1), p2 = paceInfo(l2);
+      const dial = h('div', 'g-dial qr-dual-dial');
+      dial.innerHTML = dualRingSvg(l1.percent, p1?.elapsed, quotaLimitColor(l1), l2.percent, p2?.elapsed, quotaLimitColor(l2)); // numbers only
+      dial.appendChild(h('div', 'g-val qr-dual-val',
+        h('span', 'qr-v1', String(Math.round(l1.percent)), h('small', null, '%')),
+        h('span', 'qr-v2', String(Math.round(l2.percent)), h('small', null, '%'))));
+      const label = h('div', 'g-label', `${st.logo} ${p.name}`);
+      const subs = h('div', 'qr-dual-subs');
+      for (const [l, pace] of [[l1, p1], [l2, p2]]) {
+        const rst = resetTextOf(p, l);
+        const row = h('div', 'g-sub qr-dual-sub' + (pace?.cls === 'over' ? ' hot' : '') + (rst ? ' has-rst' : ''));
+        row.appendChild(h('span', 'qr-lbl', quotaText(l.label)));
+        if (rst) row.append(h('span', 'qr-sep', ' · '), h('span', 'qr-rst', rst));
+        subs.appendChild(row);
+      }
+      box.replaceChildren(dial, label, subs);
+    };
+
+    const renderBars = (p, items) => {
+      box.classList.remove('qr-dual-mode');
+      box.classList.add('qr-bars-mode');
+      const head = h('div', 'qr-head', h('span', 'qr-logo', st.logo), h('span', 'qr-name', p?.name || prov));
+      if (!items.length) {
+        box.replaceChildren(head, h('div', 'qr-empty', emptyMsg(p)));
+        return;
+      }
+      const list = h('div', 'qr-bars');
+      list.dataset.n = String(items.length);
+      for (const l of items) {
+        const pace = paceInfo(l);
+        const rst = resetTextOf(p, l);
+        const fill = h('i', 'qr-bar-fill');
+        fill.style.width = `${Math.max(0, Math.min(100, l.percent))}%`;
+        fill.style.background = quotaLimitColor(l);
+        const track = h('div', 'qr-bar-track', fill);
+        if (pace?.elapsed != null) {
+          const tick = h('i', 'qr-bar-pace');
+          tick.style.left = `${(pace.elapsed * 100).toFixed(1)}%`;
+          track.appendChild(tick);
+        }
+        list.appendChild(h('div', 'qr-bar-row',
+          h('span', 'qr-bar-lbl', quotaText(l.label)),
+          rst ? h('span', 'qr-bar-reset' + (pace?.cls === 'over' ? ' hot' : ''), rst) : null,
+          h('span', 'qr-bar-pct', `${Math.round(l.percent)}%`),
+          track));
+      }
+      box.replaceChildren(head, list);
+    };
+
     const render = () => {
       const p = quotaProviders().find((x) => x.id === prov);
-      const l = p?.limits?.[idx];
-      if (!l) { dial.set(0, '—'); label.textContent = `${st.logo} ${p?.name || prov}`; sub.textContent = tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…'); return; }
-      const pace = paceInfo(l);
-      dial.style.setProperty('--qc', l.percent >= 95 ? 'var(--err)' : l.percent >= 80 ? 'var(--warn)' : 'var(--q)');
-      dial.set(l.percent, Math.round(l.percent), '%', pace?.elapsed);
-      label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
-      sub.textContent = fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
-      sub.className = 'g-sub ' + (pace?.cls === 'over' ? 'hot' : '');
+      const limits = indices.map((i) => p?.limits?.[i]).filter(Boolean).slice(0, 3);
+      resolvedCount = limits.length || indices.length;
+      const mode = resolveMode(limits.length);
+      lastAuto = mode;
+      box.dataset.layout = mode;
+      if (mode === 'bars') renderBars(p, limits);
+      else if (mode === 'dual') renderDual(p, limits[0], limits[1]);
+      else renderSingle(p, limits[0]);
     };
-    return { theme: paint, update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };
+
+    // Only re-render on resize when the auto-selected layout actually flips to avoid observer feedback loops.
+    const watch = layoutOpt === 'auto' && typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (!box.isConnected) return;
+          if (resolveMode(resolvedCount) !== lastAuto) render();
+        })
+      : null;
+    if (watch) watch.observe(box);
+
+    return {
+      theme: paint,
+      update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); },
+      destroy() { watch?.disconnect(); },
+    };
   },
 };
 
