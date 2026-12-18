@@ -109,7 +109,8 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         handler.Status = HttpStatusCode.ServiceUnavailable;
         var restarted = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
         {
-            Copilot = new CopilotQuota { DataDbPath = Path.Combine(_dir, "data.db"), ConfigPath = Path.Combine(_dir, "config.json"), LastGoodPath = cache, HttpHandler = handler }
+            Copilot = new CopilotQuota { DataDbPath = Path.Combine(_dir, "data.db"), ConfigPath = Path.Combine(_dir, "config.json"), LastGoodPath = cache, HttpHandler = handler,
+                ReadCredential = _ => null, ReadMacKeychain = () => null }
         };
         await restarted.CopilotTickAsync(Now + 180_000, default);
         var reading = Assert.Single(restarted.Snapshot(Now), p => p.Id == "copilot");
@@ -144,7 +145,8 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         var credentials = Path.Combine(_dir, "config.json");
         File.WriteAllText(credentials, """{"authTokens":{"https://github.com:alice":"secret"}}""");
         var handler = new Handler();
-        var reader = new CopilotQuota { DataDbPath = db, ConfigPath = credentials, LastGoodPath = Path.Combine(_dir, "cache.json"), HttpHandler = handler };
+        var reader = new CopilotQuota { DataDbPath = db, ConfigPath = credentials, LastGoodPath = Path.Combine(_dir, "cache.json"), HttpHandler = handler,
+            ReadCredential = _ => null, ReadMacKeychain = () => null };
         return (new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance) { Copilot = reader }, store, handler);
     }
 
