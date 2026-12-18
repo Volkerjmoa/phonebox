@@ -62,6 +62,7 @@ public class ClaudeKeychainAccountTests
         string[]? first = null;
         QuotaMonitor.ReadKeychainItem(service, "alice", args => { first ??= args; return SignIn; });
 
+        Assert.NotNull(first);
         Assert.Equal(["find-generic-password", "-s", service, "-a", "alice", "-w"], first);
     }
 }
