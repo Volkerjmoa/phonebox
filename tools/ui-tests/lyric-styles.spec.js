@@ -145,3 +145,24 @@ test('a paused song stops the word that is filling, and it goes on from there wh
   await expect.poll(state, { timeout: 4000 }).toContain('running');
 });
 
+test('a lyrics widget on a sub page rests while the page is closed, and plays when it is open', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('pb.hw', '1'));
+  await page.goto('/panel/');
+  await page.evaluate(() => {
+    const cfg = JSON.parse(localStorage.getItem('pb-demo-config') || 'null') || {};
+    localStorage.setItem('pb-demo-config', JSON.stringify({ ...cfg, night: { enabled: false }, shortcuts: [], rules: [], pages: [
+      { id: 'one', title: 'One', icon: '', enabled: true, widgets: [{ id: 'n', type: 'note', x: 0, y: 0, w: 12, h: 6, options: { text: 'Page one' } }] },
+      { id: 'lyr-sub', title: 'Lyrics', icon: '', enabled: true, subPage: true, widgets: [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true, style: 'sing' } }] },
+    ] }));
+  });
+  await page.reload();
+  const box = page.locator('.w-lyrics');
+  // the closed page keeps its place at the pager's edge, only hidden: it is not on screen all the same
+  await expect(box).toHaveClass(/\bstaged\b/);
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
+  await page.evaluate(async () => (await import('/panel/main.js')).openSubPage('lyr-sub'));
+  await expect(box).not.toHaveClass(/\brest\b/, { timeout: 4000 });
+  await page.evaluate(async () => (await import('/panel/main.js')).leaveSubPage());
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 4000 });
+});
+
