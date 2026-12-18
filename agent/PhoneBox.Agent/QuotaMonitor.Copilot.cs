@@ -5,6 +5,7 @@ public sealed partial class QuotaMonitor
     internal CopilotQuota Copilot { get; init; } = new();
     private sealed record CopilotReading(CopilotAccount? Account, QuotaProvider Provider);
     private volatile CopilotReading? _copilot;
+    private volatile CopilotAccount? _copilotIdentity;
     private long _nextCopilot;
     private int _copilotFailures;
     private bool _copilotLoaded;
@@ -13,14 +14,18 @@ public sealed partial class QuotaMonitor
     {
         if (_copilotLoaded) return;
         _copilotLoaded = true;
-        if (Copilot.LoadCache() is { } cached) _copilot ??= new(cached.Account, cached.Provider);
+        if (Copilot.LoadCache() is { } cached)
+        {
+            _copilot ??= new(cached.Account, cached.Provider);
+            _copilotIdentity = cached.Account;
+        }
     }
 
-    private QuotaProvider? CopilotSnapshot()
+    private QuotaProvider? CopilotSnapshot(QuotaProvider? external, long now)
     {
         var reading = _copilot;
-        return reading is not null && CopilotQuota.SameAccount(reading.Account, CopilotQuota.ReadAccounts(Copilot.DataDbPath).FirstOrDefault())
-            ? reading.Provider : null;
+        return reading?.Account is not null && _copilotIdentity is { } identity && CopilotQuota.SameAccount(reading.Account, identity)
+            ? GrokSelect(reading.Provider, external, now) : null;
     }
 
     internal async Task CopilotTickAsync(long nowMs, CancellationToken ct)
@@ -32,6 +37,7 @@ public sealed partial class QuotaMonitor
         // Set a deadline before awaiting so unexpected failures cannot cause a tight retry loop.
         _nextCopilot = nowMs + (long)CopilotDelay(false, ++_copilotFailures, null).TotalMilliseconds;
         var started = Environment.TickCount64;
+        _copilotIdentity = null;
         var reading = await Copilot.TickAsync(nowMs, ct, scheduled: false);
         var ok = reading is { Error: null };
         if (ok)
@@ -45,6 +51,7 @@ public sealed partial class QuotaMonitor
             _copilot = new(Copilot.Account, reading with { Error = null });
         else if (reading is not null)
             _copilot = new(Copilot.Account, reading);
+        _copilotIdentity = Copilot.Account;
         var elapsed = Copilot.LastRetryAfter is null ? 0 : Math.Max(0, Environment.TickCount64 - started);
         _nextCopilot = nowMs + elapsed + (long)CopilotDelay(ok, _copilotFailures, Copilot.LastRetryAfter).TotalMilliseconds;
     }

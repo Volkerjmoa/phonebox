@@ -129,6 +129,104 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
     }
 
     [Theory]
+    [InlineData("")]
+    [InlineData(",\"limits\":null")]
+    [InlineData(",\"limits\":[null]")]
+    [InlineData(",\"limits\":[{}]")]
+    public async Task InvalidCachedLimitsAreRejectedBeforeFailureSnapshot(string limits)
+    {
+        var (monitor, _, handler) = Setup("quotas", true);
+        File.WriteAllText(Path.Combine(_dir, "cache.json"),
+            "{\"account\":{\"id\":\"1\",\"login\":\"alice\",\"host\":\"github.com\",\"isDefault\":true},\"provider\":{\"id\":\"copilot\",\"name\":\"GitHub Copilot\",\"plan\":\"Business\",\"updatedAt\":1" + limits + "}}");
+        Assert.Null(monitor.Copilot.LoadCache());
+        handler.Status = HttpStatusCode.ServiceUnavailable;
+        await monitor.CopilotTickAsync(Now, default);
+        var result = Assert.Single(monitor.Snapshot(Now), p => p.Id == "copilot");
+        Assert.Empty(result.Limits);
+        Assert.NotNull(result.Error);
+    }
+
+    [Fact]
+    public void EmptyCachedLimitsRemainValid()
+    {
+        var (monitor, _, _) = Setup("quotas", true);
+        File.WriteAllText(Path.Combine(_dir, "cache.json"),
+            """{"account":{"id":"1","login":"alice","host":"github.com","isDefault":true},"provider":{"id":"copilot","name":"GitHub Copilot","plan":"Business","updatedAt":1,"limits":[]}}""");
+        var cached = monitor.Copilot.LoadCache();
+        Assert.NotNull(cached);
+        Assert.Empty(cached.Provider.Limits);
+    }
+
+    [Fact]
+    public async Task SnapshotDoesNotWaitForLockedAccountDatabase()
+    {
+        var (monitor, _, _) = Setup("quotas", true);
+        await monitor.CopilotTickAsync(Now, default);
+        monitor.SetStateForTest(claude: new QuotaProvider("claude", "Claude", "Pro", [], null, Now, null));
+        using var conn = new SqliteConnection($"Data Source={Path.Combine(_dir, "data.db")};Pooling=False");
+        conn.Open();
+        using var cmd = conn.CreateCommand();
+        cmd.CommandText = "BEGIN EXCLUSIVE"; cmd.ExecuteNonQuery();
+        var watch = System.Diagnostics.Stopwatch.StartNew();
+        var snapshot = Task.Run(() => monitor.Snapshot(Now));
+        var completed = await Task.WhenAny(snapshot, Task.Delay(350));
+        cmd.CommandText = "ROLLBACK"; cmd.ExecuteNonQuery();
+        var result = await snapshot;
+        Assert.Same(snapshot, completed);
+        Assert.True(watch.Elapsed < TimeSpan.FromMilliseconds(500), $"Snapshot took {watch.Elapsed}");
+        Assert.Contains(result, p => p.Id == "claude");
+    }
+
+    [Fact]
+    public async Task UnknownAccountAfterBackgroundTickSuppressesOnlyCopilot()
+    {
+        var (monitor, _, _) = Setup("quotas", true);
+        await monitor.CopilotTickAsync(Now, default);
+        monitor.SetStateForTest(claude: new QuotaProvider("claude", "Claude", "Pro", [], null, Now, null),
+            external: [new QuotaProvider("copilot", "GitHub Copilot", "External", [], null, Now, null)]);
+        using (var c = new SqliteConnection($"Data Source={Path.Combine(_dir, "data.db")}"))
+        {
+            c.Open(); using var cmd = c.CreateCommand(); cmd.CommandText = "DELETE FROM accounts"; cmd.ExecuteNonQuery();
+        }
+        await monitor.CopilotTickAsync(Now + 180_000, default);
+        using var conn = new SqliteConnection($"Data Source={Path.Combine(_dir, "data.db")};Pooling=False");
+        conn.Open();
+        using var lockCmd = conn.CreateCommand();
+        lockCmd.CommandText = "BEGIN EXCLUSIVE"; lockCmd.ExecuteNonQuery();
+        var snapshot = Task.Run(() => monitor.Snapshot(Now + 180_000));
+        var completed = await Task.WhenAny(snapshot, Task.Delay(350));
+        lockCmd.CommandText = "ROLLBACK"; lockCmd.ExecuteNonQuery();
+        var result = await snapshot;
+        Assert.Same(snapshot, completed);
+        Assert.DoesNotContain(result, p => p.Id == "copilot");
+        Assert.Contains(result, p => p.Id == "claude");
+    }
+
+    [Fact]
+    public async Task SnapshotSuppressesCopilotWhileBackgroundIdentityRefreshIsInFlight()
+    {
+        var (monitor, _, handler) = Setup("quotas", true);
+        await monitor.CopilotTickAsync(Now, default);
+        monitor.SetStateForTest(claude: new QuotaProvider("claude", "Claude", "Pro", [], null, Now, null));
+        handler.Pause = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        handler.Entered = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var tick = monitor.CopilotTickAsync(Now + 180_000, default);
+        try
+        {
+            await handler.Entered.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            var snapshot = monitor.Snapshot(Now + 180_000);
+            Assert.DoesNotContain(snapshot, p => p.Id == "copilot");
+            Assert.Contains(snapshot, p => p.Id == "claude");
+        }
+        finally
+        {
+            handler.Pause.SetResult(true);
+            await tick;
+        }
+        Assert.Contains(monitor.Snapshot(Now + 180_000), p => p.Id == "copilot");
+    }
+
+    [Theory]
     [InlineData(HttpStatusCode.ServiceUnavailable)]
     [InlineData(HttpStatusCode.Unauthorized)]
     public async Task AccountSwitchRemovesPreviousQuotaFromSnapshotAndFailures(HttpStatusCode status)
@@ -141,8 +239,7 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
             c.Open(); using var cmd = c.CreateCommand();
             cmd.CommandText = "INSERT INTO accounts VALUES ('2','bob','github.com',1); UPDATE accounts SET is_default=0 WHERE id='1'"; cmd.ExecuteNonQuery();
         }
-        var beforeTick = monitor.Snapshot(Now + 1).FirstOrDefault(p => p.Id == "copilot");
-        Assert.True(beforeTick is null || beforeTick.Limits.Count == 0);
+        Assert.Single(Assert.Single(monitor.Snapshot(Now + 1), p => p.Id == "copilot").Limits);
         File.WriteAllText(Path.Combine(_dir, "config.json"), """{"authTokens":{"https://github.com:bob":"synthetic-bob"}}""");
         handler.Status = status;
         await monitor.CopilotTickAsync(Now + 180_000, default);
@@ -179,12 +276,19 @@ public sealed class CopilotQuotaBackoffTests : IDisposable
         public int Calls;
         public HttpStatusCode Status = HttpStatusCode.OK;
         public TimeSpan? Retry;
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        public TaskCompletionSource<bool>? Pause;
+        public TaskCompletionSource<bool>? Entered;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
+            if (Pause is { } pause)
+            {
+                Entered?.TrySetResult(true);
+                await pause.Task.WaitAsync(ct);
+            }
             var response = new HttpResponseMessage(Status) { Content = new StringContent(Sample) };
             if (Retry is { } retry) response.Headers.RetryAfter = new(retry);
-            return Task.FromResult(response);
+            return response;
         }
     }
 }

@@ -127,7 +127,9 @@ internal sealed class CopilotQuota
         try
         {
             var cached = JsonSerializer.Deserialize<CachedQuota>(File.ReadAllText(LastGoodPath), ConfigStore.WriteOpts);
-            return cached is { Account: not null, Provider: { Id: "copilot", UpdatedAt: not null } } && SameAccount(cached.Account, account)
+            return cached is { Account: not null, Provider: { Id: "copilot", Name: not null, Plan: not null, UpdatedAt: not null, Limits: not null } }
+                && cached.Provider.Limits.All(limit => limit is not null && !string.IsNullOrWhiteSpace(limit.Label) && !string.IsNullOrWhiteSpace(limit.Severity))
+                && SameAccount(cached.Account, account)
                 ? cached with { Provider = cached.Provider with { Error = null } } : null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or NotSupportedException) { return null; }
