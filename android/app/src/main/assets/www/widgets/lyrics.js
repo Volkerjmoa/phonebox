@@ -279,7 +279,7 @@ W.lyrics = {
     const noCover = () => ({ id: '', url: '', colours: null, state: 'none' }); // state: wait (looking for it), ok, none
     let cover = noCover();
     let stage = null, stageAt = -2, stageN = 0, sizeW = 0, sizeH = 0, tickTimer = 0, haze = null;
-    let lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
+    let destroyed = false, lastPos = -1, seekSeenAt = null, posLostAt = 0, coverTimer = 0, songNow = '';
     let track = '', result = null, lines = [], rows = [], shown = -2, loading = false, retryAt = 0, timedShown = null, requestGen = 0;
     const trackKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist, m.album, m.durMs].join('\n') : ''); // the agent only knows the computer's songs
     const songKey = (m) => (m?.title && !m.phone ? [m.app, m.title, m.artist].join('\n') : ''); // the song itself: a length or album that arrives late is not a new song
@@ -416,12 +416,12 @@ W.lyrics = {
       const mine = cover = { id, url: '', colours: null, state: 'wait', asked: true };
       coverTimer = setTimeout(() => settleCover(mine), 3500);
       fetch(`${API}/art?id=${encodeURIComponent(id)}`).then((r) => (r.ok ? r.blob() : null)).then((blob) => {
-        if (mine !== cover) return;
+        if (destroyed || mine !== cover) return;
         if (!blob) { settleCover(mine); return; }
         mine.url = URL.createObjectURL(blob);
         const img = new Image();
         img.onload = () => {
-          if (mine !== cover) return;
+          if (destroyed || mine !== cover) return;
           mine.colours = coverGlowColours(img); mine.state = 'ok';
           clearTimeout(coverTimer);
           paint();
@@ -556,7 +556,7 @@ W.lyrics = {
         posLostAt = 0;
         if (kind === 'fast' || kind === 'state') follow();
       },
-      destroy() { if (tickTimer) clearTimeout(tickTimer); tickTimer = 0; clearTimeout(coverTimer); document.removeEventListener('visibilitychange', onVisible); if (cover.url) URL.revokeObjectURL(cover.url); },
+      destroy() { destroyed = true; if (tickTimer) clearTimeout(tickTimer); tickTimer = 0; document.removeEventListener('visibilitychange', onVisible); resetCover(); },
     };
   },
 };
