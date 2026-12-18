@@ -594,10 +594,11 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   USB or Wi-Fi, and nothing else: not the settings, the other cameras or the phone. Its pictures follow the same
   rules and switches as the **Share a tab** page's above. PhoneBox ships no extension and trusts none by itself;
   clearing the list or turning the screen switch off shuts the extension out at once.
-- **Sound for the Spectrum bars widget** (Windows, and Linux with **Show sound levels on Linux** on): while an enabled page with the widget is on the phone's screen,
+- **Sound for the Spectrum bars widget (and Custom HTML with *Receive the audio spectrum* on)** (Windows, and Linux with **Show sound levels on Linux** on): while an enabled page with the widget is on the phone's screen,
   the agent captures what the default output device plays, analyzes it in memory and sends only 48 loudness levels
-  per frame to the phone. Audio is never stored or sent; capture stops a few seconds after the widget leaves the
-  screen, and removing the widget or turning its page off turns it off. On Linux it reads the default output's monitor with `parec`, or, with **Sound: Only the app in Now playing**, only the stream of the shown player (`parec --monitor-stream`); that stream is found by the player's process name, as on Windows, so another program whose process name contains it (such as `spotifyd` while Spotify is shown) can be read too (PipeWire only, never a
+  per frame to the phone (about 15 frames a second to a Custom HTML frame, never audio). Audio is never stored or sent; capture stops a few seconds after the last such widget leaves the
+  screen, and removing the widget, turning **Receive the audio spectrum** off or turning its page off stops it once no other
+  widget on screen asks for it. On Linux it reads the default output's monitor with `parec`, or, with **Sound: Only the app in Now playing**, only the stream of the shown player (`parec --monitor-stream`); that stream is found by the player's process name, as on Windows, so another program whose process name contains it (such as `spotifyd` while Spotify is shown) can be read too (PipeWire only, never a
   microphone: the capture is never moved or first linked to another source), and KDE Plasma's tray shows it as
   microphone use while it runs; with the switch off nothing is read.
 - **Linux system notifications on the panel** (Settings › Computer notifications, Linux only; off by default): when the
