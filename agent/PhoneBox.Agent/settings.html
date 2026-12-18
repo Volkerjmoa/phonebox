@@ -1468,6 +1468,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="kiro.shareConversation"> <span data-i18n="s.kiro.shareConversation">Show the conversation on the phone (your recent prompts, Kiro's replies and the names of its last steps, read from the session's messages.jsonl when you open a session)</span></label>
       </div>
 
+      <div class="card" data-area="ai" data-keywords="GitHub Copilot">
+        <h3 data-i18n="s.copilot.title">GitHub Copilot</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.copilot.hint">Copilot sessions appear in the AI sessions widget. Select Copilot in a quota widget to show plan usage. Prompts and replies are not displayed.</p>
+        <label class="check" id="copilotWatchWslOption" hidden><input type="checkbox" data-bind="copilot.watchWsl"> <span data-i18n="s.copilot.watchWsl">Also watch Copilot sessions in running WSL distributions (stopped distributions are never started)</span></label>
+        <label class="check"><input type="checkbox" data-bind="copilot.shareSessionTitles"> <span data-i18n="s.copilot.shareSessionTitles">Show Copilot session titles on the phone</span></label>
+      </div>
+
       <div class="card" data-area="device" id="bridgeCard" style="display:none">
         <h3 data-i18n="s.bridge.title">Phone bridge</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.bridge.hint">Share what you copy between this Mac and the paired phone (off by default). The text goes only to your own phone over the PhoneBox link and is not stored. The PhoneBox app has its own Phone bridge switch, and both must be on.</p>
@@ -1608,6 +1615,7 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
+            <label class="check"><input type="checkbox" id="cb_copilot"> Copilot</label>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
@@ -1864,6 +1872,7 @@ codex</pre>
 <script src="../panel/locale-zz-ghstars.js"></script>
 <script src="../panel/locale-zz-hermes.js"></script>
 <script src="../panel/locale-zz-kiro.js"></script>
+<script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-spectrum-source.js"></script>
 <script src="../panel/locale-zz-clipboard.js"></script>
 <script src="../panel/locale-zz-ghnotes.js"></script>
@@ -2364,7 +2373,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -8343,6 +8352,7 @@ async function loadInfo() {
       }
     }
     $('codexMcp').hidden = i.os !== 'windows';
+    $('copilotWatchWslOption').hidden = osName !== 'windows';
     $('lhmHelp').hidden = osName !== 'windows';
     $('mediaArtworkCard').hidden = osName !== 'linux';
     const lhm = i.sensors?.lhm;
@@ -8461,6 +8471,7 @@ function fillDefaults() {
   cfg.nvidiaSmi ??= true;
   cfg.batteries ??= { corsair: false };
   cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
+  cfg.copilot ??= { watchWsl: true, shareSessionTitles: false };
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
