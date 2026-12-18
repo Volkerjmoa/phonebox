@@ -561,4 +561,90 @@ public sealed class QuotaAccountTests : IDisposable
         Assert.Equal(Path.Combine("tmp", "cc-work", "app-state.json"), CommandCodeQuota.ResolveStatePath(Path.Combine("tmp", "cc-work")));
         Assert.Equal(Path.Combine("tmp", "cc-work", "app-state.json"), CommandCodeQuota.ResolveStatePath(Path.Combine("tmp", "cc-work", "app-state.json")));
     }
+
+    private const string ClineSignIn = """
+        {"version":1,"providers":{"cline":{"settings":{"provider":"cline","auth":{
+          "accessToken":"workos:fixture-cline-work-key","refreshToken":"fixture-refresh","accountId":"usr-01TEST"}},
+          "tokenSource":"oauth"}}}
+        """;
+
+    [Fact]
+    public async Task AClineFolderWhoseNameEndsInJsonIsReadAsAFolder()
+    {
+        var folder = Path.Combine(_root, "cline.json");
+        var settings = Directory.CreateDirectory(Path.Combine(folder, "settings")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(settings, "providers.json"), ClineSignIn);
+        var (agent, http, log) = Agent();
+        http.Reply = r => r.RequestUri!.AbsolutePath.EndsWith("/balance")
+            ? Json("""{"success":true,"data":{"balance":12400000,"userId":"usr-01TEST"}}""")
+            : new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "cline", Label = "work", Path = folder }], Now, default);
+
+        Assert.Equal(Path.Combine(folder, "settings", "providers.json"), ClineQuota.ResolveSettingsPath(folder));
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "cline@work");
+        Assert.Null(card.Error);
+        Assert.Contains("fixture-cline-work-key", http.Tokens);
+    }
+
+    [Fact]
+    public void ACommandCodeFolderWhoseNameEndsInJsonIsReadAsAFolder()
+    {
+        var folder = Directory.CreateDirectory(Path.Combine(_root, "command-code.json")).FullName;
+        Assert.Equal(Path.Combine(folder, "app-state.json"), CommandCodeQuota.ResolveStatePath(folder));
+        Assert.Equal(Path.Combine(folder, "app-state.json"), CommandCodeQuota.ResolveStatePath(" " + folder + " "));
+    }
+
+    [Theory]
+    [InlineData("cline", "work")]
+    [InlineData("cline", @".cline\data")]
+    [InlineData("commandcode", "app-state.json")]
+    [InlineData("commandcode", @"Command Code\app-state.json")]
+    public async Task ARelativePathGetsACardAndIsNeverRead(string provider, string path)
+    {
+        // not resolved against the agent's working directory: nothing is read and nothing is asked, whatever that folder holds
+        var (agent, http, log) = Agent();
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = provider, Label = "work", Path = path }], Now, default);
+
+        Assert.Empty(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == provider + "@work");
+        Assert.Contains("full folder or file path", card.Error!, StringComparison.Ordinal);
+        Assert.Empty(card.Limits);
+    }
+
+    [Fact]
+    public void ARelativePathStaysInTheSettingsSoItCanBeFixed()
+    {
+        var c = SavedConfig("""{"quotaAccounts":[{"provider":"cline","label":"work","path":".cline/data"}]}""");
+        Assert.Equal(".cline/data", Assert.Single(c.QuotaAccounts).Path);
+    }
+
+    [Fact]
+    public async Task AClineAccountRemovedWhileItsBalanceIsAskedDoesNotAskThePlan()
+    {
+        var folder = Path.Combine(_root, "cline-removed");
+        var settings = Directory.CreateDirectory(Path.Combine(folder, "settings")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(settings, "providers.json"), ClineSignIn);
+        var path = Path.Combine(_root, "cline-removed.json");
+        const string page = """{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["cline"]}}]}""";
+        await File.WriteAllTextAsync(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(folder)}}}}]}""");
+        var store = new ConfigStore(path);
+        var accounts = store.Get().QuotaAccounts;
+        var http = new Script();
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+        http.Reply = r =>
+        {
+            if (!r.RequestUri!.AbsolutePath.EndsWith("/balance")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            // while the balance request is out, the account is removed in Settings
+            File.WriteAllText(path, $$$"""{"pages":[{{{page}}}]}""");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            return Json("""{"success":true,"data":{"balance":12400000,"userId":"usr-01TEST"}}""");
+        };
+
+        await agent.ExtraAccountsTickAsync(accounts, Now, default);
+
+        var url = Assert.Single(http.Urls);
+        Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
+    }
 }

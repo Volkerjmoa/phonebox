@@ -49,6 +49,8 @@ internal static class ClineQuota
     internal static string ResolveSettingsPath(string path)
     {
         var trimmed = path.Trim();
+        // an existing folder wins over the suffix: a data folder may itself be named "something.json"
+        if (Directory.Exists(trimmed)) return SettingsPath(trimmed);
         return trimmed.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? trimmed : SettingsPath(trimmed);
     }
 

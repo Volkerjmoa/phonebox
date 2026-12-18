@@ -415,8 +415,10 @@ again; leaving the field untouched keeps the saved key, and clearing it removes 
 its own on the AI quotas widget, next to the card of the provider's own key, and each one is read with its own key or
 sign-in, its own schedule and its own back-off: an account that is refused or rate limited never stands in for another.
 A widget set to a provider shows every account of that provider. An account without a key or path gets a card that says
-so, and nothing is asked for it. Like the provider's own key, an account is read only while an enabled page shows that
-provider's quotas. Renaming an account keeps its key; removing the account removes it.
+so, and nothing is asked for it. A path must be a full one (`C:\Users\you\.cline\data`, not `.cline\data`): a
+relative path would depend on the folder the agent was started in, so such an account also gets a card that says so,
+is not read, and stays in the list to be fixed. Like the provider's own key, an account is read only while an enabled
+page shows that provider's quotas. Renaming an account keeps its key; removing the account removes it.
 
 **Command Code quotas** are off by default: tick **Command Code** in **Settings › General › AI quotas & CodexBar** (or pick
 it in a widget). PhoneBox reads the account summary the Command Code app keeps on this computer

@@ -38,6 +38,8 @@ internal static class CommandCodeQuota
     internal static string ResolveStatePath(string path)
     {
         var trimmed = path.Trim();
+        // an existing folder wins over the suffix: the folder that holds app-state.json may itself end in ".json"
+        if (Directory.Exists(trimmed)) return Path.Combine(trimmed, "app-state.json");
         return trimmed.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? trimmed : Path.Combine(trimmed, "app-state.json");
     }
 

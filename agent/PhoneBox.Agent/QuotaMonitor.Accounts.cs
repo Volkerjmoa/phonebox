@@ -36,6 +36,15 @@ public sealed partial class QuotaMonitor
                     view.Add(AccountCard(a, "This account has no folder or file. Add one in Settings › AI quotas & CodexBar."));
                 continue;
             }
+            // only a full path: a relative one would be resolved against the agent's working directory, which depends
+            // on how the agent was started (the rule the Claude Code credential folders follow too). The row stays in the
+            // settings so it can be fixed, but nothing is read for it.
+            if (pathAccount && !Path.IsPathFullyQualified(a.Path.Trim()))
+            {
+                if (IsProviderEnabled(a.Provider))
+                    view.Add(AccountCard(a, "This account needs a full folder or file path. Fix it in Settings › AI quotas & CodexBar."));
+                continue;
+            }
             // one reader per account, kept across a rename and while its provider is hidden, so a refused key is not
             // asked again just because a label changed or a widget was switched off and on; a new key or path starts a
             // new reader
@@ -59,7 +68,15 @@ public sealed partial class QuotaMonitor
                     },
                     "opencodego" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, OpenCodeGoKeySource = () => a.ApiKey },
                     "kimi" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, KimiKeySource = () => a.ApiKey },
-                    "cline" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, ClineSettingsPath = ClineQuota.ResolveSettingsPath(a.Path) },
+                    "cline" => new QuotaMonitor(log)
+                    {
+                        HttpHandler = HttpHandler,
+                        SharedHttp = Http,
+                        ClineSettingsPath = ClineQuota.ResolveSettingsPath(a.Path),
+                        // the reader has no settings of its own: the plan lookup that follows a balance asks this monitor
+                        // whether the account and its provider are still wanted, so a row removed mid-request sends nothing more
+                        ClineStillWanted = () => IsProviderEnabled("cline") && StillConfigured(a),
+                    },
                     "commandcode" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, CommandCodeStatePath = CommandCodeQuota.ResolveStatePath(a.Path) },
                     _ => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http },
                 };
