@@ -127,3 +127,21 @@ test('nothing is drawn while the app is idle, and it goes on when the app is bac
   await page.evaluate(() => window.onAppPause(false));
   await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
 });
+
+test('a paused song stops the word that is filling, and it goes on from there when the song plays again', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  const state = () => page.evaluate(() => [...document.querySelectorAll('.w-lyrics .st .sw.now')].map((e) => getComputedStyle(e).animationPlayState));
+  await expect(box).not.toHaveClass(/\brest\b/);
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  // the position stands still too, so the same word is still the one that is filling
+  const word = await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '');
+  expect((await state()).every((x) => x === 'paused')).toBe(true);
+  await page.waitForTimeout(1200);
+  expect(await page.evaluate(() => document.querySelector('.w-lyrics .st .sw.now')?.textContent || '')).toBe(word);
+  await page.evaluate(() => fetch('/agent/api/media/play', { method: 'POST' }));
+  await expect(box).not.toHaveClass(/\brest\b/, { timeout: 6000 });
+  await expect.poll(state, { timeout: 4000 }).toContain('running');
+});
+
