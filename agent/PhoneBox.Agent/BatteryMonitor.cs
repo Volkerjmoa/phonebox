@@ -289,6 +289,7 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
             if (path.EndsWith("DisplayDevice") || path.Contains("line_power")) continue;
             if (LinuxDevice(path, Sh.Run("upower", "-i", path) ?? "") is { } device) list.Add(device);
         }
+        if (OperatingSystem.IsLinux()) LinuxReceivers.Scan(list);
         return list;
     }
 
