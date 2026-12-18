@@ -8,6 +8,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 
 ## What stays on your devices
 
+- **Linux USB receiver batteries** (off by default). With permission, PhoneBox sends link and battery status
+  requests to supported hidraw interfaces and reads the replies. Only the device name, kind, battery level and
+  available charging state go to the widget. Raw reports are neither saved nor sent to the phone.
+
 - **Settings and layouts**: `config.json` in `%APPDATA%\PhoneBox` (Windows), `~/.config/PhoneBox` (Linux) or
   `~/Library/Application Support/PhoneBox` (macOS), plus `data.json` (pushed values and notifications) next to it.
   On macOS and Linux these files are readable only by your user (0600). The local settings API gives the keys and tokens

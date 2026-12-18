@@ -1704,6 +1704,51 @@ it for the device info, and the answer carries the battery level. Nothing is cha
 while it is switched on; the level comes with no charging state. The widget names a mouse by its English model name
 (VGN Dragonfly 3 Turbo+, VGN Dragonfly F1 V5 Turbo+…).
 
+**Device batteries on Linux.** UPower continues to work without USB access. To also query 2.4 GHz receivers,
+turn on **Settings › General › Device batteries › Read battery levels from Linux USB receivers**. This is
+off by default. Wake the mouse and keyboard. If a receiver stops answering, PhoneBox waits one minute before
+trying again, increasing to five minutes. A successful reply resets the delay.
+
+| Device tested on Fedora 45 | USB ID | USB revision (bcdDevice) | Information |
+| --- | --- | --- | --- |
+| VXE R1 (1 kHz) | 373b:1085 | 0110 | Level and estimated charging from the cable flag |
+| AULA F75 | 3554:fa09 | 3001 | Level only |
+| GameSir Cyclone 2 (XInput) | 3537:100b | 0116 | Level and cable flag |
+
+Names are inferred from the receiver. Other models may share these IDs. USB revisions are not firmware versions.
+Bluetooth and other controller modes use different protocols.
+
+**Permissions.** The agent needs read and write access to the matching hidraw interface. On a system using
+systemd-logind, put the following in `/etc/udev/rules.d/70-phonebox-receivers.rules`, keeping only the
+receiver lines you need. The first rule selects USB interface 01 on the tested receivers. The remaining
+rules match the HID parent separately and grant access to the active local user. A composite interface may
+also carry input events. Keep the agent unprivileged.
+
+```udev
+SUBSYSTEM=="hidraw", ATTRS{bInterfaceNumber}=="01", ENV{.phonebox_interface}="1"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:373B:1085.*", MODE="0600", TAG+="uaccess"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:3554:FA09.*", MODE="0600", TAG+="uaccess"
+ENV{.phonebox_interface}=="1", KERNELS=="0003:3537:100B.*", MODE="0600", TAG+="uaccess"
+```
+
+Run `sudo udevadm control --reload-rules` and reconnect the receivers. Turning off the switch stops
+PhoneBox queries. To revoke the OS permission, remove the rule, reload the rules and reconnect.
+
+**Status requests.** The following layouts come from the linked public protocol implementations.
+Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
+
+- [VXE R1](https://github.com/tunkyothedev/vxe-control/blob/c9326da358c077d5cf3a75f1737b8693b2422bfd/crates/vxe-protocol/src/lib.rs)
+  uses 17 bytes. `08 03` checks the link and `08 04` asks for battery status. The final byte
+  (`4A` or `49`) makes the sum modulo 256 equal to `55`.
+- [AULA F75](https://github.com/lukatasev/aula-f75/blob/65096f4abef71f916bfb14703419198c440a7031/src/aula/transport.py)
+  uses 20 bytes. `13 07 01` checks the link and `13 4A 01` asks for status. The last byte
+  (`1B` or `5E`) is the sum of the preceding bytes modulo 256.
+- [Cyclone 2](https://github.com/vdemonchy/cyclone2-linux/blob/3ea3249cb79cff8914e9cbc666a653529a567d5e/internal/protocol/protocol.go)
+  uses `0F 03` followed by 62 zero bytes to wake the state stream. The state reply itself indicates
+  presence. There is no separate link query. The request leaves the target and payload zero, so it
+  does not select the LED register writer (target `20`) or send settings. PhoneBox accepts only 64-byte
+  `12` reports with a binary cable flag at byte 35, a percentage at 36 and zero at 37.
+
 ## Security & privacy
 
 - The agent listens on `127.0.0.1` only. Requests with a foreign `Host` header (DNS rebinding) or a cross-site

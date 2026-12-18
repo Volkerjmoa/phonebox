@@ -936,6 +936,9 @@ public sealed class BatteriesConfig
     /// <summary>Read the batteries of VGN wireless mice on their 2.4 GHz dongle (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Vgn { get; set; }
+    /// <summary>Allow status requests to supported 2.4 GHz USB receivers on Linux.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool LinuxReceivers { get; set; }
     /// <summary>Read the batteries of Logitech devices over their USB receiver or cable (Windows; off by default).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Logitech { get; set; }

@@ -77,7 +77,7 @@
   // Corsair headsets, mice and keyboards, AULA / AJAZZ wireless keyboards and VGN wireless mice on their 2.4 GHz
   // dongle, and Logitech mice, keyboards and headsets on the Device batteries widget (Windows; off by default): the
   // agent asks their USB receiver, cable or dongle for the battery level. Settings > General > Device batteries
-  "batteries": { "corsair": false, "sonix": false, "vgn": false, "logitech": false },
+  "batteries": { "corsair": false, "sonix": false, "vgn": false, "logitech": false, "linuxReceivers": false },
   // OpenCode permission prompts on the phone: Allow (once or always) and Deny, read from OpenCode's
   // background service on 127.0.0.1. Off by default: set "phoneApprovals": true (or Settings › General) to let
   // the phone answer. "watchWsl" adds OpenCode inside running WSL distros, "shareSessionTitles" the session titles.
