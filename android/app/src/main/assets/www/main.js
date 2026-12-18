@@ -961,15 +961,7 @@ export function diskMetric(drive) {
     } };
 }
 // Sensor numbers can be sparse. Keep each core's history independent of its position in a frame.
-// Built once per state object: every clock metric's val() and sub() ask for it.
-const clockCache = new WeakMap();
 function cpuClocks(pc) {
-  if (pc && typeof pc === 'object' && clockCache.has(pc)) return clockCache.get(pc);
-  const readings = readClocks(pc);
-  if (pc && typeof pc === 'object') clockCache.set(pc, readings);
-  return readings;
-}
-function readClocks(pc) {
   const readings = new Map();
   if (!Array.isArray(pc?.cpuCores)) return readings;
   for (const core of pc.cpuCores) {
