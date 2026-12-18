@@ -636,6 +636,23 @@ public class ConfigTests
         Assert.True(display.GetProperty("ringPages").GetBoolean());
     }
 
+    // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
+    [Fact]
+    public void PageEdgesCutoutDefaultsOffAndIsPublic()
+    {
+        Assert.False(Load("{}").Display.PageEdgesCutout);
+        foreach (var bad in new[] { "null", "\"yes\"", "1" })
+        {
+            var c = Load($$"""{ "display": { "pageEdgesCutout": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.False(c.Display.PageEdgesCutout);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "pageEdgesCutout": true } }""");
+        Assert.True(on.Display.PageEdgesCutout);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("pageEdgesCutout").GetBoolean());
+    }
+
     [Fact]
     public void TemplatesExpandIntoWidgets()
     {

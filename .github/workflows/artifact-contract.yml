@@ -35,6 +35,9 @@ jobs:
                   payload = tarfile.TarInfo('./payload')
                   payload.size, payload.mode = len(rid), 0o755
                   archive.addfile(payload, io.BytesIO(rid.encode()))
+          # the .deb and .rpm (#1935), under their release names' extensions; plain bytes, never installed
+          for name in ('probe-linux-x64.deb', 'probe-linux-arm64.deb', 'probe-linux-x86_64.rpm', 'probe-linux-aarch64.rpm'):
+              (root / f'agents/{name}').write_bytes(f'PhoneBox package transfer fixture {name}\n'.encode())
           (root / 'intermediate/app-debug.apk').write_bytes(b'Must not enter the release directory')
           (root / 'intermediate/config.default.json').write_text('{}')
           files = [*root.glob('apk/*'), *root.glob('agents/*'), root / 'pages/artifact.tar']
@@ -97,7 +100,7 @@ jobs:
           expected = json.loads((root / 'expected/hashes.json').read_text())
           files = list((root / 'release').iterdir())
           assert {p.name for p in files} == set(expected) - {'artifact.tar'}, files
-          assert len(files) == 9
+          assert len(files) == 13
           for path in [*files, root / 'pages/artifact.tar']:
               assert hashlib.sha256(path.read_bytes()).hexdigest() == expected[path.name], path
           for path in (root / 'release').glob('*.zip'):
@@ -113,5 +116,5 @@ jobs:
               names = {m.name.removeprefix('./') for m in archive.getmembers()}
               assert {'index.html', 'panel/index.html', 'panel/widgets/stack.js'} <= names
               assert not any(m.issym() or m.islnk() for m in archive.getmembers())
-          print('PASS: 8 agent archives and the APK, intermediate exclusion, byte-for-byte transfer, tarball run bit and Pages archive')
+          print('PASS: 8 agent archives, 4 Linux packages and the APK, intermediate exclusion, byte-for-byte transfer, tarball run bit and Pages archive')
           PY
