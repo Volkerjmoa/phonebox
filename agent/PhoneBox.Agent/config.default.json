@@ -64,6 +64,10 @@
   "hermes": { "sessions": false, "shareSessionTitles": false, "office": false, "shareTaskTitles": false, "taskLimit": 24 },
   // Cline sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's own title
   "cline": { "sessions": false, "shareSessionTitles": false },
+  // GitHub Copilot app and CLI sessions on the AI sessions widget (both off by default). "sessions" watches this
+  // computer; "watchWsl" watches running WSL distributions on Windows, independently of "sessions". "shareSessionTitles"
+  // shares session titles on the phone.
+  "copilot": { "sessions": false, "watchWsl": false, "shareSessionTitles": false },
   // Kiro sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's title, "shareConversation" lets the phone open its recent messages
   "kiro": { "sessions": false, "shareSessionTitles": false, "shareConversation": false },
   // Live Codex quotas read through the Codex CLI (off by default; Settings › General › AI quotas & CodexBar)

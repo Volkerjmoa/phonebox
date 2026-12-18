@@ -57,11 +57,14 @@ public sealed record AgentSession(string Id, string Tool, string Name, string Pr
 ///  - Cline (opt-in): recent sessions from Cline's own session store (CLINE_SESSION_DATA_DIR or ~/.cline/data/sessions)
 ///  - Kiro (opt-in): recent sessions of the Kiro IDE and CLI from ~/.kiro/sessions (session.json and the end of
 ///    messages.jsonl), with ~/.kiro/session-leases telling which ones a running Kiro holds
+///  - GitHub Copilot (opt-in): app and CLI sessions from ~/.copilot/data.db and session-store.db; host and
+///    running WSL distributions on Windows are independent switches, and titles are shared only when enabled
 /// </summary>
 public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigStore? config = null) : BackgroundService
 {
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, string Cwd, bool AutoReview)> _codexMetadata = new();
+    private readonly CopilotSessions.StoreCache _copilotStoreCache = new();
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
@@ -101,6 +104,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     {
         if (all.Any(s => s.Tool == "workbuddy") && config?.Get().WorkBuddy.Sessions != true)
             all = all.Where(s => s.Tool != "workbuddy").ToList();
+        // Copilot is opt-in: one switch for this computer and one for running WSL distributions (Windows only).
+        // Turning both off removes rows already published before the next scan replaces the list.
+        if (all.Any(s => s.Tool == "copilot") && config?.Get().Copilot.Sessions != true
+            && !(OperatingSystem.IsWindows() && config?.Get().Copilot.WatchWsl == true))
+            all = all.Where(s => s.Tool != "copilot").ToList();
         // A WorkBuddy row keeps its chat title in Name/Project and leaves Title null, so neither
         // shortcut below can see it. Both have to know the WorkBuddy switch: otherwise a title
         // would stay on the phone until the next two-second refresh replaced the row.
@@ -118,7 +126,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         var hermes = config?.Get().Hermes.ShareSessionTitles ?? false;
         var cline = config?.Get().Cline.ShareSessionTitles ?? false;
         var kiro = config?.Get().Kiro.ShareSessionTitles ?? false;
-        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes) return all;
+        var copilot = config?.Get().Copilot.ShareSessionTitles ?? false;
+        if (claude && opencode && antigravity && pi && gentleShell && vibe && zcode && minimaxCode && commandCode && cline && kiro && workbuddy && hermes && copilot) return all;
         return all.Select(s => s.Tool switch
         {
             "claude" when !claude => s with { Title = null },
@@ -132,6 +141,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             "commandcode" when !commandCode => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "cline" when !cline => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "kiro" when !kiro => s with { Title = null, Name = s.UntitledName ?? s.Name },
+            "copilot" when !copilot => s with { Title = null, Name = string.IsNullOrWhiteSpace(s.Project) ? "Copilot" : s.Project },
             "workbuddy" when !workbuddy => s with { Title = null, Name = s.UntitledName ?? s.Name, Project = s.UntitledName ?? s.Project },
             "hermes" when !hermes => s with { Title = null },
             _ => s,
@@ -287,6 +297,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
+            try { list.AddRange(CopilotSessions.ReadAll(cfg?.Copilot ?? new(), Home, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), isWindows: OperatingSystem.IsWindows(), cache: _copilotStoreCache)); }
+            catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             try { list.AddRange(ReadWsl(cfg?.Claude.WatchWsl == true, cfg?.Cursor.Sessions == true && cfg.Cursor.WatchWsl)); }
             catch (Exception ex) { log.LogDebug("wsl sessions: {Msg}", ex.Message); }
             _pub = new(list, extraDirs);

@@ -107,6 +107,11 @@ public sealed class AgentConfig
     /// They are read from the session files Kiro writes under ~/.kiro; nothing is asked of the network.</summary>
     [JsonPropertyName("kiro")]
     public KiroConfig Kiro { get; set; } = new();
+    /// <summary>GitHub Copilot app and CLI sessions on the AI sessions widget (off by default). Reading the host and
+    /// running WSL distributions are separate switches; titles are shared only when explicitly enabled.</summary>
+    [JsonPropertyName("copilot")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<CopilotConfig>))]
+    public CopilotConfig Copilot { get; set; } = new();
     /// <summary>Usage stats of the local llama-swap LLM router; off until its address is entered.</summary>
     [JsonConverter(typeof(LlamaSwapSectionJsonConverter))]
     public LlamaSwapConfig LlamaSwap { get; set; } = new();
@@ -1048,6 +1053,20 @@ public sealed class KiroConfig
     /// computer. They are your prompts and Kiro's replies, so this stays off until you turn it on.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareConversation { get; set; }
+}
+
+public sealed class CopilotConfig
+{
+    /// <summary>Show GitHub Copilot app and CLI sessions from this computer (off by default).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Read GitHub Copilot sessions from running WSL distributions (Windows only, off by default).
+    /// Independent of <see cref="Sessions"/>: WSL can be watched alone, and a stopped distribution is never read.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool WatchWsl { get; set; }
+    /// <summary>Share GitHub Copilot session titles on the phone. Off by default.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
 }
 
 public sealed class ClineConfig
@@ -2309,6 +2328,7 @@ public sealed partial class ConfigStore(string path)
         c.Ping.Host = c.Ping.Host?.Trim() ?? "";
         if (c.Ping.Host.Length > 253 || c.Ping.Host.Any(ch => ch <= ' ' || ch > '~')) c.Ping.Host = PingMonitor.DefaultHost;
         c.Claude ??= new();
+        c.Copilot ??= new();
         c.Claude.TimeoutSec = Math.Clamp(c.Claude.TimeoutSec, 10, 3600);
         // only absolute folders (or ~/…), each once however it is spelled, and never ~/.claude itself: it is read already
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
