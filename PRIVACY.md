@@ -463,9 +463,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **OpenCode sessions (off by default):** with Settings › General › "Show OpenCode sessions" on, the agent asks
   OpenCode's own background service — the native one, and the one inside each running WSL distro — for its recent
   sessions: the same local HTTP API the desktop app uses, authenticated with the password OpenCode wrote to
-  `~/.local/state/opencode/service.json`; that password never leaves the computer. Only session metadata is requested
+  `~/.local/state/opencode/service.json`; that password never leaves the computer. The list requests only metadata
   (the folder, title, model, token counters, start and update times and the outcome); prompts, replies and tool
-  arguments are never fetched, and sessions older than three hours are ignored. A stopped WSL distro is never started
+  arguments are not fetched for the list, and sessions older than three hours are ignored. A stopped WSL distro is never started
   for this. OpenCode run in a terminal has no background service, so the agent also opens OpenCode's own database
   (`~/.local/share/opencode/opencode.db`, or under `$XDG_DATA_HOME`) read-only, never writing or checkpointing it,
   and reads the same metadata from its session table, plus the role, finish reason, error name and completion
@@ -475,6 +475,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   Settings › General › "Show OpenCode session titles" is also on;
   otherwise the widget shows the project folder. The data goes only to your phone over the same local USB / paired
   Wi-Fi link as other panel data.
+- **OpenCode conversation (off by default):** with both "Show OpenCode sessions" and "Show the OpenCode conversation on the phone"
+  on, the agent reads the recent messages and tool steps of one OpenCode session you open in the Sessions widget,
+  from that same local OpenCode background service on `127.0.0.1` (authenticated with the service password in
+  `~/.local/state/opencode/service.json`; the password never leaves this computer). Only a session the monitor
+  currently sees is read. The phone receives bounded message text (your prompts and the assistant's replies) and a
+  step summary (tool name, time and running state). The local response can include reasoning, attachments, tool
+  arguments and output; the agent discards these fields. Messages themselves may contain sensitive information.
+  The agent does not cache or log the text. Turning either switch off stops sharing over USB and paired Wi-Fi.
 - **OpenCode permission prompts and questions (off by default):** when OpenCode's background service asks for
   permission, the agent reads the pending request from its local API (`127.0.0.1`, with the password OpenCode wrote
   to `~/.local/state/opencode/service.json` in a Basic header, over loopback only — it is never sent anywhere else).

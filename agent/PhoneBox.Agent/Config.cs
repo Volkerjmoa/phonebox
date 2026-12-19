@@ -1214,6 +1214,11 @@ public sealed class OpenCodeConfig
     /// <summary>Show each OpenCode session's title on the phone. OpenCode draws the titles from the conversation,
     /// so they stay off the phone until you turn this on, like Claude's shareSessionTitles.</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Let the phone open an OpenCode session's recent messages and steps, read from OpenCode's local
+    /// background service on this computer. They can contain your prompts and the assistant's replies, so this stays
+    /// off until you turn it on.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareConversation { get; set; }
 }
 
 /// <summary>

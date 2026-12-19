@@ -1773,13 +1773,16 @@ app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeI
 // The two helpers below live on Program so the history-merge tests can call
 // them exactly the way the endpoint does.
 
-// The recent messages and steps of one running Claude Code session, for the phone's session details. Off until the user
-// turns on Settings › Claude Code › "Show the conversation on the phone"; only a session the monitor currently sees.
-app.MapGet("/api/work/conversation", (string id, ConfigStore cfg, SessionMonitor sessions) =>
+// The recent messages and steps of one running session, for the phone's session details. Off until the matching
+// "Show the conversation on the phone" setting is on; only a session the monitor currently sees.
+app.MapGet("/api/work/conversation", async (string id, ConfigStore cfg, SessionMonitor sessions, CancellationToken ct) =>
 {
     // a Kiro session: its own log and its own switch (Settings › Kiro › "Show the conversation on the phone")
     if (id.StartsWith("kiro:", StringComparison.Ordinal))
         return Results.Json(KiroTranscript.ForPhone(cfg.Get().Kiro.ShareConversation, sessions.Snapshot(), id, sessions.KiroSessionDir));
+    // an OpenCode session: read from OpenCode's local service on this computer (same loopback API as sessions/approvals)
+    if (id.StartsWith("opencode:", StringComparison.Ordinal))
+        return Results.Json(await OpenCodeConversation.ForPhoneAsync(() => cfg.Get().OpenCode, sessions.OpenCodeSource, id, ct));
     // a session inside WSL keeps its chat file in the distro's home; a distro that stopped is not read (that would start it)
     var home = sessions.ConversationHome(id, out var usable);
     var (rows, claudeDir) = sessions.ConversationSource(id);

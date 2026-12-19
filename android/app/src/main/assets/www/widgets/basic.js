@@ -1549,8 +1549,14 @@ W.sessions = {
       const refreshLabels = () => { for (const [el, st] of labels) el.textContent = stepAge(st); };
       const toolName = (n) => n.startsWith('mcp__') ? n.slice(5).replace(/__/g, ' › ') : n;
       const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
+      const assistantLabel = () => s.tool === 'kiro' ? 'Kiro' : s.tool === 'opencode' ? 'OpenCode' : 'Claude';
+      const offNote = () => s.tool === 'kiro'
+        ? tp('The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.')
+        : s.tool === 'opencode'
+          ? tp('The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.')
+          : tp('The conversation is off. Turn it on in Settings › Claude Code › Show the conversation on the phone.');
       const message = (m, full) => h('div', 'conv-msg ' + m.role,
-        h('span', 'conv-who', m.role === 'user' ? tp('You') : s.tool === 'kiro' ? 'Kiro' : 'Claude'),
+        h('span', 'conv-who', m.role === 'user' ? tp('You') : assistantLabel()),
         h('div', full ? 'conv-text' : 'conv-text clamp', full ? m.text : clip(m.text, 500)));
       const render = () => {
         const prevList = box.querySelector('.conv-list');
@@ -1559,9 +1565,11 @@ W.sessions = {
         const top = prevList && !atEnd ? prevList.scrollTop : null;
         labels = [];
         if (!data.enabled) {
-          box.replaceChildren(h('p', 'session-note', s.tool === 'kiro'
-            ? tp('The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.')
-            : tp('The conversation is off. Turn it on in Settings › Claude Code › Show the conversation on the phone.')));
+          box.replaceChildren(h('p', 'session-note', offNote()));
+          return;
+        }
+        if (data.unavailable) {
+          box.replaceChildren(h('p', 'session-note', tp('Could not read the conversation.')));
           return;
         }
         const messages = data.messages || [], steps = data.steps || [];
@@ -1781,7 +1789,7 @@ W.sessions = {
         panel.append(list);
       }
       if (s.tool === 'kiro' && s.credits != null) panel.append(h('p', 'session-note', tp('Credits are for this session; the plan\'s usage is on the AI quotas widget.')));
-      if (s.tool === 'claude' || s.tool === 'kiro') stopConversation = conversationSection(panel, s);
+      if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode') stopConversation = conversationSection(panel, s);
       backdrop.append(panel);
       document.body.append(backdrop);
       close.focus();

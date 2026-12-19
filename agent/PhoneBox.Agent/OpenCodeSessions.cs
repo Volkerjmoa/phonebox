@@ -55,7 +55,7 @@ internal static class OpenCodeSessions
     /// </summary>
     internal static async Task<List<AgentSession>> ReadAsync(ILogger? log = null, CancellationToken ct = default,
         IEnumerable<OpenCodeApprovals.ServiceInfo>? services = null, long? nowMs = null, bool wslEnabled = false,
-        bool titles = false)
+        bool titles = false, Dictionary<string, OpenCodeApprovals.ServiceInfo>? sources = null)
     {
         var now = nowMs ?? DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var cutoff = now - Hours * 3600_000L;
@@ -65,7 +65,11 @@ internal static class OpenCodeSessions
             try
             {
                 var sessions = await ReadServiceAsync(Http, service, cutoff, ct, titles: titles);
-                if (sessions.Count > 0) list.AddRange(sessions.OrderByDescending(s => s.Since).Take(MaxPerService));
+                foreach (var row in sessions.OrderByDescending(s => s.Since).Take(MaxPerService))
+                {
+                    list.Add(row);
+                    sources?.TryAdd(row.Id, service);
+                }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (OperationCanceledException ex)
@@ -177,7 +181,7 @@ internal static class OpenCodeSessions
                 ReasoningTokens: tokens is { } tk5 ? Long(tk5, "reasoning") ?? 0 : 0,
                 TurnStartedAt: busy ? busyAt : null,
                 Outcome: outcome,
-                LastTool: null, // the last tool lives in the messages, which are never fetched
+                LastTool: null, // the list poll never fetches messages
                 Title: titles ? title : null)); // the widget shows the title as the label with the project folder under it
         }
         return list;
