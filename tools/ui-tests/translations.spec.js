@@ -369,6 +369,11 @@ test('Export saves the ready corrections of every language by entry, and leaves 
   expect(await page.evaluate((data) => { PhoneBoxI18n.setOverrides(data); PhoneBoxI18n.setLang('de'); const s = PhoneBoxI18n.t('s.save'); PhoneBoxI18n.setOverrides({}); PhoneBoxI18n.setLang('en'); return s; }, data)).toBe('Sichern');
   await page.evaluate(() => { cfg.translations = {}; changed(); trDrawList(); });
   await expect(page.locator('#trExport')).toBeDisabled();
+  // a language the interface does not have (an applied settings file can hold one) is neither saved nor counted
+  await page.evaluate(() => { cfg.translations = { xx: { 'tc:Clock': { text: 'Pendule', source: 'Clock', shipped: null } } }; changed(); trDrawList(); });
+  expect(await page.evaluate(() => trExport())).toEqual({});
+  await expect(page.locator('#trExport')).toHaveText('Export the corrections (0)');
+  await expect(page.locator('#trExport')).toBeDisabled();
 });
 
 // The dictionaries of a copy of the repository, loaded as settings.html loads them
@@ -441,6 +446,14 @@ test('tools/merge-translations.js writes an export where each text is written, a
   expect(r.stdout).toContain('fr: 3 changed, 1 added');
   expect(r.stdout).toContain('nothing written');
   expect(files()).toEqual(before);
+  // an option it does not know is refused before anything is read: a mistyped --dry-run must not write the files
+  for (const option of ['--dryrun', '-n']) {
+    r = run(option);
+    expect(r.status).toBe(2);
+    expect(r.stderr).toContain(`Unknown option ${option}.`);
+    expect(r.stdout).toBe('');
+    expect(files()).toEqual(before);
+  }
 
   r = run();
   expect(r.status).toBe(1); // some were left out

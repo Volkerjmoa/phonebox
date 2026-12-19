@@ -190,11 +190,19 @@ const PROBLEMS = {
 
 function lineOf(text, at) { let n = 1; for (let i = text.indexOf('\n'); i >= 0 && i < at; i = text.indexOf('\n', i + 1)) n++; return n; }
 
+const USAGE = 'Usage: node tools/merge-translations.js phonebox-translations.json [--dry-run]';
+
 function main(argv) {
   const dry = argv.includes('--dry-run');
-  const files = argv.filter((a) => !a.startsWith('--'));
+  // an option it does not know is refused before anything is read: --dryrun must not write the files
+  const unknown = argv.filter((a) => a.startsWith('-') && a !== '--dry-run');
+  if (unknown.length) {
+    console.error(`Unknown option ${unknown[0]}. ${USAGE}`);
+    return 2;
+  }
+  const files = argv.filter((a) => !a.startsWith('-'));
   if (files.length !== 1) {
-    console.error('Usage: node tools/merge-translations.js phonebox-translations.json [--dry-run]');
+    console.error(USAGE);
     return 2;
   }
   let input;

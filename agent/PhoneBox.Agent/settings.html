@@ -9240,11 +9240,9 @@ function trExport() {
   }
   return out;
 }
+// What Export saves, counted: a language the interface does not have (an applied settings file can hold one) is in neither
 function trReadyCount() {
-  let n = 0;
-  for (const [lang, map] of Object.entries(cfg?.translations || {}))
-    if (lang !== 'en') for (const [key, o] of Object.entries(map || {})) if (trReady(lang, key, o)) n++;
-  return n;
+  return Object.values(trExport()).reduce((n, map) => n + Object.keys(map).length, 0);
 }
 
 /** The agent refuses a broken correction, and more than TR_MAX: Save says so and lists them instead. */
