@@ -5572,6 +5572,8 @@ function markRemoving(section) { Object.defineProperty(section, 'removing', { va
 // Ollama: the API key is write-only like the Slack token ("apiKeySet" instead); "Remove" sends an empty one
 function renderOllamaKey() {
   const saved = !!cfg.ollama.apiKeySet && cfg.ollama.apiKey !== '';
+  // an empty key from Apply JSON removes the saved one, as Remove does (Klipper and OctoPrint do the same)
+  if (cfg.ollama.apiKeySet && cfg.ollama.apiKey === '') markRemoving(cfg.ollama);
   $('ollamaKey').value = typeof cfg.ollama.apiKey === 'string' ? cfg.ollama.apiKey : '';
   $('ollamaKey').placeholder = saved ? '••••••••' : '';
   $('ollamaKeyRemove').hidden = !saved;
@@ -5587,6 +5589,7 @@ $('ollamaKeyRemove').onclick = () => { markRemoving(cfg.ollama); cfg.ollama.apiK
 // Z.ai: the API key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderZaiKey() {
   const saved = !!cfg.zai.apiKeySet && cfg.zai.apiKey !== '';
+  if (cfg.zai.apiKeySet && cfg.zai.apiKey === '') markRemoving(cfg.zai);
   $('zaiKey').value = typeof cfg.zai.apiKey === 'string' ? cfg.zai.apiKey : '';
   $('zaiKey').placeholder = saved ? '••••••••' : '';
   $('zaiKeyRemove').hidden = !saved;
@@ -5601,6 +5604,7 @@ $('zaiKeyRemove').onclick = () => { markRemoving(cfg.zai); cfg.zai.apiKey = ''; 
 // MiniMax: the subscription key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderMinimaxKey() {
   const saved = !!cfg.minimax.apiKeySet && cfg.minimax.apiKey !== '';
+  if (cfg.minimax.apiKeySet && cfg.minimax.apiKey === '') markRemoving(cfg.minimax);
   $('minimaxKey').value = typeof cfg.minimax.apiKey === 'string' ? cfg.minimax.apiKey : '';
   $('minimaxKey').placeholder = saved ? '••••••••' : '';
   $('minimaxKeyRemove').hidden = !saved;
@@ -5616,6 +5620,7 @@ $('minimaxKeyRemove').onclick = () => { markRemoving(cfg.minimax); cfg.minimax.a
 // OpenCode Go: the API key of the plan is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
 function renderOpenCodeGoKey() {
   const saved = !!cfg.opencodeGo?.apiKeySet && cfg.opencodeGo.apiKey !== '';
+  if (cfg.opencodeGo?.apiKeySet && cfg.opencodeGo.apiKey === '') markRemoving(cfg.opencodeGo);
   $('opencodeGoKey').value = typeof cfg.opencodeGo?.apiKey === 'string' ? cfg.opencodeGo.apiKey : '';
   $('opencodeGoKey').placeholder = saved ? '••••••••' : '';
   $('opencodeGoKeyRemove').hidden = !saved;
@@ -5632,6 +5637,7 @@ $('opencodeGoKeyRemove').onclick = () => { markRemoving(cfg.opencodeGo); cfg.ope
 function renderKimiKey() {
   cfg.kimi ??= {};
   const saved = !!cfg.kimi.apiKeySet && cfg.kimi.apiKey !== '';
+  if (cfg.kimi.apiKeySet && cfg.kimi.apiKey === '') markRemoving(cfg.kimi);
   $('kimiKey').value = typeof cfg.kimi.apiKey === 'string' ? cfg.kimi.apiKey : '';
   $('kimiKey').placeholder = saved ? '••••••••' : '';
   $('kimiKeyRemove').hidden = !saved;
