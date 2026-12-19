@@ -29,9 +29,9 @@ function build() {
 
 const isOpen = () => !!card && !card.hidden && !card.classList.contains('closing');
 
-/** Closes the card, if it is up: it sinks and fades, then leaves the page reachable again. */
+/** Closes the card, if it is up: it sinks and fades, then leaves the page reachable again. True when it was up. */
 export function closeFinishCard() {
-  if (!isOpen()) return;
+  if (!isOpen()) return false;
   clearTimeout(closeTimer);
   card.classList.add('closing');
   card.classList.remove('on');
@@ -46,6 +46,7 @@ export function closeFinishCard() {
     card.classList.remove('closing');
     more = 0;
   }, 400);
+  return true;
 }
 
 /**

@@ -95,13 +95,22 @@ test('a timed card closes on a tap too, and the next message starts a new count'
   await expect(card(page).locator('.fc-more')).toBeEmpty();
 });
 
-test('Escape closes the card and does not reach the panel behind it', async ({ page }) => {
+test('Escape closes the card and does not reach the panel behind it, with the focus on the card or not', async ({ page }) => {
   await load(page, { finishStyle: 'card', finishToastSec: 30 });
   await run(page, ['busy', 'idle']);
   await card(page).focus();
   await page.keyboard.press('Escape');
   expect(await cardUp(page)).toBe(false);
   await expect(page.locator('#overview'), 'EXPECTED: the panel\'s Escape did not open the overview').toBeHidden();
+  // the card as it comes up, without taking the focus
+  await run(page, ['busy', 'idle']);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Escape');
+  expect(await cardUp(page)).toBe(false);
+  await expect(page.locator('#overview'), 'EXPECTED: the first Escape only closed the card').toBeHidden();
+  // with no card up, Escape is the panel's again
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#overview')).toBeVisible();
 });
 
 test('the card is opaque, also in a WebView that does not know color-mix() (before Chromium 111)', async ({ page }) => {

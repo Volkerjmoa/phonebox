@@ -10,7 +10,7 @@ import { cardEditActive, cardEditCheck, cardEditRebuilt, exitCardEdit, startCard
 import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
-import { showFinishCard } from './finish-card.js';
+import { showFinishCard, closeFinishCard } from './finish-card.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -4782,6 +4782,8 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const noteEdit = document.querySelector('.note-edit');
     if (noteEdit) { e.preventDefault(); (noteEdit.close || noteEdit.remove).call(noteEdit); return; } // its own close: the editor's listeners go too
+    // the finished card covers what is below it, also when it does not have the focus; a permission prompt is above it
+    if ($('approval').hidden && closeFinishCard()) { e.preventDefault(); return; }
     if (closeSessionDetails()) { e.preventDefault(); return; }
     if (closeCameraView()) { e.preventDefault(); return; }
     if (sheet) { e.preventDefault(); closeSheet(); return; }
