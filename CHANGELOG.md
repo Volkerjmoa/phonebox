@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.11.8 — 2026-12-19
+
+**New widgets:** Numpad, in the Computer category: the 17 keys of a PC keypad, sent to the app in front. TrueNAS, in the Web & data category: a TrueNAS server's overview, pools, alerts and disks.
+
+**Security: update the agent and the phone app.** This release closes several problems reported privately; the advisories are on the [Security tab](https://github.com/ersinkoc/phonebox/security/advisories). Thanks to everyone who reported them.
+
+- **Local port: other accounts' programs are refused** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): the agent's local port (`127.0.0.1:8765`) now closes connections from programs of another account on the same computer, before reading them (Windows and Linux; macOS is unchanged for now). Programs of your own account work as before.
+- **Permission prompts are answered only from the phone** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): Claude Code, Codex, Cursor and Copilot permission cards are decided only over the phone's key-checked USB or paired Wi-Fi connection, and only those connections tell the agent the phone is there. A program on the computer can no longer approve its own prompt.
+- **USB: Trust a new phone first** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): a phone plugged in for the first time waits until you click **Trust** in Settings › Phone connection (a banner and, on Windows, a tray notice point there); **Ignore** keeps it out. Phones you already used before this update stay trusted. Setup tells you to click Trust after it installs the app.
+- **Updates need a checksum** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): an update is installed only from a release with a `SHA256SUMS` file that matches.
+- **Calendars are fetched like news feeds** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): no redirects into this computer or, from a public server, into the home network, and an 8 MB limit; `webcal://` and `webcals://` work as before. A calendar served from this computer itself (`localhost`) no longer loads: use its network address.
+- **PC audio stream and process icons** ([#2067](https://github.com/ersinkoc/phonebox/pull/2067)): listening to the PC's sound stops within a second when the phone's Wi-Fi key is renewed or the phone is blocked, like the other live connections; on Linux, a process icon is read only from the app's own desktop entry.
+- **Official downloads only** ([#2065](https://github.com/ersinkoc/phonebox/pull/2065)): PhoneBox comes only from this repository's releases page. A copy-cat site has served a modified download that installs a cryptocurrency miner; [SECURITY.md](SECURITY.md#official-downloads) says how to check a download and what to do if you ran one from elsewhere.
+
+**Also in this release:**
+
+- **Numpad widget** ([#909](https://github.com/ersinkoc/phonebox/issues/909), [#2061](https://github.com/ersinkoc/phonebox/pull/2061), thanks @bryan1993-HA): the 17 keys of a PC keypad (Num Lock, / * - +, 0-9, . and Enter), sent to the app in front. Off until the widget's **Send keypad keys to the computer** option is on; Num Lock is not available on macOS.
+- **Translations: correct a text** ([#1864](https://github.com/ersinkoc/phonebox/issues/1864), [#2060](https://github.com/ersinkoc/phonebox/pull/2060), thanks @vualdirr1): Settings › System › Translations can now save your own wording for an interface text, text only (placeholders and tags must stay; no markup), kept with the settings.
+- **WorkBuddy: approval and question cards of Global edition chats find their chat** ([#2063](https://github.com/ersinkoc/phonebox/pull/2063), thanks @elong365): the cards show the chat's project again with both editions installed; the edition filter buttons work again, and China Edition chats get their own (red) badge.
+- **WorkBuddy: finished chats read finished** ([#2066](https://github.com/ersinkoc/phonebox/pull/2066), finished in [#2068](https://github.com/ersinkoc/phonebox/pull/2068), thanks @elong365): WorkBuddy's status files name no state, so a chat whose turn had ended read busy, then unknown, and never finished. When the file says nothing, the chat's own transcript now settles it (completed or failed) once it has been quiet for 90 s; nothing is guessed.
+- **UI tests: no more ERR_ADDRESS_IN_USE on Windows** ([#2059](https://github.com/ersinkoc/phonebox/pull/2059), thanks @vualdirr1).
+
 - **New year: one minute of fireworks at midnight on 1 January** ([#2056](https://github.com/ersinkoc/phonebox/pull/2056), thanks @vualdirr1): the panel plays a short show over the pages, with the new year in the middle. It takes no touch, plays once a year per phone, stays away from the night screen, AOD, e-ink and reduced motion, and can be turned off in Settings › Display.
 
 - **Bluetooth headset microphone as the phone mic** ([#1755](https://github.com/ersinkoc/phonebox/pull/1755), finished in [#2057](https://github.com/ersinkoc/phonebox/pull/2057), thanks @DylanM0): an off-by-default option lets the phone mic listen through a connected Bluetooth headset. The headset link is held only while the mic is live or connecting, and only the captured phone gets the setting. The app declares `MODIFY_AUDIO_SETTINGS`; it adds no permission prompt (see PRIVACY.md).
