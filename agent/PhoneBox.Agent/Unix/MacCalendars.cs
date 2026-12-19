@@ -93,14 +93,21 @@ public sealed class MacCalendars : IMacCalendars
         return new(Allowed, null, calendars.OrderBy(c => c.Account, StringComparer.CurrentCultureIgnoreCase).ThenBy(c => c.Title, StringComparer.CurrentCultureIgnoreCase).ToList());
     }
 
-    /// <summary>The events of these calendars between the two times (Unix milliseconds); throws with a message the settings page can show.</summary>
-    public async Task<IReadOnlyList<MacCalendarEvent>> EventsAsync(IReadOnlyCollection<string> ids, long fromMs, long toMs, CancellationToken ct)
+    private sealed record EventsAnswer(List<MacCalendarEvent>? Events, List<string?>? Missing);
+
+    /// <summary>The events of these calendars between the two times (Unix milliseconds), and the ids this Mac no longer has; throws with a message the settings page can show.</summary>
+    public async Task<MacCalendarEvents> EventsAsync(IReadOnlyCollection<string> ids, long fromMs, long toMs, CancellationToken ct)
     {
-        if (ids.Count == 0) return [];
+        var valid = ids.Where(id => !string.IsNullOrWhiteSpace(id) && !id.AsSpan().TrimStart().StartsWith("-")).ToList();
+        if (valid.Count == 0) return new MacCalendarEvents([], []);
         if (await EnsureBuiltAsync(ct) is { } why) throw new InvalidOperationException(why);
-        var (exit, json) = await ReadAsync(["--events", fromMs.ToString(), toMs.ToString(), .. ids], ct);
+        var (exit, json) = await ReadAsync(["--events", fromMs.ToString(), toMs.ToString(), .. valid], ct);
         if (exit != 0 || json is null) throw new InvalidOperationException(WhyOf(exit));
-        return JsonSerializer.Deserialize<List<MacCalendarEvent>>(json, Json) ?? [];
+        using var doc = JsonDocument.Parse(json);
+        if (doc.RootElement.ValueKind == JsonValueKind.Array)
+            return new MacCalendarEvents(doc.RootElement.Deserialize<List<MacCalendarEvent>>(Json) ?? [], []);
+        var answer = doc.RootElement.Deserialize<EventsAnswer>(Json);
+        return new MacCalendarEvents(answer?.Events ?? [], answer?.Missing?.OfType<string>().ToList() ?? []);
     }
 
     private static string StateOf(int exit) => exit switch { 3 => NotAllowed, 5 => Undecided, _ => Unavailable };

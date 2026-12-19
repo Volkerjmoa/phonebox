@@ -17,6 +17,7 @@ public sealed class MacCalendarsTests : IDisposable
     private string? _swiftc = "/Library/Developer/CommandLineTools/usr/bin/swiftc";
     private object _calendars = new[] { new { id = "B", title = "Work", account = "Exchange", color = "#ff0000" }, new { id = "A", title = "Home", account = "iCloud", color = "#00ff00" } };
     private object _events = Array.Empty<object>();
+    private string[]? _missing;
 
     public MacCalendarsTests()
     {
@@ -39,7 +40,9 @@ public sealed class MacCalendarsTests : IDisposable
             else
             {
                 exit = _access;
-                if (exit == 0) File.WriteAllText(After(args, "--out"), JsonSerializer.Serialize(args.Contains("--calendars") ? _calendars : _events));
+                var answer = args.Contains("--calendars") ? _calendars
+                    : _missing is null ? _events : new { events = _events, missing = _missing };
+                if (exit == 0) File.WriteAllText(After(args, "--out"), JsonSerializer.Serialize(answer));
             }
             File.WriteAllText(After(args, "--result"), exit.ToString());
         }
@@ -56,6 +59,9 @@ public sealed class MacCalendarsTests : IDisposable
         Assert.Equal("ABC-1", MacCalendarSource.IdOf("mac-calendar:ABC-1"));
         Assert.Equal("ABC-1", MacCalendarSource.IdOf("  MAC-CALENDAR: ABC-1 "));
         Assert.Null(MacCalendarSource.IdOf("mac-calendar:"));
+        Assert.Null(MacCalendarSource.IdOf("mac-calendar:--authorize"));
+        Assert.Null(MacCalendarSource.IdOf("mac-calendar:-x"));
+        Assert.Null(MacCalendarSource.IdOf("mac-calendar: --events"));
         Assert.Null(MacCalendarSource.IdOf("https://example.com/mac-calendar:x.ics"));
         Assert.Null(MacCalendarSource.IdOf(null));
     }
@@ -126,8 +132,31 @@ public sealed class MacCalendarsTests : IDisposable
     {
         _events = new object[] { new { calendar = "A", title = "Standup", start = 1000, end = 2000, allDay = false, location = "Room 1" } };
         var events = await Reader().EventsAsync(["A", "B"], 100, 900_000, CancellationToken.None);
-        Assert.Equal("Standup", Assert.Single(events).Title);
+        Assert.Equal("Standup", Assert.Single(events.Events).Title);
+        Assert.Empty(events.Missing);
         Assert.Equal(["--events 100 900000 A B"], Launches());
+    }
+
+    [Fact]
+    public async Task EventsReturnMissingCalendarsAndAcceptAnOlderArrayAnswer()
+    {
+        _events = new object[] { new { calendar = "A", title = "Standup", start = 1000, end = 2000, allDay = false } };
+        _missing = ["B"];
+        var withMissing = await Reader().EventsAsync(["A", "B"], 100, 900_000, CancellationToken.None);
+        Assert.Equal("Standup", Assert.Single(withMissing.Events).Title);
+        Assert.Equal(["B"], withMissing.Missing);
+
+        // either field may be omitted in the object form, and an older reader's bare array has no missing ids
+        _missing = null;
+        _events = new { missing = new[] { "A" } };
+        var onlyMissing = await Reader().EventsAsync(["A"], 100, 900_000, CancellationToken.None);
+        Assert.Empty(onlyMissing.Events);
+        Assert.Equal(["A"], onlyMissing.Missing);
+
+        _events = new object[] { new { calendar = "A", title = "Older reader", start = 1000, end = 2000, allDay = false } };
+        var bareArray = await Reader().EventsAsync(["A"], 100, 900_000, CancellationToken.None);
+        Assert.Equal("Older reader", Assert.Single(bareArray.Events).Title);
+        Assert.Empty(bareArray.Missing);
     }
 
     [Fact]
@@ -136,7 +165,9 @@ public sealed class MacCalendarsTests : IDisposable
         _access = 3;
         var ex = await Assert.ThrowsAsync<InvalidOperationException>(() => Reader().EventsAsync(["A"], 0, 1, CancellationToken.None));
         Assert.Contains("System Settings", ex.Message);
-        Assert.Empty(await Reader().EventsAsync([], 0, 1, CancellationToken.None)); // nothing chosen: the reader is not started
+        var empty = await Reader().EventsAsync([], 0, 1, CancellationToken.None); // nothing chosen: the reader is not started
+        Assert.Empty(empty.Events);
+        Assert.Empty(empty.Missing);
     }
 
     [Fact]
@@ -207,6 +238,55 @@ public sealed class MacCalendarsTests : IDisposable
         Assert.Equal([4242], killed);
         Assert.Empty(Directory.GetFiles(_dir, "*.pid"));
         Assert.Empty(Directory.GetFiles(_dir, "*.json"));
+    }
+
+    [Fact]
+    public async Task AMissingMacCalendarIsReportedAndKeepsItsLastGoodEvents()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _events = new object[]
+        {
+            new { calendar = "A", title = "Standup", start = now + 60_000, end = now + 120_000, allDay = false },
+            new { calendar = "B", title = "Dentist", start = now + 180_000, end = now + 240_000, allDay = false },
+        };
+        _missing = [];
+        var path = Path.Combine(_dir, "config-missing.json");
+        File.WriteAllText(path, """{"calendars":[{"name":"Work","url":"mac-calendar:A","color":"#123456"},{"name":"Home","url":"mac-calendar:B","color":"#654321"}]}""");
+        var cfg = new ConfigStore(path);
+        using var monitor = new CalendarMonitor(cfg, NullLogger<CalendarMonitor>.Instance, Reader());
+
+        await monitor.Refresh(cfg.Get().Calendars, CancellationToken.None);
+        Assert.Equal(["Standup", "Dentist"], monitor.Snapshot().Events.Select(e => e.Title));
+        Assert.Empty(monitor.Snapshot().Errors);
+
+        // calendar B was removed from this Mac; calendar A has fresh events
+        _events = new object[] { new { calendar = "A", title = "Planning", start = now + 60_000, end = now + 120_000, allDay = false } };
+        _missing = ["B"];
+        await monitor.Refresh(cfg.Get().Calendars, CancellationToken.None);
+        await monitor.Refresh(cfg.Get().Calendars, CancellationToken.None); // _lastGood for B is not overwritten with empty
+
+        var snap = monitor.Snapshot();
+        Assert.Equal(["Home: not on this Mac any more"], snap.Errors);
+        Assert.Equal(["Planning", "Dentist"], snap.Events.Select(e => e.Title));
+    }
+
+    [Fact]
+    public async Task OptionLikeMacCalendarAddressesNeverReachTheReader()
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        _events = new object[] { new { calendar = "A", title = "Standup", start = now + 60_000, end = now + 120_000, allDay = false } };
+        _missing = [];
+        var path = Path.Combine(_dir, "config-option.json");
+        File.WriteAllText(path, """{"calendars":[{"name":"Bad","url":"mac-calendar:--authorize"},{"name":"Work","url":"mac-calendar:A"}]}""");
+        var cfg = new ConfigStore(path);
+        using var monitor = new CalendarMonitor(cfg, NullLogger<CalendarMonitor>.Instance, Reader());
+
+        await monitor.Refresh(cfg.Get().Calendars, CancellationToken.None);
+        var snap = monitor.Snapshot();
+        Assert.Equal("Standup", Assert.Single(snap.Events).Title);
+        Assert.Equal(["Bad: not a calendar of this Mac"], snap.Errors);
+        Assert.DoesNotContain(Launches(), l => l.Contains("--authorize"));
+        Assert.Single(Launches(), l => l.EndsWith(" A"));
     }
 
     [Fact]

@@ -5197,6 +5197,7 @@ $('calAddMac').onclick = async () => {
     onclick: (e) => {
       // the picker can stay open while cfg changes (a reload, another add): check again before adding
       cfg.calendars ??= [];
+      if (cfg.calendars.length >= 20) { toast(t('s.cal.limit'), true); return; }
       const url = 'mac-calendar:' + c.id;
       if (!cfg.calendars.some((x) => (x.url || '').toLowerCase() === url.toLowerCase())) {
         cfg.calendars.push({ name: c.title, url, color: c.color || CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
@@ -6660,6 +6661,7 @@ $('quotaAccountAdd').onclick = () => {
 };
 $('calAdd').onclick = () => {
   cfg.calendars ??= [];
+  if (cfg.calendars.length >= 20) { toast(t('s.cal.limit'), true); return; }
   cfg.calendars.push({ name: '', url: '', color: CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
   renderCalendars(); changed();
 };
