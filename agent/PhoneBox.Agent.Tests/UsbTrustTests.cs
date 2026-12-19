@@ -142,7 +142,8 @@ public sealed class UsbTrustTests : IDisposable
         Assert.Equal(["USED1", "USED2", "WIFI1", "PINNED"], store.Get().TrustedUsbSerials);
         Assert.Contains("\"trustedUsbSerials\"", File.ReadAllText(ConfigPath));
         // done once: the next start finds the list and changes nothing, even when the list was emptied by hand since
-        File.WriteAllText(ConfigPath, "{\"trustedUsbSerials\":[]}");
+        // (a new store reads the file: one written within the same timestamp tick may not be noticed by the old one)
+        store = Store("{\"trustedUsbSerials\":[]}");
         Assert.False(UsbTrust.Migrate(store, true, true, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Empty(store.Get().TrustedUsbSerials!);
     }
