@@ -100,6 +100,11 @@ Setup downloads the latest release, checks its SHA-256 checksum, offers missing 
 and opens the settings at <http://127.0.0.1:8765>. It can also install the Android app over USB.
 Run setup again to update or repair the installation while keeping settings and pairings.
 
+> **Official downloads only:** PhoneBox is free and is published only on this repository's
+> [releases page](https://github.com/ersinkoc/phonebox/releases) (and by the setup scripts above, which download from it).
+> It has no other website. A copy-cat site has served a modified "PhoneBox" download that, according to a report we
+> received, installs a cryptocurrency miner; if you ran an agent from anywhere else, see [SECURITY.md](SECURITY.md#official-downloads).
+
 > **Windows signing:** release agents are still unsigned: SignPath Foundation accepted PhoneBox and test signing works, and releases are signed once its release certificate is issued.
 > SmartScreen or antivirus software may warn or block them. See the [code signing policy](#code-signing-policy)
 > and [installation warnings](docs/SETUP.md#quick-start). USB debugging should be authorized only on computers you trust.

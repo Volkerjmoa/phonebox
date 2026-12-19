@@ -4,6 +4,24 @@ Please report vulnerabilities through [GitHub private vulnerability reporting](h
 Include the affected version, operating system, connection mode (USB or paired Wi-Fi), reproduction steps and impact.
 Do not include access tokens, pairing keys, calendar URLs or personal session transcripts.
 
+## Official downloads
+
+PhoneBox is published only on this repository's [releases page](https://github.com/ersinkoc/phonebox/releases), and
+the setup scripts in this repository download from there. It has no other website, mirror or app-store listing. Each
+release has a `SHA256SUMS` file and a build provenance attestation (`gh attestation verify <file> --repo ersinkoc/phonebox`).
+On Windows neither setup nor the agent asks for administrator rights (setup refuses to run elevated); on Linux,
+setup asks for `sudo` only to install missing packages, and asks first.
+
+A site that is not ours (`phoneboxpc.com`, registered in December 2026) has served a modified "PhoneBox" download.
+According to a report we received, its `PhoneBox Agent.exe` asks for administrator rights and installs a cryptocurrency
+miner, leaving a hidden
+`C:\Windows\SystemHealth` folder, the scheduled tasks `SysCheck2` and `SysCheckX`, and Microsoft Defender exclusions for
+`C:\Windows` and `xmrig.exe`. If you ran a PhoneBox download from anywhere other than the releases page, treat the computer
+as compromised: remove those tasks, the folder and the Defender exclusions, run a full antivirus scan, and change
+passwords used on that computer.
+
+## Fixes
+
 Security fixes target the latest release. Install the latest agent and Android app together when a fix changes both sides.
 
 PhoneBox can run shortcuts and control local applications. Keep the agent on loopback, its key-checked USB tunnel or its
