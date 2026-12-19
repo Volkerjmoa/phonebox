@@ -1413,7 +1413,7 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 : null, job: k.enabled === true ? jobs[i % 2] : null })) });
     }
-    // Settings › TrueNAS servers › Test: a server with a pinned certificate and a key that logs in
+    // Settings › NAS servers › Test: a server with a pinned certificate and a key that logs in
     if (path === '/api/truenas/test' && method === 'POST') return json({ ok: true, errorKind: null, fingerprint: null, hostname: 'nas', version: '25.04.2.6' });
     // TrueNAS servers: the agent's last read of each server (made up; never an address, a user, a key or a serial number).
     // The live figures wander a little, as TrueNAS pushes them every few seconds
@@ -1421,8 +1421,8 @@
       const k = (await config()).trueNas || { enabled: true, servers: [{ name: 'NAS' }] };
       const on = k.enabled === true, t = now(), wave = (n) => Math.sin(t / 7000 + n);
       const scan = (fn, state, end, percent) => ({ function: fn, state, end, percent, errors: 0 });
-      return json({ enabled: on, at: t, servers: (k.servers || []).slice(0, 4).map((s, i) => !on ? { name: String(s.name || '').trim() || 'TrueNAS', state: 'off', errorKind: null, updated: null, info: null, pools: null, boot: null, live: null } : {
-        name: String(s.name || '').trim() || 'TrueNAS', state: 'connected', errorKind: null, updated: t - 20000,
+      return json({ enabled: on, at: t, servers: (k.servers || []).slice(0, 4).map((s, i) => !on ? { name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'off', errorKind: null, updated: null, info: null, pools: null, boot: null, live: null } : {
+        name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'connected', errorKind: null, updated: t - 20000,
         info: { hostname: i ? 'backup' : 'nas', version: '25.04.2.6', uptimeSec: 1714065 - i * 86400, uptimeAt: t - 20000, model: 'AMD Ryzen 7 5700G with Radeon Graphics', cores: 16, load: [0.57, 0.7, 0.7] },
         pools: [
           { name: 'tank', status: 'ONLINE', healthy: true, warning: false, used: 11140636442624, size: 22985773105152, layout: 'RAIDZ1', vdevs: 1, disks: 4, errors: 0, scan: scan('SCRUB', 'FINISHED', t - 12 * 86400000, null) },

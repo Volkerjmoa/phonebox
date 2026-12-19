@@ -1,6 +1,6 @@
 # TrueNAS
 
-The **TrueNAS** widget shows a [TrueNAS](https://www.truenas.com) server on your network. Its **Show** option picks
+The **NAS** widget shows a [TrueNAS](https://www.truenas.com) server on your network. Its **Show** option picks
 the view:
 
 - **Overview**: the server's name and version, how long it has been up, whether its pools are healthy, and the live CPU
@@ -43,7 +43,7 @@ same role also covers the alerts (`ALERT_LIST_READ`) and the graphs (`REPORTING_
 
 ### 2. The server, in PhoneBox
 
-1. In **Settings › General › TrueNAS servers**, press **Add a server** and enter a **Name** (what the phone shows),
+1. In **Settings › General › NAS servers**, press **Add a server** and enter a **Name** (what the phone shows),
    the **IP address**, the **Port** (the web interface's HTTPS port: 443 unless you changed it in System › General
    Settings › GUI), the **User** and the **API key**.
 2. Press **Test**. The first time, it only reads the server's certificate and shows its fingerprint under the row:
@@ -51,8 +51,8 @@ same role also covers the alerts (`ALERT_LIST_READ`) and the graphs (`REPORTING_
    certificate the web interface uses) if you want to be sure.
 3. Press **Test** again. Now the agent connects to that certificate only, logs in with the key and asks for the
    server's name and version.
-4. Turn on **Read TrueNAS servers** and save.
-5. Add the **TrueNAS** widget to a page (**Web & data**). With **Server name** empty it shows the first server; with a
+4. Turn on **Read NAS servers** and save.
+5. Add the **NAS** widget to a page (**Web & data**). With **Server name** empty it shows the first server; with a
    name, that one. Put one widget on each view to see them side by side, or start a page from the **TrueNAS** template.
 
 Up to four servers can be added. The server has to be on your local network: a private IPv4 address (`10.x`,
@@ -100,7 +100,7 @@ save. To retire a key, delete it in TrueNAS (API Keys): removing it from PhoneBo
 
 ## When it asks the server
 
-A server is connected to only while a **TrueNAS** widget on an enabled page (or in an enabled Smart Stack) shows it.
+A server is connected to only while a **NAS** widget on an enabled page (or in an enabled Smart Stack) shows it.
 The agent then keeps one connection open, logs in with the key (`auth.login_ex`) and every 60 seconds calls
 `system.info`, `pool.query`, `pool.dataset.query` (only the pools' root datasets, only their `used` and `available`)
 and `boot.get_state`. While an **Overview** shows the server, it also subscribes to `reporting.realtime`, the live

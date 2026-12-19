@@ -1173,8 +1173,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
       </div>
 
       <div class="card" data-status="trueNas.enabled" data-area="connections" id="truenasCard">
-        <h3 data-i18n="s.truenas.title">TrueNAS servers</h3>
-        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read TrueNAS servers (for the TrueNAS widget)</span></div>
+        <h3 data-i18n="s.truenas.title">NAS servers</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read NAS servers (for the NAS widget)</span></div>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.truenas.hint">The agent only reads the server's state, pools and live figures over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Enter the IP address, the HTTPS port of the web interface (443 unless you changed it), the user and an API key of a read-only user, then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.</p>
         <div id="truenasServers"></div>
         <button class="btn sm" id="truenasAdd" data-i18n="s.truenas.add">＋ Add a server</button>
@@ -5865,7 +5865,7 @@ async function renderOctoPrintState() {
   } catch (_) {}
 }
 setInterval(renderOctoPrintState, 3000);
-// TrueNAS servers: one row per server. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
+// NAS servers (TrueNAS so far): one row per server. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
 // The certificate is pinned as for the Bambu Lab printers: Test with no pin only reads the certificate and fills in its
 // fingerprint (nothing else is sent); the key goes on the next Test, to that certificate only; another certificate is
 // refused before the key is sent, and only a press on "Pin the new certificate" replaces the pin

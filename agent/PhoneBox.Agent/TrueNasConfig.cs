@@ -12,8 +12,13 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed class TrueNasServer
 {
-    /// <summary>The name on the phone, and what a TrueNAS widget's "Server" option matches.</summary>
+    /// <summary>The name on the phone, and what a NAS widget's "Server" option matches.</summary>
     public string? Name { get; set; }
+    /// <summary>
+    /// The kind of server, which picks the reader and the phone's drawing: "truenas", the only one so far. A server saved
+    /// before there was a choice, or with a value this version does not know, is a TrueNAS server, as it always was.
+    /// </summary>
+    public string? Type { get; set; }
     /// <summary>The server's IP address or host name on the local network.</summary>
     public string? Host { get; set; }
     /// <summary>The web interface's HTTPS port: 443 unless it was changed in System › General Settings › GUI.</summary>
@@ -31,12 +36,18 @@ public sealed class TrueNasServer
     public string? Fingerprint { get; set; }
 }
 
-/// <summary>TrueNAS servers (Settings › General › TrueNAS servers). Off by default.</summary>
+/// <summary>
+/// The NAS servers (Settings › General › NAS servers), each with its type. The section keeps its first name, "trueNas", so
+/// the settings saved before there was a type load unchanged. Off by default.
+/// </summary>
 public sealed class TrueNasConfig
 {
     /// <summary>A handful is plenty; every server shown is its own connection.</summary>
     public const int MaxServers = 4;
     public const int DefaultPort = 443;
+    /// <summary>The server types this version reads; the first one is the default.</summary>
+    public const string TrueNasType = "truenas";
+    internal static readonly string[] Types = [TrueNasType];
     /// <summary>The longest server name kept.</summary>
     internal const int MaxName = 40;
 
@@ -87,6 +98,7 @@ public sealed class TrueNasConfig
         return new TrueNasServer
         {
             Name = Clean(s.Name, MaxName),
+            Type = CleanType(s.Type),
             Host = host,
             Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
             Username = CleanUser(s.Username),
@@ -94,6 +106,10 @@ public sealed class TrueNasConfig
             Fingerprint = MqttConfig.CleanFingerprint(s.Fingerprint),
         };
     }
+
+    /// <summary>A known server type, in lower case; anything else (none, a typo, a newer version's type) is TrueNAS.</summary>
+    internal static string CleanType(string? text) =>
+        Types.FirstOrDefault(t => string.Equals(t, text?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? TrueNasType;
 
     /// <summary>True for a typed IP address that is not on the local network (a name is checked when it connects).</summary>
     internal static bool IsPublicLiteral(string? host) => KlipperConfig.IsPublicLiteral(host);
@@ -132,7 +148,8 @@ public sealed class TrueNasConfig
 
     /// <summary>
     /// A save that leaves a server's key out (the page never had it) keeps the stored one; "" clears it. The key stays only
-    /// with the server it was saved for (the same address, port and user), so it never follows a changed address.
+    /// with the server it was saved for (the same type, address, port and user), so it never follows a changed address,
+    /// nor goes to another kind of server at the same one.
     /// </summary>
     internal static bool KeepApiKeys(AgentConfig? proposed, TrueNasConfig stored)
     {
@@ -167,8 +184,9 @@ public sealed class TrueNasConfig
         var host = MqttConfig.CleanHost(s.Host);
         var port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort;
         var user = CleanUser(s.Username);
+        var type = CleanType(s.Type);
         bool Same(TrueNasServer x) => x.Port == port && string.Equals(x.Host, host, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.Username, user, StringComparison.Ordinal);
+            && string.Equals(x.Username, user, StringComparison.Ordinal) && CleanType(x.Type) == type;
         // names are unique, so two rows at one address are told apart by theirs; the address must still match. A renamed
         // row keeps its key only when no other saved row has the same address, port and user: else it could take that
         // row's key (and its pin), so the key has to be entered again

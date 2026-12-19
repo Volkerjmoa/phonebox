@@ -99,7 +99,7 @@ test('a server name that is not there, and the setting off, say so', async ({ pa
   await open(page, config(big({ server: 'Backup' })));
   await expect(page.locator('.w-truenas .empty')).toHaveText('No server with this name');
   await open(page, config(big(), { enabled: false, servers: [{ name: 'NAS' }] }));
-  await expect(page.locator('.w-truenas .empty')).toHaveText('Turn on TrueNAS servers in Settings › General');
+  await expect(page.locator('.w-truenas .empty')).toHaveText('Turn on NAS servers in Settings › General');
 });
 
 test('the widget is translated', async ({ page }) => {

@@ -3,7 +3,7 @@ import { W } from '../registry.js';
 import { every } from './helpers.js';
 
 // ---------------------------------------------------------------- TrueNAS: a server's overview or its pools
-// The agent reads each TrueNAS server (Settings › General › TrueNAS servers) through its API, read-only, only while this
+// The agent reads each TrueNAS server (Settings › General › NAS servers) through its API, read-only, only while this
 // widget shows it, and the widget reads /api/truenas: the servers' names, the connections' states and what each server
 // last said, never an address, a user, a key or a serial number. Show picks the view: the overview (uptime, CPU, memory,
 // network and the pools' health), the pools (space, layout, errors and the last scrub), the alerts or the disks (their

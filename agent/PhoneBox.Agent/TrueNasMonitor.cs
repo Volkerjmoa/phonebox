@@ -11,10 +11,10 @@ using System.Text.Json;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// What a TrueNAS widget gets for one server: its name, the connection's state (and only the kind of an error), and what
-/// the server last said. Never the address, the user name, the key or the system serial.
+/// What a NAS widget gets for one server: its name and type (which picks the drawing), the connection's state (and only
+/// the kind of an error), and what the server last said. Never the address, the user name, the key or the system serial.
 /// </summary>
-public sealed record TrueNasServerStatus(string Name, string State, string? ErrorKind, long? Updated,
+public sealed record TrueNasServerStatus(string Name, string Type, string State, string? ErrorKind, long? Updated,
     TrueNasInfo? Info, IReadOnlyList<TrueNasPool>? Pools, TrueNasPool? Boot, TrueNasLive? Live,
     IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null);
 
@@ -559,13 +559,14 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         return cfg.Servers.Select(s =>
         {
+            var type = TrueNasConfig.CleanType(s.Type);
             var link = cfg.Enabled ? _links.GetValueOrDefault(s.Name!) : null;
-            if (link is null) return new TrueNasServerStatus(s.Name!, Off, null, null, null, null, null, null);
+            if (link is null) return new TrueNasServerStatus(s.Name!, type, Off, null, null, null, null, null, null);
             // the server's address or key changed and the old link isn't replaced yet: what it read is another server's
-            if (link.Signature != Signature(s)) return new TrueNasServerStatus(s.Name!, Connecting, null, null, null, null, null, null);
+            if (link.Signature != Signature(s)) return new TrueNasServerStatus(s.Name!, type, Connecting, null, null, null, null, null, null);
             var at = Interlocked.Read(ref link.Updated);
             var live = link.Live is { } l && now - l.At <= LiveStale.TotalMilliseconds ? l : null;
-            return new TrueNasServerStatus(s.Name!, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
+            return new TrueNasServerStatus(s.Name!, type, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
                 link.Alerts, link.Disks);
         }).ToList();
     }
@@ -584,7 +585,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         {
             var want = (w.Str("server") ?? "").Trim();
             var s = want.Length == 0 ? servers[0] : servers.FirstOrDefault(x => string.Equals(x.Name, want, StringComparison.OrdinalIgnoreCase));
-            if (s is null) continue;
+            // this reader speaks to TrueNAS servers only: a server of another type has its own
+            if (s is null || TrueNasConfig.CleanType(s.Type) != TrueNasConfig.TrueNasType) continue;
             // as the phone draws it: anything it does not know is the overview
             var view = w.Str("show") switch { "pools" => Views.Pools, "alerts" => Views.Alerts, "disks" => Views.Disks, _ => Views.Overview };
             shown[s.Name!] = (s, view | (shown.TryGetValue(s.Name!, out var before) ? before.Item2 : Views.None));
@@ -592,7 +594,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         return shown;
     }
 
-    private static string Signature(TrueNasServer s) => $"{s.Host}|{s.Port}|{s.Username}|{s.ApiKey}|{s.Fingerprint}";
+    private static string Signature(TrueNasServer s) => $"{TrueNasConfig.CleanType(s.Type)}|{s.Host}|{s.Port}|{s.Username}|{s.ApiKey}|{s.Fingerprint}";
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
