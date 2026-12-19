@@ -5195,7 +5195,8 @@ export function applyBurnIn() {
 
 document.addEventListener('visibilitychange', () => { if (!document.hidden) undim(); }); // woken on plug-in, back from another app
 
-const fireworks = newYearFireworks({ store, canShow: () => !PREVIEW && !nightOn && !eInk && !reducedMotion.matches && !idle() });
+const fireworks = newYearFireworks({ store, canShow: () => !PREVIEW && cfg.display?.newYearShow !== false && !nightOn && !eInk
+  && !reducedMotion.matches && !idle() });
 
 export function tick() {
   if (lastHour12 !== null && hour12() !== lastHour12) { buildLayout(); renderRulesBtn(); }

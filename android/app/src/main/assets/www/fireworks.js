@@ -1,7 +1,8 @@
 // New Year fireworks: in the first minutes of 1 January the panel plays a one-minute fireworks show over the pages, with
 // the new year in large digits. It is a layer that takes no touch, so the panel under it stays usable, and it plays at
 // most once a year on a phone. It stays away from the night screen (the room is dark or someone sleeps), e-ink, reduced
-// motion and the settings preview, and it stops as soon as one of them starts or the panel leaves the screen.
+// motion and the settings preview, and it stops as soon as one of them starts or the panel leaves the screen. Settings ›
+// Display turns it off (display.newYearShow, on by default), for a panel that can be on screen in a stream at midnight.
 const ShowMs = 60_000;
 const LaunchUntilMs = ShowMs - 6_000; // the last bursts fade out before the show ends
 const FinaleFromMs = ShowMs - 14_000;

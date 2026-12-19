@@ -631,6 +631,19 @@ public class ConfigTests
         Assert.True(display.GetProperty("confirmHighRiskSecondTap").GetBoolean());
     }
 
+    // New Year fireworks: on by default, a switch turns them off, and the phone reads it through ToPublic
+    [Fact]
+    public void NewYearShowDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.NewYearShow);
+        var display = JsonSerializer.SerializeToElement(Load("{}").ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.True(display.GetProperty("newYearShow").GetBoolean());
+        var off = Load("""{ "display": { "newYearShow": false } }""");
+        Assert.False(off.Display.NewYearShow);
+        display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.False(display.GetProperty("newYearShow").GetBoolean());
+    }
+
     // #1666: pages in a ring stay off by default and reach the phone through ToPublic
     [Fact]
     public void RingPagesDefaultsOffAndIsPublic()
