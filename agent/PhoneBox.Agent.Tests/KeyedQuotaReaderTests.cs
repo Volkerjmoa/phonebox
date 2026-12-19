@@ -112,6 +112,95 @@ public class KeyedQuotaReaderTests
         Assert.Equal(2, handler.Urls.Count);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ACardOfAKeyOrAddressChangedWhileHiddenIsNotPutBack(bool changeKey)
+    {
+        var shown = true;
+        var key = "key-1";
+        var site = "https://a.example/usage";
+        // the reply names the key and the address it was asked with, so each card shows which one it was read with
+        var handler = new Handler(r => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(r.Headers.Authorization!.Parameter + "|" + r.RequestUri!.AbsoluteUri),
+        });
+        var http = new HttpClient(handler);
+        var spec = new KeyedQuotaSpec
+        {
+            Id = "x", Name = "X", DefaultPlan = "Plan", NoKeyMessage = "no key",
+            Url = () => site, HealthyMs = 180_000,
+            Parse = (body, _) => new KeyedReading([new QuotaLimit("Session", body == "key-1|https://a.example/usage" ? 25 : 70, null, 18_000, "normal")], "Pro", null),
+        };
+        var reader = new KeyedQuotaReader(spec, () => http, () => key, () => shown, NullLogger.Instance);
+
+        await reader.TickAsync(1_000_000, default);
+        Assert.Equal(25, Assert.Single(reader.Current!.Limits).Percent);
+
+        shown = false;
+        await reader.TickAsync(1_060_000, default);
+        if (changeKey) key = "key-2";
+        else site = "https://b.example/usage";
+
+        // shown again before the next check: the card of the old key (or address) is not put back under the new one
+        shown = true;
+        await reader.TickAsync(1_120_000, default);
+        Assert.Null(reader.Current);
+        Assert.Single(handler.Urls);
+
+        // the next check fills it with the new key (or address)
+        await reader.TickAsync(1_180_000, default);
+        Assert.Equal(2, handler.Urls.Count);
+        Assert.Equal(70, Assert.Single(reader.Current!.Limits).Percent);
+
+        // and that card comes back after another hide and show, as it was read with the key that is still set
+        shown = false;
+        await reader.TickAsync(1_200_000, default);
+        shown = true;
+        await reader.TickAsync(1_210_000, default);
+        Assert.Equal(70, Assert.Single(reader.Current!.Limits).Percent);
+        Assert.Equal(2, handler.Urls.Count);
+    }
+
+    [Fact]
+    public async Task ANoKeyCardIsNotPutBackOnceAKeyWasSetWhileHidden()
+    {
+        var shown = true;
+        string? key = null;
+        var handler = new Handler(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent("{}") });
+        var http = new HttpClient(handler);
+        var spec = new KeyedQuotaSpec
+        {
+            Id = "x", Name = "X", DefaultPlan = "Plan", NoKeyMessage = "no key",
+            Url = () => "https://a.example/usage", HealthyMs = 180_000,
+            Parse = (_, _) => new KeyedReading([new QuotaLimit("Session", 25, null, 18_000, "normal")], "Pro", null),
+        };
+        var reader = new KeyedQuotaReader(spec, () => http, () => key, () => shown, NullLogger.Instance);
+
+        await reader.TickAsync(1_000_000, default);
+        Assert.Equal("no key", reader.Current!.Error);
+
+        // hidden and shown again with still no key: the no-key card comes back
+        shown = false;
+        await reader.TickAsync(1_010_000, default);
+        shown = true;
+        await reader.TickAsync(1_020_000, default);
+        Assert.Equal("no key", reader.Current!.Error);
+
+        // a key set while hidden: the no-key card is not put back, and the next check reads the key
+        shown = false;
+        await reader.TickAsync(1_030_000, default);
+        key = "key-1";
+        shown = true;
+        await reader.TickAsync(1_040_000, default);
+        Assert.Null(reader.Current);
+        Assert.Empty(handler.Urls);
+
+        await reader.TickAsync(1_060_000, default);
+        Assert.Null(reader.Current!.Error);
+        Assert.Single(handler.Urls);
+    }
+
     [Fact]
     public async Task ARefusedKeyIsHeldBackAcrossAnotherRefusedKeyUntilItsThirtyMinutesPass()
     {
