@@ -1000,6 +1000,7 @@ async function startListenPlayer(key, box, keep, silence = false) {
   if (PREVIEW || listenPlayer.ctl) return;   // the settings preview is another document: starting there would play a second, out-of-sync stream on the same device
   const Audio = window.AudioContext || window.webkitAudioContext;
   if (!Audio || !window.ReadableStream) { fail(new Error(tp('This WebView does not support live audio'))); return; }
+  const linkAt = callLink;   // the way this output is opened on; a route change while it starts is caught up below
   const mine = newListenOutput();
   const own = new AbortController();
   listenPlayer.ctl = own; listenPlayer.context = mine; listenPlayer.ready = false; listenPlayer.silence = false;
@@ -1014,6 +1015,9 @@ async function startListenPlayer(key, box, keep, silence = false) {
   if (listenPlayer.ctl !== own || listenPlayer.context !== mine) { mine.close(); return; }   // stopped while starting
   listenPlayer.keep = !!keep;
   markListening(listenPlayer, true); paintListenViews();
+  // reopenListenOutput waits for check (startup finished): a reopen during resume() would close this output under the
+  // code above, which would then take the swap for a stop. If the link moved meanwhile, reopen now instead.
+  if (callLink !== linkAt) setTimeout(reopenListenOutput, 0);
   listenPlayer.check = setInterval(() => {
     if (document.hidden) stopListenPlayer();
     else if (!keep) {
@@ -1076,7 +1080,7 @@ let callLink = false;
 const newListenOutput = () => new (window.AudioContext || window.webkitAudioContext)(callLink ? { latencyHint: 'playback' } : undefined);
 async function reopenListenOutput() {
   const own = listenPlayer.ctl, old = listenPlayer.context;
-  if (!own || !old) return;
+  if (!own || !old || !listenPlayer.check) return;   // not started yet: startListenPlayer catches up on the route itself
   const fresh = newListenOutput();
   try { await fresh.resume(); } catch (_) { fresh.close(); return; }
   if (listenPlayer.ctl !== own || listenPlayer.context !== old) { fresh.close(); return; }   // stopped meanwhile
@@ -1085,7 +1089,11 @@ async function reopenListenOutput() {
 }
 let routeTimer = 0;
 addEventListener('pb-audio-route', (e) => {
-  callLink = e.detail?.callLink === true;
+  const up = e.detail?.callLink === true;
+  // the app also repeats the current state (to a reloaded panel, every 10 s while the mic wants the link): only a
+  // change moves the routes, and reopening on a repeat would put a gap in the sound each time
+  if (up === callLink) return;
+  callLink = up;
   clearTimeout(routeTimer); routeTimer = setTimeout(reopenListenOutput, 500);
 });
 

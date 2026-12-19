@@ -1976,7 +1976,12 @@ class MainActivity : Activity(), SensorEventListener {
          * The panel calls it while the phone mic is on and not muted, and again from time to time to reopen a dropped link.
          */
         @JavascriptInterface
-        fun setBluetoothMic(key: String, on: Boolean) { if (ok(key)) bluetoothMic.set(on) }
+        fun setBluetoothMic(key: String, on: Boolean) {
+            if (!ok(key)) return
+            // on the UI thread, as onDestroy is: the lazy is then never created after onDestroy checked isInitialized,
+            // which would leave a controller that nothing releases
+            runOnUiThread { if (!destroyed) bluetoothMic.set(on) }
+        }
 
         /**
          * Starts a feature-only JSON POST for the Home Assistant voice widget and returns immediately.

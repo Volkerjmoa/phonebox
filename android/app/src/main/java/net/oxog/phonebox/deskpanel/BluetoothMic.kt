@@ -30,6 +30,13 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
     private val main = Handler(Looper.getMainLooper())
     private var on = false
     private var modeBefore = AudioManager.MODE_NORMAL
+    /**
+     * Set by [release]: a [set] the bridge queued before teardown runs after it, and must not register the receiver
+     * again or reopen the link and the silence track, as nothing would release them later.
+     */
+    private var released = false
+    /** The link's last reported state (null before the first broadcast), replayed by [set] to a reloaded panel. */
+    private var lastRoute: Boolean? = null
 
     /**
      * The headset's call link came up or went down: sound already playing stays on the way it was opened on (a
@@ -45,8 +52,8 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
             // the first one is the last state (sticky): it tells the panel where the link stands at once
             override fun onReceive(c: Context, i: Intent) {
                 when (i.getIntExtra(AudioManager.EXTRA_SCO_AUDIO_STATE, AudioManager.SCO_AUDIO_STATE_ERROR)) {
-                    AudioManager.SCO_AUDIO_STATE_CONNECTED -> onRoute(true)
-                    AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> onRoute(false)
+                    AudioManager.SCO_AUDIO_STATE_CONNECTED -> { lastRoute = true; onRoute(true) }
+                    AudioManager.SCO_AUDIO_STATE_DISCONNECTED -> { lastRoute = false; onRoute(false) }
                 }
             }
         }
@@ -58,17 +65,23 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
 
     fun set(want: Boolean) {
         main.post {
+            if (released) return@post
             when {
                 // Android 11 puts the mode back to normal 6 s after it was set unless the app itself plays or records
                 // (the agent records as the shell user); then music leaves the link and the headset goes silent
                 want && (!on || !linkUp() || audio.mode != AudioManager.MODE_IN_COMMUNICATION) -> open()
                 !want && on -> close()
             }
+            // A panel reloaded while the link is up (another computer chosen) starts out assuming no link, and no
+            // broadcast comes until the link changes: tell it where the link stands (the panel ignores a repeat). Not a
+            // "link up" just after close(): the "down" broadcast is on its way.
+            lastRoute?.let { if (on || !it) onRoute(it) }
         }
     }
 
     /** From onDestroy (main thread): lets go of the link and the call mode at once. */
     fun release() {
+        released = true
         if (on) close()
         watching?.let { runCatching { app.unregisterReceiver(it) } }
         watching = null
@@ -91,9 +104,11 @@ class BluetoothMic(context: Context, private val onRoute: (linkUp: Boolean) -> U
             val headset = audio.availableCommunicationDevices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
             if (headset == null) { if (on) close(); return } // no headset now: the next call tries again
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
-            if (!audio.setCommunicationDevice(headset)) { audio.mode = modeBefore; on = false; return }
+            // a retry that fails after an earlier success must also let go of the silence track and the link: once
+            // on is false, neither set(false) nor release() would close them
+            if (!audio.setCommunicationDevice(headset)) { if (on) close() else audio.mode = modeBefore; return }
         } else {
-            if (!audio.isBluetoothScoAvailableOffCall) return
+            if (!audio.isBluetoothScoAvailableOffCall) { if (on) close(); return }
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
             // Android counts the starts of each app and ends the link only when the stops match them
             @Suppress("DEPRECATION") if (on) audio.stopBluetoothSco()
