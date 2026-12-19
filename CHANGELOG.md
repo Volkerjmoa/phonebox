@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **AI sessions: WorkBuddy chats finish on their transcript when the status file stays silent** : a status file names no state today (no `status` or `outcome` field), so a chat whose turn had ended read busy while the app ran and unknown once its heartbeat went quiet — and never finished. The chat's own transcript now settles the turn the way rows without a status file are already judged: quiet past 90 s and ending in a turn's last word (a terminal record, or the incomplete message a provider error leaves) reads completed or failed. A transcript written inside the last 90 s, one that ends in no turn, or one that cannot be read changes nothing — the row keeps the status file's own word, silence included, and no finished state is ever invented. A file that writes a status or outcome word at all keeps it; the transcript is consulted only when the file names nothing.
+
 - **New year: one minute of fireworks at midnight on 1 January** ([#2056](https://github.com/ersinkoc/phonebox/pull/2056), thanks @vualdirr1): the panel plays a short show over the pages, with the new year in the middle. It takes no touch, plays once a year per phone, stays away from the night screen, AOD, e-ink and reduced motion, and can be turned off in Settings › Display.
 
 - **Bluetooth headset microphone as the phone mic** ([#1755](https://github.com/ersinkoc/phonebox/pull/1755), finished in [#2057](https://github.com/ersinkoc/phonebox/pull/2057), thanks @DylanM0): an off-by-default option lets the phone mic listen through a connected Bluetooth headset. The headset link is held only while the mic is live or connecting, and only the captured phone gets the setting. The app declares `MODIFY_AUDIO_SETTINGS`; it adds no permission prompt (see PRIVACY.md).
