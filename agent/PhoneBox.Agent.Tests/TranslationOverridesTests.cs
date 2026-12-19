@@ -4,7 +4,8 @@ using Xunit;
 
 /// <summary>Settings › System › Translations: a correction is text only. It keeps exactly the placeholders of its
 /// English text, opens no markup, and a text whose English holds a tag cannot be corrected; a broken one is refused on
-/// save and left out when config.json is read, and there are at most <see cref="TranslationOverrides.MaxCount"/>.</summary>
+/// save and left out when config.json is read, and there are at most <see cref="TranslationOverrides.MaxCount"/>. The
+/// phones get the text of each one, and nothing else.</summary>
 public sealed class TranslationOverridesTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("phonebox-tr-").FullName;
@@ -128,13 +129,43 @@ public sealed class TranslationOverridesTests : IDisposable
     }
 
     [Fact]
-    public void ThePhonesDoNotGetTheCorrectionsYet()
+    public void ThePhonesGetTheTextOfEachCorrectionAndNothingElse()
     {
-        // the settings page and its panel preview show them; sending them to the phones is the next step
+        // the English text and the shipped translation it was made against are for the settings page only
         var path = Path.Combine(_dir, "config.json");
-        File.WriteAllText(path, """{"translations":{"fr":{"s.save":{"text":"Enregistrer","source":"Save"}}}}""");
-        var phone = JsonSerializer.SerializeToElement(new ConfigStore(path).Get().ToPublic(), ConfigStore.WriteOpts);
-        Assert.False(phone.TryGetProperty("translations", out _));
+        File.WriteAllText(path, """{"translations":{"fr":{"s.save":{"text":"Enregistrer","source":"Save","shipped":"Sauvegarder"},"tp:Clock":{"text":"Fréquence","source":""}},"pt-BR":{"s.save":{"text":"Gravar","source":"Save"}}}}""");
+        // as /api/config writes it (Program.cs): property names in camel case, keys as they are
+        var phone = JsonSerializer.SerializeToElement(new ConfigStore(path).Get().ToPublic(),
+            new JsonSerializerOptions { PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
+        var translations = phone.GetProperty("translations");
+        Assert.Equal("Enregistrer", translations.GetProperty("fr").GetProperty("s.save").GetString());
+        Assert.Equal("Fréquence", translations.GetProperty("fr").GetProperty("tp:Clock").GetString());
+        Assert.Equal("Gravar", translations.GetProperty("pt-BR").GetProperty("s.save").GetString());
+        Assert.DoesNotContain("Sauvegarder", translations.GetRawText());
+    }
+
+    [Fact]
+    public void ACorrectionThatBreaksTheRulesNeverReachesThePhones()
+    {
+        // a config built in code is not read through Normalize: ForPhone checks each correction again
+        var all = new Dictionary<string, Dictionary<string, TranslationOverride>>
+        {
+            ["fr"] = new()
+            {
+                ["s.save"] = new() { Text = "<img src=x onerror=alert(1)>", Source = "Save" },
+                ["s.cancel"] = new() { Text = "Annuler", Source = "Cancel" },
+            },
+            ["xx"] = new() { ["s.save"] = new() { Text = "Save", Source = "Save" } },
+        };
+        var phone = TranslationOverrides.ForPhone(all);
+        Assert.Equal(new[] { "fr" }, phone.Keys);
+        Assert.Equal(new Dictionary<string, string> { ["s.cancel"] = "Annuler" }, phone["fr"]);
+        var many = new Dictionary<string, Dictionary<string, TranslationOverride>>
+        {
+            ["fr"] = Enumerable.Range(0, TranslationOverrides.MaxCount + 5)
+                .ToDictionary(i => $"k.{i}", _ => new TranslationOverride { Text = "x", Source = "y" }),
+        };
+        Assert.Equal(TranslationOverrides.MaxCount, TranslationOverrides.ForPhone(many)["fr"].Count);
     }
 
     [Theory]

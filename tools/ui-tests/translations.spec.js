@@ -1,7 +1,8 @@
 // Settings › System › Translations: the interface texts of one language. It lists the strings the language ships no
 // translation of, those that read the same as in English (names left out), and those whose English text it translates
-// in more than one way, and corrects them: text only, saved with the settings (TranslationOverrides.cs), shown on the
-// settings page once saved and in the panel preview while they are edited.
+// in more than one way, and corrects them: text only, saved with the settings (TranslationOverrides.cs), shown in the
+// panel preview while they are edited, and once saved on the settings page and in the panel the phones and the browser
+// load (/api/config sends the text alone).
 const { test, expect } = require('@playwright/test');
 
 async function openReport(page) {
@@ -265,5 +266,38 @@ test('the panel preview shows the corrections as text, never as HTML, and ignore
   expect(shown.start).toBe('Lancez la musique');
   expect(shown.nothing).toBe(shown.shipped); // markup: refused, the shipped text shows
   expect(shown.attrs).toEqual(['aria-label', 'class', 'data-i18n-aria', 'data-i18n-title', 'hidden', 'title']);
+  expect(shown.pwned).toBeUndefined();
+});
+
+test('a saved correction reaches the panel the phones and the browser load, as text, and a broken one does not', async ({ page }) => {
+  // a French panel with a media card; kept once the settings page has saved over it
+  await page.addInitScript(() => {
+    if (localStorage.getItem('pb-demo-config')) return;
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [], display: { language: 'fr' },
+      pages: [{ id: 'home', title: 'Home', widgets: [{ id: 'm', type: 'media', x: 0, y: 0, w: 6, h: 4, options: {} }] }],
+    }));
+  });
+  await openReport(page);
+  await page.locator('#trSearch').fill('w.mediaSwitch');
+  await row(page, 'w.mediaSwitch').locator('[data-act="correct"]').click();
+  // a quote must not end the button's attribute (main.js mediaHtml)
+  await row(page, 'w.mediaSwitch').locator('textarea').fill('Basculer "PC" / téléphone');
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toBeDisabled();
+
+  await page.goto('/panel/');
+  await expect(page.locator('.m-swap')).toHaveAttribute('aria-label', 'Basculer "PC" / téléphone');
+  await expect(page.locator('.m-swap')).toHaveAttribute('title', 'Basculer "PC" / téléphone');
+  // a hand-edited config.json with markup: the panel shows the shipped text
+  await page.evaluate(() => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.translations.fr['w.nothingPlaying'] = { text: '<img src=x onerror="window.__pwned=1">', source: 'Nothing playing' };
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+  });
+  await page.reload();
+  await expect(page.locator('.m-swap')).toHaveAttribute('aria-label', 'Basculer "PC" / téléphone');
+  const shown = await page.evaluate(() => ({ nothing: PhoneBoxI18n.t('w.nothingPlaying'), shipped: PhoneBoxI18n.STRINGS.fr['w.nothingPlaying'], pwned: window.__pwned }));
+  expect(shown.nothing).toBe(shown.shipped);
   expect(shown.pwned).toBeUndefined();
 });

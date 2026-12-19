@@ -187,6 +187,9 @@
         : w.options ?? null;
     return {
       // fontStyle: like AgentConfig's normalizer, an unknown value reads as "system"
+      // translations: like TranslationOverrides.ForPhone, the text of each correction alone (the panel checks it again)
+      translations: Object.fromEntries(Object.entries(c.translations || {}).map(([lang, map]) => [lang,
+        Object.fromEntries(Object.entries(map || {}).map(([key, o]) => [key, typeof o === 'string' ? o : o?.text]).filter(([, text]) => typeof text === 'string'))])),
       weather: c.weather, codexBar: c.codexBar, night: c.night, display: c.display && { ...c.display, fontStyle: ['rounded', 'serif', 'mono'].includes(c.display.fontStyle) ? c.display.fontStyle : 'system' },
       // homePage: the agent sends a device's own home page (Settings › Phones); the demo has no devices, so a config
       // that sets it stands in for one (see device-panel.spec.js)
