@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- **Computer battery on macOS and Linux** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885), [#2073](https://github.com/ersinkoc/phonebox/pull/2073), thanks @mehmetnadir): the charge, *Charging* / *Plugged in* / *On battery* and the time left now work in a Metric tile, Gauge or Chart on every computer, not only on Windows.
+- **Fullscreen video in web page widgets** ([#1930](https://github.com/ersinkoc/phonebox/issues/1930), [#2077](https://github.com/ersinkoc/phonebox/pull/2077), thanks @Sawaid-hub): on Android, an embedded player's fullscreen button works; Back returns to the same page, and changing pages leaves fullscreen and stops that player.
+- **Translations reach the phones** ([#1864](https://github.com/ersinkoc/phonebox/issues/1864), [#2070](https://github.com/ersinkoc/phonebox/pull/2070), [#2083](https://github.com/ersinkoc/phonebox/pull/2083), thanks @vualdirr1): the corrections saved in Settings › System › Translations now show on the phones and in the browser panel. Texts that can be read two ways get a short context note, exports your corrections, and `tools/merge-translations.js` turns that export into a pull request.
+- **Battery care says when it cannot work** ([#2071](https://github.com/ersinkoc/phonebox/pull/2071), [#2081](https://github.com/ersinkoc/phonebox/pull/2081), thanks @vualdirr1): the Settings index reads *Needs setup* when nothing can switch the phone's power, or *By Android* when Android already limits charging, and the card says why; a repeated switch failure is logged once.
+- **Mac calendars** ([#2075](https://github.com/ersinkoc/phonebox/pull/2075), thanks @mehmetnadir): a calendar removed from the Mac says so and keeps its last events, an id that looks like an option is refused, and adding a 21st calendar says that 20 is the limit instead of adding a row the save drops.
+- **AI quotas: a provider shown again keeps its last card** ([#2078](https://github.com/ersinkoc/phonebox/pull/2078), thanks @mehmetnadir): Z.ai, Ollama Cloud, OpenCode Go and Kimi show their last reading at once when a page shows them again (only under the same key), and each refused key waits its own 30 minutes.
+- **Now playing: Vivaldi is not VLC** ([#2072](https://github.com/ersinkoc/phonebox/pull/2072), thanks @vualdirr1): a browser whose app id happens to contain "vlc" keeps its own name and volume.
+- **Settings: a number in a choice no longer breaks the Pages editor** ([#2074](https://github.com/ersinkoc/phonebox/pull/2074), thanks @git-Cha).
+- **WorkBuddy: long session names stay in their column** ([#2080](https://github.com/ersinkoc/phonebox/pull/2080), thanks @elong365).
+
 ## 0.11.8 — 2026-12-19
 
 **New widgets:** Numpad, in the Computer category: the 17 keys of a PC keypad, sent to the app in front. TrueNAS, in the Web & data category: a TrueNAS server's overview, pools, alerts and disks.
