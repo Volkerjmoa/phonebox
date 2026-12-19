@@ -44,7 +44,8 @@ public static class BrowserPanel
     /// <item>the webhook API (push, notify, goto, refresh, Copilot bridge): other machines' key, not a panel's. Reading
     /// the pushed values is the exception (see <see cref="IsPushRead"/>): the panel's own widgets show them;</item>
     /// <item>the phone bridge (<c>/api/bridge/*</c>) and <c>/api/clipboard</c>: this computer's clipboard;</item>
-    /// <item><c>/api/console</c> (a terminal on this computer), <c>/api/trackpad</c> (mouse and keyboard),
+    /// <item><c>/api/console</c> (a terminal on this computer), <c>/api/trackpad</c> (mouse and keyboard), <c>/api/numpad</c>
+    /// (keypad keys into the front window),
     /// <c>/api/dictate</c> (typing text into the front window) and <c>/api/conversation/process</c> (free text to Home
     /// Assistant);</item>
     /// <item><c>/api/controls/listen</c> (the computer's sound; the phone app plays it natively, and an open capture is not
@@ -77,7 +78,7 @@ public static class BrowserPanel
     {
         if (path == SessionPath) return true;
         if (!Lan.AllowedOverLan(path) || Lan.IsWebhook(path) || RequestGate.IsBridgePath(path) || IsPlaceEdit(path)) return false;
-        return !(path.StartsWithSegments("/api/console") || path.StartsWithSegments("/api/trackpad")
+        return !(path.StartsWithSegments("/api/console") || path.StartsWithSegments("/api/trackpad") || path.StartsWithSegments("/api/numpad")
             || path.StartsWithSegments("/api/clipboard") || path.StartsWithSegments("/api/dictate") || path == "/api/conversation/process"
             || path.StartsWithSegments("/api/camera/video") || path.StartsWithSegments("/api/camera/displays")
             || path == "/api/controls/listen" || path == "/api/pair/claim" || path == "/api/app/apk"

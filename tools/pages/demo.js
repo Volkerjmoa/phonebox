@@ -1745,6 +1745,14 @@
       const ok = profile === DEMO_CONSOLE.id && (/^dial-(left|right|press)$/.test(slot) || (/^k(0|[1-9]\d*)$/.test(slot) && +slot.slice(1) < DEMO_CONSOLE.keys.length));
       return ok ? json({ ok: true }) : json({ error: 'nothing is set for this key' }, 404);
     }
+    // Numpad (#909): like Numpad.Press, only the 17 fixed ids, for a widget on an enabled page with its control on
+    if (path.startsWith('/api/numpad/') && method === 'POST') {
+      const key = decodeURIComponent(path.split('/')[3] || '');
+      if (!/^(numlock|divide|multiply|subtract|add|enter|decimal|[0-9])$/.test(key)) return json({ error: 'no such keypad key' }, 404);
+      if (panelWidget(await config(), q.get('widget'), 'numpad')?.options?.control !== true)
+        return json({ error: 'sending keys is off: turn on "Send keypad keys to the computer" in the Numpad widget\'s settings' }, 403);
+      return json({ ok: true });
+    }
     if (path.startsWith('/api/obs/') && method === 'POST') {
       if (!allows(await config(), isObs)) return json({ error: "controlling OBS is turned off in the widget's settings" }, 400);
       return obsAct(path.slice(9), q.get('scene')) ? json({ ok: true }) : json({ error: 'unknown action' }, 400);
