@@ -5,6 +5,7 @@
   // Only use the phone with this serial number (null = every connected Android device)
   "deviceSerial": null,
   "ignoredDeviceSerials": [],
+  "trustedUsbSerials": [],
   "blockedPhoneIds": [],
   // Optional on-device battery reminders for manual USB charging
   "charge": { "reminders": false, "reminderAutoDismiss": false },

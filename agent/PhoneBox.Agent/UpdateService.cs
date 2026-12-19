@@ -437,6 +437,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         foreach (var other in adb.AllDevices.Except(connected).Where(d => !cfg.Get().IgnoredDeviceSerials.Contains(d, StringComparer.Ordinal)))
             SkipOnce(other, AgentConfig.IsNetworkSerial(other)
                 ? "it is connected over the network, and Settings › Phone connection › Phone to use does not name it"
+                : adb.Untrusted.Contains(other, StringComparer.Ordinal) ? "it waits for Trust in Settings › Phone connection"
                 : "Settings › Phone connection › Phone to use names another phone");
         var attempted = new HashSet<string>();
         var updated = 0;
