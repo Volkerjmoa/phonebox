@@ -1798,6 +1798,10 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   panel's own origin (Origin and Sec-Fetch-Site are checked; `Origin: null` is refused) and at one of this computer's
   addresses or names (no DNS rebinding). A browser reaches less than the phone: no terminal, trackpad, dictation,
   clipboard, webhook, pairing or app-update paths. See [Browser panel](#browser-panel-any-phone-tablet-or-computer).
+- A phone on the **USB cable** is used only after you trust it on this computer (**Trust** in the settings page or
+  **Phone to use**): someone who plugs a phone of their own into the computer for a moment gets nothing, not even the
+  Wi-Fi pairing data. Trust and Ignore answer on the local port only, never to a phone. See
+  [Connect the phone](SETUP.md#2-connect-the-phone).
 - The phone only ever sends a shortcut **id** (and, for a key that takes one, a number the agent checks and writes
   out itself); commands are defined on the PC. Command widgets work the same way:
   the phone asks for a widget's output and never sees the command.

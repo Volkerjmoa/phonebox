@@ -7,7 +7,9 @@ Do not include access tokens, pairing keys, calendar URLs or personal session tr
 Security fixes target the latest release. Install the latest agent and Android app together when a fix changes both sides.
 
 PhoneBox can run shortcuts and control local applications. Keep the agent on loopback, its key-checked USB tunnel or its
-authenticated, pinned-TLS Wi-Fi connection. Custom HTML widgets are sandboxed; they must use the documented widget messaging interface.
+authenticated, pinned-TLS Wi-Fi connection. A phone plugged in over USB is set up only after you trust it on the
+computer (Settings › Phone connection › Trust), so a phone someone else plugs in gets no key, panel or pairing data.
+Custom HTML widgets are sandboxed; they must use the documented widget messaging interface.
 
 `GET /api/settings` leaves out keys and tokens except for the settings page in a browser, so that scripts and add-ons do
 not read them by accident. It does not protect against a program running on this computer, which can send the page's

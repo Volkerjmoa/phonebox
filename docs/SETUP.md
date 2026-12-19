@@ -170,8 +170,23 @@ Update a portable copy manually. Wi-Fi pairing below works without Android USB d
      app over USB also asks for a confirmation on the phone (on some versions for updates too), and the install is
      cancelled (`INSTALL_FAILED_USER_RESTRICTED`) if nobody answers it in time.
 
-  Setup installs the app, or use *Settings › General › Install the phone app* later. Then the phone wakes up and
-  opens the panel whenever it is plugged in.
+  4. **Trust the phone on the computer.** The first time a phone is plugged in, the settings page shows *A phone on USB
+     is waiting for you to trust it* at the top, and **Settings › General › Phone connection** lists it with **Trust**
+     and **Ignore device** (Windows also shows a notification from the tray icon; macOS and Linux a desktop
+     notification where there is one). Until you click **Trust**, PhoneBox leaves that phone alone: it reads no key from
+     it, sets up no tunnel and writes nothing to it. *Allow USB debugging?* is asked on the phone, so it says nothing
+     about whose phone it is; this question is asked on the computer. Trust only your own phone: a trusted phone gets
+     the panel and the Wi-Fi pairing data. The phone chosen under **Phone to use** counts as trusted. **Ignore device**
+     puts it with the *Ignored USB devices*. A phone trusted once stays trusted under its USB serial; to take it back,
+     remove the serial from `trustedUsbSerials` in `config.json`.
+
+     The first start after updating from a version without this question trusts the phones the agent already used
+     (the USB phones it had a key from, the one under **Phone to use** and the phones remembered for Wi-Fi ADB), and a
+     phone that is on the cable during the first two minutes after the update, so nothing changes for a phone that
+     stays plugged in. A phone plugged in later is asked about.
+
+  Setup installs the app, or use *Settings › General › Install the phone app* later. Once the phone is trusted, it
+  wakes up and opens the panel whenever it is plugged in.
 - **Over Wi-Fi only**, with no developer options or adb: install the APK from the
   [release page](https://github.com/ersinkoc/phonebox/releases/latest) on the phone. Then on the computer turn on
   *Settings › General › Wi-Fi & Tailscale*, click **Pair a phone over Wi-Fi** and scan the QR code (see
@@ -181,7 +196,8 @@ The settings are at <http://127.0.0.1:8765>, on Windows also from the tray icon.
 
 **Setup guide.** On a computer that no phone has connected to yet and whose pages are still the ones PhoneBox ships,
 **Settings › Pages** opens with a **Set up PhoneBox** card above the page tabs. Step 1 shows the USB state live (the three
-phone-side steps above, *Tap Allow on the phone*, *Install the phone app*) or turns on Wi-Fi pairing for you: after you
+phone-side steps above, *Tap Allow on the phone*, *Install the phone app*, and **Trust** for a phone that waits for it)
+or turns on Wi-Fi pairing for you: after you
 confirm, it switches Wi-Fi on, saves, restarts the agent for a moment and opens the pairing codes when the page comes back.
 Step 2 picks a look (a short list of pages built from the templates) and your city for the weather; step 3 saves and shows
 the first page on the phone. **Skip** hides the card for this browser tab, **Don't show again** for good, and the

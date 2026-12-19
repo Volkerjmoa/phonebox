@@ -144,6 +144,9 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 - **Phones on USB**: for **Disconnect** in Settings › System › Phones, the agent keeps in `usb-phones.json`, next to
   `config.json` and readable only by you, each phone's adb serial with the PhoneBox device ids its app has sent over
   USB, and in `blocked-usb.json` the serials of disconnected phones until **Allow**. Neither file leaves this computer.
+  The adb serials of the phones you trusted (**Trust** in Settings › Phone connection) are kept in `config.json` as
+  `trustedUsbSerials`; they are never sent to the phone. A phone that is not trusted yet is only listed: the agent asks
+  it, as for any phone adb lists, for its name and model to show beside the question, and nothing else.
 - **Phone names in Settings** (Settings › Phone connection): while the settings page is open (or another program on this
   computer asks the agent's local `/api/info`, as the installers' health check does), the agent asks each phone adb
   lists, over adb and about once per connection and every 30 minutes, for its serial number, model and the name set on it

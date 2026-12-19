@@ -14,6 +14,12 @@ public sealed class AgentConfig
     public ControlDeckConfig Controls { get; set; } = new();
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
+    /// <summary>
+    /// The USB phones (adb serials) the user trusted on this computer: Trust in Settings › Phone connection. A phone on the
+    /// cable that is not here, and not named by "Phone to use", is left alone until then (see <see cref="UsbTrust"/>).
+    /// Null only in a settings file written before the list existed; the first start fills it (<see cref="UsbTrust.Migrate"/>).
+    /// </summary>
+    public List<string>? TrustedUsbSerials { get; set; }
 
     /// <summary>
     /// Whether the agent sets up and updates the adb device with this serial. A USB phone: when "Phone to use" is empty
@@ -2339,7 +2345,11 @@ public sealed partial class ConfigStore(string path)
             ? Cap(plexToken, 256) : null;
         c.IgnoredDeviceSerials = (c.IgnoredDeviceSerials ?? []).Select(s => s?.Trim())
             .OfType<string>().Where(s => s.Length > 0).Distinct(StringComparer.Ordinal).ToArray();
-        c.BlockedPhoneIds = (c.BlockedPhoneIds ?? []).Select(s => s?.Trim())
+        // null stays null: it says the file predates the list (UsbTrust.Migrate)
+        if (c.TrustedUsbSerials is { } trusted)
+            c.TrustedUsbSerials = trusted.Select(s => s?.Trim()).Where(UsbTrust.IsValidSerial).Cast<string>()
+                .Distinct(StringComparer.Ordinal).TakeLast(UsbTrust.MaxTrusted).ToList();
+        c.BlockedPhoneIds =(c.BlockedPhoneIds ?? []).Select(s => s?.Trim())
             .Where(PhoneRegistry.IsValidId).Cast<string>().Distinct(StringComparer.Ordinal).Take(AgentConfig.MaxBlockedPhones).ToList();
         c.Stocks = (c.Stocks ?? []).Select(StockService.NormalizeCode).OfType<string>()
             .Distinct(StringComparer.Ordinal).Take(20).ToList();
