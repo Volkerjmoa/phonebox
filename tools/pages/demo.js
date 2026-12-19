@@ -343,7 +343,7 @@
         cpuCores: Array.from({ length: 16 }, (_, i) => ({ number: i + 1, clockMhz: wave(30, 3200, 5400, i, 40) })),
         ramUsedGb: wave(120, 21, 24), ramTotalGb: 64, swapUsedGb: wave(90, 1.2, 2.4), swapTotalGb: 8, netDownBps: Math.max(0, wave(23, 0.2e6, 9e6, 0, 1e6)), netUpBps: Math.max(0, wave(17, 40e3, 600e3, 1, 50e3)),
         uptimeSec: 3 * 86400 + 5 * 3600 + Math.floor((now() - START) / 1000), seq: Math.floor(now() / 1000),
-        battery: (window.__demoOs || 'windows') === 'windows' ? { percent: 72, status: 'battery', secondsRemaining: 8100 } : null,
+        battery: { percent: 72, status: 'battery', secondsRemaining: 8100 },
         disks: [{ name: 'C:', usedGb: 612, totalGb: 1000, isSystem: true }, { name: 'D:', usedGb: 1450, totalGb: 2000 }, { name: 'E:', usedGb: 310, totalGb: 4000 }],
         ...(() => {
           const gpus = [

@@ -8,8 +8,16 @@ public sealed record PcBatteryReading(int Percent, string? Status, uint? Seconds
 public sealed partial class SystemMonitor
 {
     // Read once per sample, and only while an enabled page shows the metric.
-    private PcBatteryReading? PcBatteryIfShown() =>
-        OperatingSystem.IsWindows() && config is not null && PcBatteryWanted(config.Get()) ? ReadWindowsPcBattery() : null;
+    private PcBatteryReading? PcBatteryIfShown()
+    {
+        if (config is null || !PcBatteryWanted(config.Get())) return null;
+        if (OperatingSystem.IsWindows()) return ReadWindowsPcBattery();
+#if !WINDOWS
+        if (OperatingSystem.IsMacOS()) return MacPowerSource.Read();
+        if (OperatingSystem.IsLinux()) return LinuxPowerSupply.Read();
+#endif
+        return null;
+    }
 
     internal static bool PcBatteryWanted(AgentConfig cfg) => cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type switch
     {

@@ -123,10 +123,12 @@ read well by day.
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
-On Windows, choose **Computer battery (Windows)** in a **Metric tile**, **Gauge** or **Chart** to see the computer's
-charge percentage, charging or power status, and time remaining when Windows reports it. Without a battery reading,
-the metric is empty. The agent reads it locally, once a second, only while an enabled page shows the metric. This is separate from the
-phone's **Battery care** and the **Device batteries** widget.
+Choose **Computer battery** in a **Metric tile**, **Gauge** or **Chart** to see the computer's charge percentage,
+charging or power status, and time remaining when the system reports it (Windows, macOS and Linux). macOS reads the
+system's power-source information in the agent itself; Linux reads `/sys/class/power_supply` and leaves out device
+batteries such as a mouse's. Without a battery reading, the metric is empty. The agent reads it locally, once a second,
+only while an enabled page shows the metric. This is separate from the phone's **Battery care** and the
+**Device batteries** widget.
 
 | Category | Widgets |
 |---|---|

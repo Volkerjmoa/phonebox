@@ -57,7 +57,7 @@ test('every language has the battery catalog, panel and status strings', async (
   expect(await page.evaluate(() => {
     const { LANGUAGES, CATALOG, PANEL, STRINGS } = window.PhoneBoxI18n;
     // English reads the literal, as tp() returns it when PANEL has no English table.
-    return LANGUAGES.filter(({ code }) => !CATALOG[code]?.['Computer battery (Windows)'] ||
+    return LANGUAGES.filter(({ code }) => !CATALOG[code]?.['Computer battery'] ||
       (code !== 'en' && !PANEL[code]?.['Computer battery']) ||
       ['charging', 'plugged', 'onBattery', 'empty'].some(key =>
         !STRINGS[code]?.[`w.pcBattery.${key}`]));
