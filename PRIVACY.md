@@ -200,7 +200,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   which is left out of Android's cloud backup and device-to-device transfer (a new phone is paired again). The app asks for `INTERNET`,
   `VIBRATE` and `ACCESS_NETWORK_STATE` (only to tell which network is Wi-Fi when the Wake button sends its packet; Android
   grants it without a prompt), and for the microphone (`RECORD_AUDIO`) only when a Dictation widget's button is tapped for
-  the first time. It holds `REQUEST_INSTALL_PACKAGES` for one thing: when you tap the status line's update notice on a
+  the first time. It holds `MODIFY_AUDIO_SETTINGS` (granted without a prompt) for the phone mic's "Use the Bluetooth
+  headset's microphone" option (off by default): only while the phone mic records this phone and is not muted, the app
+  opens a call link to the connected Bluetooth headset and switches the phone to its call audio mode, so the recording
+  comes from the headset; the audio goes nowhere new, and muting or turning the option off ends the link. It holds `REQUEST_INSTALL_PACKAGES` for one thing: when you tap the status line's update notice on a
   phone that is not on USB, it gets the newer app from your computer over the paired connection and hands it to
   Android's installer, which asks you to allow PhoneBox to install apps and to confirm each install. The phone itself
   contacts no other server: the agent fetches the APK from the same GitHub release as the update check (`github.com`,
