@@ -69,6 +69,16 @@ public sealed class OpenCodeConversationTests
     }
 
     [Fact]
+    public async Task Browser_revoked_while_waiting_for_service_gets_no_transcript()
+    {
+        var config = new OpenCodeConfig { Sessions = true, ShareConversation = true };
+        using var http = new HttpClient(new Handler(_ => """{"data":[{"type":"user","text":"private"}]}"""));
+        var result = await OpenCodeConversation.ForPhoneAsync(() => config, (_, _) => Service, Id, default, http,
+            recipientStillAuthorized: () => false);
+        Assert.Null(result);
+    }
+
+    [Fact]
     public void Keeps_the_newest_messages_and_bounds_long_text()
     {
         var data = JsonSerializer.SerializeToElement(Enumerable.Range(1, 40)

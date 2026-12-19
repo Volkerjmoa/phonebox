@@ -12,8 +12,9 @@ internal static class OpenCodeConversation
         MaxResponseContentBufferSize = 4 * 1024 * 1024
     };
 
-    internal static async Task<object> ForPhoneAsync(Func<OpenCodeConfig> settings,
-        Func<string, bool, OpenCodeApprovals.ServiceInfo?> source, string id, CancellationToken ct, HttpClient? http = null)
+    internal static async Task<object?> ForPhoneAsync(Func<OpenCodeConfig> settings,
+        Func<string, bool, OpenCodeApprovals.ServiceInfo?> source, string id, CancellationToken ct, HttpClient? http = null,
+        Func<bool>? recipientStillAuthorized = null)
     {
         var config = settings();
         if (!config.Sessions || !config.ShareConversation) return new { enabled = false };
@@ -37,6 +38,7 @@ internal static class OpenCodeConversation
                 || data.ValueKind != JsonValueKind.Array) return unavailable;
             var view = Parse(data);
             // Sharing or the service behind the row may have changed during the request.
+            if (recipientStillAuthorized is not null && !recipientStillAuthorized()) return null;
             var current = settings();
             if (!current.Sessions || !current.ShareConversation) return new { enabled = false };
             if (source(id, current.WatchWsl) != service) return unavailable;
