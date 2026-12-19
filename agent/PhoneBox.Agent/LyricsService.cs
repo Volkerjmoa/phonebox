@@ -1,4 +1,5 @@
 using System.Net;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.RegularExpressions;
 
@@ -119,9 +120,12 @@ public sealed partial class LyricsService : IDisposable
         if (PausedFor() is > 0 and var quiet) return Remember(title, artist, album, seconds, new LyricsResult("error"), quiet, combined);
         try
         {
-            result = await Fetch(title, artist, album, seconds, combined);
+            // set when a search failed (or a back-off began) after a match was found: that match is the answer, but the
+            // failures in a row keep counting, so the next one waits longer
+            var failed = new StrongBox<bool>();
+            result = await Fetch(title, artist, album, seconds, combined, failed);
             keep = result.Status switch { "ok" => 6 * 3600_000L, "off" => 0, _ => 30 * 60_000L };
-            lock (_gate) _failures = 0;
+            if (!failed.Value) lock (_gate) _failures = 0;
         }
         catch (LrclibPausedException paused)
         {
@@ -195,7 +199,7 @@ public sealed partial class LyricsService : IDisposable
         return result;
     }
 
-    private async Task<LyricsResult> Fetch(string title, string artist, string album, int seconds, string? combined = null)
+    private async Task<LyricsResult> Fetch(string title, string artist, string album, int seconds, string? combined, StrongBox<bool> failed)
     {
         // the exact match first (it needs the album and the length), then a search by title and artist
         if (album.Length > 0 && seconds is > 0 and <= 3600 && artist.Length > 0)
@@ -245,7 +249,11 @@ public sealed partial class LyricsService : IDisposable
             // artist's searches, which still run)
             if (wide is not null && queryArtist.Length == 0 && artist.Length > 0) continue;
             // a failure of another lookup may have started a back-off meanwhile: no further request during it
-            if (PausedFor() is > 0 and var left) return wide ?? throw new LrclibPausedException(left);
+            if (PausedFor() is > 0 and var left)
+            {
+                failed.Value = true; // another lookup's failure: its count stands
+                return wide ?? throw new LrclibPausedException(left);
+            }
             // no widget wants lyrics any more (its option was turned off while the exact lookup ran): no further request
             if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "lyrics" && w.Bool("lookup") == true) || (w.Type == "media" && w.Bool("lyrics") == true)))
                 return new LyricsResult("off");
@@ -265,6 +273,7 @@ public sealed partial class LyricsService : IDisposable
                 // as it was before the later searches were tried
                 _log.LogWarning("lyrics: LRCLIB lookup failed: {Msg} ({Cause})", ex.Message, ex.GetBaseException().Message);
                 BackOff(ex);
+                failed.Value = true;
                 return wide;
             }
         }

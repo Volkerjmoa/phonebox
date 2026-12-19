@@ -787,5 +787,13 @@ public sealed class LyricsServiceTests : IDisposable
         now = LyricsService.FirstBackoffMs - 1000;
         Assert.Equal("error", (await Ask(lyrics, Track("Other", "Artist"))).Status);
         Assert.Equal(2, lrclib.Asked.Count);
+        // and it still counts as a failure in a row: the next refusal waits twice as long, not the first step again
+        var next = LyricsService.FirstBackoffMs + 1;
+        now = next;
+        Assert.Equal("error", (await Ask(lyrics, Track("Third", "Artist"))).Status);
+        Assert.Equal(3, lrclib.Asked.Count);
+        now = next + LyricsService.FirstBackoffMs + 1000;
+        Assert.Equal("error", (await Ask(lyrics, Track("Fourth", "Artist"))).Status);
+        Assert.Equal(3, lrclib.Asked.Count);
     }
 }
