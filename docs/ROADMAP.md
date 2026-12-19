@@ -157,10 +157,12 @@ people who proposed or prototyped something are credited in the [changelog](../C
   their tracks and Liked songs in their own widget. The new read scopes are asked only when that widget is used, reads
   are paged and capped, play takes only URIs the agent handed out, and search comes later.
 - **Antigravity permission prompts on the phone** ([#1244](https://github.com/ersinkoc/phonebox/issues/1244),
-  [#215](https://github.com/ersinkoc/phonebox/issues/215)): through Antigravity's `PreToolUse` hook, once its
-  documentation is linked: off by default, an Install / Remove hook button with a backup, failing open to
-  Antigravity's own prompt, for commands, writes, MCP calls and tools that fetch URLs (read-only tools pass through), and
-  no Always allow at first.
+  [#215](https://github.com/ersinkoc/phonebox/issues/215)): [#2079](https://github.com/ersinkoc/phonebox/pull/2079) through
+  Antigravity's documented `PreToolUse` hook: off by default, Install / Remove hook with a backup, failing open to
+  Antigravity's own prompt, no Always allow at first. Later: show `edit_file`'s `Target` (the text replaced) on the card.
+- **Finished message as a full-screen card** ([#2076](https://github.com/ersinkoc/phonebox/issues/2076)):
+  [#2082](https://github.com/ersinkoc/phonebox/pull/2082): a Settings › Display choice *Banner / Full-screen card*, Banner by
+  default, following the message's duration, night screen and pause rules.
 - **Lyrics translation through a LibreTranslate server you configure** ([#1206](https://github.com/ersinkoc/phonebox/issues/1206)):
   the Synced lyrics widget translates the current song on a tap, through a LibreTranslate URL (and optional key) set
   in the agent's settings. Off while no URL is set; only the lyric lines and the target language are sent, https or
@@ -353,7 +355,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 - **Linux packages** ([#1935](https://github.com/ersinkoc/phonebox/issues/1935), claimed by its reporter): the package marker (#1946) and the tarballs (#1950) shipped. Left: `.deb` and `.rpm` with nfpm in the Linux legs of `release.yml`, nfpm pinned to an exact version and checked against its SHA-256, wrapping the already smoke-tested binary (`/usr/lib/phonebox/`, `/usr/bin/phonebox-agent`, the systemd user unit, a `.desktop` file, the `packaged` marker), plus a GUIDE section. The marker should accept a name only when the read reached the line end, and a packaged agent should skip the install folder's `.old` clean-up too (keeping the Downloads one). The AUR `phonebox-bin` package ([#1937](https://github.com/ersinkoc/phonebox/issues/1937)) is kept outside the repo by its maintainer; the README links it as a community package once it is up.
 - **Device batteries: a one-device layout** ([#2037](https://github.com/ersinkoc/phonebox/issues/2037), open for its reporter): a gauge layout of the Device batteries widget that shows one device, picked in the widget's options, with an optional uploaded picture. Battery Hub only through a documented local interface.
-- **Full screen for embedded video** ([#1930](https://github.com/ersinkoc/phonebox/issues/1930)): `onShowCustomView`/`onHideCustomView` in `MainActivity`; full screen only after a gesture in the page, system bars hidden while it is up, Back leaves full screen first, and page change, pause or the player's own button restore the previous view and orientation. No bridge method, no setting.
 - **Answer an MCP client's question on the phone (Codex)** ([#1684](https://github.com/ersinkoc/phonebox/issues/1684)): an optional local `ask_on_phone` MCP tool on the agent's loopback port that shows the existing question card (up to six choices; typed answers behind their own second switch), for Codex and any other local MCP client. Both switches off by default, the card labelled "Local MCP" and never a permission, nothing logged or kept, loopback only with a Host/Origin check and a per-install secret, and "ask in the chat" on timeout or with no phone. Registering it with `codex mcp add` is a follow-up pull request. Follows #874.
 - **Linux: follow the computer lock and monitor power-off** ([#1824](https://github.com/ersinkoc/phonebox/issues/1824)): the opt-in *Follow the computer lock* of the USB panel (sleep on lock, wake on unlock, the chosen USB phone only, nothing when unplugged) for Linux, in the same Settings section as the Windows and macOS options, not a new one. The lock state comes from `org.freedesktop.login1` (`LockedHint`); monitor power-off (DPMS) is a second, optional source where the compositor reports it (for example `hyprctl monitors -j`). Reads local state only; no network.
 - **Now playing: choose which apps count and size the buttons** ([#1826](https://github.com/ersinkoc/phonebox/issues/1826)): options on the existing Now playing widget, not a new widget: a list of apps to follow or ignore next to *Source*, and a *Button size* next to *Skip buttons* (the Media remote widget already is the standalone previous / play-pause / next control, and the Volume widget the standalone volume).
@@ -372,12 +373,9 @@ people who proposed or prototyped something are credited in the [changelog](../C
   - *Synced lyrics and the sung line* ([#1741](https://github.com/ersinkoc/phonebox/pull/1741), taken over as #1850): clear the previous song's lines before awaiting the next song's lookup (a delayed lookup repaints A's lines with B's position); reset the fetcher when the Synced lyrics widget goes idle, so the same track coming back after the miss window is looked up again.
   - *WorkBuddy task usage* ([#1696](https://github.com/ersinkoc/phonebox/pull/1696)): enforce the 256 MB limit during the transcript read, not only before it; clear the open usage card when *Show usage* is switched off; PRIVACY.md should say that a model name with a single slash (`vendor/model`) is sent unchanged.
   - *WorkBuddy history* ([#1693](https://github.com/ersinkoc/phonebox/pull/1693)): keep a read that came back `available:false` retryable (the panel keeps `histLoaded` and never asks again); `docs/WORKBUDDY.md` should describe the status from the database (`sessions.status`, mapped to *unfinished*), not the transcript's last turn.
-  - *Mac calendars* ([#1806](https://github.com/ersinkoc/phonebox/pull/1806)): a configured calendar that was removed from the Mac should be reported as missing, not as an empty list that replaces the last good events; reject option-like calendar ids (`mac-calendar:--authorize`) before they reach the helper's arguments; check the 20-calendar limit before adding a selection in the picker.
-  - *Shared quota reader* (`KeyedQuotaReader`, #1837): keep the last reading (or retry message) while a provider is hidden and show it again when it is turned back on before the next check, as MiniMax and Cline already do, instead of an empty card until then.
   - *Shared quota reader, refusals*: keep one refusal record per key fingerprint and address (pruned when it expires), so a key refused earlier is not sent again within its 30 minutes after another key was refused in between.
   - *Write-only quota keys in Apply JSON*: an empty key pasted through Apply JSON should count as a removal (`markRemoving`), as the Remove button and the Klipper and OctoPrint keys already do, for Kimi, OpenCode Go, Z.ai, Ollama and MiniMax.
   - *Write-only keys* (PRIVACY and GUIDE): say that after a key is removed, `config.json.bak` still holds the previous settings, key included, until the next successful save.
-  - *Translations page* ([#1864](https://github.com/ersinkoc/phonebox/issues/1864)): agreed in pieces with its author: the read-only Find report in Settings › System shipped in [#2050](https://github.com/ersinkoc/phonebox/pull/2050); next corrections saved in the settings and drawn as text only, then delivery to the phones, then context notes in one file keyed by the English text and an export a `tools/` script merges into the locale files.
   - *Discord voice rules* ([#1895](https://github.com/ersinkoc/phonebox/pull/1895)): match a rule's held toggle shortcut after a settings save by its id and keep the command it was turned on with (not the object reference, and not a command edited during the hold), so a save during a Discord hold cannot leave the toggle on after the rule ends; the rule editor's Test button sends a held page switch with no release (make it a plain switch, or give it the rule's hold).
   - *Disk used metric* ([#1891](https://github.com/ersinkoc/phonebox/pull/1891)): two Linux mounts with the same last path segment (`/mnt/a/data`, `/mnt/b/data`) get the same label, so the Drive option and the history cannot tell them apart (a unique id from the agent, the label kept for display); a drive that comes back after a while shows its old history as recent (drop the series of a drive that is no longer listed).
   - *Album art tint, Now playing, widgets that hide when empty, Linux notification pictures*: see the notes on their pull requests (#1834, #1829).
@@ -391,10 +389,9 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Disk temperature and read/write speed as metrics** ([#1630](https://github.com/ersinkoc/phonebox/issues/1630)): from
   LibreHardwareMonitor on Windows and `/proc/diskstats` plus hwmon (`nvme`, `drivetemp`) on Linux, offered to the
   Metric tile, Gauge and Chart like the other metrics, with the *Drive* option the Disk used metric already has (#1891).
-- **The computer's battery as a metric, Linux and macOS** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): the
-  `pcbattery` metric shipped for Windows in [#1927](https://github.com/ersinkoc/phonebox/pull/1927). Left: Linux
-  (`/sys/class/power_supply/BAT*`) and macOS (`pmset -g batt`), read only while a widget shows it, and later feeding the
-  `battery-low` rule condition.
+- **The computer's battery in rules** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885)): the `pcbattery`
+  metric now reads on Windows ([#1927](https://github.com/ersinkoc/phonebox/pull/1927)), Linux and macOS
+  ([#2073](https://github.com/ersinkoc/phonebox/pull/2073)). Left: feeding the `battery-low` rule condition from it.
 - **Output Selection: an icon per output** ([#1622](https://github.com/ersinkoc/phonebox/issues/1622)): an optional icon for each output, from the built-in icon set
   or an uploaded picture (the key pictures' upload, limits and storage), set in the widget's options, with today's
   text as the fallback; strings in every language and a browser test.
@@ -623,6 +620,10 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 ## Waiting on a report
 
+- **Radio: Save stops working after adding one station** (reported privately, not a security issue): on Android 6 with
+  WebView 106 over USB (agent 0.11.0 on Windows 10), after adding the station *Luxury Lounge Late Night* the radio
+  settings' Save did nothing and stations failed with *The user aborted a request*. Needs a way to reproduce: the
+  station's address from Settings › Radio, and the agent log around the save.
 - **USB drops with the cable plugged in on a Mi A2** ([#1616](https://github.com/ersinkoc/phonebox/issues/1616)): what Settings › Phone connection says after a
   drop, the agent log around it, and whether the phone leaves Device Manager tell a link drop from PhoneBox.
 - **Grok plan and percent wrong** ([#1558](https://github.com/ersinkoc/phonebox/issues/1558)): if the newest sign-in ([#1562](https://github.com/ersinkoc/phonebox/pull/1562)) doesn't fix it, the names of the
