@@ -7032,14 +7032,22 @@ $('rulesPauseBtn').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- battery care
-/** Battery care is on, but the settings name nothing that can switch the phone's power. */
+/** Battery care is on, but the settings name nothing that can switch the phone's power. Home Assistant needs what
+ *  HomeAssistant.SwitchAsync accepts (an http or https address, an entity id with a dot) and a token, or it refuses
+ *  every call; a shortcut needs a command, since a key that only opens a sub page runs nothing on the computer. */
 function chargeNeedsSetup() {
   const c = cfg?.charge;
   if (!c?.enabled) return false;
-  if (c.method !== 'shortcuts') return !cfg.homeAssistant?.url?.trim() || !c.entity?.trim();
-  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id));
+  if (c.method !== 'shortcuts') {
+    const ha = cfg.homeAssistant || {};
+    return !chargeHaAddress(ha.url) || !ha.token?.trim() || !c.entity?.trim().includes('.');
+  }
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()));
 }
-function renderChargeSetup() { $('chargeSetup').hidden = !chargeNeedsSetup(); }
+function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim()).protocol); } catch (_) { return false; } }
+// the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
+let chargeStatus = null;
+function renderChargeSetup() { $('chargeSetup').hidden = !chargeNeedsSetup(); drawChargeState(); }
 function renderCharge() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   const sc = cfg.charge.method === 'shortcuts';
@@ -7294,14 +7302,19 @@ async function chargeTest(action) {
 async function pollCharge() {
   if (!$('general').classList.contains('on')) return;
   try {
-    const s = await (await fetch('/api/charge')).json();
-    const p = s.phone;
-    const age = p ? Math.round((Date.now() - p.at) / 1000) : null;
-    $('chargeState').replaceChildren(...(p
-      ? [tcv('Phone: {n}% ', { n: p.level }), ...(p.plugged ? [icon('zap', 'm'), tc('charging')] : [tc('on battery')]), ` (${age < 90 ? tc('just now') : tcv('{n} min ago', { n: Math.round(age / 60) })})`]
-      : [tc('No report from the phone yet')]),
-      s.power ? ` · power ${s.power}` : '', s.error && !chargeNeedsSetup() ? ` · ${s.error}` : ''); // the line above already says what is missing
+    chargeStatus = await (await fetch('/api/charge')).json();
+    drawChargeState();
   } catch (_) {}
+}
+function drawChargeState() {
+  const s = chargeStatus;
+  if (!s) return;
+  const p = s.phone;
+  const age = p ? Math.round((Date.now() - p.at) / 1000) : null;
+  $('chargeState').replaceChildren(...(p
+    ? [tcv('Phone: {n}% ', { n: p.level }), ...(p.plugged ? [icon('zap', 'm'), tc('charging')] : [tc('on battery')]), ` (${age < 90 ? tc('just now') : tcv('{n} min ago', { n: Math.round(age / 60) })})`]
+    : [tc('No report from the phone yet')]),
+    s.power ? ` · power ${s.power}` : '', s.error && !chargeNeedsSetup() ? ` · ${s.error}` : ''); // the line above already says what is missing
 }
 setInterval(pollCharge, 5000);
 
