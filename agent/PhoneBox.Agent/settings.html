@@ -7044,7 +7044,8 @@ function chargeNeedsSetup() {
   }
   return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()));
 }
-function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim()).protocol); } catch (_) { return false; } }
+// .NET's Uri, which the agent switches with, takes an IPv6 zone id ([fe80::1%12]); the browser's URL parser throws on it
+function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
 // the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
 let chargeStatus = null;
 function renderChargeSetup() { $('chargeSetup').hidden = !chargeNeedsSetup(); drawChargeState(); }

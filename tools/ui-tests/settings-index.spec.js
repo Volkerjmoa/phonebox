@@ -170,6 +170,9 @@ test('battery care that can switch nothing asks for setup instead of reading On'
     await open(charge, homeAssistant);
     await expect(row, why).toHaveText('Needs setup');
   }
+  // the agent takes a link-local IPv6 address with its zone id, which the browser's URL parser refuses
+  await open({ entity: 'switch.phone_charger' }, { ...ha, url: 'http://[fe80::1%12]:8123' });
+  await expect(row).toHaveText('On');
   await open({ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'usb-off' }, {});
   await expect(row).toHaveText('On');
   await open({ enabled: false }, {});
