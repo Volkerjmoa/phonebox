@@ -364,7 +364,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
                 version = latest.Version;
                 using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
                 deadline.CancelAfter(PhoneApkDeadline);
-                var path = await VerifiedDownloadAsync(latest.Apk, $"PhoneBox-{latest.Version}.apk", deadline.Token, requireSums: true);
+                var path = await VerifiedDownloadAsync(latest.Apk, $"PhoneBox-{latest.Version}.apk", deadline.Token);
                 string sha;
                 using (var stream = File.OpenRead(path)) sha = Convert.ToHexStringLower(SHA256.HashData(stream));
                 _phoneApk = new PhoneApk(latest.Version, path, sha);
@@ -586,7 +586,7 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
         {
             throw new InvalidOperationException($"{parent} is not writable, so PhoneBox.app cannot update itself there; move it to ~/Applications or install the new version by hand");
         }
-        var dmg = await VerifiedDownloadAsync(_latest!.AgentDmg!, $"PhoneBox-{_latest.Version}-{AppPaths.Rid}.dmg", ct, requireSums: true);
+        var dmg = await VerifiedDownloadAsync(_latest!.AgentDmg!, $"PhoneBox-{_latest.Version}-{AppPaths.Rid}.dmg", ct);
         try
         {
             await ExtractAppAsync(dmg, staging, ct);
@@ -1239,19 +1239,15 @@ public sealed class UpdateService(ConfigStore cfg, AdbReverse adb, IHostApplicat
     /// <summary>
     /// Downloads a release asset and checks it against the release's SHA256SUMS. A copy that does not match (a damaged
     /// download, or an old partial file kept in the updates folder) is deleted and fetched once more, then refused. A
-    /// release without a checksum file (none so far) is installed as before, with a warning.
+    /// release without a checksum file is refused before anything is downloaded: every release since checksums began
+    /// has one, so a release without it was not made by release.yml, and nothing unchecked is ever installed.
     /// </summary>
-    /// <param name="requireSums">Refuse an asset of a release without a checksum file instead of installing it unchecked (an app update replaces a signed app, so it never goes unchecked).</param>
-    private async Task<string> VerifiedDownloadAsync(string url, string localName, CancellationToken ct, bool requireSums = false)
+    private async Task<string> VerifiedDownloadAsync(string url, string localName, CancellationToken ct)
     {
         var release = _latest!;
-        if (release.Sums is null && requireSums)
-            throw new InvalidOperationException($"release {release.Version} has no SHA256SUMS file, so {localName} cannot be checked and the update was not installed");
+        // the caller logs the reason and shows it next to the update
         if (release.Sums is null)
-        {
-            log.LogWarning("release {Version} has no SHA256SUMS file; {Name} is installed without a checksum check", release.Version, localName);
-            return await DownloadAsync(url, localName, ct);
-        }
+            throw new InvalidOperationException($"release {release.Version} has no SHA256SUMS file, so {localName} cannot be checked and the update was not installed");
         var asset = AssetName(url);
         var sumsName = AssetName(release.Sums);
         string? expected = null;
