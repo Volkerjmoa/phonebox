@@ -1787,8 +1787,10 @@ W.sessions = {
       document.addEventListener('keydown', onKey);
       openDetail = { id: s.id, titleEl: title, hadTitle: !!s.title, dismiss };
     };
-    return {
-      update() {
+    // The edition filter's buttons repaint the list through this (#2027): the method
+    // form below is not in scope where the buttons are built, so a named function
+    // carries it (a click on a chip would otherwise throw ReferenceError).
+    const update = () => {
         const sessions = D.work?.sessions;
         // The history fold-out is offered only while the WorkBuddy sessions switch is on. Turning the switch
         // off closes it and drops what it had read, so a later turn-on fetches fresh instead of showing a
@@ -1937,8 +1939,8 @@ W.sessions = {
           if (s && openDetail.hadTitle && !s.title) { const d = openDetail; openDetail = null; d.dismiss(); }
           else if (s) { openDetail.titleEl.textContent = titleOf(s); openDetail.hadTitle = !!s.title; }
         }
-      },
     };
+    return { update };
   },
 };
 
