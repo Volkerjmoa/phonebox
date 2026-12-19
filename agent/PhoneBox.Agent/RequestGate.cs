@@ -106,6 +106,13 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
         return true;
     }
 
+    /// <summary>
+    /// True for a request on the USB or the Wi-Fi port over TLS, which this gate let through only with the phone's key or
+    /// a paired browser panel's: never the local port, which any program on this computer can reach.
+    /// </summary>
+    public bool OnPhonePort(HttpContext ctx) => ctx.Request.IsHttps
+        && (ctx.Connection.LocalPort == usb.Port || (lanPort is { } wifi && ctx.Connection.LocalPort == wifi));
+
     /// <summary>The <see cref="HttpContext.Items"/> key set on a request the phone made with its key (see <see cref="FromPhone"/>).</summary>
     private const string PhoneItem = "PhoneBox.FromPhone";
 

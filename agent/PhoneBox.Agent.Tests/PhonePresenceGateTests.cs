@@ -4,6 +4,7 @@ using System.Security.Cryptography.X509Certificates;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
@@ -15,8 +16,8 @@ public sealed class PhonePresenceCollection { }
 /// <summary>
 /// Only the phone, on a phone port with its key, says it is there and which app it runs: the local port takes the app's
 /// headers from any process on this computer, and a phone that looks connected is sent the AI permission prompts.
-/// The real gate on real loopback ports, as in <see cref="BridgeGateTests"/>; run alone, since the presence and the
-/// app version are shared by the whole agent.
+/// Approval cards are decided from those ports only, too. The real gate on real loopback ports, as in
+/// <see cref="BridgeGateTests"/>; run alone, since the presence and the app version are shared by the whole agent.
 /// </summary>
 [Collection("Phone presence")]
 public sealed class PhonePresenceGateTests : IAsyncLifetime
@@ -39,7 +40,10 @@ public sealed class PhonePresenceGateTests : IAsyncLifetime
         var config = Path.Combine(_root, "config.json");
         File.WriteAllText(config, "{\"lan\":{\"enabled\":true,\"token\":\"" + WifiKey + "\"}}");
         _store = new ConfigStore(config);
+        _approvals = new ApprovalStore(new PushStore(NullLogger<PushStore>.Instance, Path.Combine(_root, "events.json")), NullLogger<ApprovalStore>.Instance);
     }
+
+    private readonly ApprovalStore _approvals;
 
     public async Task InitializeAsync()
     {
@@ -70,6 +74,7 @@ public sealed class PhonePresenceGateTests : IAsyncLifetime
             k.Listen(IPAddress.Loopback, _usbPort, l => l.UseHttps(_cert!));
             k.Listen(IPAddress.Loopback, _wifi, l => l.UseHttps(_cert!));
         });
+        builder.Services.AddSingleton(_approvals);
         var app = builder.Build();
         var usb = new UsbLink(_usbPort, "pin");
         usb.SetKey("serial1", UsbKey);
@@ -77,6 +82,7 @@ public sealed class PhonePresenceGateTests : IAsyncLifetime
         app.UseRouting();
         app.Use(gate.InvokeAsync);
         app.MapGet("/api/state", (HttpContext ctx) => Results.Json(new { phone = RequestGate.FromPhone(ctx) }));
+        ApprovalApi.Map(app, gate);
         await app.StartAsync();
         return app;
     }
@@ -153,5 +159,55 @@ public sealed class PhonePresenceGateTests : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, status);
         Assert.True(ApprovalStore.PhoneConnected);
         Assert.Equal("0.0.1", UpdateService.AppVersion);
+    }
+
+    private async Task<HttpStatusCode> Decide(string via, string id)
+    {
+        var (url, key) = via switch
+        {
+            "local" => ($"http://127.0.0.1:{_local}", null),
+            "usb" => ($"https://127.0.0.1:{_usbPort}", UsbKey),
+            _ => ($"https://127.0.0.1:{_wifi}", WifiKey),
+        };
+        using var req = new HttpRequestMessage(HttpMethod.Post, $"{url}/api/approvals/{id}?decision=allow");
+        if (key is not null) req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", key);
+        req.Headers.Add("X-PhoneBox-App", "9.9.9");
+        req.Headers.Add("X-PhoneBox-Device", Device());
+        using var res = await _http!.SendAsync(req);
+        return res.StatusCode;
+    }
+
+    private Task<string?> Ask(string id, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        return _approvals.AskAsync(new Approval(id, "test", "s", "p", "/work/p", "Bash", "rm -rf build", null, now, now + 60_000), ct);
+    }
+
+    [Fact]
+    public async Task TheLocalPortCannotDecideACard()
+    {
+        Interlocked.Exchange(ref ApprovalStore.PhoneLastSeen, long.MaxValue); // the phone is there
+        using var abort = new CancellationTokenSource();
+        var id = ApprovalStore.NewId();
+        var pending = Ask(id, abort.Token);
+        Assert.Single(_approvals.Snapshot());
+        Assert.Equal(HttpStatusCode.Forbidden, await Decide("local", id));
+        Assert.False(pending.IsCompleted);
+        Assert.Single(_approvals.Snapshot(), a => a.Id == id); // still waiting for the phone
+        abort.Cancel();
+        Assert.Null(await pending);
+    }
+
+    [Theory]
+    [InlineData("usb")]
+    [InlineData("wifi")]
+    public async Task ThePhoneDecidesACard(string via)
+    {
+        Interlocked.Exchange(ref ApprovalStore.PhoneLastSeen, long.MaxValue);
+        var id = ApprovalStore.NewId();
+        var pending = Ask(id, CancellationToken.None);
+        Assert.Equal(HttpStatusCode.OK, await Decide(via, id));
+        Assert.Equal("allow", await pending.WaitAsync(TimeSpan.FromSeconds(5)));
+        Assert.Empty(_approvals.Snapshot());
     }
 }
