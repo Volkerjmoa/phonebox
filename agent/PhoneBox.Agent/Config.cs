@@ -1010,6 +1010,9 @@ public sealed class AntigravityConfig
     public bool Sessions { get; set; }
     /// <summary>Show each Antigravity chat's title from its local annotation file on the phone (off by default).</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Show mutating and external Antigravity tool calls on the phone with Allow / Deny (needs the Antigravity
+    /// PreToolUse hook in ~/.gemini/config/hooks.json; off by default).</summary>
+    public bool PhoneApprovals { get; set; }
 }
 
 public sealed class ZcodeConfig

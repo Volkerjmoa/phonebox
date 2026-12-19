@@ -1675,6 +1675,10 @@ codex</pre>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.pi.approvalsHint">Every bash, write and edit tool call reaches the phone, a read-only command like pwd included. With no phone, no answer, or PhoneBox closed, the call goes ahead as usual. Install hook writes a small Pi extension into each agent folder it finds; Remove hook deletes it.</p>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="pi.phoneApprovals" aria-labelledby="piAskOnPhoneLabel"><span></span></label> <span id="piAskOnPhoneLabel" data-i18n="s.pi.askOnPhone">Ask on the phone for Pi</span></div>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="gentleShell.phoneApprovals" aria-labelledby="gentleShellAskOnPhoneLabel"><span></span></label> <span id="gentleShellAskOnPhoneLabel" data-i18n="s.gentleShell.askOnPhone">Ask on the phone for Gentle Shell</span></div>
+
+        <div class="row" style="margin:14px 0 8px"><b style="min-width:92px">Antigravity</b><button class="btn" id="antigravityHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="antigravityHookState"></span></div>
+        <p class="hint" style="margin:-2px 0 12px" data-i18n="s.antigravity.approvalsHint">Antigravity's PreToolUse hook runs before shell commands, file writes/edits, MCP calls and browser actions. While a phone is connected, each one waits for Allow or Deny there; without a phone, or with no answer, Antigravity falls back to its own prompt. Install hook merges one phonebox-approvals entry into ~/.gemini/config/hooks.json (backing up the existing file first); Remove hook removes only that entry.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="antigravity.phoneApprovals" aria-labelledby="antigravityAskOnPhoneLabel"><span></span></label> <span id="antigravityAskOnPhoneLabel" data-i18n="s.antigravity.askOnPhone">Ask on the phone for Antigravity</span></div>
       </div>
 
       <div class="card" data-area="ai">
@@ -2052,6 +2056,7 @@ codex</pre>
 <script src="../panel/locale-zz-processes-group.js"></script>
 <script src="../panel/locale-zz-bluetooth-mic.js"></script>
 <script src="../panel/locale-zz-new-year.js"></script>
+<script src="../panel/locale-zz-antigravity-approvals.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
@@ -8773,20 +8778,21 @@ async function loadInfo() {
     renderUpdate(await (await fetch('/api/update')).json());
     renderWebhooks(lan);
     loadClaudeRemote();
-    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook, petHook] = await Promise.all([
+    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook, petHook, antigravityHook] = await Promise.all([
       fetch('/api/claude/hook').then((r) => r.json()),
       fetch('/api/codex/hook').then((r) => r.json()),
       fetch('/api/cursor/hook').then((r) => r.json()),
       fetch('/api/workbuddy/hook').then((r) => r.json()),
       fetch('/api/pi/hook').then((r) => r.json()),
       fetch('/api/pet/hook').then((r) => r.json()),
+      fetch('/api/antigravity/hook').then((r) => r.json()),
     ]);
     // Cursor's hook can sit in several places (Windows and each running WSL distro): list the ones that have it
     cursorHook.path = (cursorHook.paths || []).filter((p) => p.installed).map((p) => p.path).join(', ');
     renderClaudeHookTargets(claudeHook.paths || []);
     // with other accounts, "Installed in" names the files that have it, like Cursor's
     if ((claudeHook.paths || []).length > 1) claudeHook.path = claudeHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
-    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook], ['pet', petHook]]) {
+    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook], ['pet', petHook], ['antigravity', antigravityHook]]) {
       $(`${name}HookState`).textContent = hk.installed ? t('s.claude.installedIn', { path: hk.path }) : t('s.claude.notInstalled');
       const btn = $(`${name}HookBtn`);
       btn.dataset.i18n = hk.installed ? 's.claude.removeHook' : 's.claude.installHook';
@@ -8844,6 +8850,7 @@ function fillDefaults() {
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
   cfg.vibe = { sessions: false, shareSessionTitles: false, phoneApprovals: false, timeoutSec: 90, ...cfg.vibe };
   cfg.gentleShell = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.gentleShell };
+  cfg.antigravity = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.antigravity };
 }
 
 const sameSettingsValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -9606,7 +9613,7 @@ async function restartAgent(resume = '') {
   return true;
 }
 $('restartBtn').onclick = () => restartAgent();
-for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet']) $(`${name}HookBtn`).onclick = async () => {
+for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet', 'antigravity']) $(`${name}HookBtn`).onclick = async () => {
   // the agent installs with the saved settings (the seconds to answer, Cursor's "Also watch Cursor in WSL"): an
   // unsaved change would be silently left out
   if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
@@ -9614,7 +9621,7 @@ for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet']) $(`$
   const r = await fetch(`/api/${name}/hook`, { method: remove ? 'DELETE' : 'POST' });
   const j = await r.json().catch(() => ({}));
   const successKey = remove ? 's.approvals.hookRemoved' : name === 'codex' ? 's.approvals.codexHookInstalled' : 's.approvals.hookInstalled';
-  r.ok ? toast(t(successKey, { agent: { codex: 'Codex', cursor: 'Cursor', workbuddy: 'WorkBuddy', pi: 'Pi', pet: t('s.pet.hook') }[name] || 'Claude Code' }))
+  r.ok ? toast(t(successKey, { agent: { codex: 'Codex', cursor: 'Cursor', workbuddy: 'WorkBuddy', pi: 'Pi', pet: t('s.pet.hook'), antigravity: 'Antigravity' }[name] || 'Claude Code' }))
     : toast(j.error || t('s.approvals.hookError'), true);
   loadInfo();
 };

@@ -55,7 +55,7 @@
   // folder (~/.gentle-shell/agent), so its sessions are listed as their own entry next to Pi's
   "gentleShell": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false },
   // Antigravity chats on the AI sessions widget (off by default)
-  "antigravity": { "sessions": false, "shareSessionTitles": false },
+  "antigravity": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false },
   "vibe": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false, "timeoutSec": 90 },
   // zcode sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's own title
   "zcode": { "sessions": false, "shareSessionTitles": false },
