@@ -820,17 +820,21 @@ public sealed partial class ControlDeck : BackgroundService
         && PanelWidgets.Find(c, deviceId, widget, MediaWidgetType) is { } media
         && media.Bool("listen") == true && media.Bool("silenceSpeakers") == true;
 
-    public async Task Listen(string? deviceId, string? widget, HttpResponse response, CancellationToken ct)
+    /// <param name="stillAuthorized">Whether the phone that asked may still use the agent: its key revoked or its Wi-Fi
+    /// access turned off ends the capture like the opt-in does (the gate only checked the request when it came in).</param>
+    public async Task Listen(string? deviceId, string? widget, HttpResponse response, CancellationToken ct, Func<bool>? stillAuthorized = null)
     {
         // Windows (loopback) and Linux (the default output's monitor, PipeWire only); off until the desktop opt-in
         var initial = _config.Get();
-        if (!MayListen(initial, deviceId, widget)) { response.StatusCode = 403; return; }
+        var authorized = stillAuthorized ?? (() => true);
+        if (!MayListen(initial, deviceId, widget) || !authorized()) { response.StatusCode = 403; return; }
         if (!await _listeners.WaitAsync(0, ct)) { response.StatusCode = 429; return; }
         // only Windows picks an output: elsewhere the setting is not read, and the default output is captured
         var device = ChosenOutput(initial);
         var silence = SilenceSpeakersWanted(initial, deviceId, widget);
         bool StillWanted() { var now = _config.Get(); return MayListen(now, deviceId, widget) && ChosenOutput(now) == device && SilenceSpeakersWanted(now, deviceId, widget) == silence; }
-        // turning the opt-in off, removing the widget, toggling silenceSpeakers or choosing another output ends the capture within a second
+        // turning the opt-in off, removing the widget, toggling silenceSpeakers, choosing another output or revoking the
+        // phone's access ends the capture within a second
         using var listening = CancellationTokenSource.CreateLinkedTokenSource(ct);
         var watch = Task.Run(async () =>
         {
@@ -839,7 +843,8 @@ public sealed partial class ControlDeck : BackgroundService
                 while (!listening.IsCancellationRequested)
                 {
                     await Task.Delay(ListenCheckMs, listening.Token);
-                    if (!StillWanted()) { listening.Cancel(); return; }
+                    // the phone's access is asked here, once a second, and not per packet: it checks the key each time
+                    if (!StillWanted() || !authorized()) { listening.Cancel(); return; }
                 }
             }
             catch (OperationCanceledException) { }
@@ -860,7 +865,7 @@ public sealed partial class ControlDeck : BackgroundService
             // recovery inside a failed acquisition can restore the speakers and remove the virtual sink without a lease
             finally { if (silence) _native.InvalidateListenTarget(); }
             await using var silentLease = acquired;
-            if (!StillWanted()) { response.StatusCode = 403; return; }
+            if (!StillWanted() || !authorized()) { response.StatusCode = 403; return; }
             var sentAny = false;
             await foreach (var packet in _native.Listen(device, listening.Token).WithCancellation(listening.Token))
             {
