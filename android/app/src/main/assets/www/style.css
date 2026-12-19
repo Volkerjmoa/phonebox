@@ -912,9 +912,14 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .stale-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #9ca3af; color: #111418; font-size: 9px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
 /* The edition badge (Step 3): names the chat's edition, drawn only while both editions
    run beside each other. Same size and shape as the stale badge beside it.
-   Global keeps its blue; the CN badge is red (#2027 left CN unbadged). */
+   Global keeps its blue; the CN badge is red (#2027 left CN unbadged) — the deep
+   red carries the white 9px text at a 4.83:1 contrast, where #ef4444 misses it. */
 .edition-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 9px; font-weight: 600; letter-spacing: .04em; }
-.edition-badge.edition-cn { background: #ef4444; }
+.edition-badge.edition-cn { background: #dc2626; }
+/* The badge never shrinks and the title can (min-width: 0), so a narrow
+   column lets the badge eat the title's whole width — the title keeps a
+   few characters' worth before the ellipsis starts. */
+.sess .nm { min-width: 8ch; }
 /* The edition filter between the headline and the session list: three small
    toggles (all / China Edition / Global Edition), shown only where the agent
    reports both editions installed (#1979). Reuses the row-dot palette. */
