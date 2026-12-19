@@ -475,6 +475,63 @@ body.night #navCard, body.night #navChip { display: none; }
 .toast.open { max-width: min(92vw, 460px); align-items: stretch; }
 .toast.reply-open { max-width: min(92vw, 460px); align-items: stretch; }
 .toast.reply-open .tmsg { white-space: pre-wrap; overflow: visible; text-overflow: clip; max-height: 40vh; overflow-y: auto; }
+
+/* The full-screen card for a session's messages (Settings › Display › Finished message, #2076): over the panel, its
+   sheets and the toast, and under the night screen (30), the dimmer and an approval prompt, as the toast is. It rises
+   from the bottom; with Reduce motion it only fades, and on e-ink it just appears. */
+.fcard {
+  --fc: var(--ok);
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 25; display: flex; align-items: center;
+  justify-content: center; padding: 4vh 4vw; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--fc) 18%, transparent), transparent 65%), var(--bg);
+  opacity: 0; transition: opacity .3s ease;
+}
+.fcard[hidden] { display: none; }
+.fcard[data-kind="wait"] { --fc: var(--warn); }
+.fcard[data-kind="err"] { --fc: var(--err); }
+.fcard.on { opacity: 1; }
+.fcard:focus-visible { outline: none; }
+.fcard:focus-visible .fc-box { outline: 2px solid var(--fc); outline-offset: 4px; }
+.fc-box {
+  position: relative; display: flex; align-items: center; gap: 4.5vmin; width: min(92vw, 1100px); max-height: 100%;
+  box-sizing: border-box; padding: 6vmin 6vmin 7vmin; border-radius: 6vmin; overflow: hidden;
+  background: linear-gradient(160deg, color-mix(in srgb, var(--fc) 16%, transparent), transparent 55%), var(--card-hi), var(--bg);
+  border: 1px solid color-mix(in srgb, var(--fc) 35%, transparent);
+  transform: translateY(18vh) scale(.92); opacity: 0;
+  transition: transform .5s cubic-bezier(.2, .9, .25, 1.1), opacity .3s ease;
+}
+.fcard.on .fc-box { transform: none; opacity: 1; }
+.fcard.closing .fc-box { transform: translateY(8vh) scale(.96); opacity: 0; transition: transform .35s ease-in, opacity .3s ease-in; }
+.fc-icon {
+  flex: 0 0 auto; width: 30vmin; height: 30vmin; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--fc); background: color-mix(in srgb, var(--fc) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 55%, transparent) inset;
+}
+.fc-icon .ico { width: 58%; height: 58%; }
+.fc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
+.fc-top { display: flex; align-items: center; gap: 2vmin; min-width: 0; font-size: clamp(13px, 4vmin, 30px); font-weight: 700; color: var(--muted); }
+.fc-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fc-more { flex: 0 0 auto; padding: .1em .55em; border-radius: 999px; color: var(--fc); background: color-mix(in srgb, var(--fc) 22%, transparent); }
+.fc-more:empty, .fc-detail:empty { display: none; }
+.fc-name {
+  font-size: clamp(30px, 14vmin, 120px); font-weight: 800; line-height: 1.05; color: var(--text); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
+}
+.fc-state { font-size: clamp(18px, 7vmin, 56px); font-weight: 700; color: var(--fc); }
+.fc-detail { font-size: clamp(14px, 4.5vmin, 36px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-bar { position: absolute; left: 6vmin; right: 6vmin; bottom: 3vmin; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
+.fc-bar[hidden] { display: none; }
+.fc-bar i { display: block; height: 100%; background: var(--fc); transform-origin: left center; }
+html[dir="rtl"] .fc-bar i { transform-origin: right center; }
+.fc-bar.run i { animation-name: fc-time; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes fc-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (orientation: portrait) {
+  .fc-box { flex-direction: column; text-align: center; }
+  .fc-top { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-box, .fcard.closing .fc-box { transform: none; transition: opacity .2s linear; }
+}
 .tchg { display: grid; gap: 1px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); text-align: start; }
 .tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text); }
 .tchg-a { font-style: normal; font-size: 10px; color: var(--dim); }
