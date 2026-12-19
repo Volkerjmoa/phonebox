@@ -1484,9 +1484,11 @@ app.MapPost("/api/rules/pause", (int? minutes, RuleEngine rules) =>
 });
 
 // Whether a request came from the phone the phone mic records: by the USB key it carries, which names its adb serials.
-// Anything else (another port, no key, an unknown key) is not that phone.
+// Anything else (another port, no key, an unknown key) is not that phone. Without the Bluetooth option the answer
+// changes nothing in the state, so it is not worked out: the stream keeps one shared frame per platform group (#1620).
 bool PhoneMicCaptured(IServiceProvider sp, int localPort, string? authorization) =>
-    localPort == usb.Port && sp.GetRequiredService<PhoneMic>().IsCaptured(usb.SerialsOf(authorization));
+    localPort == usb.Port && sp.GetRequiredService<ConfigStore>().Get().PhoneMic.Bluetooth
+    && sp.GetRequiredService<PhoneMic>().IsCaptured(usb.SerialsOf(authorization));
 
 app.MapGet("/api/state", (long? ev, HttpContext ctx) =>
     Results.Json(State(ctx.RequestServices, ev, !RequestGate.IsIosApp(ctx.Request.Headers), ctx.Request.Headers["X-PhoneBox-Device"].ToString(),

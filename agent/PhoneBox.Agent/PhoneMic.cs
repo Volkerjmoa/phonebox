@@ -136,6 +136,9 @@ public sealed class PhoneMic : BackgroundService
     public bool IsCaptured(IReadOnlyCollection<string>? serials) =>
         _captured is { } serial && serials is not null && serials.Contains(serial, StringComparer.Ordinal);
 
+    /// <summary>Tests: the phone the capture loop picked, without running a session.</summary>
+    internal void CaptureForTest(string? serial) => _captured = serial;
+
     private void SetState(string state, string? problem = null)
     {
         // no phone is recorded any more: none should keep its headset's call link

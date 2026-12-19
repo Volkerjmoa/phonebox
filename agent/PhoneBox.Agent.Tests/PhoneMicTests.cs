@@ -256,6 +256,11 @@ public sealed class PhoneMicTests
         Assert.False(mic.IsCaptured(["emulator-5554"]));
         Assert.False(mic.IsCaptured([]));
         Assert.False(mic.IsCaptured(null));
+        // the recorded phone is recognised by any of the serials its key belongs to (a cable and Wireless debugging)
+        mic.CaptureForTest("R58M1234");
+        Assert.True(mic.IsCaptured(["192.168.1.5:5555", "R58M1234"]));
+        Assert.False(mic.IsCaptured(["emulator-5554"]));
+        Assert.False(mic.IsCaptured(null));
     }
 
     [Fact]

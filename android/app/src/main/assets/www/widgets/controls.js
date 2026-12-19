@@ -1016,8 +1016,9 @@ async function startListenPlayer(key, box, keep, silence = false) {
   listenPlayer.keep = !!keep;
   markListening(listenPlayer, true); paintListenViews();
   // reopenListenOutput waits for check (startup finished): a reopen during resume() would close this output under the
-  // code above, which would then take the swap for a stop. If the link moved meanwhile, reopen now instead.
-  if (callLink !== linkAt) setTimeout(reopenListenOutput, 0);
+  // code above, which would then take the swap for a stop. If the link moved meanwhile, reopen now instead (after the
+  // same settling time as a route change: Android may still be moving its routes).
+  if (callLink !== linkAt) { clearTimeout(routeTimer); routeTimer = setTimeout(reopenListenOutput, 500); }
   listenPlayer.check = setInterval(() => {
     if (document.hidden) stopListenPlayer();
     else if (!keep) {
