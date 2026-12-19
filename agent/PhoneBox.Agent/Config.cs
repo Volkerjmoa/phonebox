@@ -1525,7 +1525,9 @@ public sealed class PhoneMicConfig
     /// <summary>
     /// Records from the Bluetooth headset connected to the phone: while the mic is on and not muted, the PhoneBox app
     /// holds the headset's call link, and a source that cannot reach it is replaced (see <see cref="ScrcpyAudio.EffectiveSource"/>).
+    /// A malformed value reads as off: the default converter would reject the whole file and keep the previous settings.
     /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool Bluetooth { get; set; }
 }
 
