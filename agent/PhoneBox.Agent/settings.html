@@ -2497,7 +2497,7 @@ function getStackItems(w, o) {
 /** One-line description of a widget for the canvas. */
 function widgetSummary(w) {
   const o = w.options || {}, d = widgetDef(w.type);
-  const choice = (key) => { const def = d.options.find((x) => x.key === key); const v = optVal(w, def || { key }); return def?.choices?.find((c) => c[0] === v)?.[1] ?? v; };
+  const choice = (key) => { const def = d.options.find((x) => x.key === key); const v = optVal(w, def || { key }); return String(def?.choices?.find((c) => String(c[0]) === String(v))?.[1] ?? v ?? ''); };
   switch (w.type) {
     case 'stat': case 'gauge': return choice('metric');
     case 'chart': return (o.metrics || ['cpu']).join(' + ');
