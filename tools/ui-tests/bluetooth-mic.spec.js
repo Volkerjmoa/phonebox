@@ -37,8 +37,25 @@ test('the headset link is held while the phone mic records and let go when it is
 
 test('without the Bluetooth option, or with the mic off, the app is never asked for the link', async ({ page }) => {
   await openPanel(page, { state: 'live', bluetooth: false, muted: false });
+  // the first state always reaches the app, a "no" included: a panel reloaded after switching computers must let go
+  // of a link the app still holds for the computer before
+  await expect.poll(() => calls(page)).toEqual([false]);
   await page.waitForTimeout(2500); // a few states
   await page.evaluate(() => { window.__demoPhoneMic = { state: 'off', bluetooth: true, muted: false }; });
   await page.waitForTimeout(2500);
-  expect(await calls(page)).toEqual([]);
+  expect(await calls(page)).toEqual([false]);
+});
+
+test('only a connecting or live mic holds the link: waiting for a phone or an error lets it go', async ({ page }) => {
+  await openPanel(page, { state: 'waiting', bluetooth: true, muted: false });
+  await expect.poll(() => calls(page)).toEqual([false]);
+
+  await page.evaluate(() => { window.__demoPhoneMic = { ...window.__demoPhoneMic, state: 'connecting' }; });
+  await expect.poll(() => calls(page)).toEqual([false, true]);
+
+  await page.evaluate(() => { window.__demoPhoneMic = { ...window.__demoPhoneMic, state: 'error' }; });
+  await expect.poll(() => calls(page)).toEqual([false, true, false]);
+
+  await page.evaluate(() => { window.__demoPhoneMic = { ...window.__demoPhoneMic, state: 'live' }; });
+  await expect.poll(() => calls(page)).toEqual([false, true, false, true]);
 });

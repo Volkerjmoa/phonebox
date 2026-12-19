@@ -155,7 +155,9 @@ export let lastUserTouch = 0;     // last real touch or key (rules wait a while 
 let lastFrameTouch = 0;           // Custom HTML touches also pause rotation, but don't defer rule switches
 export let wakeUntil = 0;
 let hostLockedSent = false;      // what the standby code of the app was last told about the computer's lock
-let btMicSent = false, btMicAt = 0; // the Bluetooth headset call link the app was last asked for (BluetoothMic.kt), and when
+// The Bluetooth headset call link the app was last asked for (BluetoothMic.kt), and when. null until the first state:
+// the app outlives a panel reload (switching computers), so the first state must always reach it, a false included.
+let btMicSent = null, btMicAt = 0;
 export let rulesPaused = null;    // unix ms until which the agent's rules are paused
 export let nightOn = null;
 let refreshBatteryReminder;
@@ -5647,9 +5649,11 @@ export function setOnline(on) {
 
 // Phone mic with a Bluetooth headset (phoneMic.bluetooth): the app holds the headset's call link only while the phone
 // mic records for the computer and is not muted, as the link turns the headset's music into call-quality sound.
+// Only "connecting" and "live" hold it: "waiting" (no phone) and "error" (retrying later) record nothing, and the
+// headset's music should not drop to call quality meanwhile. The agent sets bluetooth only for the phone it captures.
 // Asked again every 10 s while wanted, so the app reopens a link the headset dropped.
 function syncBluetoothMic(m) {
-  const want = !!(m && m.bluetooth === true && m.state !== 'off' && m.muted !== true);
+  const want = !!(m && m.bluetooth === true && (m.state === 'live' || m.state === 'connecting') && m.muted !== true);
   if (want === btMicSent && !(want && Date.now() - btMicAt > 10_000)) return;
   btMicSent = want;
   btMicAt = Date.now();
