@@ -13,7 +13,17 @@ authenticated, pinned-TLS Wi-Fi connection. Custom HTML widgets are sandboxed; t
 not read them by accident. It does not protect against a program running on this computer, which can send the page's
 headers or save settings of its own.
 
-Do not put a proxy in front of the local port (`127.0.0.1:8765`) to reach it from another device. It has no password
+The local port (`127.0.0.1:8765`) has no password because only programs on this computer can reach it, and only those
+of the account the agent runs as: every account on a computer shares `127.0.0.1`, so on Windows and Linux the agent
+looks up which account's program opened each connection and closes one from another account before reading any of it.
+Programs run as administrator (elevated) by the same Windows user, and root on Linux, are let through. A program in a
+WSL2 distro has no Windows process behind its connection; it is let through only when `%USERPROFILE%\.wslconfig` turns
+on mirrored networking (the one setup in which WSL reaches the local port), and then a program in another account's
+WSL2 distro on the same computer could reach it too. macOS has no cheap way to ask which account a connection belongs
+to, so there the local port still trusts every program on the computer: on a Mac shared with other accounts, quit the
+agent while you are logged out.
+
+Do not put a proxy in front of the local port to reach it from another device. It has no password
 because only programs on this computer can reach it. A proxy that serves it on the network gives every device there the
 settings page, so anyone on that network can add a command widget that runs any command. (The local port can't stand
 in for the phone: a request there never marks the phone as connected and can't answer a permission prompt.) It weakens

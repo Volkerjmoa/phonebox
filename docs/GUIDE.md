@@ -1308,7 +1308,8 @@ where Claude Code has been used (its home has a `~/.claude` folder); the setting
 before you press it. PhoneBox remembers the distros it installed to, so *Remove hook* still takes the hooks off there
 after WSL watching is turned off (once the distro runs: a stopped distro is never started for it). With WSL watching
 off and no hook installed in a distro, the settings page does not look into WSL at all. The hooks reach the agent on
-`127.0.0.1`, which works when WSL shares the loopback with Windows (`networkingMode=mirrored` in `.wslconfig`);
+`127.0.0.1`, which works when WSL shares the loopback with Windows (`networkingMode=mirrored` in `.wslconfig`; the
+agent reads that file too and lets a connection from WSL through only with that setting there);
 otherwise they fail and Claude Code asks in the terminal as usual (the settings say so under the button); `curl`
 must be installed in the distro. Start the distro before you press *Install hook*. If the hook is already installed
 on Windows when you turn WSL watching on, the button shows *Remove hook*: press it, then *Install hook*, so the
@@ -1560,7 +1561,9 @@ the answer is logged or kept.
 
 ## Webhooks
 
-The agent accepts data as well as serving it, so anything that can make an HTTP request can put things on the panel:
+On Windows and Linux the local port answers only programs of your own account: a connection from another account's
+program on the same computer is closed unanswered (see [SECURITY.md](../SECURITY.md)). The agent accepts data as well
+as serving it, so anything of yours that can make an HTTP request can put things on the panel:
 
 ```sh
 curl -X POST http://127.0.0.1:8765/api/push/temperature -d 21.5                     # shown by a "Pushed value" widget with key "temperature"
