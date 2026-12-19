@@ -1921,11 +1921,14 @@ W.sessions = {
             ].filter(Boolean).join(' · ')), bar, list),
             h('span', 'ds', shortDur(Date.now() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);
-          // The edition badge rides where the stale badge sits, and only the Global chat
-          // wears one: its edition is the one this machine did not run before this work
-          // (a CN chat reads as the default and stays unbadged; Claude and friends carry
-          // no edition at all). The stale badge and this one can co-occur.
+          // Each edition's chat wears its badge where the stale badge sits, in the
+          // edition's own colour (Global blue, CN red): with both editions running,
+          // a chat's edition is what the filter chips answer about, and a CN chat
+          // now names itself too (it used to read as the default and stay
+          // unbadged; Claude and friends carry no edition at all). The stale
+          // badge and this one can co-occur.
           if (editionOf(s) === 'global') row.append(h('span', 'edition-badge', tp('Global Edition')));
+          else if (editionOf(s) === 'cn') row.append(h('span', 'edition-badge edition-cn', tp('China Edition')));
           row.type = 'button';
           row.addEventListener('click', () => openDetails(s));
           return row;
