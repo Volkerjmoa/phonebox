@@ -278,6 +278,40 @@ public sealed class WorkBuddyDualEditionTests : IDisposable
         Assert.Equal("workbuddy-ai:" + id, glRow.Id);
     }
 
+    /// <summary>The row lookup a hook card does: the input names no edition, so the
+    /// lookup checks both prefixes with CN first. A CN id answers on a CN-only
+    /// machine exactly as before; with both editions live, each edition's own
+    /// row is the one found (the bare id is the same, the prefix decides).
+    /// A non-WorkBuddy prefix (claude:) is matched as given, unchanged.</summary>
+    [Fact]
+    public void HookRowLookupSpansBothEditionsCnFirst()
+    {
+        const string id = "0f1e2d3c-4b5a-6978-8796-a5b4c3d2e1f0";
+        var cnRow = new AgentSession("workbuddy:" + id, "workbuddy", "CN title", "CN title", "busy", null, 1, 1, UntitledName: "cn-ws");
+        var glRow = new AgentSession("workbuddy-ai:" + id, "workbuddy", "GL title", "GL title", "busy", null, 1, 1, UntitledName: "gl-ws");
+
+        // CN only (the single-edition machine): found exactly as before
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([cnRow], id, "workbuddy:")!.Name);
+
+        // Global only: found, where the old CN-only lookup answered nothing
+        Assert.Equal("GL title", WorkBuddyEdition.FindSession([glRow], id, "workbuddy:")!.Name);
+
+        // both editions live with the same bare id: CN wins whatever order the
+        // rows arrived in — the lookup order (CN first), not the feed order, decides
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([cnRow, glRow], id, "workbuddy:")!.Name);
+        Assert.Equal("CN title", WorkBuddyEdition.FindSession([glRow, cnRow], id, "workbuddy:")!.Name);
+
+        // neither edition carries the id: no row
+        Assert.Null(WorkBuddyEdition.FindSession([cnRow, glRow], "other", "workbuddy:"));
+        Assert.Null(WorkBuddyEdition.FindSession([], id, "workbuddy:"));
+
+        // a non-WorkBuddy row (Claude, Codex...) is never mistaken for a WorkBuddy chat,
+        // and its own prefix lookup is unchanged
+        var claude = new AgentSession("claude:sess-1", "claude", "Claude title", "Claude title", "busy", null, 1, 1);
+        Assert.Null(WorkBuddyEdition.FindSession([claude], id, "workbuddy:"));
+        Assert.Equal("Claude title", WorkBuddyEdition.FindSession([claude], "sess-1", "claude:")!.Name);
+    }
+
     /// <summary>The Global edition's own usage: the same bare id read through the Global
     /// read answers from the Global projects tree, not the CN one.</summary>
     [Fact]
