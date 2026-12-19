@@ -98,6 +98,8 @@ public sealed class PhoneMic : BackgroundService
         state = _state,
         text = StateText,
         muted = Buffer.Muted,
+        // the PhoneBox app holds the Bluetooth headset's call link while this is on and the mic is not muted
+        bluetooth = _cfg.Get().PhoneMic.Bluetooth,
         live = _state == "live" && _outputDevice is not null,
         level = LevelDb,
         output = _outputDevice,
@@ -226,7 +228,7 @@ public sealed class PhoneMic : BackgroundService
         {
             await Delay(1000, ct);
             var now = _cfg.Get().PhoneMic;
-            if (!now.Enabled || now.Source != c.Source || _adb?.DeviceList.FirstOrDefault() != serial) return;
+            if (!now.Enabled || ScrcpyAudio.EffectiveSource(now) != ScrcpyAudio.EffectiveSource(c) || _adb?.DeviceList.FirstOrDefault() != serial) return;
         }
     }
 
@@ -286,7 +288,7 @@ public sealed class PhoneMic : BackgroundService
     /// <summary>One server run: push if needed, start, connect, stream until it ends. How long audio flowed (ms), or -1.</summary>
     private async Task<long> RunSession(string adb, string serial, PhoneMicConfig c, CancellationToken ct)
     {
-        var source = ScrcpyAudio.MicSources.Contains(c.Source) ? c.Source : "mic-camcorder";
+        var source = ScrcpyAudio.EffectiveSource(c);
         SetState("connecting", _problem);
         await EnsureServer(adb, serial, c, ct);
 
@@ -324,7 +326,7 @@ public sealed class PhoneMic : BackgroundService
                     checkedAt = Environment.TickCount64;
                     var now = _cfg.Get().PhoneMic;
                     // and another phone chosen in Settings › Phone connection: this one's stream ends, the loop starts that one
-                    if (!now.Enabled || now.Source != c.Source || _adb?.DeviceList.FirstOrDefault() != serial) break;
+                    if (!now.Enabled || ScrcpyAudio.EffectiveSource(now) != ScrcpyAudio.EffectiveSource(c) || _adb?.DeviceList.FirstOrDefault() != serial) break;
                 }
                 if (!await ReadExactly(stream, header, ct, eofOk: true)) { _log.LogInformation("phone mic: the stream ended"); break; }
                 var h = ScrcpyAudio.ParseHeader(header);

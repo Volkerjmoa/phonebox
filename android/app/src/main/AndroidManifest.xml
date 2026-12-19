@@ -18,6 +18,9 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Dictation widget only: asked for the first time its microphone button is tapped -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Phone mic with a Bluetooth headset (BluetoothMic.kt): the headset's call link and the call audio mode (a normal
+         permission, never asked) -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <!-- Next alarm widget only: opens the Clock app's screen for a new alarm (a normal permission, never asked) -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
     <!-- The app's own update over the paired link, for a phone whose USB port only charges (#1274): only when the update

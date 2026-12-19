@@ -90,6 +90,12 @@ class MainActivity : Activity(), SensorEventListener {
     // Set first in onDestroy: dictation and stream callbacks already queued on the UI thread then skip the destroyed WebView.
     @Volatile private var destroyed = false
     private val dictation by lazy { Dictation(this) { script -> if (!destroyed) web.evaluateJavascript(script, null) } }
+    private val bluetoothMicLazy = lazy {
+        BluetoothMic(this) { up ->
+            runOnUiThread { if (!destroyed) web.evaluateJavascript("window.dispatchEvent(new CustomEvent('pb-audio-route', { detail: { callLink: $up } }))", null) }
+        }
+    }
+    private val bluetoothMic by bluetoothMicLazy
     private val haVoiceTtsLazy = lazy {
         HaVoiceTts(this) { active ->
             runOnUiThread {
@@ -1174,6 +1180,7 @@ class MainActivity : Activity(), SensorEventListener {
         standbyProbes.shutdownNow()
         fdChecks.shutdownNow()
         dictation.cancel(0)
+        if (bluetoothMicLazy.isInitialized()) bluetoothMic.release()
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.destroy()
         if (phoneAppsLazy.isInitialized()) phoneApps.close()
         if (appUpdateLazy.isInitialized()) { AppUpdate.onState = null; appUpdateLazy.value.close() }
@@ -1963,6 +1970,13 @@ class MainActivity : Activity(), SensorEventListener {
 
         @JavascriptInterface
         fun cancelListening(key: String, id: Int) { if (ok(key) && id > 0) dictation.cancel(id) }
+
+        /**
+         * Phone mic with a Bluetooth headset (the agent's phoneMic.bluetooth): holds the headset's call link while [on].
+         * The panel calls it while the phone mic is on and not muted, and again from time to time to reopen a dropped link.
+         */
+        @JavascriptInterface
+        fun setBluetoothMic(key: String, on: Boolean) { if (ok(key)) bluetoothMic.set(on) }
 
         /**
          * Starts a feature-only JSON POST for the Home Assistant voice widget and returns immediately.

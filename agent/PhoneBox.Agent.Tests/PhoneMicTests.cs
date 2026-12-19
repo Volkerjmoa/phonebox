@@ -225,6 +225,33 @@ public sealed class PhoneMicTests
     }
 
     [Fact]
+    public void TheBluetoothHeadsetNeedsAVoiceSource()
+    {
+        // Android routes these two to the phone's own microphones whatever is connected
+        Assert.Equal("mic-voice-communication", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true }));
+        Assert.Equal("mic-voice-communication", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "voice-performance" }));
+        // a voice source reaches the headset as chosen
+        Assert.Equal("mic", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "mic" }));
+        Assert.Equal("mic-voice-recognition", ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "mic-voice-recognition" }));
+        // without the headset nothing changes, and an unknown source is the default as before
+        Assert.Equal("mic-camcorder", ScrcpyAudio.EffectiveSource(new()));
+        Assert.Equal("mic-camcorder", ScrcpyAudio.EffectiveSource(new() { Source = "; reboot" }));
+        Assert.Contains(ScrcpyAudio.EffectiveSource(new() { Bluetooth = true, Source = "; reboot" }), ScrcpyAudio.MicSources);
+    }
+
+    [Fact]
+    public void ThePhoneIsToldToHoldTheHeadsetLink()
+    {
+        using var t = new Temp("""{ "phoneMic": { "enabled": true, "bluetooth": true } }""");
+        var store = new ConfigStore(t.Path);
+        Assert.True(store.Get().PhoneMic.Bluetooth);
+        var mic = new PhoneMic(store, null, NullLogger<PhoneMic>.Instance, (_, _, _) => new NoOutput());
+        var state = System.Text.Json.JsonSerializer.SerializeToElement(mic.PhoneState());
+        Assert.True(state.GetProperty("bluetooth").GetBoolean());
+        Assert.False(state.GetProperty("muted").GetBoolean());
+    }
+
+    [Fact]
     public void OnlyTheOfficialServerFileIsAccepted()
     {
         using var t = new Temp("not the server");
