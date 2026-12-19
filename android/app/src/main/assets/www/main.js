@@ -4782,8 +4782,9 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const noteEdit = document.querySelector('.note-edit');
     if (noteEdit) { e.preventDefault(); (noteEdit.close || noteEdit.remove).call(noteEdit); return; } // its own close: the editor's listeners go too
-    // the finished card covers what is below it, also when it does not have the focus; a permission prompt is above it
-    if ($('approval').hidden && closeFinishCard()) { e.preventDefault(); return; }
+    // the finished card covers what is below it, also when it does not have the focus; a permission prompt is above it.
+    // The CPU and session details listen on the document too (added later): this Escape is not theirs.
+    if ($('approval').hidden && closeFinishCard()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (closeSessionDetails()) { e.preventDefault(); return; }
     if (closeCameraView()) { e.preventDefault(); return; }
     if (sheet) { e.preventDefault(); closeSheet(); return; }

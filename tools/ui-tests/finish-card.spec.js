@@ -113,6 +113,22 @@ test('Escape closes the card and does not reach the panel behind it, with the fo
   await expect(page.locator('#overview')).toBeVisible();
 });
 
+test('the Escape that closes the card does not also close the CPU or session details under it', async ({ page }) => {
+  await load(page, { finishStyle: 'card', finishToastSec: 30 });
+  // the details panels add their own document listener when they open, after the panel's
+  await page.evaluate(() => {
+    window.detailsEscapes = 0;
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') window.detailsEscapes++; });
+  });
+  await run(page, ['busy', 'idle']);
+  await page.evaluate(() => document.activeElement?.blur());
+  await page.keyboard.press('Escape');
+  expect(await cardUp(page)).toBe(false);
+  expect(await page.evaluate(() => window.detailsEscapes), 'EXPECTED: the details did not see it').toBe(0);
+  await page.keyboard.press('Escape');
+  expect(await page.evaluate(() => window.detailsEscapes), 'EXPECTED: with no card up they get Escape again').toBe(1);
+});
+
 test('the card is opaque, also in a WebView that does not know color-mix() (before Chromium 111)', async ({ page }) => {
   const backgrounds = () => page.evaluate(() => ['#finishCard', '#finishCard .fc-box'].map((s) => {
     const c = getComputedStyle(document.querySelector(s));
