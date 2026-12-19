@@ -759,6 +759,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .tr-incon q { font-weight: 600; }
 .tr-more { display: flex; justify-content: center; padding: 10px; border-top: 1px solid var(--line); }
 @media (max-width: 760px) { .tr-head { display: none; } .tr-row { grid-template-columns: minmax(0, 1fr); } }
+/* a USB phone that waits for Trust (UsbTrust): on every section until it is trusted, ignored or unplugged */
+.usb-banner:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
+  border: 1px solid var(--warn); border-radius: 10px; font-size: 14px; }
+.usb-banner span { flex: 1 1 260px; overflow-wrap: anywhere; }
+.usb-untrusted-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.usb-untrusted-row b { flex: 1 1 220px; overflow-wrap: anywhere; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -798,6 +804,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   </nav>
 
   <main>
+    <div class="usb-banner" id="usbTrustBanner" role="alert" hidden><span id="usbTrustBannerText"></span>
+      <button type="button" class="btn sm primary" id="usbTrustReview" data-i18n="s.conn.untrustedReview">Review</button></div>
     <p id="crumb" hidden></p>
     <section id="pages" class="on">
       <h2 data-i18n="s.nav.pages">Pages</h2>
@@ -1739,6 +1747,10 @@ codex</pre>
 
       <div class="card" data-area="system">
         <h3 data-i18n="s.conn.title">Phone connection</h3>
+        <div id="usbUntrusted" role="group" aria-labelledby="usbUntrustedHint" hidden style="margin:0 0 12px">
+          <p class="hint" id="usbUntrustedHint" style="margin:0 0 6px;color:var(--warn)" data-i18n="s.conn.untrustedHint">PhoneBox leaves a phone plugged in over USB alone until you trust it here, so a phone someone else plugs in gets nothing. Trust only your own phone.</p>
+          <div id="usbUntrustedList"></div>
+        </div>
         <div class="grid2">
           <div class="field"><label data-i18n="s.conn.phoneToUse">Phone to use</label><select id="serial"></select><span class="hint" data-i18n="s.conn.phoneToUseHint">If several Android devices are connected, choose which one runs the panel.</span>
             <p id="phoneMissing" role="status" hidden style="margin:8px 0 0;font-size:13px;color:var(--warn)"></p>
@@ -2036,6 +2048,7 @@ codex</pre>
 <script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-approval-scale.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
+<script src="../panel/locale-zz-usb-trust.js"></script>
 <script src="../panel/locale-zz-processes-group.js"></script>
 <script src="../panel/locale-zz-bluetooth-mic.js"></script>
 <script src="../panel/locale-zz-new-year.js"></script>
@@ -8587,12 +8600,81 @@ function renderIgnoredNames() {
   box.textContent = named.length ? t('s.conn.ignoredNow', { devices: named.join(', ') }) : '';
 }
 
+// USB phones that wait for Trust on this computer (UsbTrust): a banner on every section, and Trust or Ignore in Phone
+// connection. A phone that is not trusted reports its own name and model: they are only ever shown as text.
+function untrustedLabel(e) {
+  return [e.name, e.model && e.model !== e.name ? e.model : null, e.serial].filter(Boolean).join(' \u00b7 ');
+}
+function renderUntrusted(list) {
+  list = (Array.isArray(list) ? list : []).filter((e) => e && typeof e.serial === 'string' && e.serial);
+  $('usbTrustBanner').hidden = !list.length;
+  $('usbTrustBannerText').textContent = list.length ? t('s.conn.untrustedBanner', { phone: list.map(untrustedLabel).join(', ') }) : '';
+  $('usbUntrusted').hidden = !list.length;
+  const box = $('usbUntrustedList');
+  const key = JSON.stringify(list);
+  if (box.dataset.key === key) return; // drawn again only when it changes, so a button keeps its focus between polls
+  box.dataset.key = key;
+  box.replaceChildren(...list.map((e) => h('div', { class: 'usb-untrusted-row' }, h('b', {}, untrustedLabel(e)),
+    h('button', { type: 'button', class: 'btn primary sm', 'data-i18n': 's.conn.trust', 'data-serial': e.serial,
+      onclick: (ev) => usbTrustAction(e.serial, true, ev.currentTarget) }, t('s.conn.trust')),
+    h('button', { type: 'button', class: 'btn sm', 'data-i18n': 's.conn.addIgnoredDevice',
+      onclick: (ev) => usbTrustAction(e.serial, false, ev.currentTarget) }, t('s.conn.addIgnoredDevice')))));
+}
+$('usbTrustReview').onclick = () => {
+  const card = $('usbUntrusted').closest('.card'); // Phone connection (an id would change its address, #s/system/conn)
+  if (card.offsetParent === null) { location.hash = `#s/${card.dataset.area}/${card.dataset.slug}`; route(); }
+  card.scrollIntoView({ block: 'start' });
+};
+async function usbTrustAction(serial, trust, btn) {
+  if (phoneActionPending) return;
+  phoneActionPending = true; // Revert waits, as for Disconnect: it would put the old lists back under the new version
+  $('revert').disabled = true;
+  if (btn) btn.disabled = true;
+  await queuePicture(() => usbTrustRequest(serial, trust, btn));
+}
+async function usbTrustRequest(serial, trust, btn) {
+  try {
+    const headers = {};
+    if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+    const res = await fetch(`/api/settings/usb-${trust ? 'trust' : 'ignore'}?serial=${encodeURIComponent(serial)}`, { method: 'POST', headers });
+    const j = await res.json().catch(() => ({}));
+    if (res.status === 409) { toast(t('s.js.saveFirst'), true); return; }
+    if (res.status === 404) { toast(t('s.conn.trustGone'), true); loadInfo(); return; }
+    if (!res.ok) { toast(t('s.conn.trustFailed'), true); return; }
+    if (j.version) cfgVersion = j.version;
+    // the saved lists as the agent wrote them; an unsaved edit of the ignored devices on this page stays
+    const trusted = Array.isArray(j.trustedUsbSerials) ? j.trustedUsbSerials : [];
+    const ignored = Array.isArray(j.ignoredDeviceSerials) ? j.ignoredDeviceSerials : [];
+    cfg.trustedUsbSerials = trusted;
+    if (!trust) {
+      cfg.ignoredDeviceSerials = [...new Set([...(cfg.ignoredDeviceSerials || []), serial])];
+      $('ignoredDeviceSerials').value = cfg.ignoredDeviceSerials.join('\n');
+      renderIgnoredNames();
+    }
+    try {
+      const s = JSON.parse(saved);
+      s.trustedUsbSerials = trusted;
+      if (!trust) s.ignoredDeviceSerials = ignored;
+      saved = JSON.stringify(s);
+    } catch (_) {}
+    toast(t(trust ? 's.conn.trustDone' : 's.conn.ignoreDone'));
+    loadInfo();
+  } catch (_) {
+    toast(t('s.conn.trustFailed'), true);
+  } finally {
+    phoneActionPending = false;
+    if (btn) btn.disabled = false;
+    changed();
+  }
+}
+
 async function loadInfo() {
   loadWorkBuddyAlways();
   try {
     const i = await (await fetch('/api/info')).json();
     guideInfo = i; // the setup guide reads it (see refreshGuide, run when this ends)
     $('ver').textContent = 'v' + i.version;
+    renderUntrusted(i.untrusted); // first: the later requests of this function must not hold back the question
     const pill = $('phone');
     pill.className = 'pill' + (i.connected ? ' on' : '');
     pill.querySelector('span').textContent = i.connected ? t('s.conn.connected') + (i.via ? ' · ' + i.via : '') : t('s.conn.notConnected');
@@ -10350,7 +10432,7 @@ async function guideShowOnPhone() {
 
 function guideStateKey() {
   const i = guideInfo || {};
-  return JSON.stringify([guideWay, guideAsk, guideBusy, guideMessage, guideSavedPage, i.connected, i.via, i.devices?.length, i.unauthorized?.length, i.usbProblem,
+  return JSON.stringify([guideWay, guideAsk, guideBusy, guideMessage, guideSavedPage, i.connected, i.via, i.devices?.length, i.unauthorized?.length, i.untrusted?.length, i.usbProblem,
     i.appMissing?.length, guidePhoneName(), lanInfo && [lanInfo.configured, lanInfo.active, lanInfo.restartNeeded], guideOffersLooks(), guideLookState()?.look,
     cfg?.weather?.city, cfg?.pages?.length]);
 }
@@ -10378,12 +10460,17 @@ function renderGuide(force = false) {
   else {
     connect = [h('div', { class: 'seg', role: 'group', 'aria-label': t('s.guide.step1') }, way('usb', 's.guide.usb'), way('wifi', 's.guide.wifi'))];
     if (guideWay === 'usb') {
+      const untrusted = (info.untrusted || []).filter((e) => e && e.serial);
       const state = info.unauthorized?.length ? ['warn', t('s.guide.usbAllow')]
+        : untrusted.length ? ['warn', t('s.conn.untrustedBanner', { phone: untrustedLabel(untrusted[0]) })]
         : info.appMissing?.length ? ['warn', t('s.guide.appMissing')]
         : info.devices?.length ? ['', t('s.guide.usbSeen')] : ['', t('s.guide.usbNone')];
       connect.push(h('p', { class: 'guide-state ' + state[0], id: 'guideState', role: 'status' }, state[1]));
       if (info.usbProblem) connect.push(h('p', { class: 'guide-state warn' }, info.usbProblem));
-      if (info.appMissing?.length && !info.unauthorized?.length) {
+      if (untrusted.length && !info.unauthorized?.length) {
+        connect.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary sm', id: 'guideTrust',
+          onclick: (ev) => usbTrustAction(untrusted[0].serial, true, ev.currentTarget) }, t('s.conn.trust'))));
+      } else if (info.appMissing?.length && !info.unauthorized?.length) {
         connect.push(h('div', { class: 'row' }, h('button', { type: 'button', class: 'btn primary sm', id: 'guideInstall', onclick: () => {
           $('installApp').click(); guideMessage = { installing: true }; renderGuide(true);
         } }, t('s.conn.installApp')), guideMessage.installing ? h('span', { class: 'hint' }, t('s.guide.installing')) : null));
