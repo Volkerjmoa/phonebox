@@ -1546,6 +1546,41 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     private bool KeyAskedRecently(string d, long window) =>
         _keyTriedAt.TryGetValue(d, out var at) && Environment.TickCount64 - at < window;
 
+    internal const long ChargeLimitMs = 30_000;
+    private readonly SemaphoreSlim _chargeLimitGate = new(1, 1);
+    private (string Phones, long At, bool Limited)? _chargeLimit; // which phones were asked, when, and the answer
+
+    /// <summary>
+    /// Whether Android itself limits charging on the phone in use (on a Pixel, the 80 % limit in its battery settings), so
+    /// the settings page doesn't call a protected battery unprotected. With several phones, only when each of them does.
+    /// Read over adb, for the settings page only, and kept for <see cref="ChargeLimitMs"/>; a phone without this setting,
+    /// or one that doesn't answer within two seconds, reads false.
+    /// </summary>
+    internal async Task<bool> AndroidLimitsChargeAsync(CancellationToken ct)
+    {
+        await _chargeLimitGate.WaitAsync(ct);
+        try
+        {
+            var phones = _devices;
+            var asked = string.Join('\n', phones);
+            if (_chargeLimit is { } known && known.Phones == asked && Clock() - known.At < ChargeLimitMs) return known.Limited;
+            var limited = phones.Length > 0;
+            using var patience = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            patience.CancelAfter(TimeSpan.FromSeconds(2));
+            try
+            {
+                var adb = limited ? ResolveAdb() : null;
+                foreach (var d in phones)
+                    if (limited) limited = adb is not null && (await Adb(adb, ["-s", d, "shell", "settings", "get", "secure", "charge_optimization_mode"], patience.Token, anyExit: true)).Trim() == "1";
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException or System.ComponentModel.Win32Exception) { limited = false; }
+            _chargeLimit = (asked, Clock(), limited);
+            return limited;
+        }
+        finally { _chargeLimitGate.Release(); }
+    }
+
     /// <summary>
     /// True when a "dumpsys window" dump says a keyguard is on screen. Which flag says so depends on the build:
     /// "mShowingLockscreen=true" (Android 11 and older), "isKeyguardShowing=true" (Android 12 and newer), or only

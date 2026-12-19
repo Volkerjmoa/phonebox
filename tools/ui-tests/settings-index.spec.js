@@ -202,6 +202,44 @@ test("the agent's battery error comes back as soon as an edit names what was mis
   await expect(state).toHaveText('No report from the phone yet');
 });
 
+test("battery care names Android's own charge limit instead of reading Off", async ({ page }) => {
+  const row = page.locator('#nav a[data-slug="battery"] .st');
+  const note = page.locator('#chargeAndroid');
+  const open = async (charge, address = '/settings/#s/device/battery') => {
+    await seed(page, { ...seeded, homeAssistant: { url: 'http://ha.local:8123', token: 'long-lived-token' }, charge: { min: 50, max: 80, method: 'ha', entity: 'switch.phone_charger', ...charge } });
+    await page.goto(address);
+    await page.reload(); // the same address only changes the hash, and the page would keep the previous config
+  };
+  // the demo has no adb: answer for the agent, then ask as the page does on its own
+  const limit = (on) => page.evaluate((androidLimit) => {
+    const real = window.realFetch ??= window.fetch;
+    window.fetch = (url, o) => url === '/api/charge' ? Promise.resolve(Response.json({ phone: null, power: null, switchedAt: null, error: null, androidLimit })) : real(url, o);
+    return pollCharge(true);
+  }, on);
+
+  await open({ enabled: false });
+  await expect(row).toHaveText('Off');
+  await expect(note).toBeHidden();
+  await limit(true);
+  await expect(row).toHaveText('By Android');
+  await expect(note).toHaveText("Android already limits charging on this phone. You don't need to turn anything on here.");
+  await limit(false); // turned off on the phone
+  await expect(row).toHaveText('Off');
+  await expect(note).toBeHidden();
+
+  // battery care that is on keeps its own state, next to the note
+  await limit(true);
+  await page.locator('.switch:has([data-bind="charge.enabled"])').click();
+  await expect(row).toHaveText('On');
+  await expect(note).toHaveText('Android also limits charging on this phone.');
+  await page.locator('[data-bind="charge.entity"]').fill('');
+  await expect(row).toHaveText('Needs setup');
+
+  await open({ enabled: false }, '/settings/#pages'); // the menu says it from any section
+  await limit(true);
+  await expect(page.locator('#nav a[data-slug="battery"] .st')).toHaveText('By Android');
+});
+
 test('the index label follows an edit without a reload', async ({ page }) => {
   await seed(page, seeded);
   await page.goto('/settings/#s/device/night');

@@ -155,6 +155,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   memory for as long as adb lists the phone, are not written to disk or the log, and go only to this computer's local
   port (never to a phone or over Wi-Fi). The Settings › Phones card shows each phone's app version, taken from the version
   the app sends in its own requests.
+- **Android's charge limit** (Settings › Battery care): while the settings page is open, the agent asks the phones in
+  use over adb (never one that is ignored or waits for Trust), at most every 30 seconds, whether Android limits charging
+  itself (`settings get secure charge_optimization_mode`), to say so in the settings menu. Nothing is changed on the
+  phone, and the answer stays in the agent's memory.
 - **Calendars of this Mac** (macOS, only for the calendars you add with Settings › Calendars › *Add a calendar of this
   Mac*): the agent builds a small reader app, `PhoneBox Calendar.app`, in `calendar-reader` next to `config.json`, and
   macOS asks once whether PhoneBox may read your calendars. Every 10 minutes it reads the next two weeks of the calendars

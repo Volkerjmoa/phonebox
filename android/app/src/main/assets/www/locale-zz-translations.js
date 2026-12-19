@@ -1,4 +1,4 @@
-// PhoneBox interface translations for Settings › System › Translations (the report and the corrections of the interface texts). See docs/DEVELOPMENT.md for the locale checks.
+// PhoneBox interface translations for Settings › System › Translations (the report, the corrections, the notes and the export of the interface texts). See docs/DEVELOPMENT.md for the locale checks.
 // Loads after locale-zz-night.js and uses its deep merge (check-release.py parses the literal below).
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
@@ -62,7 +62,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Text only: remove the tag.",
       "s.tr.err.long": "At most {n} characters.",
       "s.tr.saveBlocked": "Fix the corrections marked in red before saving ({n}).",
-      "s.tr.tooMany": "At most {n} corrections in all languages together: remove some before saving."
+      "s.tr.tooMany": "At most {n} corrections in all languages together: remove some before saving.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Export the corrections ({n})",
+      "s.tr.exportHint": "A JSON file of your corrections, by language and entry, for a pull request: tools/merge-translations.js writes them into the locale files. Corrections to review or to fix are left out."
     }
   },
   "tr": {
@@ -126,7 +129,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Yalnızca metin: etiketi kaldırın.",
       "s.tr.err.long": "En fazla {n} karakter.",
       "s.tr.saveBlocked": "Kaydetmeden önce kırmızıyla işaretli çevirileri düzeltin ({n}).",
-      "s.tr.tooMany": "Tüm dillerde toplam en fazla {n} düzeltme: kaydetmeden önce bazılarını kaldırın."
+      "s.tr.tooMany": "Tüm dillerde toplam en fazla {n} düzeltme: kaydetmeden önce bazılarını kaldırın.",
+      "s.tr.noteLabel": "Bağlam:",
+      "s.tr.export": "Düzeltmeleri dışa aktar ({n})",
+      "s.tr.exportHint": "Düzeltmelerinizi dile ve girdiye göre içeren, pull request için bir JSON dosyası: tools/merge-translations.js bunları dil dosyalarına yazar. Gözden geçirilecek veya düzeltilecek olanlar dahil edilmez."
     }
   },
   "de": {
@@ -190,7 +196,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Nur Text: Entfernen Sie den Tag.",
       "s.tr.err.long": "Höchstens {n} Zeichen.",
       "s.tr.saveBlocked": "Korrigieren Sie die rot markierten Übersetzungen vor dem Speichern ({n}).",
-      "s.tr.tooMany": "Höchstens {n} Korrekturen in allen Sprachen zusammen: Entfernen Sie vor dem Speichern einige."
+      "s.tr.tooMany": "Höchstens {n} Korrekturen in allen Sprachen zusammen: Entfernen Sie vor dem Speichern einige.",
+      "s.tr.noteLabel": "Kontext:",
+      "s.tr.export": "Korrekturen exportieren ({n})",
+      "s.tr.exportHint": "Eine JSON-Datei Ihrer Korrekturen, nach Sprache und Eintrag, für einen Pull Request: tools/merge-translations.js schreibt sie in die Sprachdateien. Korrekturen, die zu prüfen oder zu korrigieren sind, bleiben außen vor."
     }
   },
   "fr": {
@@ -254,7 +263,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Texte seul : supprimez la balise.",
       "s.tr.err.long": "{n} caractères au maximum.",
       "s.tr.saveBlocked": "Corrigez les traductions marquées en rouge avant d’enregistrer ({n}).",
-      "s.tr.tooMany": "{n} corrections au maximum, toutes langues confondues : supprimez-en avant d’enregistrer."
+      "s.tr.tooMany": "{n} corrections au maximum, toutes langues confondues : supprimez-en avant d’enregistrer.",
+      "s.tr.noteLabel": "Contexte :",
+      "s.tr.export": "Exporter les corrections ({n})",
+      "s.tr.exportHint": "Un fichier JSON de vos corrections, par langue et par entrée, pour une pull request : tools/merge-translations.js les écrit dans les fichiers de langue. Les corrections à revoir ou à corriger n’y figurent pas."
     }
   },
   "es": {
@@ -318,7 +330,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Solo texto: quita la etiqueta.",
       "s.tr.err.long": "Como máximo {n} caracteres.",
       "s.tr.saveBlocked": "Arregla las traducciones marcadas en rojo antes de guardar ({n}).",
-      "s.tr.tooMany": "Como máximo {n} correcciones entre todos los idiomas: quita algunas antes de guardar."
+      "s.tr.tooMany": "Como máximo {n} correcciones entre todos los idiomas: quita algunas antes de guardar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar las correcciones ({n})",
+      "s.tr.exportHint": "Un archivo JSON con tus correcciones, por idioma y entrada, para un pull request: tools/merge-translations.js las escribe en los archivos de idioma. Las correcciones por revisar o por arreglar se quedan fuera."
     }
   },
   "it": {
@@ -382,7 +397,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Solo testo: rimuovi il tag.",
       "s.tr.err.long": "Al massimo {n} caratteri.",
       "s.tr.saveBlocked": "Sistema le traduzioni segnate in rosso prima di salvare ({n}).",
-      "s.tr.tooMany": "Al massimo {n} correzioni in tutte le lingue insieme: rimuovine alcune prima di salvare."
+      "s.tr.tooMany": "Al massimo {n} correzioni in tutte le lingue insieme: rimuovine alcune prima di salvare.",
+      "s.tr.noteLabel": "Contesto:",
+      "s.tr.export": "Esporta le correzioni ({n})",
+      "s.tr.exportHint": "Un file JSON con le tue correzioni, per lingua e voce, per una pull request: tools/merge-translations.js le scrive nei file delle lingue. Le correzioni da rivedere o da sistemare restano fuori."
     }
   },
   "pt": {
@@ -446,7 +464,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Apenas texto: remova a etiqueta.",
       "s.tr.err.long": "No máximo {n} caracteres.",
       "s.tr.saveBlocked": "Corrija as traduções marcadas a vermelho antes de guardar ({n}).",
-      "s.tr.tooMany": "No máximo {n} correções em todas as línguas juntas: remova algumas antes de guardar."
+      "s.tr.tooMany": "No máximo {n} correções em todas as línguas juntas: remova algumas antes de guardar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar as correções ({n})",
+      "s.tr.exportHint": "Um ficheiro JSON com as suas correções, por língua e entrada, para um pull request: tools/merge-translations.js escreve-as nos ficheiros de língua. As correções a rever ou a corrigir ficam de fora."
     }
   },
   "pt-BR": {
@@ -510,7 +531,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Só texto: remova a tag.",
       "s.tr.err.long": "No máximo {n} caracteres.",
       "s.tr.saveBlocked": "Corrija as traduções marcadas em vermelho antes de salvar ({n}).",
-      "s.tr.tooMany": "No máximo {n} correções em todos os idiomas juntos: remova algumas antes de salvar."
+      "s.tr.tooMany": "No máximo {n} correções em todos os idiomas juntos: remova algumas antes de salvar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar as correções ({n})",
+      "s.tr.exportHint": "Um arquivo JSON com suas correções, por idioma e entrada, para um pull request: tools/merge-translations.js as grava nos arquivos de idioma. As correções para revisar ou para corrigir ficam de fora."
     }
   },
   "ro": {
@@ -574,7 +598,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Doar text: eliminați eticheta.",
       "s.tr.err.long": "Cel mult {n} caractere.",
       "s.tr.saveBlocked": "Reparați traducerile marcate cu roșu înainte de salvare ({n}).",
-      "s.tr.tooMany": "Cel mult {n} corecturi în toate limbile la un loc: eliminați câteva înainte de salvare."
+      "s.tr.tooMany": "Cel mult {n} corecturi în toate limbile la un loc: eliminați câteva înainte de salvare.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Exportă corecturile ({n})",
+      "s.tr.exportHint": "Un fișier JSON cu corecturile dvs., pe limbă și intrare, pentru un pull request: tools/merge-translations.js le scrie în fișierele de limbă. Corecturile de revăzut sau de reparat sunt lăsate deoparte."
     }
   },
   "nl": {
@@ -638,7 +665,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Alleen tekst: verwijder de tag.",
       "s.tr.err.long": "Maximaal {n} tekens.",
       "s.tr.saveBlocked": "Herstel de rood gemarkeerde vertalingen voor het opslaan ({n}).",
-      "s.tr.tooMany": "Hoogstens {n} correcties in alle talen samen: verwijder er enkele voordat je opslaat."
+      "s.tr.tooMany": "Hoogstens {n} correcties in alle talen samen: verwijder er enkele voordat je opslaat.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Correcties exporteren ({n})",
+      "s.tr.exportHint": "Een JSON-bestand met je correcties, per taal en item, voor een pull request: tools/merge-translations.js schrijft ze in de taalbestanden. Correcties die je moet nakijken of herstellen blijven erbuiten."
     }
   },
   "pl": {
@@ -702,7 +732,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Tylko tekst: usuń znacznik.",
       "s.tr.err.long": "Najwyżej {n} znaków.",
       "s.tr.saveBlocked": "Napraw tłumaczenia oznaczone na czerwono przed zapisaniem ({n}).",
-      "s.tr.tooMany": "Najwyżej {n} poprawek łącznie we wszystkich językach: usuń część przed zapisaniem."
+      "s.tr.tooMany": "Najwyżej {n} poprawek łącznie we wszystkich językach: usuń część przed zapisaniem.",
+      "s.tr.noteLabel": "Kontekst:",
+      "s.tr.export": "Eksportuj poprawki ({n})",
+      "s.tr.exportHint": "Plik JSON z Twoimi poprawkami, według języka i wpisu, do pull requesta: tools/merge-translations.js zapisuje je w plikach językowych. Poprawki do sprawdzenia lub do naprawy są pomijane."
     }
   },
   "ru": {
@@ -766,7 +799,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Только текст: удалите тег.",
       "s.tr.err.long": "Не более {n} символов.",
       "s.tr.saveBlocked": "Исправьте отмеченные красным переводы перед сохранением ({n}).",
-      "s.tr.tooMany": "Не более {n} исправлений во всех языках вместе: удалите часть перед сохранением."
+      "s.tr.tooMany": "Не более {n} исправлений во всех языках вместе: удалите часть перед сохранением.",
+      "s.tr.noteLabel": "Контекст:",
+      "s.tr.export": "Экспортировать исправления ({n})",
+      "s.tr.exportHint": "Файл JSON с вашими исправлениями по языкам и записям для pull request: tools/merge-translations.js записывает их в файлы языков. Исправления, которые нужно проверить или исправить, не включаются."
     }
   },
   "el": {
@@ -830,7 +866,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Μόνο κείμενο: αφαιρέστε την ετικέτα.",
       "s.tr.err.long": "Το πολύ {n} χαρακτήρες.",
       "s.tr.saveBlocked": "Διορθώστε τις μεταφράσεις με κόκκινο πριν την αποθήκευση ({n}).",
-      "s.tr.tooMany": "Το πολύ {n} διορθώσεις σε όλες τις γλώσσες μαζί: αφαιρέστε μερικές πριν από την αποθήκευση."
+      "s.tr.tooMany": "Το πολύ {n} διορθώσεις σε όλες τις γλώσσες μαζί: αφαιρέστε μερικές πριν από την αποθήκευση.",
+      "s.tr.noteLabel": "Πλαίσιο:",
+      "s.tr.export": "Εξαγωγή των διορθώσεων ({n})",
+      "s.tr.exportHint": "Ένα αρχείο JSON με τις διορθώσεις σας, ανά γλώσσα και καταχώριση, για ένα pull request: το tools/merge-translations.js τις γράφει στα αρχεία γλωσσών. Οι διορθώσεις για έλεγχο ή για διόρθωση μένουν εκτός."
     }
   },
   "vi": {
@@ -894,7 +933,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Chỉ văn bản: hãy xóa thẻ.",
       "s.tr.err.long": "Tối đa {n} ký tự.",
       "s.tr.saveBlocked": "Hãy sửa các bản dịch được đánh dấu đỏ trước khi lưu ({n}).",
-      "s.tr.tooMany": "Tối đa {n} chỉnh sửa cho tất cả ngôn ngữ cộng lại: hãy xóa bớt trước khi lưu."
+      "s.tr.tooMany": "Tối đa {n} chỉnh sửa cho tất cả ngôn ngữ cộng lại: hãy xóa bớt trước khi lưu.",
+      "s.tr.noteLabel": "Ngữ cảnh:",
+      "s.tr.export": "Xuất các chỉnh sửa ({n})",
+      "s.tr.exportHint": "Một tệp JSON chứa các chỉnh sửa của bạn, theo ngôn ngữ và mục, để tạo pull request: tools/merge-translations.js ghi chúng vào các tệp ngôn ngữ. Các chỉnh sửa cần xem lại hoặc cần sửa không được đưa vào."
     }
   },
   "zh": {
@@ -958,7 +1000,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "仅限文字：请移除标签。",
       "s.tr.err.long": "最多 {n} 个字符。",
       "s.tr.saveBlocked": "保存前请修正标红的翻译（{n}）。",
-      "s.tr.tooMany": "所有语言合计最多 {n} 条更正：保存前请移除一些。"
+      "s.tr.tooMany": "所有语言合计最多 {n} 条更正：保存前请移除一些。",
+      "s.tr.noteLabel": "上下文：",
+      "s.tr.export": "导出更正（{n}）",
+      "s.tr.exportHint": "一个按语言和条目列出你的更正的 JSON 文件，用于拉取请求：tools/merge-translations.js 会把它们写入语言文件。需要复查或待修正的更正不包含在内。"
     }
   },
   "ja": {
@@ -1022,7 +1067,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "テキストのみです。タグを削除してください。",
       "s.tr.err.long": "{n} 文字以内にしてください。",
       "s.tr.saveBlocked": "保存する前に赤く表示された翻訳を修正してください（{n}）。",
-      "s.tr.tooMany": "修正はすべての言語を合わせて {n} 件までです。保存する前にいくつか削除してください。"
+      "s.tr.tooMany": "修正はすべての言語を合わせて {n} 件までです。保存する前にいくつか削除してください。",
+      "s.tr.noteLabel": "文脈：",
+      "s.tr.export": "修正をエクスポート（{n}）",
+      "s.tr.exportHint": "あなたの修正を言語と項目ごとにまとめた、プルリクエスト用の JSON ファイルです。tools/merge-translations.js がそれを言語ファイルに書き込みます。要確認・要修正の修正は含まれません。"
     }
   },
   "ko": {
@@ -1086,7 +1134,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "텍스트만 쓸 수 있습니다. 태그를 삭제하세요.",
       "s.tr.err.long": "최대 {n}자입니다.",
       "s.tr.saveBlocked": "저장하기 전에 빨간색으로 표시된 번역을 고치세요 ({n}).",
-      "s.tr.tooMany": "수정은 모든 언어를 합쳐 최대 {n}개입니다. 저장하기 전에 일부를 삭제하세요."
+      "s.tr.tooMany": "수정은 모든 언어를 합쳐 최대 {n}개입니다. 저장하기 전에 일부를 삭제하세요.",
+      "s.tr.noteLabel": "맥락:",
+      "s.tr.export": "수정 내보내기 ({n})",
+      "s.tr.exportHint": "내 수정을 언어와 항목별로 담은 풀 리퀘스트용 JSON 파일입니다. tools/merge-translations.js가 이를 언어 파일에 씁니다. 검토가 필요하거나 고쳐야 하는 수정은 빠집니다."
     }
   },
   "id": {
@@ -1150,7 +1201,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Teks saja: hapus tag-nya.",
       "s.tr.err.long": "Paling banyak {n} karakter.",
       "s.tr.saveBlocked": "Perbaiki terjemahan bertanda merah sebelum menyimpan ({n}).",
-      "s.tr.tooMany": "Paling banyak {n} perbaikan untuk semua bahasa sekaligus: hapus beberapa sebelum menyimpan."
+      "s.tr.tooMany": "Paling banyak {n} perbaikan untuk semua bahasa sekaligus: hapus beberapa sebelum menyimpan.",
+      "s.tr.noteLabel": "Konteks:",
+      "s.tr.export": "Ekspor perbaikan ({n})",
+      "s.tr.exportHint": "Berkas JSON berisi perbaikan Anda, per bahasa dan entri, untuk pull request: tools/merge-translations.js menuliskannya ke berkas bahasa. Perbaikan yang perlu ditinjau atau diperbaiki tidak disertakan."
     }
   },
   "th": {
@@ -1214,7 +1268,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "ข้อความเท่านั้น: ลบแท็กออก",
       "s.tr.err.long": "ไม่เกิน {n} ตัวอักษร",
       "s.tr.saveBlocked": "แก้คำแปลที่ทำเครื่องหมายสีแดงก่อนบันทึก ({n})",
-      "s.tr.tooMany": "แก้ไขได้สูงสุด {n} รายการรวมทุกภาษา: ลบออกบางรายการก่อนบันทึก"
+      "s.tr.tooMany": "แก้ไขได้สูงสุด {n} รายการรวมทุกภาษา: ลบออกบางรายการก่อนบันทึก",
+      "s.tr.noteLabel": "บริบท:",
+      "s.tr.export": "ส่งออกการแก้ไข ({n})",
+      "s.tr.exportHint": "ไฟล์ JSON ของการแก้ไขของคุณ แยกตามภาษาและรายการ สำหรับ pull request: tools/merge-translations.js จะเขียนลงในไฟล์ภาษา การแก้ไขที่ต้องตรวจทานหรือต้องแก้จะไม่ถูกรวมไว้"
     }
   },
   "uk": {
@@ -1278,7 +1335,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Лише текст: видаліть тег.",
       "s.tr.err.long": "Не більше {n} символів.",
       "s.tr.saveBlocked": "Виправте позначені червоним переклади перед збереженням ({n}).",
-      "s.tr.tooMany": "Не більше {n} виправлень у всіх мовах разом: видаліть частину перед збереженням."
+      "s.tr.tooMany": "Не більше {n} виправлень у всіх мовах разом: видаліть частину перед збереженням.",
+      "s.tr.noteLabel": "Контекст:",
+      "s.tr.export": "Експортувати виправлення ({n})",
+      "s.tr.exportHint": "Файл JSON з вашими виправленнями за мовами й записами для pull request: tools/merge-translations.js записує їх у файли мов. Виправлення, які треба перевірити або виправити, не включаються."
     }
   },
   "hi": {
@@ -1342,7 +1402,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "सिर्फ़ पाठ: टैग हटाएँ।",
       "s.tr.err.long": "अधिकतम {n} अक्षर।",
       "s.tr.saveBlocked": "सहेजने से पहले लाल चिह्नित अनुवाद ठीक करें ({n})।",
-      "s.tr.tooMany": "सभी भाषाओं में मिलाकर अधिकतम {n} सुधार: सहेजने से पहले कुछ हटाएँ।"
+      "s.tr.tooMany": "सभी भाषाओं में मिलाकर अधिकतम {n} सुधार: सहेजने से पहले कुछ हटाएँ।",
+      "s.tr.noteLabel": "संदर्भ:",
+      "s.tr.export": "सुधार निर्यात करें ({n})",
+      "s.tr.exportHint": "आपके सुधारों की JSON फ़ाइल, भाषा और प्रविष्टि के अनुसार, pull request के लिए: tools/merge-translations.js इन्हें भाषा फ़ाइलों में लिखता है। जिन सुधारों की समीक्षा चाहिए या जिन्हें ठीक करना है, वे शामिल नहीं होते।"
     }
   },
   "cs": {
@@ -1406,7 +1469,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Jen text: odeberte značku.",
       "s.tr.err.long": "Nejvýše {n} znaků.",
       "s.tr.saveBlocked": "Před uložením opravte překlady označené červeně ({n}).",
-      "s.tr.tooMany": "Nejvýše {n} oprav ve všech jazycích dohromady: před uložením některé odeberte."
+      "s.tr.tooMany": "Nejvýše {n} oprav ve všech jazycích dohromady: před uložením některé odeberte.",
+      "s.tr.noteLabel": "Kontext:",
+      "s.tr.export": "Exportovat opravy ({n})",
+      "s.tr.exportHint": "Soubor JSON s vašimi opravami podle jazyka a položky, pro pull request: tools/merge-translations.js je zapíše do jazykových souborů. Opravy ke kontrole nebo k opravě se vynechají."
     }
   },
   "ar": {
@@ -1470,7 +1536,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "نص فقط: أزل الوسم.",
       "s.tr.err.long": "{n} حرفًا كحد أقصى.",
       "s.tr.saveBlocked": "أصلح الترجمات المعلّمة بالأحمر قبل الحفظ ({n}).",
-      "s.tr.tooMany": "{n} تصحيح كحد أقصى في جميع اللغات معًا: أزل بعضها قبل الحفظ."
+      "s.tr.tooMany": "{n} تصحيح كحد أقصى في جميع اللغات معًا: أزل بعضها قبل الحفظ.",
+      "s.tr.noteLabel": "السياق:",
+      "s.tr.export": "تصدير التصحيحات ({n})",
+      "s.tr.exportHint": "ملف JSON بتصحيحاتك، حسب اللغة والمُدخل، لطلب سحب: يكتبها tools/merge-translations.js في ملفات اللغات. تُستبعد التصحيحات التي تحتاج مراجعة أو إصلاحًا."
     }
   },
   "zh-Hant": {
@@ -1534,7 +1603,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "僅限文字：請移除標籤。",
       "s.tr.err.long": "最多 {n} 個字元。",
       "s.tr.saveBlocked": "儲存前請修正標紅的翻譯（{n}）。",
-      "s.tr.tooMany": "所有語言合計最多 {n} 筆更正：儲存前請移除一些。"
+      "s.tr.tooMany": "所有語言合計最多 {n} 筆更正：儲存前請移除一些。",
+      "s.tr.noteLabel": "上下文：",
+      "s.tr.export": "輸出更正（{n}）",
+      "s.tr.exportHint": "一個依語言和條目列出你的更正的 JSON 檔案，用於提取要求：tools/merge-translations.js 會把它們寫入語言檔案。需要複查或待修正的更正不包含在內。"
     }
   },
   "fa": {
@@ -1598,7 +1670,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "فقط متن: برچسب را حذف کنید.",
       "s.tr.err.long": "حداکثر {n} نویسه.",
       "s.tr.saveBlocked": "پیش از ذخیره، ترجمه‌های قرمزشده را درست کنید ({n}).",
-      "s.tr.tooMany": "حداکثر {n} اصلاح در همهٔ زبان‌ها روی هم: پیش از ذخیره چند تا را حذف کنید."
+      "s.tr.tooMany": "حداکثر {n} اصلاح در همهٔ زبان‌ها روی هم: پیش از ذخیره چند تا را حذف کنید.",
+      "s.tr.noteLabel": "زمینه:",
+      "s.tr.export": "خروجی گرفتن از اصلاح‌ها ({n})",
+      "s.tr.exportHint": "یک فایل JSON از اصلاح‌های شما، به تفکیک زبان و مدخل، برای یک درخواست ادغام: tools/merge-translations.js آن‌ها را در فایل‌های زبان می‌نویسد. اصلاح‌هایی که نیاز به بازبینی یا رفع دارند کنار گذاشته می‌شوند."
     }
   }
 }));

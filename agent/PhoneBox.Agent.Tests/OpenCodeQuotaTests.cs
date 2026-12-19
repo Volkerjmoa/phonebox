@@ -174,9 +174,10 @@ public sealed class OpenCodeQuotaTests
             Assert.DoesNotContain(agent.Snapshot(Now + 60_000), p => p.Id == "opencodego");
 
             Assert.Null(store.Save(enabled));
-            await agent.OpenCodeGoTickAsync(Now + 120_000, default); // before the three-minute deadline: nothing is sent or shown
+            // before the three-minute deadline: nothing is sent, and the last reading is shown again at once
+            await agent.OpenCodeGoTickAsync(Now + 120_000, default);
             Assert.Single(http.Urls);
-            Assert.DoesNotContain(agent.Snapshot(Now + 120_000), p => p.Id == "opencodego");
+            Assert.Equal(3, Assert.Single(agent.Snapshot(Now + 120_000), p => p.Id == "opencodego").Limits.Count);
             await agent.OpenCodeGoTickAsync(Now + QuotaMonitor.OpenCodeGoHealthyMs, default);
             Assert.Equal(2, http.Urls.Count);
             var card = Assert.Single(agent.Snapshot(Now + QuotaMonitor.OpenCodeGoHealthyMs), p => p.Id == "opencodego");
