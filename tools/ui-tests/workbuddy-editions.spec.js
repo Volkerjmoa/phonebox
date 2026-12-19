@@ -52,17 +52,20 @@ async function setWork(page, editions) {
   await page.waitForTimeout(6000);
 }
 
-test('the filter and the Global badge appear only where both editions run', async ({ page }) => {
+test('the filter and the edition badges appear only where both editions run', async ({ page }) => {
   await load(page);
-  // both editions: the bar shows with its three buttons, and the Global chat is
-  // badged (a CN chat reads as the default edition and stays unbadged; Claude
-  // carries no edition at all)
+  // both editions: the bar shows with its three buttons, and each
+  // WorkBuddy chat wears its edition's badge — red for CN, blue for
+  // Global (the badge used to be Global-only; a CN chat read as the
+  // default and stayed unbadged). Claude carries no edition at all.
   await setWork(page, ['cn', 'global']);
   await expect(page.locator('.wb-editions')).toBeVisible();
   await expect(page.locator('.wb-edition')).toHaveCount(3);
   const glRow = page.locator('button.sess', { hasText: 'gl task' });
   await expect(glRow.locator('.edition-badge')).toHaveText('Global Edition');
-  await expect(page.locator('button.sess', { hasText: 'cn task' }).locator('.edition-badge')).toHaveCount(0);
+  const cnRow = page.locator('button.sess', { hasText: 'cn task' });
+  await expect(cnRow.locator('.edition-badge')).toHaveText('China Edition');
+  await expect(cnRow.locator('.edition-badge.edition-cn')).toHaveCount(1);
   await expect(page.locator('button.sess', { hasText: 'api-gateway' }).locator('.edition-badge')).toHaveCount(0);
 
   // a single edition (the machine that started this all): no bar, no badge
