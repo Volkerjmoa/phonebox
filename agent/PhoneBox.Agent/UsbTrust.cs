@@ -173,16 +173,18 @@ public sealed class UsbTrust(ConfigStore cfg, ILogger<UsbTrust> log)
     /// set up every phone on the cable: the phones it is known to have used are trusted now, so nobody is asked about the
     /// phone they already use. Known means: a USB serial whose key came with requests (usb-phones.json, since 0.11.1), the
     /// serial "Phone to use" names, and the serial numbers of the phones remembered for Wi-Fi ADB; never a blocked or
-    /// ignored one. True when the file is such an earlier one: the caller then keeps, for a short while, the phones adb
-    /// lists at this start too (<see cref="StartGrace"/>), for an update from a version before usb-phones.json.
+    /// ignored one. True when the file is such an earlier one and an agent has run with it (<paramref name="ranBefore"/>,
+    /// see <see cref="RanBefore"/>): the caller then keeps, for a short while, the phones adb lists at this start too
+    /// (<see cref="StartGrace"/>), for an update from a version before usb-phones.json. A file written by hand or by a
+    /// script before the first start has nothing of its own to grandfather, and opens no window.
     /// <para>
     /// A file that cannot be read as a JSON object, one that has the key (every default and every installer writes it),
     /// or no file at all is never taken for an earlier one: a fresh install must not trust whatever is on the cable.
     /// A file that cannot be read is left as it is; the list then stays empty until it can be.
     /// </para>
     /// </summary>
-    internal static bool Migrate(ConfigStore cfg, bool fileExistedBefore, IEnumerable<string> knownSerials, Func<string, bool> blocked,
-        ILogger log)
+    internal static bool Migrate(ConfigStore cfg, bool fileExistedBefore, bool ranBefore, IEnumerable<string> knownSerials,
+        Func<string, bool> blocked, ILogger log)
     {
         if (cfg.Get().TrustedUsbSerials is not null) return false;
         JsonObject? settings = null;
@@ -216,7 +218,25 @@ public sealed class UsbTrust(ConfigStore cfg, ILogger<UsbTrust> log)
         if (earlier)
             log.LogInformation("USB: phones are now trusted one by one; kept from before the update: {Serials}",
                 keep.Count == 0 ? "none" : string.Join(", ", keep));
-        return earlier;
+        return earlier && ranBefore;
+    }
+
+    /// <summary>
+    /// Whether an agent has started with this settings file: every start since 0.6.0 writes the Wi-Fi key it made into
+    /// <c>lan.token</c> (<see cref="ConfigStore.PersistGenerated"/>). Read before this start writes anything.
+    /// </summary>
+    internal static bool RanBefore(string configPath)
+    {
+        try
+        {
+            if (!File.Exists(configPath)) return false;
+            var settings = JsonNode.Parse(File.ReadAllText(configPath), null,
+                new JsonDocumentOptions { CommentHandling = JsonCommentHandling.Skip, AllowTrailingCommas = true }) as JsonObject;
+            var lan = settings?.FirstOrDefault(p => p.Key.Equals("lan", StringComparison.OrdinalIgnoreCase)).Value as JsonObject;
+            var token = lan?.FirstOrDefault(p => p.Key.Equals("token", StringComparison.OrdinalIgnoreCase)).Value;
+            return token is JsonValue v && v.TryGetValue<string>(out var text) && !string.IsNullOrWhiteSpace(text);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException) { return false; }
     }
 
     /// <summary>The serial numbers of the phones remembered for Wi-Fi ADB (wifi-adb-phones.json beside the settings).</summary>

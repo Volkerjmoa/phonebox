@@ -137,13 +137,13 @@ public sealed class UsbTrustTests : IDisposable
         var store = Store("{\"deviceSerial\":\"PINNED\",\"ignoredDeviceSerials\":[\"IGNORED\"]}");
         WriteRemembered("WIFI1");
         var known = new[] { "USED1", "USED2", "BLOCKED", "IGNORED", "10.0.0.2:5555" }.Concat(UsbTrust.RememberedSerials(_dir));
-        var earlier = UsbTrust.Migrate(store, fileExistedBefore: true, known, s => s == "BLOCKED", NullLogger.Instance);
+        var earlier = UsbTrust.Migrate(store, fileExistedBefore: true, ranBefore: true, known, s => s == "BLOCKED", NullLogger.Instance);
         Assert.True(earlier);
         Assert.Equal(["USED1", "USED2", "WIFI1", "PINNED"], store.Get().TrustedUsbSerials);
         Assert.Contains("\"trustedUsbSerials\"", File.ReadAllText(ConfigPath));
         // done once: the next start finds the list and changes nothing, even when the list was emptied by hand since
         File.WriteAllText(ConfigPath, "{\"trustedUsbSerials\":[]}");
-        Assert.False(UsbTrust.Migrate(store, true, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.False(UsbTrust.Migrate(store, true, true, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Empty(store.Get().TrustedUsbSerials!);
     }
 
@@ -152,15 +152,15 @@ public sealed class UsbTrustTests : IDisposable
     {
         // the defaults have the key: nothing is taken from before, and no window opens
         var store = Store("{\"trustedUsbSerials\":[]}");
-        Assert.False(UsbTrust.Migrate(store, true, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.False(UsbTrust.Migrate(store, true, true, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Empty(store.Get().TrustedUsbSerials!);
         // a file written in this start, not left by an earlier one
         var fresh = Store("{}");
-        Assert.False(UsbTrust.Migrate(fresh, fileExistedBefore: false, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.False(UsbTrust.Migrate(fresh, fileExistedBefore: false, ranBefore: false, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Empty(fresh.Get().TrustedUsbSerials!);
         // the key there, even as null, was written by a version with the list
         var nulled = Store("{\"trustedUsbSerials\":null}");
-        Assert.False(UsbTrust.Migrate(nulled, true, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.False(UsbTrust.Migrate(nulled, true, true, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Empty(nulled.Get().TrustedUsbSerials!);
     }
 
@@ -169,10 +169,50 @@ public sealed class UsbTrustTests : IDisposable
     {
         const string broken = "{\"pages\": [ this is not JSON";
         var store = Store(broken);
-        Assert.False(UsbTrust.Migrate(store, true, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.False(UsbTrust.Migrate(store, true, true, ["USED1"], _ => false, NullLogger.Instance));
         Assert.Equal(broken, File.ReadAllText(ConfigPath));
+        Assert.False(UsbTrust.RanBefore(ConfigPath));
         Assert.False(UsbTrust.IsTrusted(store.Get(), "USED1"));
     }
+
+    /// <summary>
+    /// A settings file written before the first start (by hand, a script, a dotfiles copy) has no key but no agent ran with
+    /// it: whatever is on the cable then must not be trusted. Only a file an agent wrote its Wi-Fi key into opens the window.
+    /// </summary>
+    [Fact]
+    public void AHandWrittenFileOpensNoWindow()
+    {
+        var store = Store("{\"display\":{\"language\":\"de\"}}");
+        Assert.False(UsbTrust.RanBefore(ConfigPath));
+        Assert.False(UsbTrust.Migrate(store, fileExistedBefore: true, ranBefore: false, [], _ => false, NullLogger.Instance));
+        Assert.Empty(store.Get().TrustedUsbSerials!);
+        Assert.Equal("de", store.Get().Display.Language); // the rest of the file is kept
+    }
+
+    [Fact]
+    public void AnEarlierAgentLeftItsWiFiKey()
+    {
+        Store("{\"lan\":{\"enabled\":false,\"token\":\"abc123\"}}");
+        Assert.True(UsbTrust.RanBefore(ConfigPath));
+        Store("{\"lan\":{\"token\":\"\"}}");
+        Assert.False(UsbTrust.RanBefore(ConfigPath));
+        Assert.False(UsbTrust.RanBefore(Path.Combine(_dir, "missing.json")));
+    }
+
+    /// <summary>The start writes the settings before the list is filled in: that write must not make the file look new.</summary>
+    [Fact]
+    public void TheStartsOwnWriteKeepsAnEarlierFileWithoutTheList()
+    {
+        var store = Store("{\"pages\":[]}");
+        store.PersistGenerated(); // makes and writes the Wi-Fi key, as every start does
+        Assert.True(UsbTrust.RanBefore(ConfigPath));
+        Assert.DoesNotContain("trustedUsbSerials", File.ReadAllText(ConfigPath), StringComparison.OrdinalIgnoreCase);
+        Assert.True(UsbTrust.Migrate(store, true, true, ["USED1"], _ => false, NullLogger.Instance));
+        Assert.Equal(["USED1"], store.Get().TrustedUsbSerials);
+    }
+
+    [Fact]
+    public void ThePendingListIsNotAPhonePath() => Assert.False(Lan.AllowedOverLan(new PathString("/api/info")));
 
     [Fact]
     public void AfterAnUpdateThePhonesOnTheCableNowAreKeptButNotOneThatComesLater()

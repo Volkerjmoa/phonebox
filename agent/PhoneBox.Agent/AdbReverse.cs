@@ -153,7 +153,8 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     /// "Phone to use" naming a remembered phone's serial number, its USB / Wi-Fi choice and its Wi-Fi connection all count.
     /// For whoever acts on a phone outside the round (installing and updating the app), checked again just before acting.
     /// </summary>
-    public bool UsesDevice(string serial) => Uses(serial, _all, cfg.Get(), _hwView, auto?.Phones ?? []);
+    public bool UsesDevice(string serial) => Uses(serial, _all, cfg.Get(), _hwView, auto?.Phones ?? [])
+        && (trust is null || UsbTrust.IsTrusted(cfg.Get(), serial)); // a USB phone nobody trusted here is not installed to either
 
     internal static bool Uses(string serial, string[] all, AgentConfig settings, IReadOnlyDictionary<string, string> hw,
         IReadOnlyList<RememberedPhone> phones)

@@ -1395,6 +1395,7 @@ public sealed class AdbReverseTests : IDisposable
             Assert.Equal(["FAKE1"], adb.Untrusted);
             Assert.False(adb.Connected);
             Assert.False(usb.HasKey("FAKE1"));
+            Assert.False(adb.UsesDevice("FAKE1")); // installing and updating the app skip it too
             await Pass(adb); // still waiting: said once, not every round
             Assert.Equal(["FAKE1"], announced);
 
@@ -1406,6 +1407,7 @@ public sealed class AdbReverseTests : IDisposable
             Assert.Contains(KeyQuery, calls);
             Assert.True(usb.HasKey("FAKE1"));
             Assert.True(adb.Connected);
+            Assert.True(adb.UsesDevice("FAKE1"));
             Assert.Empty(adb.Untrusted);
         }
     }
