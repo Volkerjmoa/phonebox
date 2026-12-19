@@ -2,8 +2,15 @@
 // translation of, those that read the same as in English (names left out), and those whose English text it translates
 // in more than one way, and corrects them: text only, saved with the settings (TranslationOverrides.cs), shown in the
 // panel preview while they are edited, and once saved on the settings page and in the panel the phones and the browser
-// load (/api/config sends the text alone).
+// load (/api/config sends the text alone). A context note (translation-notes.js) explains a text that can be read two
+// ways, and Export saves the ready corrections as { language: { entry: text } }, which tools/merge-translations.js
+// writes into the locale files.
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const vm = require('vm');
+const { spawnSync } = require('child_process');
 
 async function openReport(page) {
   await page.setViewportSize({ width: 1280, height: 900 });
@@ -300,4 +307,192 @@ test('a saved correction reaches the panel the phones and the browser load, as t
   const shown = await page.evaluate(() => ({ nothing: PhoneBoxI18n.t('w.nothingPlaying'), shipped: PhoneBoxI18n.STRINGS.fr['w.nothingPlaying'], pwned: window.__pwned }));
   expect(shown.nothing).toBe(shown.shipped);
   expect(shown.pwned).toBeUndefined();
+});
+
+test('a context note explains a text that can be read two ways, each entry its own, and the search finds it', async ({ page }) => {
+  await openReport(page);
+  const notes = await page.evaluate(() => window.PhoneBoxTranslationNotes);
+  expect(notes['tc:Clock']).not.toBe(notes['tp:Clock']);
+  for (const key of ['tc:Clock', 'tp:Clock']) {
+    await page.locator('#trSearch').fill(key);
+    await expect(row(page, key).locator('.tr-note')).toHaveText('Context: ' + notes[key]);
+    await expect(row(page, key).locator('.tr-note span')).toHaveAttribute('lang', 'en');
+  }
+  await page.locator('#trSearch').fill('clock speed');
+  await expect(row(page, 'tp:Clock')).toBeVisible();
+  await page.locator('#trSearch').fill('s.tr.title');
+  await expect(row(page, 's.tr.title')).toBeVisible();
+  await expect(row(page, 's.tr.title').locator('.tr-note')).toHaveCount(0);
+  // the label follows the page's language, the note stays in English
+  await page.evaluate(() => applyLanguageUi('fr'));
+  await page.locator('#trSearch').fill('tc:Clock');
+  await expect(row(page, 'tc:Clock').locator('.tr-note')).toHaveText('Contexte : ' + notes['tc:Clock']);
+});
+
+test('every context note names a text of the interface, in plain text', async ({ page }) => {
+  await openReport(page);
+  const bad = await page.evaluate(() => Object.entries(window.PhoneBoxTranslationNotes)
+    .filter(([key, note]) => !trKeySet().has(key) || typeof note !== 'string' || !note.trim() || /[<>]/.test(note)).map(([key]) => key));
+  expect(bad).toEqual([]);
+  expect(await page.evaluate(() => Object.keys(window.PhoneBoxTranslationNotes).length)).toBeGreaterThan(0);
+});
+
+test('Export saves the ready corrections of every language by entry, and leaves out those to fix or to review', async ({ page }) => {
+  await openReport(page);
+  const shipped = await page.evaluate(() => ({ save: trShippedOwn('de', 's.save'), tc: trShippedOwn('fr', 'tc:Clock'), tp: trShippedOwn('fr', 'tp:Clock'),
+    title: trShippedOwn('fr', 's.tr.title'), clear: trShippedOwn('fr', 'w.a.clear'), saveEn: trEnglish('s.save') }));
+  await page.evaluate((x) => {
+    cfg.translations = {
+      fr: {
+        'tp:Clock': { text: 'Fréquence d’horloge', source: 'Clock', shipped: x.tp },
+        'tc:Clock': { text: 'Pendule', source: 'Clock', shipped: x.tc },
+        's.tr.title': { text: 'Mes traductions', source: 'Interface texts', shipped: x.title }, // its English changed: to review
+        'w.a.clear': { text: '<b>Vider</b>', source: 'Clear', shipped: x.clear }, // to fix
+        'w.gone.label': { text: 'Disparu', source: 'Gone', shipped: null }, // no longer in the interface
+      },
+      de: { 's.save': { text: 'Sichern', source: x.saveEn, shipped: x.save } },
+    };
+    changed(); trDrawList();
+  }, shipped);
+  await expect(page.locator('#trExport')).toHaveText('Export the corrections (3)');
+  await expect(page.locator('#trExport')).toBeEnabled();
+  const download = page.waitForEvent('download');
+  await page.locator('#trExport').click();
+  const file = await download;
+  expect(file.suggestedFilename()).toBe('phonebox-translations.json');
+  const data = JSON.parse(fs.readFileSync(await file.path(), 'utf8'));
+  // the languages in the interface's order, the entries as the list shows them
+  expect(data).toEqual({ de: { 's.save': 'Sichern' }, fr: { 'tc:Clock': 'Pendule', 'tp:Clock': 'Fréquence d’horloge' } });
+  expect(Object.keys(data)).toEqual(['de', 'fr']);
+  expect(Object.keys(data.fr)).toEqual(['tc:Clock', 'tp:Clock']);
+  // the shape the panel takes too
+  expect(await page.evaluate((data) => { PhoneBoxI18n.setOverrides(data); PhoneBoxI18n.setLang('de'); const s = PhoneBoxI18n.t('s.save'); PhoneBoxI18n.setOverrides({}); PhoneBoxI18n.setLang('en'); return s; }, data)).toBe('Sichern');
+  await page.evaluate(() => { cfg.translations = {}; changed(); trDrawList(); });
+  await expect(page.locator('#trExport')).toBeDisabled();
+});
+
+// The dictionaries of a copy of the repository, loaded as settings.html loads them
+function loadDictionaries(root) {
+  const www = path.join(root, 'android/app/src/main/assets/www');
+  const html = fs.readFileSync(path.join(root, 'agent/PhoneBox.Agent/settings.html'), 'utf8');
+  const sandbox = { localStorage: { getItem: () => null, setItem() {} }, navigator: { languages: ['en'], language: 'en' } };
+  sandbox.window = sandbox;
+  vm.createContext(sandbox);
+  for (const [, name] of html.matchAll(/<script src="\.\.\/panel\/((?:locale-[\w-]+|i18n)\.js)"><\/script>/g))
+    vm.runInContext(fs.readFileSync(path.join(www, name), 'utf8'), sandbox, { filename: name });
+  return sandbox.PhoneBoxI18n;
+}
+
+test('tools/merge-translations.js writes an export where each text is written, adds a missing one, and leaves out what it cannot merge', async () => {
+  test.setTimeout(180_000);
+  const repo = path.resolve(__dirname, '..', '..');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'pb-merge-'));
+  const www = path.join(tmp, 'android/app/src/main/assets/www');
+  fs.mkdirSync(path.join(tmp, 'tools'));
+  fs.mkdirSync(path.join(tmp, 'agent/PhoneBox.Agent'), { recursive: true });
+  fs.mkdirSync(www, { recursive: true });
+  fs.copyFileSync(path.join(repo, 'tools/merge-translations.js'), path.join(tmp, 'tools/merge-translations.js'));
+  for (const name of fs.readdirSync(path.join(repo, 'android/app/src/main/assets/www')).filter((n) => n.endsWith('.js')))
+    fs.copyFileSync(path.join(repo, 'android/app/src/main/assets/www', name), path.join(www, name));
+  // a pack of the copy's own, merged deeply: an entry Turkish and German translate, French not, and a German block
+  // without a catalog
+  fs.writeFileSync(path.join(www, 'locale-zz-merge-test.js'), `window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
+  "tr": {
+    "catalog": {
+      "Merge test widget": "Birleştirme deneme aracı"
+    },
+    "panel": {
+      "Merge test state": "Birleştirme durumu"
+    }
+  },
+  "de": {
+    "panel": {
+      "Merge test state": "Zusammenführungsstand"
+    }
+  }
+}));
+`);
+  const html = fs.readFileSync(path.join(repo, 'agent/PhoneBox.Agent/settings.html'), 'utf8')
+    .replace('<script src="../panel/i18n.js"></script>', '<script src="../panel/locale-zz-merge-test.js"></script>\n<script src="../panel/i18n.js"></script>');
+  fs.writeFileSync(path.join(tmp, 'agent/PhoneBox.Agent/settings.html'), html);
+  const files = () => new Map(fs.readdirSync(www).map((n) => [n, fs.readFileSync(path.join(www, n), 'utf8')]));
+  const before = files();
+  const good = {
+    fr: {
+      's.save': 'Sauvegarder', // in i18n.js
+      'w.numpad.controlOff': 'Activez « Envoyer les touches du pavé numérique à l’ordinateur » dans les options du widget', // in a pack
+      'w.haVoice.tap': 'Touchez pour parler à Home Assistant !', // one of a list of texts in i18n.js
+      'tp:Merge test state': 'État du test de fusion', // missing: the pack gets a French block
+    },
+    de: { 'tc:Merge test widget': 'Zusammenführungs-Widget' }, // missing: the German block gets a catalog
+  };
+  const bad = {
+    fr: { 's.tr.title': '<b>Traductions</b>', 'w.nope': 'Rien', 'tc:Cline': 'Cline CLI' },
+    en: { 's.save': 'Store' },
+    xx: { 's.save': '?' },
+  };
+  const input = path.join(tmp, 'phonebox-translations.json');
+  fs.writeFileSync(input, JSON.stringify({ ...bad, fr: { ...good.fr, ...bad.fr }, de: { ...good.de, 's.save': loadDictionaries(tmp).STRINGS.de['s.save'] } }));
+  const run = (...args) => spawnSync(process.execPath, [path.join(tmp, 'tools/merge-translations.js'), input, ...args], { cwd: tmp, encoding: 'utf8' });
+
+  // --dry-run says what it would do and writes nothing
+  let r = run('--dry-run');
+  expect(r.stderr).toBe('');
+  expect(r.stdout).toContain('fr: 3 changed, 1 added');
+  expect(r.stdout).toContain('nothing written');
+  expect(files()).toEqual(before);
+
+  r = run();
+  expect(r.status).toBe(1); // some were left out
+  expect(r.stdout).toContain('fr: 3 changed, 1 added');
+  expect(r.stdout).toContain('de: 0 changed, 1 added');
+  expect(r.stdout).toContain('1 already shipped');
+  expect(r.stdout).toContain('fr s.tr.title: it holds something that opens markup (<)');
+  expect(r.stdout).toContain('fr w.nope: not an entry of the interface');
+  expect(r.stdout).toMatch(/fr tc:Cline: the same literal also gives \S+ tc:Cline/);
+  expect(r.stdout).toContain('en *: English is the source text');
+  expect(r.stdout).toContain('xx *: not a language of the interface');
+
+  // each text is where it was, the missing ones where the entry is, and nothing else changed
+  const after = files();
+  const changedLines = (name) => {
+    const a = before.get(name).split('\n'), b = after.get(name).split('\n');
+    return b.filter((line, i) => line !== a[i]).length + Math.max(0, a.length - b.length);
+  };
+  expect([...after.keys()].filter((n) => after.get(n) !== before.get(n)).sort()).toEqual(['i18n.js', 'locale-zz-merge-test.js', 'locale-zz-numpad.js']);
+  expect(changedLines('i18n.js')).toBe(2);
+  expect(changedLines('locale-zz-numpad.js')).toBe(1);
+  expect(after.get('locale-zz-merge-test.js')).toContain(`  "de": {
+    "panel": {
+      "Merge test state": "Zusammenführungsstand"
+    },
+    "catalog": {
+      "Merge test widget": "Zusammenführungs-Widget"
+    }
+  },
+  "fr": {
+    "panel": {
+      "Merge test state": "État du test de fusion"
+    }
+  }
+}));`);
+  const I = loadDictionaries(tmp);
+  expect(I.STRINGS.fr['s.save']).toBe(good.fr['s.save']);
+  expect(I.STRINGS.fr['w.numpad.controlOff']).toBe(good.fr['w.numpad.controlOff']);
+  expect(I.STRINGS.fr['w.haVoice.tap']).toBe(good.fr['w.haVoice.tap']);
+  expect(I.PANEL.fr['Merge test state']).toBe(good.fr['tp:Merge test state']);
+  expect(I.CATALOG.de['Merge test widget']).toBe(good.de['tc:Merge test widget']);
+  // the packs are still the JSON check-release.py reads
+  for (const name of after.keys()) if (name.startsWith('locale-')) {
+    const text = after.get(name), start = text.indexOf('{', text.indexOf('{', text.indexOf('Object.assign')) + 1);
+    expect(() => JSON.parse(text.slice(start, text.lastIndexOf('}') + 1)), name).not.toThrow();
+  }
+
+  // run again with the ones it merged: nothing left to do
+  fs.writeFileSync(input, JSON.stringify(good));
+  r = run();
+  expect(r.status).toBe(0);
+  expect(r.stdout).toContain('5 already shipped');
+  expect(r.stdout).toContain('No file to change.');
+  fs.rmSync(tmp, { recursive: true, force: true });
 });
