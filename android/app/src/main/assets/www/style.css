@@ -483,7 +483,10 @@ body.night #navCard, body.night #navChip { display: none; }
   --fc: var(--ok);
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 25; display: flex; align-items: center;
   justify-content: center; padding: 4vh 4vw; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent;
-  background: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--fc) 18%, transparent), transparent 65%), var(--bg);
+  /* The colour has its own line: before color-mix() (Chrome 111) the gradient's line gives no image, and the card stays
+     opaque without the tint. */
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--fc) 18%, transparent), transparent 65%);
   opacity: 0; transition: opacity .3s ease;
 }
 .fcard[hidden] { display: none; }
@@ -495,7 +498,9 @@ body.night #navCard, body.night #navChip { display: none; }
 .fc-box {
   position: relative; display: flex; align-items: center; gap: 4.5vmin; width: min(92vw, 1100px); max-height: 100%;
   box-sizing: border-box; padding: 6vmin 6vmin 7vmin; border-radius: 6vmin; overflow: hidden;
-  background: linear-gradient(160deg, color-mix(in srgb, var(--fc) 16%, transparent), transparent 55%), var(--card-hi), var(--bg);
+  background-color: var(--bg);
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--fc) 16%, transparent), transparent 55%),
+    linear-gradient(var(--card-hi), var(--card-hi));
   border: 1px solid color-mix(in srgb, var(--fc) 35%, transparent);
   transform: translateY(18vh) scale(.92); opacity: 0;
   transition: transform .5s cubic-bezier(.2, .9, .25, 1.1), opacity .3s ease;
@@ -531,6 +536,11 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
 }
 @media (prefers-reduced-motion: reduce) {
   .fc-box, .fcard.closing .fc-box { transform: none; transition: opacity .2s linear; }
+}
+/* Before color-mix() (Chrome 111), a value with var() and color-mix() falls back to the property's initial value, not
+   to an earlier line: the card would lose its lighter layer and its frame. Give it both without the tint. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .fc-box { background-image: linear-gradient(var(--card-hi), var(--card-hi)); border: 1px solid var(--line); }
 }
 .tchg { display: grid; gap: 1px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); text-align: start; }
 .tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text); }

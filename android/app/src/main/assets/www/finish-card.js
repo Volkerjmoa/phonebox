@@ -20,7 +20,8 @@ function build() {
     + '<div class="fc-bar"><i></i></div></div>';
   card.onclick = (e) => { e.stopPropagation(); closeFinishCard(); };
   card.onkeydown = (e) => {
-    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); closeFinishCard(); }
+    // the panel's own Escape would open the overview or close what the card covers
+    if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFinishCard(); }
   };
   document.body.append(card);
   return card;

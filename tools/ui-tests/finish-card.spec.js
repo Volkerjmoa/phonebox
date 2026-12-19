@@ -95,6 +95,40 @@ test('a timed card closes on a tap too, and the next message starts a new count'
   await expect(card(page).locator('.fc-more')).toBeEmpty();
 });
 
+test('Escape closes the card and does not reach the panel behind it', async ({ page }) => {
+  await load(page, { finishStyle: 'card', finishToastSec: 30 });
+  await run(page, ['busy', 'idle']);
+  await card(page).focus();
+  await page.keyboard.press('Escape');
+  expect(await cardUp(page)).toBe(false);
+  await expect(page.locator('#overview'), 'EXPECTED: the panel\'s Escape did not open the overview').toBeHidden();
+});
+
+test('the card is opaque, also in a WebView that does not know color-mix() (before Chromium 111)', async ({ page }) => {
+  const backgrounds = () => page.evaluate(() => ['#finishCard', '#finishCard .fc-box'].map((s) => {
+    const c = getComputedStyle(document.querySelector(s));
+    return { color: c.backgroundColor, image: c.backgroundImage, frame: c.borderTopStyle };
+  }));
+  await load(page, { finishStyle: 'card', finishToastSec: 30 });
+  await run(page, ['busy', 'idle']);
+  for (const b of await backgrounds()) {
+    expect(b.color).not.toBe('rgba(0, 0, 0, 0)');
+    expect(b.image).toContain('gradient');
+  }
+  // the same stylesheet with every color-mix() unknown, as an older WebView reads it
+  await page.evaluate(async () => {
+    const link = document.querySelector('link[rel="stylesheet"][href="style.css"]');
+    const style = document.createElement('style');
+    style.textContent = (await (await fetch(link.href)).text()).replaceAll('color-mix(', 'unknown-mix(');
+    link.replaceWith(style);
+  });
+  const [overlay, box] = await backgrounds();
+  expect(overlay.color, 'EXPECTED: the panel does not show through').not.toBe('rgba(0, 0, 0, 0)');
+  expect(box.color).not.toBe('rgba(0, 0, 0, 0)');
+  expect(box.image, 'EXPECTED: the card keeps its own lighter layer').toContain('linear-gradient');
+  expect(box.frame, 'EXPECTED: the card keeps a frame').toBe('solid');
+});
+
 test('needs input shows on the card in amber with the toast\'s own timing, even with the finished message off', async ({ page }) => {
   await page.clock.install();
   await load(page, { finishStyle: 'card', finishToast: false, finishToastSec: 0 });
