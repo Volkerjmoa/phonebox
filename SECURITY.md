@@ -9,10 +9,12 @@ Do not include access tokens, pairing keys, calendar URLs or personal session tr
 PhoneBox is published only on this repository's [releases page](https://github.com/ersinkoc/phonebox/releases), and
 the setup scripts in this repository download from there. It has no other website, mirror or app-store listing. Each
 release has a `SHA256SUMS` file and a build provenance attestation (`gh attestation verify <file> --repo ersinkoc/phonebox`).
-The official agent never asks to run as administrator.
+On Windows neither setup nor the agent asks for administrator rights (setup refuses to run elevated); on Linux,
+setup asks for `sudo` only to install missing packages, and asks first.
 
-A site that is not ours (`phoneboxpc.com`, registered in December 2026) has served a modified "PhoneBox" download. Its
-`PhoneBox Agent.exe` asks for administrator rights and installs a cryptocurrency miner: a hidden
+A site that is not ours (`phoneboxpc.com`, registered in December 2026) has served a modified "PhoneBox" download.
+According to a report we received, its `PhoneBox Agent.exe` asks for administrator rights and installs a cryptocurrency
+miner, leaving a hidden
 `C:\Windows\SystemHealth` folder, the scheduled tasks `SysCheck2` and `SysCheckX`, and Microsoft Defender exclusions for
 `C:\Windows` and `xmrig.exe`. If you ran a PhoneBox download from anywhere other than the releases page, treat the computer
 as compromised: remove those tasks, the folder and the Defender exclusions, run a full antivirus scan, and change
