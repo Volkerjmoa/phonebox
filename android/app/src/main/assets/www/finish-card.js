@@ -20,6 +20,7 @@ function build() {
     + '<div class="fc-bar"><i></i></div></div>';
   card.onclick = (e) => { e.stopPropagation(); closeFinishCard(); };
   card.onkeydown = (e) => {
+    if (covered()) return; // the keys belong to what is drawn over the card, even while the card keeps the focus
     // the panel's own Escape would open the overview or close what the card covers
     if (e.key === 'Enter' || e.key === ' ' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeFinishCard(); }
   };
@@ -28,6 +29,16 @@ function build() {
 }
 
 const isOpen = () => !!card && !card.hidden && !card.classList.contains('closing');
+// what is drawn over the card: a permission prompt, the night screen, the note editor
+function covered() {
+  const approval = document.getElementById('approval');
+  return (!!approval && !approval.hidden) || document.body.classList.contains('night') || !!document.querySelector('.note-edit');
+}
+
+/** Escape or Back: closes the card when it is up and nothing is drawn over it. True when it closed. */
+export function closeTopFinishCard() {
+  return isOpen() && !covered() && closeFinishCard();
+}
 
 /** Closes the card, if it is up: it sinks and fades, then leaves the page reachable again. True when it was up. */
 export function closeFinishCard() {

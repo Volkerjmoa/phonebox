@@ -10,7 +10,7 @@ import { cardEditActive, cardEditCheck, cardEditRebuilt, exitCardEdit, startCard
 import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
-import { showFinishCard, closeFinishCard } from './finish-card.js';
+import { showFinishCard, closeTopFinishCard } from './finish-card.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -4782,9 +4782,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const noteEdit = document.querySelector('.note-edit');
     if (noteEdit) { e.preventDefault(); (noteEdit.close || noteEdit.remove).call(noteEdit); return; } // its own close: the editor's listeners go too
-    // the finished card covers what is below it, also when it does not have the focus; a permission prompt is above it.
-    // The CPU and session details listen on the document too (added later): this Escape is not theirs.
-    if ($('approval').hidden && closeFinishCard()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
+    // the finished card covers what is below it, also when it does not have the focus (a permission prompt, the night
+    // screen and the note editor are over it). The CPU and session details listen on the document too, added later:
+    // this Escape is not theirs.
+    if (closeTopFinishCard()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (closeSessionDetails()) { e.preventDefault(); return; }
     if (closeCameraView()) { e.preventDefault(); return; }
     if (sheet) { e.preventDefault(); closeSheet(); return; }
@@ -4832,6 +4833,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeTopFinishCard()) return; // the finished card first, unless the night screen or the note editor is over it
   if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
   const noteEdit = document.querySelector('.note-edit');

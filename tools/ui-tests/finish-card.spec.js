@@ -187,6 +187,27 @@ test('the card sits under the night screen, as the toast does', async ({ page })
   expect(await cardUp(page)).toBe(true);
   const top = await page.evaluate(() => document.elementFromPoint(innerWidth / 2, innerHeight / 2)?.closest('#night, #wake, #finishCard')?.id);
   expect(top).not.toBe('finishCard');
+  // Escape and Back belong to the night screen, not to the card under it
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.onAndroidBack());
+  expect(await cardUp(page)).toBe(true);
+});
+
+test('Android Back closes the card first; a permission prompt over the card keeps its keys', async ({ page }) => {
+  await load(page, { finishStyle: 'card', finishToastSec: 30 });
+  await run(page, ['busy', 'idle']);
+  await page.evaluate(() => window.onAndroidBack());
+  expect(await cardUp(page)).toBe(false);
+  await expect(page.locator('#overview'), 'EXPECTED: Back only closed the card').toBeHidden();
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(page.locator('#overview')).toBeVisible();
+  // a prompt appears while the card has the focus: Escape, Enter and Space do not close the card behind it
+  await page.evaluate(() => window.onAndroidBack());
+  await run(page, ['busy', 'idle']);
+  await card(page).focus();
+  await page.evaluate(() => { document.getElementById('approval').hidden = false; });
+  for (const key of ['Escape', 'Enter', ' ']) await card(page).press(key);
+  expect(await cardUp(page)).toBe(true);
 });
 
 test('with Reduce motion the card fades in without rising', async ({ page }) => {
