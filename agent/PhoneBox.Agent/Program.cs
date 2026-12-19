@@ -1535,7 +1535,8 @@ app.MapGet("/api/stream", async (HttpContext ctx, PushStore push, SessionMonitor
     var streamBrowser = BrowserPanel.Request.From(ctx.Request);
     bool StillAuthorized() => streamPort == Port || gate.PhoneAllowed(streamPort, streamHttps, streamMethod, streamPath, streamOrigin, streamAuth, streamDeviceId)
         || gate.BrowserAllowed(streamPort, streamHttps, streamBrowser);
-    var isPhone = ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
+    // the phone app on a phone port with its key: the app's header alone could come from anything on this computer
+    var isPhone = RequestGate.FromPhone(ctx) && ctx.Request.Headers.ContainsKey("X-PhoneBox-App");
     var device = ctx.Request.Headers["X-PhoneBox-Device"].ToString();
     var isIos = RequestGate.IsIosApp(ctx.Request.Headers);
     var via = ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == Port ? "local" : "Wi-Fi";

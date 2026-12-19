@@ -106,9 +106,21 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
         return true;
     }
 
+    /// <summary>The <see cref="HttpContext.Items"/> key set on a request the phone made with its key (see <see cref="FromPhone"/>).</summary>
+    private const string PhoneItem = "PhoneBox.FromPhone";
+
+    /// <summary>
+    /// True for a request that came in on a phone port with the phone's key: the USB tunnel with an allowed key, or the
+    /// Wi-Fi port with the phone's (not a browser's, a webhook's or another machine's hook). Only such a request may say
+    /// the phone is there or which app version it runs: any process on this computer can reach the local port and send
+    /// the app's headers, and a phone that looks connected gets the AI permission prompts.
+    /// </summary>
+    public static bool FromPhone(HttpContext ctx) => ctx.Items.TryGetValue(PhoneItem, out var v) && v is true;
+
     public async Task InvokeAsync(HttpContext ctx, Func<Task> next)
     {
         var origin = ctx.Request.Headers.Origin.ToString();
+        var fromPhone = false;
         if (ctx.Connection.LocalPort == usb.Port && ctx.Request.IsHttps)
         {
             // the phone over USB: only with its app's key, and only the paths the phone uses
@@ -118,6 +130,7 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
                 ctx.Response.StatusCode = access == UsbLink.Access.Unauthorized ? StatusCodes.Status401Unauthorized : StatusCodes.Status403Forbidden;
                 return;
             }
+            fromPhone = true;
         }
         else if (lanPort is { } wifi && ctx.Connection.LocalPort == wifi && ctx.Request.IsHttps)
         {
@@ -171,6 +184,7 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
                 await next();
                 return;
             }
+            fromPhone = access == Lan.LanAccess.Phone;
         }
         else
         {
@@ -217,20 +231,24 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
             else if (ctx.Connection.LocalPort == usb.Port)
                 usb.RememberDevice(ctx.Request.Headers.Authorization, deviceId!);
         }
+        if (fromPhone) ctx.Items[PhoneItem] = true;
         // any request from the app shows the phone is there, not only a state poll: an app on the live stream polls
-        // nothing, and a stream that is not yet (or no longer) open must not hide the phone from a permission prompt (#497)
-        if (ctx.Request.Headers.ContainsKey("X-PhoneBox-App"))
+        // nothing, and a stream that is not yet (or no longer) open must not hide the phone from a permission prompt (#497).
+        // Only from a phone port with the phone's key: the local port takes the app's headers from anyone on this computer.
+        if (fromPhone && ctx.Request.Headers.ContainsKey("X-PhoneBox-App"))
             Interlocked.Exchange(ref ApprovalStore.PhoneLastSeen, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (deviceId is not null)
         {
+            // a browser panel on this computer (/panel/?device=monitor) still shows up under its device, but without an
+            // app version: only the phone itself reports one
             var problem = PhoneRegistry.Touch(deviceId, ctx.Request.Headers["X-PhoneBox-Model"].ToString(),
                 ctx.Connection.LocalPort == usb.Port ? "USB" : ctx.Connection.LocalPort == localPort ? "local" : "Wi-Fi", ctx.Request.Headers["X-PhoneBox-WebView"].ToString(),
-                ctx.Request.Headers["X-PhoneBox-WebView-Engine"].ToString(), ctx.Request.Headers["X-PhoneBox-App"].ToString());
+                ctx.Request.Headers["X-PhoneBox-WebView-Engine"].ToString(), fromPhone ? ctx.Request.Headers["X-PhoneBox-App"].ToString() : null);
             if (problem is not null) log.LogWarning("WebView: {Problem}", problem);
         }
         // Only Android app versions are compared against the APK release in UpdateService.Status(): the iOS app has its
         // own version (e.g. 0.1.0), and storing it here would show false update prompts and reinstall the Android APK (#604).
-        if (!IsIosApp(ctx.Request.Headers) && ctx.Request.Headers.TryGetValue("X-PhoneBox-App", out var appVersion) && appVersion.ToString().Length is > 0 and < 32)
+        if (fromPhone && !IsIosApp(ctx.Request.Headers) && ctx.Request.Headers.TryGetValue("X-PhoneBox-App", out var appVersion) && appVersion.ToString().Length is > 0 and < 32)
             UpdateService.AppVersion = appVersion.ToString();
         ctx.Response.Headers.CacheControl = "no-store";
         // only the panel may be framed, and only by the settings page itself (the live preview)
