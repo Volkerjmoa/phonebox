@@ -53,9 +53,10 @@ internal sealed record KeyedQuotaSpec
 /// <summary>
 /// The scaffold every key-read provider shares, one instance per account: when to ask next (with a guard for a clock set
 /// back), the back-off after failures (1 to 15 minutes), offline retries, 429/503 with <c>Retry-After</c>, the refusal
-/// window for a key that was not accepted (30 minutes, by the key's fingerprint), the reply this version does not
-/// recognize (15 minutes) and the last good reading kept beside an error. The key is sent only to the spec's address and
-/// is never written into the reading or the log.
+/// window for a key that was not accepted (30 minutes, by the key's fingerprint and address), the reply this version
+/// does not recognize (15 minutes), the last good reading kept beside an error, and the parked reading kept while the
+/// provider is hidden (put back only under the same key and address). The key is sent only to the spec's address and is
+/// never written into the reading or the log.
 /// </summary>
 internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> http, Func<string?> keySource, Func<bool> enabled, ILogger log)
 {
@@ -71,10 +72,18 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
     private long _nextAt;
     private int _failures;
     private int _offline;
-    private string? _refused;
-    private long _refusedAt;
+    private readonly Dictionary<string, long> _refused = new();
+    /// <summary>
+    /// The card while no page shows this provider, with the fingerprint of the key and address it was read with: put back
+    /// when one does again before the next check is due, but only if the key and address are still the same.
+    /// </summary>
+    private (QuotaProvider Card, string? Print)? _parked;
+    /// <summary>The fingerprint of the key and address of the last pass that read the key (null when there was no key).</summary>
+    private string? _shownPrint;
 
-    /// <summary>The reading (or the card with only an error) as of the last pass; null before the first and while the provider is not shown.</summary>
+    internal int RefusalCount => _refused.Count;
+
+    /// <summary>The reading (or the card with only an error) as of the last pass, or the parked one when shown again with the same key; null before the first and while the provider is not shown.</summary>
     public QuotaProvider? Current { get => _current; set => _current = value; }
     private volatile QuotaProvider? _current;
 
@@ -85,24 +94,35 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
         // Only while an enabled page shows this provider's quotas: otherwise the key is not read and nothing is sent.
         if (!enabled())
         {
+            if (_current is { } shown) _parked = (shown, _shownPrint);
             _current = null;
             return;
         }
         // A clock set back would otherwise hold the next check for as long as it moved.
         if (_nextAt - nowMs > MaxWaitMs) _nextAt = nowMs + MaxWaitMs;
+        // Shown again: the parked card comes back first, so a check that fails now keeps its limits beside the error. A card
+        // read with a key (or at an address) changed while hidden is dropped instead: the next check fills the card.
+        if (_parked is { } parked)
+        {
+            _parked = null;
+            var keyAgain = keySource();
+            if (_current is null && (keyAgain is null ? null : Print(keyAgain, spec.Url())) == parked.Print) _current = parked.Card;
+        }
         if (nowMs < _nextAt) return;
 
         var key = keySource();
         if (key is null)
         {
+            _shownPrint = null;
             _current = Keep(spec.NoKeyMessage);
             _nextAt = nowMs + KeyRecheckMs;
             return;
         }
 
+        PruneRefusals(nowMs);
         var url = spec.Url();
-        var print = QuotaMonitor.Fingerprint(key + "|" + url);
-        if (print == _refused && nowMs - _refusedAt is >= 0 and < RefusedRetryMs)
+        var print = _shownPrint = Print(key, url);
+        if (_refused.TryGetValue(print, out var refusedAt) && nowMs - refusedAt is >= 0 and < RefusedRetryMs)
         {
             _current = Keep(spec.RefusedMessage);
             _nextAt = nowMs + KeyRecheckMs;
@@ -116,12 +136,12 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
         switch (result)
         {
             case Result.Ok:
+                _refused.Remove(print);
                 _failures = _offline = 0;
                 next = nowMs + spec.HealthyMs;
                 break;
             case Result.Refused:
-                _refused = print;
-                _refusedAt = nowMs;
+                _refused[print] = nowMs;
                 next = nowMs + KeyRecheckMs;
                 break;
             case Result.Offline when _offline <= OfflineRetries:
@@ -189,6 +209,23 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
             _current = Keep("Could not fetch quota: " + ex.Message);
             return (Result.Failed, null);
         }
+    }
+
+    /// <summary>The fingerprint of a key and the address it is sent to (never the key itself).</summary>
+    private static string Print(string key, string url) => QuotaMonitor.Fingerprint(key + "|" + url);
+
+    private void PruneRefusals(long nowMs)
+    {
+        if (_refused.Count == 0) return;
+        List<string>? expired = null;
+        foreach (var (print, refusedAt) in _refused)
+        {
+            if (nowMs - refusedAt >= RefusedRetryMs || refusedAt - nowMs > RefusedRetryMs)
+                (expired ??= []).Add(print);
+        }
+        if (expired is null) return;
+        foreach (var print in expired)
+            _refused.Remove(print);
     }
 
     private static long BackoffMs(int failures) =>

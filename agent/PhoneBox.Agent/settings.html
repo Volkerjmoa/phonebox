@@ -759,6 +759,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .tr-incon { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12.5px; }
 .tr-incon q { font-weight: 600; }
 .tr-more { display: flex; justify-content: center; padding: 10px; border-top: 1px solid var(--line); }
+.tr-note { margin-top: 6px; padding: 5px 9px; border-inline-start: 3px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel)); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tr-note b { color: var(--text); font-weight: 600; }
+.tr-export { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tr-export .hint { flex: 1 1 260px; margin: 0; }
 @media (max-width: 760px) { .tr-head { display: none; } .tr-row { grid-template-columns: minmax(0, 1fr); } }
 /* a USB phone that waits for Trust (UsbTrust): on every section until it is trusted, ignored or unplugged */
 .usb-banner:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
@@ -1442,6 +1447,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span data-i18n="s.battery.leadMid">levels by switching the phone's power on and off. Phones cannot stop charging by themselves without root, so the power is switched</span>
           <span data-i18n-html="s.battery.leadTail">where it comes from: a <b>smart plug in Home Assistant</b> (the phone on its own charger), or two <b>shortcuts</b>, for example
           <code>uhubctl</code> for a USB hub with switchable ports. Without USB power the panel keeps running over Wi-Fi.</span></p>
+        <p id="chargeAndroid" role="status" hidden style="margin:0 0 12px;font-size:13px"></p>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="charge.enabled"><span></span></label> <span data-i18n="s.battery.keepBetween">Keep the battery between</span>
           <input type="number" min="5" max="95" data-bind="charge.min" data-type="int" style="width:70px"> % <span id="chargeRangeAnd">and</span>
           <input type="number" min="10" max="100" data-bind="charge.max" data-type="int" style="width:70px"> %</div>
@@ -1850,8 +1856,8 @@ codex</pre>
         <div id="pluginList" aria-busy="true"><p class="hint" data-i18n="s.plugins.loading">Loading the plugins…</p></div>
         <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">A plugin you don't trust could send what it reads, its settings, and what you type into it, to someone else. Install plugins only from people you trust.</p>
       </div>
-      <!-- a read-only report of the interface texts in each language, drawn by renderTranslations -->
-      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent correct correction override">
+      <!-- the interface texts of each language, their corrections, notes and export, drawn by renderTranslations -->
+      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent correct correction override note context export json pull request">
         <h3 data-i18n="s.tr.title">Translations</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page, in the panel preview and on the phones.</p>
         <div id="trApp"></div>
@@ -2056,6 +2062,7 @@ codex</pre>
 <script src="../panel/locale-zz-new-year.js"></script>
 <script src="../panel/locale-zz-battery-setup.js"></script>
 <script src="../panel/i18n.js"></script>
+<script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
 <script src="../panel/icons.js"></script>
@@ -7050,7 +7057,14 @@ function chargeNeedsSetup() {
 function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
 // the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
 let chargeStatus = null;
-function renderChargeSetup() { $('chargeSetup').hidden = !chargeNeedsSetup(); drawChargeState(); }
+/** Android limits charging on the phone itself, as the agent last read it over adb (a Pixel's 80 % limit). */
+let androidChargeLimit = false;
+function renderChargeSetup() {
+  $('chargeSetup').hidden = !chargeNeedsSetup();
+  $('chargeAndroid').hidden = !androidChargeLimit;
+  $('chargeAndroid').textContent = t(cfg?.charge?.enabled ? 's.battery.androidToo' : 's.battery.androidOnly');
+  drawChargeState();
+}
 function renderCharge() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   const sc = cfg.charge.method === 'shortcuts';
@@ -7302,10 +7316,14 @@ async function chargeTest(action) {
   toast(r.ok ? tc(action === 'on' ? 'Power on' : 'Power off') : j.error || tc('Could not switch'), !r.ok);
   pollCharge();
 }
-async function pollCharge() {
-  if (!$('general').classList.contains('on')) return;
+// menuOnly: from any section, only for what the settings menu and the card say about Android's limit (see load)
+async function pollCharge(menuOnly = false) {
+  if (!menuOnly && !$('general').classList.contains('on')) return;
   try {
-    chargeStatus = await (await fetch('/api/charge')).json();
+    const s = await (await fetch('/api/charge')).json();
+    if (androidChargeLimit !== !!s.androidLimit) { androidChargeLimit = !androidChargeLimit; renderChargeSetup(); refreshIndexStatus(); }
+    if (menuOnly) return; // the battery line keeps the card's own poll
+    chargeStatus = s;
     drawChargeState();
   } catch (_) {}
 }
@@ -8956,7 +8974,7 @@ async function load({ keepView = false, submitted } = {}) {
     [selPage, selWidget] = selection;
     renderSettings();
   }
-  changed(); loadInfo(); loadPhones(); refreshSoundRevs();
+  changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   buildIndex({ keepView }); route({ keepView });
 }
@@ -9026,6 +9044,8 @@ async function doSave() {
 // listed by their key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
 // "tp:<English>". A correction is saved in cfg.translations, text only (TranslationOverrides.cs), with the English text
 // and the shipped translation it was made against, so an update that changes either is listed under Needs review.
+// translation-notes.js gives some strings a context note; Export writes the ready corrections of every language as
+// { language: { entry: text } }, which tools/merge-translations.js writes into the locale files for a pull request.
 const TR_PAGE = 40;
 const TR_MAX = 1000; // corrections in all languages together (TranslationOverrides.MaxCount)
 // picked: the user chose the report's language; until then it follows the page's. open: the strings whose field the
@@ -9064,6 +9084,12 @@ function trShippedOwn(lang, key) {
   return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : undefined;
 }
 const trShipped = (lang, key) => trShippedOwn(lang, key) ?? trEnglish(key);
+// the context note of a string, in English (translation-notes.js, keyed by entry like the corrections): what a text that
+// can be read two ways means where it is shown
+const trNote = (key) => {
+  const notes = window.PhoneBoxTranslationNotes;
+  return notes && Object.prototype.hasOwnProperty.call(notes, key) ? notes[key] : '';
+};
 // Names, units and codes (Claude Code, Jellyfin, USB) have nothing to translate: they are the strings that most languages
 // written in the Latin alphabet ship as they are in English. Read from the shipped translations, so there is no list of
 // names to keep up to date; the other alphabets often write a name their own way and are not asked.
@@ -9194,6 +9220,33 @@ function trUndo(key) {
   changed();
 }
 
+// A correction that can go into a pull request as it is: text only, of a string this version still has, made against the
+// English text and the translation this version ships, and not shipped already. Those to fix or to review stay out.
+function trReady(lang, key, o) {
+  if (!trKeySet().has(key) || typeof o?.text !== 'string' || trI18n().overrideProblem(trEnglish(key), o.text)) return false;
+  const shippedOwn = trShippedOwn(lang, key);
+  const keyed = key.startsWith('tc:') || key.startsWith('tp:');
+  return o.text !== shippedOwn && (keyed || o.source === trEnglish(key)) && (o.shipped ?? null) === (shippedOwn ?? null);
+}
+// Export: { language: { entry: text } } of the ready corrections, entries keyed as they are saved and in the list's order.
+// tools/merge-translations.js writes it into the locale files, for a pull request.
+function trExport() {
+  const out = {};
+  for (const { code } of trI18n().LANGUAGES) {
+    const map = code === 'en' ? null : cfg?.translations?.[code];
+    if (!map) continue;
+    const ready = trKeys().filter((k) => Object.prototype.hasOwnProperty.call(map, k) && trReady(code, k, map[k]));
+    if (ready.length) out[code] = Object.fromEntries(ready.map((k) => [k, map[k].text]));
+  }
+  return out;
+}
+function trReadyCount() {
+  let n = 0;
+  for (const [lang, map] of Object.entries(cfg?.translations || {}))
+    if (lang !== 'en') for (const [key, o] of Object.entries(map || {})) if (trReady(lang, key, o)) n++;
+  return n;
+}
+
 /** The agent refuses a broken correction, and more than TR_MAX: Save says so and lists them instead. */
 function translationsBlockSave() {
   const I18n = trI18n();
@@ -9231,7 +9284,10 @@ function trBuild() {
     chips: h('div', { class: 'pal-chips', role: 'group', 'aria-label': t('s.tr.f.label') }),
     list: h('div', { class: 'tr-list' }),
     count: h('p', { class: 'pal-count', style: { margin: '8px 0 0' } }),
+    exportLabel: h('span'),
   };
+  trUi.exportBtn = h('button', { class: 'btn', type: 'button', id: 'trExport', onclick: () => download('phonebox-translations', trExport()) },
+    icon('download', 'm'), trUi.exportLabel);
   $('trApp').replaceChildren(
     h('div', { class: 'tr-bar' },
       h('div', { class: 'field' }, h('label', { for: 'trLang' }, t('s.tr.language')), langSel),
@@ -9240,7 +9296,8 @@ function trBuild() {
     h('p', { class: 'hint tr-legend' }, h('span', { class: 'tr-src' }, h('mark', {}, '{n}')), ' ', t('s.tr.placeholder'), ' · ',
       h('span', { class: 'tr-src' }, h('mark', { class: 'tag' }, '<b>')), ' ', t('s.tr.tag')),
     h('div', { style: { marginTop: '14px' } }, trUi.meterText, trUi.meter),
-    trUi.chips, trUi.list, trUi.count);
+    trUi.chips, trUi.list, trUi.count,
+    h('div', { class: 'tr-export' }, trUi.exportBtn, h('p', { class: 'hint' }, t('s.tr.exportHint'))));
 }
 
 function renderTranslations() {
@@ -9278,7 +9335,7 @@ function trRows(all) {
     if (tr.filter === 'same' && !r.same) return false;
     if (tr.filter === 'inconsistent' && !r.inconsistent) return false;
     if (tr.area && r.area.id !== tr.area) return false;
-    return !q || (r.key + '\n' + r.en + '\n' + r.text).toLowerCase().includes(q);
+    return !q || (r.key + '\n' + r.en + '\n' + r.text + '\n' + trNote(r.key)).toLowerCase().includes(q);
   });
 }
 
@@ -9299,6 +9356,9 @@ function trDrawStats(all) {
     h('span', {}, t('s.tr.stats', { n: total.toLocaleString(), s: n.missing.toLocaleString() })),
     h('span', {}, t('s.tr.coverage', { p: pct })));
   trUi.meter.replaceChildren(h('i', { style: { width: ((total - n.missing) / total * 100) + '%' } }));
+  const ready = trReadyCount();
+  trUi.exportLabel.textContent = t('s.tr.export', { n: ready.toLocaleString() });
+  trUi.exportBtn.disabled = !ready;
   const chip = (id, label) => h('button', { type: 'button', class: 'pal-chip', 'data-filter': id, 'aria-pressed': String(tr.filter === id),
     onclick: () => { tr.filter = id; tr.shown = TR_PAGE; trDrawList(); } }, label, h('span', { class: 'pal-chip-n' }, n[id].toLocaleString()));
   trUi.chips.replaceChildren(chip('all', t('s.tr.f.all')), chip('override', t('s.tr.f.override')), chip('review', t('s.tr.f.review')),
@@ -9327,7 +9387,7 @@ const trMarked = (s, q) => String(s).split(TR_TOKEN).flatMap((p, i) => (i % 2
 function trRow(r) {
   const shownKey = r.key.startsWith('tc:') || r.key.startsWith('tp:') ? r.key.slice(0, 2) : r.key;
   const lang = tr.lang === 'zh' ? 'zh-Hans' : tr.lang;
-  const meta = h('div', { class: 'tr-meta' }), below = h('div'), was = h('div');
+  const meta = h('div', { class: 'tr-meta' }), below = h('div'), was = h('div'), note = trNote(r.key);
   // a text that holds a tag is shown, not corrected: the field is for text only. The others show their field once
   // opened, or when they have a correction
   const ta = r.html || r.gone || !(r.o || tr.open.has(r.key)) ? null : h('textarea', { rows: 1, 'aria-label': r.key, spellcheck: 'true', lang, dir: 'auto' });
@@ -9335,7 +9395,8 @@ function trRow(r) {
     h('div', {},
       h('div', { class: 'tr-key' }, trHits(shownKey, tr.q), r.plural ? h('span', { class: 'tr-pl' }, r.plural === 'One' ? t('s.tr.pluralOne') : t('s.tr.pluralMany')) : null),
       h('div', { class: 'tr-en tr-src', lang: 'en', dir: 'ltr' }, trMarked(r.en, tr.q)),
-      h('div', { class: 'tr-where' }, h('span', {}, r.area.label)), was),
+      h('div', { class: 'tr-where' }, h('span', {}, r.area.label)),
+      note ? h('div', { class: 'tr-note' }, h('b', {}, t('s.tr.noteLabel')), ' ', h('span', { lang: 'en', dir: 'ltr' }, trHits(note, tr.q))) : null, was),
     h('div', {}, meta,
       ta || h('div', { class: 'tr-text tr-src', lang: r.missing ? 'en' : lang, dir: 'auto' }, trMarked(r.text, tr.q)), below));
   // each button draws the list again, with the field of its string in focus
@@ -10615,6 +10676,8 @@ function statusText(card) {
   const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
   if (!paths.length || !cfg) return '';
   if (needsSetup(card)) return t('s.idx.setup');
+  // Off would say nothing looks after the battery
+  if (card.dataset.status === 'charge.enabled' && androidChargeLimit && !cfg.charge?.enabled) return t('s.idx.android');
   const values = paths.map((p) => getPath(cfg, p));
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
