@@ -7,10 +7,17 @@ the view:
   use and temperature, memory use (with the ZFS cache) and network traffic.
 - **Pools**: each pool's health, the space used out of its usable space, its layout and disk count, its error count,
   and its last scrub or the resilver under way, then the boot pool.
+- **Alerts**: the alerts TrueNAS shows in its bell menu that are not dismissed, the most severe first, with when each
+  last occurred.
+- **Disks**: each disk's name, model, size and pool, and its temperature: the last reading and the last hour's lowest
+  and highest, in °C or °F as set in Settings › General.
+
+The **TrueNAS** page template puts the four views on one page.
 
 The agent on the computer asks TrueNAS, never the phone, and it only reads: it calls no method that changes anything on
 the server, and none that reads the disks themselves (no SMART test, no disk temperature query), so a sleeping disk is
-never woken for the widget.
+never woken for the widget. The disks' temperatures come from the graph TrueNAS already keeps (Reports › Disk), which
+its own SMART service fills in on its own schedule.
 
 It needs TrueNAS 25.04 or later (Community Edition, formerly SCALE): the agent uses the JSON-RPC API over a secure
 WebSocket (`wss://<address>/api/current`), which replaced the REST API.
@@ -31,7 +38,8 @@ only read cannot do more if it ever leaks. TrueNAS revokes a key that is ever se
 the agent only uses HTTPS.
 
 The **Read-only Administrator** role is needed: `system.info`, which every view and **Test** read, requires
-`READONLY_ADMIN`. A key with a narrower role is refused, and the widget says "The key's user may not read this".
+`READONLY_ADMIN`. A key with a narrower role is refused, and the widget says "The key's user may not read this". The
+same role also covers the alerts (`ALERT_LIST_READ`) and the graphs (`REPORTING_READ`); it cannot dismiss an alert.
 
 ### 2. The server, in PhoneBox
 
@@ -45,7 +53,7 @@ The **Read-only Administrator** role is needed: `system.info`, which every view 
    server's name and version.
 4. Turn on **Read TrueNAS servers** and save.
 5. Add the **TrueNAS** widget to a page (**Web & data**). With **Server name** empty it shows the first server; with a
-   name, that one. Put one widget on **Overview** and another on **Pools** to see both.
+   name, that one. Put one widget on each view to see them side by side, or start a page from the **TrueNAS** template.
 
 Up to four servers can be added. The server has to be on your local network: a private IPv4 address (`10.x`,
 `172.16–31.x`, `192.168.x`), a link-local one, an IPv6 unique local one (`fd…`) or this computer. Any other address is
@@ -86,6 +94,9 @@ save. To retire a key, delete it in TrueNAS (API Keys): removing it from PhoneBo
 | Errors | The read, write and checksum errors of every vdev and disk of the pool |
 | Last scrub, resilver | The pool's `scan`: the end of the last scrub, or the progress of a scrub or resilver under way |
 | Boot pool | `boot.get_state`, shown like a pool |
+| Alerts | `alert.list`: the level, the text TrueNAS shows (`formatted`) and the last occurrence of each alert that is not dismissed, at most 20. The text is the server's own, so it can name a pool, a task or an address that tried to log in |
+| Disks | `disk.query` (name, type, model, size, pool). The disk's identifier, which holds its serial number, stays with the agent: it only matches the disk to its graph |
+| Disk temperature | The `disktemp` graph of the last hour (`reporting.netdata_graphs`, `reporting.netdata_get_data`): the last reading, the lowest and the highest. A disk is warm from 45 °C (HDD), 60 °C (SSD) or 70 °C (NVMe) and hot 10 °C above |
 
 ## When it asks the server
 
@@ -93,7 +104,9 @@ A server is connected to only while a **TrueNAS** widget on an enabled page (or 
 The agent then keeps one connection open, logs in with the key (`auth.login_ex`) and every 60 seconds calls
 `system.info`, `pool.query`, `pool.dataset.query` (only the pools' root datasets, only their `used` and `available`)
 and `boot.get_state`. While an **Overview** shows the server, it also subscribes to `reporting.realtime`, the live
-figures TrueNAS pushes every few seconds to its own dashboard; with only **Pools** widgets it does not.
+figures TrueNAS pushes every few seconds to its own dashboard; with only **Pools** widgets it does not. While an
+**Alerts** view shows it, each round also calls `alert.list`; while a **Disks** view does, the agent reads the disks
+and their graph every 5 minutes (a disk warms slowly, and the graph itself is fed once a minute at most).
 
 With no such widget, with the setting off or the server removed, the connection is closed and the agent does not ask
 the server on its own. Only **Test** in Settings still connects once, when you press it. A server that does not answer

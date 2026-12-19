@@ -2266,38 +2266,74 @@ W.apps = {
       busy = null; render(true);
     };
     const rank = (a) => { const i = pinned.indexOf(a.name.toLowerCase()); return i < 0 ? pinned.length : i; };
-    const tile = (a) => {
+    // Tiles keep their elements from one paint to the next (app id -> { el, label, icon, failed, a }): a new <img>
+    // paints empty until it decodes again, so rebuilding the grid on a tap blanked every icon (#2052). The grid is put
+    // together again only when the list or its order changes; a tap or a selection only touches the tile's class and label.
+    const tiles = new Map();
+    let listKey = '';
+    const iconEl = (rec) => {
       const img = h('img', 'ap-ico');
       img.loading = 'lazy';
       img.decoding = 'async';
       img.alt = '';
-      const src = `${API}/apps/icon?id=${encodeURIComponent(a.id)}`;
+      const src = `${API}/apps/icon?id=${encodeURIComponent(rec.a.id)}`;
       img.src = src;
       // The first conversion of an icon can outlast the request on a busy computer; show the initial, try once more later.
+      // The next change of the list also tries again (with a new element), as the rebuilt grid did before.
       img.addEventListener('error', () => {
-        const letter = h('span', 'ap-ico ap-letter', a.name.slice(0, 1).toUpperCase());
+        const letter = h('span', 'ap-ico ap-letter', rec.a.name.slice(0, 1).toUpperCase());
         img.replaceWith(letter);
+        rec.icon = letter;
+        rec.failed = true;
         setTimeout(() => {
-          if (!letter.isConnected) return;
+          if (rec.icon !== letter || !letter.isConnected) return;
           const again = h('img', 'ap-ico');
           again.alt = '';
-          again.addEventListener('load', () => { if (letter.isConnected) letter.replaceWith(again); }, { once: true });
+          again.addEventListener('load', () => {
+            if (rec.icon !== letter) return;
+            letter.replaceWith(again);
+            rec.icon = again;
+            rec.failed = false;
+          }, { once: true });
           again.src = src + '&retry=1';
         }, 15_000);
       }, { once: true });
-      const isArmed = armed === a.id;
-      const t = h('button', 'ap-tile' + (busy === a.id ? ' busy' : '') + (isArmed ? ' armed' : ''), img,
-        h('span', 'ap-name', isArmed ? tp('Tap again to open') : a.name));
-      t.title = a.name;
-      t.addEventListener('click', () => {
-        if (!confirm || armed === a.id) { clearTimeout(armTimer); armed = null; open(a); return; }
-        haptic();
-        armed = a.id;
-        clearTimeout(armTimer);
-        armTimer = setTimeout(disarm, 4000);
-        render(true);
-      });
-      return t;
+      return img;
+    };
+    const tileFor = (a) => {
+      let rec = tiles.get(a.id);
+      if (!rec) {
+        rec = { a, failed: false };
+        rec.icon = iconEl(rec);
+        rec.label = h('span', 'ap-name');
+        rec.el = h('button', 'ap-tile', rec.icon, rec.label);
+        // rec.a, not a: the same tile serves the app after a rename in a later scan
+        rec.el.addEventListener('click', () => {
+          const app = rec.a;
+          if (!confirm || armed === app.id) { clearTimeout(armTimer); armed = null; open(app); return; }
+          haptic();
+          armed = app.id;
+          clearTimeout(armTimer);
+          armTimer = setTimeout(disarm, 4000);
+          render(true);
+        });
+        tiles.set(a.id, rec);
+      } else if (rec.failed) {
+        const img = iconEl(rec);
+        rec.icon.replaceWith(img);
+        rec.icon = img;
+        rec.failed = false;
+      }
+      rec.a = a;
+      rec.el.title = a.name;
+      return rec.el;
+    };
+    const paint = (rec) => {
+      const id = rec.a.id, isArmed = armed === id;
+      rec.el.classList.toggle('busy', busy === id);
+      rec.el.classList.toggle('armed', isArmed);
+      const text = isArmed ? tp('Tap again to open') : rec.a.name;
+      if (rec.label.textContent !== text) rec.label.textContent = text;
     };
     const render = (force = false) => {
       const all = data?.apps || [];
@@ -2307,10 +2343,20 @@ W.apps = {
       if (!force && key === lastKey) return;
       lastKey = key;
       head.querySelector('.ap-count').textContent = all.length ? ` ${q ? items.length + '/' : ''}${all.length}` : '';
-      if (!data) { grid.replaceChildren(h('div', 'empty', tp('Loading…'))); return; }
-      if (!data.supported) { grid.replaceChildren(h('div', 'empty', tp('The apps list is available on macOS and Linux for now'))); return; }
-      if (!items.length) { grid.replaceChildren(h('div', 'empty', q ? tpv('No apps match "{q}"', { q: search.value.trim() }) : tp('No apps found'))); return; }
-      grid.replaceChildren(...items.map(tile));
+      const empty = !data ? tp('Loading…') : !data.supported ? tp('The apps list is available on macOS and Linux for now')
+        : !items.length ? (q ? tpv('No apps match "{q}"', { q: search.value.trim() }) : tp('No apps found')) : '';
+      if (empty) { listKey = ''; grid.replaceChildren(h('div', 'empty', empty)); return; }
+      const nextList = JSON.stringify(items.map((a) => [a.id, a.name]));
+      if (nextList !== listKey) {
+        listKey = nextList;
+        const known = new Set(all.map((a) => a.id));
+        for (const id of tiles.keys()) if (!known.has(id)) tiles.delete(id);
+        // the same nodes, moved: a focused tile that stays in the list keeps the keyboard focus
+        const focused = document.activeElement;
+        grid.replaceChildren(...items.map(tileFor));
+        if (focused && focused !== document.activeElement && grid.contains(focused)) focused.focus({ preventScroll: true });
+      }
+      for (const a of items) paint(tiles.get(a.id));
     };
     const tick = every(60_000, async () => { const ok = await load(); render(); return ok; }, 5000);
     return { update: () => { tick(); render(); } };
@@ -2527,28 +2573,230 @@ W.topprocs = {
   },
 };
 
+const parseQuotaLimit = (v) => (v === '' || v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
+
+// `base` is the ring's own tone (--q outer, --q2 inner); warning/critical override it on either ring.
+const quotaLimitColor = (l, base = 'var(--q)') => (l.percent >= 95 || l.severity === 'critical'
+  ? 'var(--err)'
+  : l.percent >= 80 || l.severity === 'warning'
+    ? 'var(--warn)'
+    : base);
+
+// Inner-ring tone of the outer ring's colour: lightness 60 % when that is clearly different from the colour's own,
+// else 17 points darker on dark themes (22 lighter on white). A grey (Codex and Grok on White) has no hue to keep, so
+// only its lightness moves; without that both rings, numbers and dots would be drawn in the same colour.
+// Computed here so no CSS relative colour or color-mix is needed (Android WebView 87).
+function innerTone(colour, white) {
+  // `var(--muted)` and other theme colours are read from the theme; an rgb() value is taken as it is
+  const ref = /^var\((--[\w-]+)\)$/.exec(colour);
+  const v = ref ? cssVar(ref[1]) : colour;
+  const m = /^#([0-9a-f]{6})$/i.exec(v) || /^#([0-9a-f]{3})$/i.exec(v);
+  const rgb = /^rgba?\(\s*(\d+)[\s,]+(\d+)[\s,]+(\d+)/i.exec(v);
+  // a colour that can't be read still needs a tone of its own: the theme's info colour stands in as its second one
+  if (!m && !rgb) return 'var(--info)';
+  const hex = m && (m[1].length === 3 ? m[1].replace(/./g, '$&$&') : m[1]);
+  const [r, g, b] = hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : rgb.slice(1, 4).map((x) => Math.min(255, +x) / 255);
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, l = (mx + mn) / 2;
+  const s = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  const hue = d ? (mx === r ? ((g - b) / d + 6) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4) * 60 : 0;
+  const tl = Math.abs(l - .6) >= .2 ? .6 : white ? Math.min(l + .22, .7) : l - .17;
+  const k = (n) => (n + hue / 30) % 12;
+  const a = s * Math.min(tl, 1 - tl);
+  const ch = (n) => Math.round(255 * (tl - a * Math.max(-1, Math.min(k(n) - 3, 9 - k(n), 1)))).toString(16).padStart(2, '0');
+  return `#${ch(0)}${ch(8)}${ch(4)}`;
+}
+
+// Concentric outer/inner rings with individual pace markers; SVG is rotated -90deg by CSS so 0 is 12 o'clock.
+function dualRingSvg(pct1, el1, col1, pct2, el2, col2) {
+  const layer = (r, pct, el, cls, style, t1, t2) => {
+    const c = 2 * Math.PI * r;
+    const off = c * (1 - Math.max(0, Math.min(100, pct)) / 100);
+    let tick = '';
+    if (el != null) {
+      const a = el * 2 * Math.PI;
+      const pt = (rad) => [50 + Math.cos(a) * rad, 50 + Math.sin(a) * rad].map((v) => v.toFixed(1));
+      const [x1, y1] = pt(t1), [x2, y2] = pt(t2);
+      const pts = `x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"`;
+      tick = `<line class="pace-outline" ${pts}/><line class="pace" ${pts}/>`;
+    }
+    return `<circle class="bg ${cls}" cx="50" cy="50" r="${r}"/>` +
+      `<circle class="fg ${cls}" cx="50" cy="50" r="${r}" stroke-dasharray="${c.toFixed(1)}" stroke-dashoffset="${off.toFixed(1)}" style="${style}"/>${tick}`;
+  };
+  // Each pace marker stays on its own ring's track (stroke 7: outer 39.5-46.5, inner 27.5-34.5).
+  return `<svg viewBox="0 0 100 100">${layer(43, pct1, el1, 'qr-out', `stroke:${col1}`, 39.5, 47)}${layer(31, pct2, el2, 'qr-in', `stroke:${col2}`, 27.5, 35)}</svg>`;
+}
+
 W.quotaring = {
   needs: ['quotas', 'tick'],
-  create(box, { o }) {
-    const prov = o.provider || 'claude', idx = Number(o.limit) || 0;
+  create(box, { o, at }) {
+    const prov = o.provider || 'claude';
+    const layoutOpt = ['single', 'dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
+    const idx1 = parseQuotaLimit(o.limit) ?? 0;
+    // a layout uses only its own limits; the others stay saved for switching back
+    const indices = layoutOpt === 'single'
+      ? [idx1]
+      : [idx1, parseQuotaLimit(o.limit2), layoutOpt === 'dual' ? null : parseQuotaLimit(o.limit3)].filter((v) => v != null);
     const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
-    const paint = () => box.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
+    const paint = () => {
+      const white = document.body.dataset.theme === 'white';
+      const base = white ? st.light || 'var(--muted)' : st.color;
+      box.style.setProperty('--q', base);
+      box.style.setProperty('--q2', innerTone(base, white));
+    };
     paint();
-    const dial = dialEl(), label = h('div', 'g-label'), sub = h('div', 'g-sub');
-    box.append(dial, label, sub);
-    let last = 0;
+
+    let last = 0, lastAuto = '', resolvedCount = indices.length;
+    // Wide widgets suit stacked horizontal bars; compact/square widgets fit rings.
+    const resolveMode = (count) => {
+      if (layoutOpt !== 'auto') return layoutOpt;
+      const w = box.clientWidth || at?.w || 1;
+      const hh = box.clientHeight || at?.h || 1;
+      if (w >= hh * 1.45) return 'bars';
+      return count >= 2 ? 'dual' : 'single';
+    };
+    const resetTextOf = (p, l) => fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
+    const emptyMsg = (p) => tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
+
+    const renderSingle = (p, l) => {
+      box.classList.remove('qr-bars-mode', 'qr-dual-mode');
+      const dial = dialEl(), label = h('div', 'g-label'), sub = h('div', 'g-sub');
+      if (!l) {
+        dial.set(0, '—');
+        label.textContent = `${st.logo} ${p?.name || prov}`;
+        sub.textContent = emptyMsg(p);
+      } else {
+        const pace = paceInfo(l);
+        dial.style.setProperty('--qc', quotaLimitColor(l));
+        dial.set(l.percent, Math.round(l.percent), '%', pace?.elapsed);
+        label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
+        sub.textContent = resetTextOf(p, l);
+        if (pace?.cls === 'over') sub.className = 'g-sub hot';
+      }
+      box.replaceChildren(dial, label, sub);
+    };
+
+    const renderDual = (p, l1, l2) => {
+      // Fall back to a single clean ring when only one limit is available.
+      if (!l1 || !l2) { renderSingle(p, l1); return; }
+      box.classList.remove('qr-bars-mode');
+      box.classList.add('qr-dual-mode');
+      const p1 = paceInfo(l1), p2 = paceInfo(l2);
+      const dial = h('div', 'g-dial qr-dual-dial');
+      const c1 = quotaLimitColor(l1), c2 = quotaLimitColor(l2, 'var(--q2)'); // one source for ring, number and dot
+      dial.innerHTML = dualRingSvg(l1.percent, p1?.elapsed, c1, l2.percent, p2?.elapsed, c2); // numbers only
+      const num = (cls, l, c) => {
+        const n = h('span', cls, String(Math.round(l.percent)), h('small', null, '%'));
+        n.style.color = c;
+        return n;
+      };
+      dial.appendChild(h('div', 'g-val qr-dual-val', num('qr-v1', l1, c1), num('qr-v2', l2, c2)));
+      const label = h('div', 'g-label', `${st.logo} ${p.name}`);
+      const subs = h('div', 'qr-dual-subs');
+      for (const [l, pace, c] of [[l1, p1, c1], [l2, p2, c2]]) {
+        const rst = resetTextOf(p, l);
+        const row = h('div', 'g-sub qr-dual-sub' + (pace?.cls === 'over' ? ' hot' : '') + (rst ? ' has-rst' : ''));
+        const dot = h('i', 'qr-dot');
+        dot.style.background = c;
+        row.appendChild(dot);
+        row.appendChild(h('span', 'qr-lbl', quotaText(l.label)));
+        if (rst) row.append(h('span', 'qr-sep', ' · '), h('span', 'qr-rst', rst));
+        subs.appendChild(row);
+      }
+      box.replaceChildren(dial, label, subs);
+      fitDualNames();
+    };
+
+    // A limit name cut short gives way to the reset time; the dot already ties the line to its ring. Measured again
+    // on resize too, so a widget made wider gets its names back and one made narrower drops them.
+    const fitDualNames = () => {
+      for (const row of box.querySelectorAll('.qr-dual-sub.has-rst')) {
+        row.classList.remove('no-lbl');
+        const name = row.querySelector('.qr-lbl');
+        if (name.scrollWidth > name.clientWidth + 1) row.classList.add('no-lbl');
+      }
+    };
+
+    const renderBars = (p, items) => {
+      box.classList.remove('qr-dual-mode');
+      box.classList.add('qr-bars-mode');
+      const head = h('div', 'qr-head', h('span', 'qr-logo', st.logo), h('span', 'qr-name', p?.name || prov));
+      if (!items.length) {
+        box.replaceChildren(head, h('div', 'qr-empty', emptyMsg(p)));
+        return;
+      }
+      // Each new bar starts at the width its old one had and then moves to the new figure, so the width transition
+      // plays instead of the bar jumping (the rows are built anew, but only when a figure changed).
+      const was = [...box.querySelectorAll('.qr-bar-fill')].map((el) => el.style.width);
+      const list = h('div', 'qr-bars'), fills = [];
+      list.dataset.n = String(items.length);
+      for (const l of items) {
+        const pace = paceInfo(l);
+        const rst = resetTextOf(p, l);
+        const fill = h('i', 'qr-bar-fill');
+        const width = `${Math.max(0, Math.min(100, l.percent))}%`;
+        fill.style.width = was[fills.length] || width;
+        fills.push([fill, width]);
+        fill.style.background = quotaLimitColor(l);
+        const track = h('div', 'qr-bar-track', fill);
+        if (pace?.elapsed != null) {
+          const tick = h('i', 'qr-bar-pace');
+          tick.style.left = `${(pace.elapsed * 100).toFixed(1)}%`;
+          track.appendChild(tick);
+        }
+        list.appendChild(h('div', 'qr-bar-row',
+          h('span', 'qr-bar-lbl', quotaText(l.label)),
+          rst ? h('span', 'qr-bar-reset' + (pace?.cls === 'over' ? ' hot' : ''), rst) : null,
+          h('span', 'qr-bar-pct', `${Math.round(l.percent)}%`),
+          track));
+      }
+      box.replaceChildren(head, list);
+      if (fills.some(([fill, width]) => fill.style.width !== width)) {
+        void list.offsetWidth; // lay out the start widths first, or the browser skips straight to the end
+        for (const [fill, width] of fills) fill.style.width = width;
+      }
+    };
+
+    // The figures last drawn. A push or 30 s tick that brings the same ones leaves the widget as it is (as the quota
+    // list does since #1976): nothing flashes, Dual does not measure its lines again, and the bars can animate.
+    let drawn = '';
+    const signature = (p, mode, limits) => JSON.stringify([mode, p?.name || prov, limits.length ? '' : emptyMsg(p),
+      limits.map((l) => {
+        const pace = paceInfo(l);
+        // the pace marker is drawn to a tenth of a per cent, so a smaller step changes nothing on screen
+        return [l.percent, quotaText(l.label), pace?.cls, pace ? Math.round(pace.elapsed * 1000) : null, resetTextOf(p, l), quotaLimitColor(l)];
+      })]);
+
     const render = () => {
       const p = quotaProviders().find((x) => x.id === prov);
-      const l = p?.limits?.[idx];
-      if (!l) { dial.set(0, '—'); label.textContent = `${st.logo} ${p?.name || prov}`; sub.textContent = tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…'); return; }
-      const pace = paceInfo(l);
-      dial.style.setProperty('--qc', l.percent >= 95 ? 'var(--err)' : l.percent >= 80 ? 'var(--warn)' : 'var(--q)');
-      dial.set(l.percent, Math.round(l.percent), '%', pace?.elapsed);
-      label.textContent = `${st.logo} ${p.name} · ${quotaText(l.label)}`;
-      sub.textContent = fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
-      sub.className = 'g-sub ' + (pace?.cls === 'over' ? 'hot' : '');
+      const limits = indices.map((i) => p?.limits?.[i]).filter(Boolean).slice(0, 3);
+      resolvedCount = limits.length || indices.length;
+      const mode = resolveMode(limits.length);
+      lastAuto = mode;
+      const sig = signature(p, mode, limits);
+      if (sig === drawn) return;
+      drawn = sig;
+      box.dataset.layout = mode;
+      if (mode === 'bars') renderBars(p, limits);
+      else if (mode === 'dual') renderDual(p, limits[0], limits[1]);
+      else renderSingle(p, limits[0]);
     };
-    return { theme: paint, update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); } };
+
+    // On resize Auto draws again only when its layout flips (the mode is part of the signature), so the observer
+    // can't feed itself; Dual only measures its names again.
+    const watch = (layoutOpt === 'auto' || layoutOpt === 'dual') && typeof ResizeObserver === 'function'
+      ? new ResizeObserver(() => {
+          if (!box.isConnected) return;
+          if (layoutOpt === 'auto' && resolveMode(resolvedCount) !== lastAuto) render();
+          else if (box.classList.contains('qr-dual-mode')) fitDualNames();
+        })
+      : null;
+    if (watch) watch.observe(box);
+
+    return {
+      theme: paint,
+      update(kind) { if (kind === 'tick' && Date.now() - last < 30_000) return; last = Date.now(); render(); },
+      destroy() { watch?.disconnect(); },
+    };
   },
 };
 

@@ -201,7 +201,34 @@ public sealed class TrueNasTests : IDisposable
             { "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "192.168.1.85" } ] },
               "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "options": { "show": "Overview" } } ] } ] }
             """, ConfigStore.ReadOpts)!;
-        Assert.True(TrueNasMonitor.Shown(c)["NAS"].Live);
+        Assert.Equal(TrueNasMonitor.Views.Overview, TrueNasMonitor.Shown(c)["NAS"].Views);
+    }
+
+    [Fact(DisplayName = "alert.list: the dismissed ones left out, the most severe first, the text TrueNAS shows")]
+    public void ParsesTheAlerts()
+    {
+        var alerts = TrueNasReport.Alerts(Answer("alert.list"));
+        Assert.Equal(["CRITICAL", "WARNING"], alerts.Select(a => a.Level));
+        Assert.Equal("Space usage for pool \"tank\" is 91%.", alerts[0].Text);
+        Assert.Equal(1797628561000, alerts[1].At); // the last occurrence, not the first
+        Assert.DoesNotContain("\n", alerts[1].Text); // control characters are dropped
+        // a level TrueNAS might add later counts as INFO; anything not an object is skipped
+        var odd = TrueNasReport.Alerts(JsonDocument.Parse("""[1, {"level": "LOUD", "formatted": "x"}]""").RootElement);
+        Assert.Equal("INFO", Assert.Single(odd).Level);
+    }
+
+    [Fact(DisplayName = "Disks: the stored disktemp graph matched to each disk, without its identifier or serial")]
+    public void ParsesTheDisks()
+    {
+        var disks = TrueNasReport.Disks(Answer("disk.query"), Answer("reporting.netdata_get_data"));
+        Assert.Equal(["sda", "nvme0n1", "nvme1n1"], disks.Select(d => d.Name));
+        Assert.Equal(("boot-pool", 38.0, 38.0, 39.0), (disks[0].Pool, disks[0].Temp, disks[0].Min, disks[0].Max)); // the last reading that is not null
+        Assert.Equal(("fast", 44.0, 43.0, 47.0), (disks[2].Pool, disks[2].Temp, disks[2].Min, disks[2].Max));
+        var phone = JsonSerializer.Serialize(disks);
+        Assert.DoesNotContain("serial_lunid", phone);
+        Assert.DoesNotContain("0000001", phone);
+        // no graph (a key that may not read it): the disks still show, without a temperature
+        Assert.All(TrueNasReport.Disks(Answer("disk.query"), null), d => Assert.Null(d.Temp));
     }
 
     private static JsonElement Json(string json) => JsonDocument.Parse(json).RootElement.Clone();
@@ -288,12 +315,14 @@ public sealed class TrueNasTests : IDisposable
         Assert.Empty(TrueNasMonitor.Shown(Config("""{ "type": "clock" }""")));
         var first = TrueNasMonitor.Shown(Config("""{ "type": "truenas" }"""));
         Assert.Equal(["Main"], first.Keys);
-        Assert.True(first["Main"].Live); // the default view is the overview
+        Assert.Equal(TrueNasMonitor.Views.Overview, first["Main"].Views); // the default view is the overview
         var pools = TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "server": "backup", "show": "pools" } }"""));
         Assert.Equal(["Backup"], pools.Keys);
-        Assert.False(pools["Backup"].Live);
+        Assert.Equal(TrueNasMonitor.Views.Pools, pools["Backup"].Views);
         var both = TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "show": "pools" } }""", """{ "type": "truenas", "options": { "show": "overview" } }"""));
-        Assert.True(both["Main"].Live);
+        Assert.Equal(TrueNasMonitor.Views.Pools | TrueNasMonitor.Views.Overview, both["Main"].Views);
+        var page = TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "show": "alerts" } }""", """{ "type": "truenas", "options": { "show": "disks" } }"""));
+        Assert.Equal(TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Disks, page["Main"].Views);
         Assert.Empty(TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "server": "Gone" } }""")));
     }
 
@@ -407,6 +436,17 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("phonebox", phone);
             Assert.DoesNotContain("SERIAL", phone);
             Assert.DoesNotContain(nas.Fingerprint, phone);
+            // neither the alerts nor the disks were asked for: no widget shows them
+            Assert.DoesNotContain("alert.list", nas.Methods);
+            Assert.DoesNotContain("disk.query", nas.Methods);
+
+            // the alerts and the disks: asked for once a widget shows them; never a SMART query
+            Assert.Null(store.Save(Config("disks").Replace("""{ "type": "truenas",""", """{ "type": "truenas", "x": 4, "y": 0, "w": 4, "h": 3, "options": { "show": "alerts" } }, { "type": "truenas",""")));
+            await Until(() => monitor.Snapshot().Single() is { Alerts.Count: 2, Disks.Count: 3 });
+            Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);
+            Assert.DoesNotContain("disk.temperatures", nas.Methods);
+            Assert.DoesNotContain("disk.temperature", nas.Methods);
+            Assert.DoesNotContain("serial_lunid", JsonSerializer.Serialize(monitor.Snapshot()));
 
             // the widget goes away: the connection closes and nothing more is asked
             Assert.Null(store.Save(Config(null)));

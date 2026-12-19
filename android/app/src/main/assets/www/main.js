@@ -93,7 +93,7 @@ export const $ = (id) => document.getElementById(id);
 // The native bridge (window.Android) is in every frame, sandboxed widgets included, so each call carries a key that only
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
-  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
+  'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
   'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
@@ -156,6 +156,9 @@ export let lastUserTouch = 0;     // last real touch or key (rules wait a while 
 let lastFrameTouch = 0;           // Custom HTML touches also pause rotation, but don't defer rule switches
 export let wakeUntil = 0;
 let hostLockedSent = false;      // what the standby code of the app was last told about the computer's lock
+// The Bluetooth headset call link the app was last asked for (BluetoothMic.kt), and when. null until the first state:
+// the app outlives a panel reload (switching computers), so the first state must always reach it, a false included.
+let btMicSent = null, btMicAt = 0;
 export let rulesPaused = null;    // unix ms until which the agent's rules are paused
 export let nightOn = null;
 let refreshBatteryReminder;
@@ -2136,6 +2139,7 @@ export const Q_STYLE = {
   cline: { color: '#7dd3fc', light: '#075985', logo: '⬡' },
   vibe: { color: '#9b59b6', light: '#6c3483', logo: '◇' },
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
+  kilo: { color: '#f8f674', light: '#5f5c00', logo: '●' },
 };
 
 export function fmtReset(ts, dateOnly = false) {
@@ -5644,7 +5648,21 @@ export function setOnline(on) {
   reconcileUnreachableNight();
   if (!on && changed) invalidateMediaFlight();
   if (on && changed) watchMedia(true);
+  if (!on) syncBluetoothMic(null); // the phone mic stops with the agent: the headset's music comes back
   if (changed) emit('state');
+}
+
+// Phone mic with a Bluetooth headset (phoneMic.bluetooth): the app holds the headset's call link only while the phone
+// mic records for the computer and is not muted, as the link turns the headset's music into call-quality sound.
+// Only "connecting" and "live" hold it: "waiting" (no phone) and "error" (retrying later) record nothing, and the
+// headset's music should not drop to call quality meanwhile. The agent sets bluetooth only for the phone it captures.
+// Asked again every 10 s while wanted, so the app reopens a link the headset dropped.
+function syncBluetoothMic(m) {
+  const want = !!(m && m.bluetooth === true && (m.state === 'live' || m.state === 'connecting') && m.muted !== true);
+  if (want === btMicSent && !(want && Date.now() - btMicAt > 10_000)) return;
+  btMicSent = want;
+  btMicAt = Date.now();
+  try { bridge?.setBluetoothMic?.(want); } catch (_) {}
 }
 
 export function applyState(s, replayGen = null) {
@@ -5677,6 +5695,7 @@ export function applyState(s, replayGen = null) {
     hostLockedSent = s.sessionLocked === true;
     try { bridge?.setHostLocked?.(hostLockedSent); } catch (_) {}
   }
+  syncBluetoothMic(s.phoneMic);
   if (!$('overview').hidden) renderRulesBtn();
   {
     const pc = s.pc;

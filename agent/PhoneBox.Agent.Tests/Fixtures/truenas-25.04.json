@@ -169,5 +169,244 @@
       "tailscale0": { "link_state": "LINK_STATE_UP", "speed": 0, "received_bytes_rate": 499, "sent_bytes_rate": 937 }
     },
     "failed_to_connect": false
-  }
+  },
+  "alert.list": [
+    {
+      "uuid": "6f1c0d6e-0000-4000-8000-000000000001",
+      "source": "",
+      "klass": "CloudSyncTaskFailed",
+      "args": {
+        "id": 1,
+        "name": "offsite"
+      },
+      "node": "Controller A",
+      "key": "[1]",
+      "datetime": {
+        "$date": 1783548003000
+      },
+      "last_occurrence": {
+        "$date": 1797548404000
+      },
+      "dismissed": true,
+      "mail": null,
+      "text": "Cloud sync task \"%(name)s\" failed.",
+      "id": "6f1c0d6e-0000-4000-8000-000000000001",
+      "level": "ERROR",
+      "formatted": "Cloud sync task \"offsite\" failed.",
+      "one_shot": false
+    },
+    {
+      "uuid": "6f1c0d6e-0000-4000-8000-000000000002",
+      "source": "",
+      "klass": "SSHLoginFailures",
+      "args": {
+        "count": 3
+      },
+      "node": "Controller A",
+      "key": "None",
+      "datetime": {
+        "$date": 1797562782000
+      },
+      "last_occurrence": {
+        "$date": 1797628561000
+      },
+      "dismissed": false,
+      "mail": null,
+      "text": "%(count)d SSH login failures in the last 24 hours",
+      "id": "6f1c0d6e-0000-4000-8000-000000000002",
+      "level": "WARNING",
+      "formatted": "3 SSH login failures in the last 24 hours:\nFailed password for root from 203.0.113.7",
+      "one_shot": false
+    },
+    {
+      "uuid": "6f1c0d6e-0000-4000-8000-000000000003",
+      "source": "",
+      "klass": "ZpoolCapacityCritical",
+      "args": {
+        "volume": "tank",
+        "capacity": 91
+      },
+      "node": "Controller A",
+      "key": "[\"tank\"]",
+      "datetime": {
+        "$date": 1797600000000
+      },
+      "last_occurrence": {
+        "$date": 1797600000000
+      },
+      "dismissed": false,
+      "mail": null,
+      "text": "Space usage for pool \"%(volume)s\" is %(capacity)d%%.",
+      "id": "6f1c0d6e-0000-4000-8000-000000000003",
+      "level": "CRITICAL",
+      "formatted": "Space usage for pool \"tank\" is 91%.",
+      "one_shot": false
+    }
+  ],
+  "disk.query": [
+    {
+      "name": "sda",
+      "devname": "sda",
+      "identifier": "{serial_lunid}AAAA00000001_5000000000000001",
+      "type": "SSD",
+      "model": "SATA SSD 240GB",
+      "size": 240057409536,
+      "pool": "boot-pool"
+    },
+    {
+      "name": "nvme0n1",
+      "devname": "nvme0n1",
+      "identifier": "{serial_lunid}S.N0000000000001_00000000000000000000000000000001",
+      "type": "SSD",
+      "model": "NVMe SSD 1TB",
+      "size": 1024209543168,
+      "pool": "fast"
+    },
+    {
+      "name": "nvme1n1",
+      "devname": "nvme1n1",
+      "identifier": "{serial_lunid}S.N0000000000002_00000000000000000000000000000002",
+      "type": "SSD",
+      "model": "NVMe SSD 1TB",
+      "size": 1024209543168,
+      "pool": "fast"
+    }
+  ],
+  "reporting.netdata_graphs": [
+    {
+      "name": "cpu",
+      "title": "CPU Usage",
+      "vertical_label": "%CPU",
+      "identifiers": null
+    },
+    {
+      "name": "disktemp",
+      "title": "Disk Temperature {identifier}",
+      "vertical_label": "Celsius",
+      "identifiers": [
+        "SSD | SATA SSD 240GB | {serial_lunid}AAAA00000001_5000000000000001",
+        "NVME | NVMe SSD 1TB | {serial_lunid}S.N0000000000001_00000000000000000000000000000001",
+        "NVME | NVMe SSD 1TB | {serial_lunid}S.N0000000000002_00000000000000000000000000000002"
+      ]
+    }
+  ],
+  "reporting.netdata_get_data": [
+    {
+      "name": "disktemp",
+      "identifier": "SSD | SATA SSD 240GB | {serial_lunid}AAAA00000001_5000000000000001",
+      "data": [
+        [
+          1797625020,
+          38
+        ],
+        [
+          1797625080,
+          39
+        ],
+        [
+          1797625140,
+          38
+        ],
+        [
+          1797625200,
+          null
+        ]
+      ],
+      "aggregations": {
+        "min": {
+          "temperature_value": 38
+        },
+        "mean": {
+          "temperature_value": 38.333333333333336
+        },
+        "max": {
+          "temperature_value": 39
+        }
+      },
+      "start": 1797625004,
+      "end": 1797628604,
+      "legend": [
+        "time",
+        "temperature_value"
+      ]
+    },
+    {
+      "name": "disktemp",
+      "identifier": "NVME | NVMe SSD 1TB | {serial_lunid}S.N0000000000001_00000000000000000000000000000001",
+      "data": [
+        [
+          1797625020,
+          44
+        ],
+        [
+          1797625080,
+          46
+        ],
+        [
+          1797625140,
+          45
+        ],
+        [
+          1797625200,
+          45
+        ]
+      ],
+      "aggregations": {
+        "min": {
+          "temperature_value": 44
+        },
+        "mean": {
+          "temperature_value": 45.0
+        },
+        "max": {
+          "temperature_value": 46
+        }
+      },
+      "start": 1797625004,
+      "end": 1797628604,
+      "legend": [
+        "time",
+        "temperature_value"
+      ]
+    },
+    {
+      "name": "disktemp",
+      "identifier": "NVME | NVMe SSD 1TB | {serial_lunid}S.N0000000000002_00000000000000000000000000000002",
+      "data": [
+        [
+          1797625020,
+          43
+        ],
+        [
+          1797625080,
+          47
+        ],
+        [
+          1797625140,
+          46
+        ],
+        [
+          1797625200,
+          44
+        ]
+      ],
+      "aggregations": {
+        "min": {
+          "temperature_value": 43
+        },
+        "mean": {
+          "temperature_value": 45.0
+        },
+        "max": {
+          "temperature_value": 47
+        }
+      },
+      "start": 1797625004,
+      "end": 1797628604,
+      "legend": [
+        "time",
+        "temperature_value"
+      ]
+    }
+  ]
 }

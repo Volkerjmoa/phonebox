@@ -43,7 +43,11 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Something answered, but not the TrueNAS API. Check the address and the HTTPS port.",
       "w.truenas.err.version": "This TrueNAS version lacks the API the widget needs (TrueNAS 25.04 or later).",
       "w.truenas.err.config": "Enter the user and the API key, then press Test in Settings › General › TrueNAS servers.",
-      "w.truenas.err.other": "The server did not answer as expected. Press Test in Settings."
+      "w.truenas.err.other": "The server did not answer as expected. Press Test in Settings.",
+      "w.truenas.unknown": "Health unknown: {names}",
+      "w.truenas.noAlerts": "No alerts",
+      "w.truenas.noDisks": "No disks",
+      "w.truenas.lastHour": "Last hour {min}–{max}"
     }
   },
   "tr": {
@@ -85,15 +89,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Bir şey yanıt verdi ama TrueNAS API'si değil. Adresi ve HTTPS bağlantı noktasını kontrol edin.",
       "w.truenas.err.version": "Bu TrueNAS sürümünde widget'ın ihtiyaç duyduğu API yok (TrueNAS 25.04 veya sonrası).",
       "w.truenas.err.config": "Kullanıcıyı ve API anahtarını girin, ardından Ayarlar › Genel › TrueNAS sunucuları'nda Test et'e basın.",
-      "w.truenas.err.other": "Sunucu beklendiği gibi yanıt vermedi. Ayarlar'da Test et'e basın."
+      "w.truenas.err.other": "Sunucu beklendiği gibi yanıt vermedi. Ayarlar'da Test et'e basın.",
+      "w.truenas.unknown": "Sağlık bilinmiyor: {names}",
+      "w.truenas.noAlerts": "Uyarı yok",
+      "w.truenas.noDisks": "Disk yok",
+      "w.truenas.lastHour": "Son saat {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ağınızdaki bir TrueNAS sunucusu, salt okunur: çalışma süresi, CPU, bellek ve ağ ya da havuzlarının sağlığı ve alanı. Ayarlar › Genel › TrueNAS sunucuları'nda kurun (bkz. docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ağınızdaki bir TrueNAS sunucusu, salt okunur: çalışma süresi, CPU, bellek ve ağ havuzlarının sağlığı ve alanı, uyarıları ya da disklerinin sıcaklıkları. Ayarlar › Genel › TrueNAS sunucuları'nda kurun (bkz. docs/TRUENAS.md).",
       "Show": "Göster",
       "Overview": "Genel bakış",
       "Pools": "Havuzlar",
-      "Server name (empty = the first server)": "Sunucu adı (boş = ilk sunucu)"
+      "Server name (empty = the first server)": "Sunucu adı (boş = ilk sunucu)",
+      "Alerts": "Uyarılar",
+      "Disks": "Diskler",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Bir bakışta TrueNAS sunucusu: genel bakış, havuzlar, uyarılar ve disk sıcaklıkları."
     },
     "panel": {
       "KB": "KB",
@@ -139,15 +150,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Etwas hat geantwortet, aber nicht die TrueNAS-API. Prüfe Adresse und HTTPS-Port.",
       "w.truenas.err.version": "Dieser TrueNAS-Version fehlt die API, die das Widget braucht (TrueNAS 25.04 oder neuer).",
       "w.truenas.err.config": "Gib den Benutzer und den API-Schlüssel ein und drücke dann Testen unter Einstellungen › Allgemein › TrueNAS-Server.",
-      "w.truenas.err.other": "Der Server hat nicht wie erwartet geantwortet. Drücke Testen in den Einstellungen."
+      "w.truenas.err.other": "Der Server hat nicht wie erwartet geantwortet. Drücke Testen in den Einstellungen.",
+      "w.truenas.unknown": "Zustand unbekannt: {names}",
+      "w.truenas.noAlerts": "Keine Warnungen",
+      "w.truenas.noDisks": "Keine Datenträger",
+      "w.truenas.lastHour": "Letzte Stunde {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ein TrueNAS-Server in deinem Netzwerk, nur lesend: Laufzeit, CPU, Speicher und Netzwerk oder Zustand und Belegung seiner Pools. Einrichten unter Einstellungen › Allgemein › TrueNAS-Server (siehe docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ein TrueNAS-Server in deinem Netzwerk, nur lesend: Laufzeit, CPU, Speicher und Netzwerk Zustand und Belegung seiner Pools, seine Warnungen oder die Temperaturen seiner Datenträger. Einrichten unter Einstellungen › Allgemein › TrueNAS-Server (siehe docs/TRUENAS.md).",
       "Show": "Anzeigen",
       "Overview": "Übersicht",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Servername (leer = der erste Server)"
+      "Server name (empty = the first server)": "Servername (leer = der erste Server)",
+      "Alerts": "Warnungen",
+      "Disks": "Datenträger",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Ein TrueNAS-Server auf einen Blick: Übersicht, Pools, Warnungen und Temperaturen der Datenträger."
     },
     "panel": {
       "KB": "KB",
@@ -193,15 +211,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Quelque chose a répondu, mais pas l'API TrueNAS. Vérifiez l'adresse et le port HTTPS.",
       "w.truenas.err.version": "Cette version de TrueNAS n'a pas l'API dont le widget a besoin (TrueNAS 25.04 ou plus récent).",
       "w.truenas.err.config": "Saisissez l'utilisateur et la clé API, puis appuyez sur Tester dans Paramètres › Général › Serveurs TrueNAS.",
-      "w.truenas.err.other": "Le serveur n'a pas répondu comme prévu. Appuyez sur Tester dans les Paramètres."
+      "w.truenas.err.other": "Le serveur n'a pas répondu comme prévu. Appuyez sur Tester dans les Paramètres.",
+      "w.truenas.unknown": "État inconnu : {names}",
+      "w.truenas.noAlerts": "Aucune alerte",
+      "w.truenas.noDisks": "Aucun disque",
+      "w.truenas.lastHour": "Dernière heure {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un serveur TrueNAS de votre réseau, en lecture seule : sa durée de fonctionnement, son CPU, sa mémoire et son réseau, ou la santé et l'espace de ses pools. À configurer dans Paramètres › Général › Serveurs TrueNAS (voir docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un serveur TrueNAS de votre réseau, en lecture seule : sa durée de fonctionnement, son CPU, sa mémoire et son réseau, la santé et l'espace de ses pools, ses alertes ou la température de ses disques. À configurer dans Paramètres › Général › Serveurs TrueNAS (voir docs/TRUENAS.md).",
       "Show": "Afficher",
       "Overview": "Vue d'ensemble",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Nom du serveur (vide = le premier serveur)"
+      "Server name (empty = the first server)": "Nom du serveur (vide = le premier serveur)",
+      "Alerts": "Alertes",
+      "Disks": "Disques",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Un serveur TrueNAS d'un coup d'œil : vue d'ensemble, pools, alertes et température des disques."
     },
     "panel": {
       "KB": "Ko",
@@ -247,15 +272,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Algo respondió, pero no la API de TrueNAS. Comprueba la dirección y el puerto HTTPS.",
       "w.truenas.err.version": "Esta versión de TrueNAS no tiene la API que necesita el widget (TrueNAS 25.04 o posterior).",
       "w.truenas.err.config": "Introduce el usuario y la clave API, y pulsa Probar en Ajustes › General › Servidores TrueNAS.",
-      "w.truenas.err.other": "El servidor no respondió como se esperaba. Pulsa Probar en Ajustes."
+      "w.truenas.err.other": "El servidor no respondió como se esperaba. Pulsa Probar en Ajustes.",
+      "w.truenas.unknown": "Estado desconocido: {names}",
+      "w.truenas.noAlerts": "Sin alertas",
+      "w.truenas.noDisks": "Sin discos",
+      "w.truenas.lastHour": "Última hora {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un servidor TrueNAS de tu red, solo lectura: su tiempo encendido, CPU, memoria y red, o el estado y el espacio de sus pools. Configúralo en Ajustes › General › Servidores TrueNAS (consulta docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un servidor TrueNAS de tu red, solo lectura: su tiempo encendido, CPU, memoria y red, el estado y el espacio de sus pools, sus alertas o la temperatura de sus discos. Configúralo en Ajustes › General › Servidores TrueNAS (consulta docs/TRUENAS.md).",
       "Show": "Mostrar",
       "Overview": "Resumen",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Nombre del servidor (vacío = el primer servidor)"
+      "Server name (empty = the first server)": "Nombre del servidor (vacío = el primer servidor)",
+      "Alerts": "Alertas",
+      "Disks": "Discos",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Un servidor TrueNAS de un vistazo: resumen, pools, alertas y temperatura de los discos."
     },
     "panel": {
       "KB": "KB",
@@ -301,15 +333,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Ha risposto qualcosa, ma non l'API di TrueNAS. Controlla l'indirizzo e la porta HTTPS.",
       "w.truenas.err.version": "Questa versione di TrueNAS non ha l'API che serve al widget (TrueNAS 25.04 o successivo).",
       "w.truenas.err.config": "Inserisci l'utente e la chiave API, poi premi Test in Impostazioni › Generali › Server TrueNAS.",
-      "w.truenas.err.other": "Il server non ha risposto come previsto. Premi Test nelle Impostazioni."
+      "w.truenas.err.other": "Il server non ha risposto come previsto. Premi Test nelle Impostazioni.",
+      "w.truenas.unknown": "Stato sconosciuto: {names}",
+      "w.truenas.noAlerts": "Nessun avviso",
+      "w.truenas.noDisks": "Nessun disco",
+      "w.truenas.lastHour": "Ultima ora {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un server TrueNAS nella tua rete, in sola lettura: tempo di attività, CPU, memoria e rete, oppure stato e spazio dei suoi pool. Configuralo in Impostazioni › Generali › Server TrueNAS (vedi docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un server TrueNAS nella tua rete, in sola lettura: tempo di attività, CPU, memoria e rete, stato e spazio dei suoi pool, i suoi avvisi o la temperatura dei suoi dischi. Configuralo in Impostazioni › Generali › Server TrueNAS (vedi docs/TRUENAS.md).",
       "Show": "Mostra",
       "Overview": "Panoramica",
       "Pools": "Pool",
-      "Server name (empty = the first server)": "Nome del server (vuoto = il primo server)"
+      "Server name (empty = the first server)": "Nome del server (vuoto = il primo server)",
+      "Alerts": "Avvisi",
+      "Disks": "Dischi",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Un server TrueNAS a colpo d'occhio: panoramica, pool, avvisi e temperatura dei dischi."
     },
     "panel": {
       "KB": "KB",
@@ -355,15 +394,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Algo respondeu, mas não a API do TrueNAS. Verifique o endereço e a porta HTTPS.",
       "w.truenas.err.version": "Esta versão do TrueNAS não tem a API de que o widget precisa (TrueNAS 25.04 ou posterior).",
       "w.truenas.err.config": "Introduza o utilizador e a chave API e prima Testar em Definições › Geral › Servidores TrueNAS.",
-      "w.truenas.err.other": "O servidor não respondeu como esperado. Prima Testar nas Definições."
+      "w.truenas.err.other": "O servidor não respondeu como esperado. Prima Testar nas Definições.",
+      "w.truenas.unknown": "Estado desconhecido: {names}",
+      "w.truenas.noAlerts": "Sem alertas",
+      "w.truenas.noDisks": "Sem discos",
+      "w.truenas.lastHour": "Última hora {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Um servidor TrueNAS na sua rede, só de leitura: tempo ligado, CPU, memória e rede, ou o estado e o espaço dos seus pools. Configure-o em Definições › Geral › Servidores TrueNAS (consulte docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Um servidor TrueNAS na sua rede, só de leitura: tempo ligado, CPU, memória e rede, o estado e o espaço dos seus pools, os seus alertas ou a temperatura dos seus discos. Configure-o em Definições › Geral › Servidores TrueNAS (consulte docs/TRUENAS.md).",
       "Show": "Mostrar",
       "Overview": "Visão geral",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)"
+      "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)",
+      "Alerts": "Alertas",
+      "Disks": "Discos",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Um servidor TrueNAS num relance: visão geral, pools, alertas e temperatura dos discos."
     },
     "panel": {
       "KB": "KB",
@@ -409,15 +455,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Algo respondeu, mas não a API do TrueNAS. Verifique o endereço e a porta HTTPS.",
       "w.truenas.err.version": "Esta versão do TrueNAS não tem a API de que o widget precisa (TrueNAS 25.04 ou posterior).",
       "w.truenas.err.config": "Digite o usuário e a chave de API e toque em Testar em Configurações › Geral › Servidores TrueNAS.",
-      "w.truenas.err.other": "O servidor não respondeu como esperado. Toque em Testar nas Configurações."
+      "w.truenas.err.other": "O servidor não respondeu como esperado. Toque em Testar nas Configurações.",
+      "w.truenas.unknown": "Saúde desconhecida: {names}",
+      "w.truenas.noAlerts": "Nenhum alerta",
+      "w.truenas.noDisks": "Nenhum disco",
+      "w.truenas.lastHour": "Última hora {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Um servidor TrueNAS na sua rede, somente leitura: tempo ligado, CPU, memória e rede, ou a saúde e o espaço dos seus pools. Configure em Configurações › Geral › Servidores TrueNAS (veja docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Um servidor TrueNAS na sua rede, somente leitura: tempo ligado, CPU, memória e rede, a saúde e o espaço dos seus pools, seus alertas ou a temperatura dos seus discos. Configure em Configurações › Geral › Servidores TrueNAS (veja docs/TRUENAS.md).",
       "Show": "Mostrar",
       "Overview": "Visão geral",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)"
+      "Server name (empty = the first server)": "Nome do servidor (vazio = o primeiro servidor)",
+      "Alerts": "Alertas",
+      "Disks": "Discos",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Um servidor TrueNAS num relance: visão geral, pools, alertas e temperatura dos discos."
     },
     "panel": {
       "KB": "KB",
@@ -463,15 +516,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Ceva a răspuns, dar nu API-ul TrueNAS. Verificați adresa și portul HTTPS.",
       "w.truenas.err.version": "Această versiune TrueNAS nu are API-ul de care are nevoie widgetul (TrueNAS 25.04 sau mai nou).",
       "w.truenas.err.config": "Introduceți utilizatorul și cheia API, apoi apăsați Testează în Setări › General › Servere TrueNAS.",
-      "w.truenas.err.other": "Serverul nu a răspuns cum era de așteptat. Apăsați Testează în Setări."
+      "w.truenas.err.other": "Serverul nu a răspuns cum era de așteptat. Apăsați Testează în Setări.",
+      "w.truenas.unknown": "Stare necunoscută: {names}",
+      "w.truenas.noAlerts": "Nicio alertă",
+      "w.truenas.noDisks": "Niciun disc",
+      "w.truenas.lastHour": "Ultima oră {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un server TrueNAS din rețeaua dvs., doar citire: timpul de funcționare, CPU, memoria și rețeaua sau starea și spațiul pool-urilor. Configurați-l în Setări › General › Servere TrueNAS (vedeți docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Un server TrueNAS din rețeaua dvs., doar citire: timpul de funcționare, CPU, memoria și rețeaua starea și spațiul pool-urilor, alertele sau temperatura discurilor. Configurați-l în Setări › General › Servere TrueNAS (vedeți docs/TRUENAS.md).",
       "Show": "Afișează",
       "Overview": "Prezentare generală",
       "Pools": "Pool-uri",
-      "Server name (empty = the first server)": "Numele serverului (gol = primul server)"
+      "Server name (empty = the first server)": "Numele serverului (gol = primul server)",
+      "Alerts": "Alerte",
+      "Disks": "Discuri",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Un server TrueNAS dintr-o privire: prezentare generală, pool-uri, alerte și temperatura discurilor."
     },
     "panel": {
       "KB": "KB",
@@ -517,15 +577,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Er antwoordde iets, maar niet de TrueNAS-API. Controleer het adres en de HTTPS-poort.",
       "w.truenas.err.version": "Deze TrueNAS-versie mist de API die de widget nodig heeft (TrueNAS 25.04 of nieuwer).",
       "w.truenas.err.config": "Vul de gebruiker en de API-sleutel in en druk op Testen in Instellingen › Algemeen › TrueNAS-servers.",
-      "w.truenas.err.other": "De server antwoordde niet zoals verwacht. Druk op Testen in Instellingen."
+      "w.truenas.err.other": "De server antwoordde niet zoals verwacht. Druk op Testen in Instellingen.",
+      "w.truenas.unknown": "Gezondheid onbekend: {names}",
+      "w.truenas.noAlerts": "Geen meldingen",
+      "w.truenas.noDisks": "Geen schijven",
+      "w.truenas.lastHour": "Laatste uur {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Een TrueNAS-server in je netwerk, alleen-lezen: uptime, CPU, geheugen en netwerk, of de gezondheid en ruimte van zijn pools. Stel hem in bij Instellingen › Algemeen › TrueNAS-servers (zie docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Een TrueNAS-server in je netwerk, alleen-lezen: uptime, CPU, geheugen en netwerk, de gezondheid en ruimte van zijn pools, zijn meldingen of de temperatuur van zijn schijven. Stel hem in bij Instellingen › Algemeen › TrueNAS-servers (zie docs/TRUENAS.md).",
       "Show": "Tonen",
       "Overview": "Overzicht",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Servernaam (leeg = de eerste server)"
+      "Server name (empty = the first server)": "Servernaam (leeg = de eerste server)",
+      "Alerts": "Meldingen",
+      "Disks": "Schijven",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Een TrueNAS-server in één oogopslag: overzicht, pools, meldingen en temperatuur van de schijven."
     },
     "panel": {
       "KB": "KB",
@@ -571,15 +638,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Coś odpowiedziało, ale nie API TrueNAS. Sprawdź adres i port HTTPS.",
       "w.truenas.err.version": "Ta wersja TrueNAS nie ma API potrzebnego widżetowi (TrueNAS 25.04 lub nowszy).",
       "w.truenas.err.config": "Wpisz użytkownika i klucz API, a potem naciśnij Testuj w Ustawienia › Ogólne › Serwery TrueNAS.",
-      "w.truenas.err.other": "Serwer nie odpowiedział zgodnie z oczekiwaniami. Naciśnij Testuj w Ustawieniach."
+      "w.truenas.err.other": "Serwer nie odpowiedział zgodnie z oczekiwaniami. Naciśnij Testuj w Ustawieniach.",
+      "w.truenas.unknown": "Stan nieznany: {names}",
+      "w.truenas.noAlerts": "Brak alertów",
+      "w.truenas.noDisks": "Brak dysków",
+      "w.truenas.lastHour": "Ostatnia godzina {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Serwer TrueNAS w Twojej sieci, tylko do odczytu: czas pracy, CPU, pamięć i sieć albo stan i miejsce jego pul. Skonfiguruj go w Ustawienia › Ogólne › Serwery TrueNAS (zobacz docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Serwer TrueNAS w Twojej sieci, tylko do odczytu: czas pracy, CPU, pamięć i sieć stan i miejsce jego pul, alerty albo temperatury jego dysków. Skonfiguruj go w Ustawienia › Ogólne › Serwery TrueNAS (zobacz docs/TRUENAS.md).",
       "Show": "Pokaż",
       "Overview": "Przegląd",
       "Pools": "Pule",
-      "Server name (empty = the first server)": "Nazwa serwera (puste = pierwszy serwer)"
+      "Server name (empty = the first server)": "Nazwa serwera (puste = pierwszy serwer)",
+      "Alerts": "Alerty",
+      "Disks": "Dyski",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Serwer TrueNAS w skrócie: przegląd, pule, alerty i temperatury dysków."
     },
     "panel": {
       "KB": "KB",
@@ -625,15 +699,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Что-то ответило, но не API TrueNAS. Проверьте адрес и HTTPS-порт.",
       "w.truenas.err.version": "В этой версии TrueNAS нет API, нужного виджету (TrueNAS 25.04 или новее).",
       "w.truenas.err.config": "Введите пользователя и API-ключ, затем нажмите Проверить в разделе Настройки › Общие › Серверы TrueNAS.",
-      "w.truenas.err.other": "Сервер ответил не так, как ожидалось. Нажмите Проверить в настройках."
+      "w.truenas.err.other": "Сервер ответил не так, как ожидалось. Нажмите Проверить в настройках.",
+      "w.truenas.unknown": "Состояние неизвестно: {names}",
+      "w.truenas.noAlerts": "Нет оповещений",
+      "w.truenas.noDisks": "Нет дисков",
+      "w.truenas.lastHour": "Последний час {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Сервер TrueNAS в вашей сети, только чтение: время работы, ЦП, память и сеть или состояние и заполненность его пулов. Настройте в разделе Настройки › Общие › Серверы TrueNAS (см. docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Сервер TrueNAS в вашей сети, только чтение: время работы, ЦП, память и сеть состояние и заполненность его пулов, оповещения или температуру дисков. Настройте в разделе Настройки › Общие › Серверы TrueNAS (см. docs/TRUENAS.md).",
       "Show": "Показывать",
       "Overview": "Обзор",
       "Pools": "Пулы",
-      "Server name (empty = the first server)": "Имя сервера (пусто = первый сервер)"
+      "Server name (empty = the first server)": "Имя сервера (пусто = первый сервер)",
+      "Alerts": "Оповещения",
+      "Disks": "Диски",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Сервер TrueNAS с первого взгляда: обзор, пулы, оповещения и температура дисков."
     },
     "panel": {
       "KB": "КБ",
@@ -679,15 +760,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Κάτι απάντησε, αλλά όχι το API του TrueNAS. Ελέγξτε τη διεύθυνση και τη θύρα HTTPS.",
       "w.truenas.err.version": "Αυτή η έκδοση του TrueNAS δεν έχει το API που χρειάζεται το widget (TrueNAS 25.04 ή νεότερο).",
       "w.truenas.err.config": "Εισαγάγετε τον χρήστη και το κλειδί API και πατήστε Δοκιμή στις Ρυθμίσεις › Γενικά › Διακομιστές TrueNAS.",
-      "w.truenas.err.other": "Ο διακομιστής δεν απάντησε όπως αναμενόταν. Πατήστε Δοκιμή στις Ρυθμίσεις."
+      "w.truenas.err.other": "Ο διακομιστής δεν απάντησε όπως αναμενόταν. Πατήστε Δοκιμή στις Ρυθμίσεις.",
+      "w.truenas.unknown": "Άγνωστη κατάσταση: {names}",
+      "w.truenas.noAlerts": "Καμία ειδοποίηση",
+      "w.truenas.noDisks": "Κανένας δίσκος",
+      "w.truenas.lastHour": "Τελευταία ώρα {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ένας διακομιστής TrueNAS στο δίκτυό σας, μόνο ανάγνωση: χρόνος λειτουργίας, CPU, μνήμη και δίκτυο ή η υγεία και ο χώρος των pools του. Ρυθμίστε τον στις Ρυθμίσεις › Γενικά › Διακομιστές TrueNAS (δείτε docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Ένας διακομιστής TrueNAS στο δίκτυό σας, μόνο ανάγνωση: χρόνος λειτουργίας, CPU, μνήμη και δίκτυο η υγεία και ο χώρος των pools του, οι ειδοποιήσεις του ή οι θερμοκρασίες των δίσκων του. Ρυθμίστε τον στις Ρυθμίσεις › Γενικά › Διακομιστές TrueNAS (δείτε docs/TRUENAS.md).",
       "Show": "Εμφάνιση",
       "Overview": "Επισκόπηση",
       "Pools": "Pools",
-      "Server name (empty = the first server)": "Όνομα διακομιστή (κενό = ο πρώτος διακομιστής)"
+      "Server name (empty = the first server)": "Όνομα διακομιστή (κενό = ο πρώτος διακομιστής)",
+      "Alerts": "Ειδοποιήσεις",
+      "Disks": "Δίσκοι",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Ένας διακομιστής TrueNAS με μια ματιά: επισκόπηση, pools, ειδοποιήσεις και θερμοκρασίες δίσκων."
     },
     "panel": {
       "KB": "KB",
@@ -733,15 +821,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Có thứ gì đó trả lời, nhưng không phải API của TrueNAS. Kiểm tra địa chỉ và cổng HTTPS.",
       "w.truenas.err.version": "Phiên bản TrueNAS này thiếu API mà widget cần (TrueNAS 25.04 trở lên).",
       "w.truenas.err.config": "Nhập người dùng và khóa API, rồi nhấn Kiểm tra trong Cài đặt › Chung › Máy chủ TrueNAS.",
-      "w.truenas.err.other": "Máy chủ không trả lời như mong đợi. Nhấn Kiểm tra trong Cài đặt."
+      "w.truenas.err.other": "Máy chủ không trả lời như mong đợi. Nhấn Kiểm tra trong Cài đặt.",
+      "w.truenas.unknown": "Không rõ tình trạng: {names}",
+      "w.truenas.noAlerts": "Không có cảnh báo",
+      "w.truenas.noDisks": "Không có ổ đĩa",
+      "w.truenas.lastHour": "Giờ qua {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Một máy chủ TrueNAS trong mạng của bạn, chỉ đọc: thời gian chạy, CPU, bộ nhớ và mạng, hoặc tình trạng và dung lượng các pool. Thiết lập trong Cài đặt › Chung › Máy chủ TrueNAS (xem docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Một máy chủ TrueNAS trong mạng của bạn, chỉ đọc: thời gian chạy, CPU, bộ nhớ và mạng, tình trạng và dung lượng các pool, các cảnh báo hoặc nhiệt độ ổ đĩa. Thiết lập trong Cài đặt › Chung › Máy chủ TrueNAS (xem docs/TRUENAS.md).",
       "Show": "Hiển thị",
       "Overview": "Tổng quan",
       "Pools": "Pool",
-      "Server name (empty = the first server)": "Tên máy chủ (để trống = máy chủ đầu tiên)"
+      "Server name (empty = the first server)": "Tên máy chủ (để trống = máy chủ đầu tiên)",
+      "Alerts": "Cảnh báo",
+      "Disks": "Ổ đĩa",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Máy chủ TrueNAS trong nháy mắt: tổng quan, pool, cảnh báo và nhiệt độ ổ đĩa."
     },
     "panel": {
       "KB": "KB",
@@ -787,15 +882,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "有设备应答，但不是 TrueNAS API。请检查地址和 HTTPS 端口。",
       "w.truenas.err.version": "此 TrueNAS 版本缺少小组件所需的 API（需要 TrueNAS 25.04 或更高版本）。",
       "w.truenas.err.config": "请输入用户和 API 密钥，然后在 设置 › 常规 › TrueNAS 服务器 中点按“测试”。",
-      "w.truenas.err.other": "服务器的应答不符合预期。请在设置中点按“测试”。"
+      "w.truenas.err.other": "服务器的应答不符合预期。请在设置中点按“测试”。",
+      "w.truenas.unknown": "健康状况未知：{names}",
+      "w.truenas.noAlerts": "没有警报",
+      "w.truenas.noDisks": "没有磁盘",
+      "w.truenas.lastHour": "最近一小时 {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "你网络中的一台 TrueNAS 服务器，只读：运行时间、CPU、内存和网络，或其存储池的健康状况与空间。在 设置 › 常规 › TrueNAS 服务器 中设置（参见 docs/TRUENAS.md）。",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "你网络中的一台 TrueNAS 服务器，只读：运行时间、CPU、内存和网络，其存储池的健康状况与空间、警报或磁盘温度。在 设置 › 常规 › TrueNAS 服务器 中设置（参见 docs/TRUENAS.md）。",
       "Show": "显示",
       "Overview": "概览",
       "Pools": "存储池",
-      "Server name (empty = the first server)": "服务器名称（留空 = 第一台服务器）"
+      "Server name (empty = the first server)": "服务器名称（留空 = 第一台服务器）",
+      "Alerts": "警报",
+      "Disks": "磁盘",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "一眼看清 TrueNAS 服务器：概览、存储池、警报和磁盘温度。"
     },
     "panel": {
       "KB": "KB",
@@ -841,15 +943,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "何かが応答しましたが、TrueNAS API ではありません。アドレスと HTTPS ポートを確認してください。",
       "w.truenas.err.version": "この TrueNAS のバージョンにはウィジェットに必要な API がありません（TrueNAS 25.04 以降）。",
       "w.truenas.err.config": "ユーザーと API キーを入力し、設定 › 一般 › TrueNAS サーバー でテストを押してください。",
-      "w.truenas.err.other": "サーバーの応答が想定と異なります。設定でテストを押してください。"
+      "w.truenas.err.other": "サーバーの応答が想定と異なります。設定でテストを押してください。",
+      "w.truenas.unknown": "状態不明: {names}",
+      "w.truenas.noAlerts": "アラートなし",
+      "w.truenas.noDisks": "ディスクなし",
+      "w.truenas.lastHour": "直近 1 時間 {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "ネットワーク上の TrueNAS サーバー（読み取り専用）: 稼働時間、CPU、メモリ、ネットワーク、またはプールの状態と容量。設定 › 一般 › TrueNAS サーバー で設定します（docs/TRUENAS.md を参照）。",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "ネットワーク上の TrueNAS サーバー（読み取り専用）: 稼働時間、CPU、メモリ、ネットワーク、プールの状態と容量、アラート、またはディスクの温度。設定 › 一般 › TrueNAS サーバー で設定します（docs/TRUENAS.md を参照）。",
       "Show": "表示",
       "Overview": "概要",
       "Pools": "プール",
-      "Server name (empty = the first server)": "サーバー名（空欄 = 最初のサーバー）"
+      "Server name (empty = the first server)": "サーバー名（空欄 = 最初のサーバー）",
+      "Alerts": "アラート",
+      "Disks": "ディスク",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "TrueNAS サーバーをひと目で: 概要、プール、アラート、ディスク温度。"
     },
     "panel": {
       "KB": "KB",
@@ -895,15 +1004,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "무언가 응답했지만 TrueNAS API가 아닙니다. 주소와 HTTPS 포트를 확인하세요.",
       "w.truenas.err.version": "이 TrueNAS 버전에는 위젯에 필요한 API가 없습니다 (TrueNAS 25.04 이상).",
       "w.truenas.err.config": "사용자와 API 키를 입력한 다음 설정 › 일반 › TrueNAS 서버에서 테스트를 누르세요.",
-      "w.truenas.err.other": "서버가 예상대로 응답하지 않았습니다. 설정에서 테스트를 누르세요."
+      "w.truenas.err.other": "서버가 예상대로 응답하지 않았습니다. 설정에서 테스트를 누르세요.",
+      "w.truenas.unknown": "상태 알 수 없음: {names}",
+      "w.truenas.noAlerts": "알림 없음",
+      "w.truenas.noDisks": "디스크 없음",
+      "w.truenas.lastHour": "최근 1시간 {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "네트워크의 TrueNAS 서버, 읽기 전용: 가동 시간, CPU, 메모리와 네트워크, 또는 풀의 상태와 공간. 설정 › 일반 › TrueNAS 서버에서 설정하세요 (docs/TRUENAS.md 참고).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "네트워크의 TrueNAS 서버, 읽기 전용: 가동 시간, CPU, 메모리와 네트워크, 풀의 상태와 공간, 알림 또는 디스크 온도. 설정 › 일반 › TrueNAS 서버에서 설정하세요 (docs/TRUENAS.md 참고).",
       "Show": "표시",
       "Overview": "개요",
       "Pools": "풀",
-      "Server name (empty = the first server)": "서버 이름 (비우면 = 첫 번째 서버)"
+      "Server name (empty = the first server)": "서버 이름 (비우면 = 첫 번째 서버)",
+      "Alerts": "알림",
+      "Disks": "디스크",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "TrueNAS 서버 한눈에 보기: 개요, 풀, 알림, 디스크 온도."
     },
     "panel": {
       "KB": "KB",
@@ -949,15 +1065,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Ada yang menjawab, tetapi bukan API TrueNAS. Periksa alamat dan port HTTPS.",
       "w.truenas.err.version": "Versi TrueNAS ini tidak punya API yang dibutuhkan widget (TrueNAS 25.04 atau lebih baru).",
       "w.truenas.err.config": "Masukkan pengguna dan kunci API, lalu tekan Tes di Pengaturan › Umum › Server TrueNAS.",
-      "w.truenas.err.other": "Server tidak menjawab seperti yang diharapkan. Tekan Tes di Pengaturan."
+      "w.truenas.err.other": "Server tidak menjawab seperti yang diharapkan. Tekan Tes di Pengaturan.",
+      "w.truenas.unknown": "Kesehatan tidak diketahui: {names}",
+      "w.truenas.noAlerts": "Tidak ada peringatan",
+      "w.truenas.noDisks": "Tidak ada disk",
+      "w.truenas.lastHour": "Jam terakhir {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Server TrueNAS di jaringan Anda, baca-saja: waktu aktif, CPU, memori, dan jaringan, atau kesehatan dan ruang pool-nya. Atur di Pengaturan › Umum › Server TrueNAS (lihat docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Server TrueNAS di jaringan Anda, baca-saja: waktu aktif, CPU, memori, dan jaringan, kesehatan dan ruang pool-nya, peringatannya, atau suhu disknya. Atur di Pengaturan › Umum › Server TrueNAS (lihat docs/TRUENAS.md).",
       "Show": "Tampilkan",
       "Overview": "Ikhtisar",
       "Pools": "Pool",
-      "Server name (empty = the first server)": "Nama server (kosong = server pertama)"
+      "Server name (empty = the first server)": "Nama server (kosong = server pertama)",
+      "Alerts": "Peringatan",
+      "Disks": "Disk",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Server TrueNAS sekilas: ikhtisar, pool, peringatan, dan suhu disk."
     },
     "panel": {
       "KB": "KB",
@@ -1003,15 +1126,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "มีบางอย่างตอบกลับ แต่ไม่ใช่ API ของ TrueNAS ตรวจสอบที่อยู่และพอร์ต HTTPS",
       "w.truenas.err.version": "TrueNAS เวอร์ชันนี้ไม่มี API ที่วิดเจ็ตต้องใช้ (TrueNAS 25.04 ขึ้นไป)",
       "w.truenas.err.config": "ป้อนผู้ใช้และคีย์ API แล้วกด ทดสอบ ใน การตั้งค่า › ทั่วไป › เซิร์ฟเวอร์ TrueNAS",
-      "w.truenas.err.other": "เซิร์ฟเวอร์ไม่ได้ตอบกลับตามที่คาดไว้ กด ทดสอบ ในการตั้งค่า"
+      "w.truenas.err.other": "เซิร์ฟเวอร์ไม่ได้ตอบกลับตามที่คาดไว้ กด ทดสอบ ในการตั้งค่า",
+      "w.truenas.unknown": "ไม่ทราบสุขภาพ: {names}",
+      "w.truenas.noAlerts": "ไม่มีการแจ้งเตือน",
+      "w.truenas.noDisks": "ไม่มีดิสก์",
+      "w.truenas.lastHour": "ชั่วโมงล่าสุด {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "เซิร์ฟเวอร์ TrueNAS ในเครือข่ายของคุณ แบบอ่านอย่างเดียว: เวลาทำงาน CPU หน่วยความจำและเครือข่าย หรือสุขภาพและพื้นที่ของพูล ตั้งค่าใน การตั้งค่า › ทั่วไป › เซิร์ฟเวอร์ TrueNAS (ดู docs/TRUENAS.md)",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "เซิร์ฟเวอร์ TrueNAS ในเครือข่ายของคุณ แบบอ่านอย่างเดียว: เวลาทำงาน CPU หน่วยความจำและเครือข่าย สุขภาพและพื้นที่ของพูล การแจ้งเตือน หรืออุณหภูมิของดิสก์ ตั้งค่าใน การตั้งค่า › ทั่วไป › เซิร์ฟเวอร์ TrueNAS (ดู docs/TRUENAS.md)",
       "Show": "แสดง",
       "Overview": "ภาพรวม",
       "Pools": "พูล",
-      "Server name (empty = the first server)": "ชื่อเซิร์ฟเวอร์ (ว่าง = เซิร์ฟเวอร์แรก)"
+      "Server name (empty = the first server)": "ชื่อเซิร์ฟเวอร์ (ว่าง = เซิร์ฟเวอร์แรก)",
+      "Alerts": "การแจ้งเตือน",
+      "Disks": "ดิสก์",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "เซิร์ฟเวอร์ TrueNAS ในแวบเดียว: ภาพรวม พูล การแจ้งเตือน และอุณหภูมิดิสก์"
     },
     "panel": {
       "KB": "KB",
@@ -1057,15 +1187,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Щось відповіло, але не API TrueNAS. Перевірте адресу й HTTPS-порт.",
       "w.truenas.err.version": "У цій версії TrueNAS немає API, потрібного віджету (TrueNAS 25.04 або новіша).",
       "w.truenas.err.config": "Введіть користувача та API-ключ, потім натисніть Перевірка в розділі Налаштування › Загальні › Сервери TrueNAS.",
-      "w.truenas.err.other": "Сервер відповів не так, як очікувалося. Натисніть Перевірка в налаштуваннях."
+      "w.truenas.err.other": "Сервер відповів не так, як очікувалося. Натисніть Перевірка в налаштуваннях.",
+      "w.truenas.unknown": "Стан невідомий: {names}",
+      "w.truenas.noAlerts": "Немає сповіщень",
+      "w.truenas.noDisks": "Немає дисків",
+      "w.truenas.lastHour": "Остання година {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Сервер TrueNAS у вашій мережі, лише читання: час роботи, ЦП, пам'ять і мережа або стан і заповненість його пулів. Налаштуйте в розділі Налаштування › Загальні › Сервери TrueNAS (див. docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Сервер TrueNAS у вашій мережі, лише читання: час роботи, ЦП, пам'ять і мережа стан і заповненість його пулів, сповіщення або температуру дисків. Налаштуйте в розділі Налаштування › Загальні › Сервери TrueNAS (див. docs/TRUENAS.md).",
       "Show": "Показувати",
       "Overview": "Огляд",
       "Pools": "Пули",
-      "Server name (empty = the first server)": "Назва сервера (порожньо = перший сервер)"
+      "Server name (empty = the first server)": "Назва сервера (порожньо = перший сервер)",
+      "Alerts": "Сповіщення",
+      "Disks": "Диски",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Сервер TrueNAS з першого погляду: огляд, пули, сповіщення й температура дисків."
     },
     "panel": {
       "KB": "КБ",
@@ -1111,15 +1248,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "किसी ने उत्तर दिया, पर TrueNAS API ने नहीं। पता और HTTPS पोर्ट जाँचें।",
       "w.truenas.err.version": "इस TrueNAS संस्करण में विजेट के लिए ज़रूरी API नहीं है (TrueNAS 25.04 या नया)।",
       "w.truenas.err.config": "उपयोगकर्ता और API कुंजी डालें, फिर सेटिंग्स › सामान्य › TrueNAS सर्वर में जाँच दबाएँ।",
-      "w.truenas.err.other": "सर्वर ने अपेक्षा के अनुसार उत्तर नहीं दिया। सेटिंग्स में जाँच दबाएँ।"
+      "w.truenas.err.other": "सर्वर ने अपेक्षा के अनुसार उत्तर नहीं दिया। सेटिंग्स में जाँच दबाएँ।",
+      "w.truenas.unknown": "स्थिति अज्ञात: {names}",
+      "w.truenas.noAlerts": "कोई अलर्ट नहीं",
+      "w.truenas.noDisks": "कोई डिस्क नहीं",
+      "w.truenas.lastHour": "पिछला घंटा {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "आपके नेटवर्क का एक TrueNAS सर्वर, केवल पढ़ने के लिए: चालू रहने का समय, CPU, मेमोरी और नेटवर्क, या उसके पूलों की स्थिति और जगह। इसे सेटिंग्स › सामान्य › TrueNAS सर्वर में सेट करें (देखें docs/TRUENAS.md)।",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "आपके नेटवर्क का एक TrueNAS सर्वर, केवल पढ़ने के लिए: चालू रहने का समय, CPU, मेमोरी और नेटवर्क, उसके पूलों की स्थिति और जगह, उसके अलर्ट या उसकी डिस्कों का तापमान। इसे सेटिंग्स › सामान्य › TrueNAS सर्वर में सेट करें (देखें docs/TRUENAS.md)।",
       "Show": "दिखाएँ",
       "Overview": "अवलोकन",
       "Pools": "पूल",
-      "Server name (empty = the first server)": "सर्वर का नाम (खाली = पहला सर्वर)"
+      "Server name (empty = the first server)": "सर्वर का नाम (खाली = पहला सर्वर)",
+      "Alerts": "अलर्ट",
+      "Disks": "डिस्क",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "एक नज़र में TrueNAS सर्वर: अवलोकन, पूल, अलर्ट और डिस्क का तापमान।"
     },
     "panel": {
       "KB": "KB",
@@ -1165,15 +1309,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "Něco odpovědělo, ale ne API TrueNAS. Zkontrolujte adresu a port HTTPS.",
       "w.truenas.err.version": "Této verzi TrueNAS chybí API, které widget potřebuje (TrueNAS 25.04 nebo novější).",
       "w.truenas.err.config": "Zadejte uživatele a klíč API a stiskněte Test v Nastavení › Obecné › Servery TrueNAS.",
-      "w.truenas.err.other": "Server neodpověděl podle očekávání. Stiskněte Test v Nastavení."
+      "w.truenas.err.other": "Server neodpověděl podle očekávání. Stiskněte Test v Nastavení.",
+      "w.truenas.unknown": "Stav neznámý: {names}",
+      "w.truenas.noAlerts": "Žádná upozornění",
+      "w.truenas.noDisks": "Žádné disky",
+      "w.truenas.lastHour": "Poslední hodina {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Server TrueNAS ve vaší síti, jen pro čtení: doba provozu, CPU, paměť a síť, nebo stav a místo jeho poolů. Nastavte ho v Nastavení › Obecné › Servery TrueNAS (viz docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "Server TrueNAS ve vaší síti, jen pro čtení: doba provozu, CPU, paměť a síť, stav a místo jeho poolů, jeho upozornění nebo teploty jeho disků. Nastavte ho v Nastavení › Obecné › Servery TrueNAS (viz docs/TRUENAS.md).",
       "Show": "Zobrazit",
       "Overview": "Přehled",
       "Pools": "Pooly",
-      "Server name (empty = the first server)": "Název serveru (prázdné = první server)"
+      "Server name (empty = the first server)": "Název serveru (prázdné = první server)",
+      "Alerts": "Upozornění",
+      "Disks": "Disky",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "Server TrueNAS na první pohled: přehled, pooly, upozornění a teploty disků."
     },
     "panel": {
       "KB": "KB",
@@ -1219,15 +1370,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "أجاب شيء ما، لكنه ليس واجهة TrueNAS البرمجية. تحقق من العنوان ومنفذ HTTPS.",
       "w.truenas.err.version": "يفتقر إصدار TrueNAS هذا إلى واجهة API التي تحتاجها الأداة (TrueNAS 25.04 أو أحدث).",
       "w.truenas.err.config": "أدخل المستخدم ومفتاح API، ثم اضغط اختبار في الإعدادات › عام › خوادم TrueNAS.",
-      "w.truenas.err.other": "لم يُجب الخادم كما هو متوقع. اضغط اختبار في الإعدادات."
+      "w.truenas.err.other": "لم يُجب الخادم كما هو متوقع. اضغط اختبار في الإعدادات.",
+      "w.truenas.unknown": "الحالة غير معروفة: {names}",
+      "w.truenas.noAlerts": "لا توجد تنبيهات",
+      "w.truenas.noDisks": "لا توجد أقراص",
+      "w.truenas.lastHour": "آخر ساعة {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "خادم TrueNAS على شبكتك، للقراءة فقط: مدة التشغيل والمعالج والذاكرة والشبكة، أو سلامة مجمّعاته ومساحتها. اضبطه في الإعدادات › عام › خوادم TrueNAS (راجع docs/TRUENAS.md).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "خادم TrueNAS على شبكتك، للقراءة فقط: مدة التشغيل والمعالج والذاكرة والشبكة، أو سلامة مجمّعاته ومساحتها، أو تنبيهاته أو درجات حرارة أقراصه. اضبطه في الإعدادات › عام › خوادم TrueNAS (راجع docs/TRUENAS.md).",
       "Show": "عرض",
       "Overview": "نظرة عامة",
       "Pools": "المجمّعات",
-      "Server name (empty = the first server)": "اسم الخادم (فارغ = الخادم الأول)"
+      "Server name (empty = the first server)": "اسم الخادم (فارغ = الخادم الأول)",
+      "Alerts": "التنبيهات",
+      "Disks": "الأقراص",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "خادم TrueNAS في لمحة: نظرة عامة والمجمّعات والتنبيهات ودرجات حرارة الأقراص."
     },
     "panel": {
       "KB": "KB",
@@ -1273,15 +1431,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "有裝置回應，但不是 TrueNAS API。請檢查位址與 HTTPS 連接埠。",
       "w.truenas.err.version": "此 TrueNAS 版本缺少小工具所需的 API（需要 TrueNAS 25.04 或更新版本）。",
       "w.truenas.err.config": "請輸入使用者與 API 金鑰，然後在 設定 › 一般 › TrueNAS 伺服器 中按「測試」。",
-      "w.truenas.err.other": "伺服器的回應不如預期。請在設定中按「測試」。"
+      "w.truenas.err.other": "伺服器的回應不如預期。請在設定中按「測試」。",
+      "w.truenas.unknown": "健康狀況未知：{names}",
+      "w.truenas.noAlerts": "沒有警示",
+      "w.truenas.noDisks": "沒有磁碟",
+      "w.truenas.lastHour": "最近一小時 {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "你網路中的一台 TrueNAS 伺服器，唯讀：運作時間、CPU、記憶體與網路，或其儲存池的健康狀況與空間。在 設定 › 一般 › TrueNAS 伺服器 中設定（請參閱 docs/TRUENAS.md）。",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "你網路中的一台 TrueNAS 伺服器，唯讀：運作時間、CPU、記憶體與網路，其儲存池的健康狀況與空間、警示或磁碟溫度。在 設定 › 一般 › TrueNAS 伺服器 中設定（請參閱 docs/TRUENAS.md）。",
       "Show": "顯示",
       "Overview": "總覽",
       "Pools": "儲存池",
-      "Server name (empty = the first server)": "伺服器名稱（空白 = 第一台伺服器）"
+      "Server name (empty = the first server)": "伺服器名稱（空白 = 第一台伺服器）",
+      "Alerts": "警示",
+      "Disks": "磁碟",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "一眼看清 TrueNAS 伺服器：概覽、儲存池、警示與磁碟溫度。"
     },
     "panel": {
       "KB": "KB",
@@ -1327,15 +1492,22 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notTrueNas": "چیزی پاسخ داد، اما API سرور TrueNAS نبود. نشانی و درگاه HTTPS را بررسی کنید.",
       "w.truenas.err.version": "این نسخه TrueNAS رابط API موردنیاز ویجت را ندارد (TrueNAS 25.04 یا جدیدتر).",
       "w.truenas.err.config": "کاربر و کلید API را وارد کنید، سپس در تنظیمات › عمومی › سرورهای TrueNAS آزمایش را بزنید.",
-      "w.truenas.err.other": "سرور آن‌طور که انتظار می‌رفت پاسخ نداد. در تنظیمات آزمایش را بزنید."
+      "w.truenas.err.other": "سرور آن‌طور که انتظار می‌رفت پاسخ نداد. در تنظیمات آزمایش را بزنید.",
+      "w.truenas.unknown": "وضعیت نامعلوم: {names}",
+      "w.truenas.noAlerts": "هشداری نیست",
+      "w.truenas.noDisks": "دیسکی نیست",
+      "w.truenas.lastHour": "ساعت گذشته {min}–{max}"
     },
     "catalog": {
       "TrueNAS": "TrueNAS",
-      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, or its pools' health and space. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "یک سرور TrueNAS در شبکه شما، فقط‌خواندنی: مدت روشن بودن، CPU، حافظه و شبکه، یا سلامت و فضای استخرهای آن. آن را در تنظیمات › عمومی › سرورهای TrueNAS راه‌اندازی کنید (docs/TRUENAS.md را ببینید).",
+      "A TrueNAS server on your network, read-only: its uptime, CPU, memory and network, its pools' health and space, its alerts or its disks' temperatures. Set it up in Settings › General › TrueNAS servers (see docs/TRUENAS.md).": "یک سرور TrueNAS در شبکه شما، فقط‌خواندنی: مدت روشن بودن، CPU، حافظه و شبکه، سلامت و فضای استخرهای آن، هشدارهایش یا دمای دیسک‌هایش. آن را در تنظیمات › عمومی › سرورهای TrueNAS راه‌اندازی کنید (docs/TRUENAS.md را ببینید).",
       "Show": "نمایش",
       "Overview": "نمای کلی",
       "Pools": "استخرها",
-      "Server name (empty = the first server)": "نام سرور (خالی = اولین سرور)"
+      "Server name (empty = the first server)": "نام سرور (خالی = اولین سرور)",
+      "Alerts": "هشدارها",
+      "Disks": "دیسک‌ها",
+      "A TrueNAS server at a glance: its overview, pools, alerts and disk temperatures.": "یک سرور TrueNAS در یک نگاه: نمای کلی، استخرها، هشدارها و دمای دیسک‌ها."
     },
     "panel": {
       "KB": "KB",

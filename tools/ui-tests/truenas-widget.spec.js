@@ -67,6 +67,34 @@ test('a 3 × 2 tile still shows the health and the meters, and the pools', async
   await expect(page.locator('.w-truenas .tn-pool').first().locator('.tn-ring')).toBeVisible();
 });
 
+test('the alerts view lists the alerts, the most severe first, with their age', async ({ page }) => {
+  await open(page, config(big({ show: 'alerts' })));
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.kp-status')).toHaveText('2');
+  const alerts = card.locator('.tn-alert');
+  await expect(alerts).toHaveCount(2);
+  await expect(alerts.nth(0)).toHaveClass(/\bwarn\b/);
+  await expect(alerts.nth(0).locator('.tn-msg')).toHaveText('3 SSH login failures in the last 24 hours');
+  await expect(alerts.nth(0).locator('.kp-info')).toHaveText(/^2\s?h\b.*ago$/);
+  await expect(alerts.nth(1)).toHaveClass(/\binfo\b/);
+});
+
+test('the disks view shows each disk with its pool and temperature, warm ones marked, in the chosen unit', async ({ page }) => {
+  await open(page, config(big({ show: 'disks' })));
+  const disks = page.locator('.w-truenas .tn-disk');
+  await expect(disks).toHaveCount(5);
+  await expect(disks.nth(0).locator('.tn-pool-name')).toHaveText('sdatank');
+  await expect(disks.nth(0).locator('.kp-info').first()).toHaveText('WDC WD60EFPX · 5.5 TB');
+  await expect(disks.nth(0).locator('.tn-temp b')).toHaveText('36°C');
+  await expect(disks.nth(0).locator('.tn-temp')).toHaveClass(/\bok\b/);
+  await expect(disks.nth(0).locator('.tn-temp .kp-info')).toHaveText('Last hour 35–37°C');
+  await expect(disks.nth(2).locator('.tn-temp')).toHaveClass(/\bwarn\b/); // an HDD at 47 °C
+  await expect(disks.nth(3).locator('.tn-temp')).toHaveClass(/\bok\b/); // an NVMe drive at 44 °C
+  await open(page, { ...config(big({ show: 'disks' })), weather: { unit: 'fahrenheit' } });
+  await expect(page.locator('.w-truenas .tn-disk').nth(0).locator('.tn-temp b')).toHaveText('97°F');
+  await expect(page.locator('.w-truenas')).not.toContainText('serial');
+});
+
 test('a server name that is not there, and the setting off, say so', async ({ page }) => {
   await open(page, config(big({ server: 'Backup' })));
   await expect(page.locator('.w-truenas .empty')).toHaveText('No server with this name');

@@ -1,4 +1,4 @@
-import { agentClock, ago, api, fmtDur, fmtRate, h, t, tp } from '../main.js';
+import { agentClock, ago, api, degUnit, fmtDur, fmtRate, h, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -6,7 +6,8 @@ import { every } from './helpers.js';
 // The agent reads each TrueNAS server (Settings › General › TrueNAS servers) through its API, read-only, only while this
 // widget shows it, and the widget reads /api/truenas: the servers' names, the connections' states and what each server
 // last said, never an address, a user, a key or a serial number. Show picks the view: the overview (uptime, CPU, memory,
-// network and the pools' health) or the pools (space, layout, errors and the last scrub).
+// network and the pools' health), the pools (space, layout, errors and the last scrub), the alerts or the disks (their
+// temperatures from the server's stored graph: nothing here wakes a disk).
 
 const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'];
 const err = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network' : ERRORS.includes(kind) ? kind : 'other'));
@@ -22,8 +23,8 @@ function size(b) {
 const pct = (used, total) => (used != null && total > 0 ? Math.max(0, Math.min(100, Math.round(used / total * 100))) : null);
 /** A pool that needs a look: not ONLINE, unhealthy or warned about. */
 const trouble = (p) => p.healthy === false || p.warning === true || (p.status && p.status !== 'ONLINE');
-/** A pool the server said nothing about (no status, no health): neither healthy nor in trouble. */
-const unknown = (p) => !p.status && p.healthy == null && p.warning == null;
+/** A pool with no status and no health: neither healthy nor in trouble (warning: false says nothing of its health). */
+const unknown = (p) => !p.status && p.healthy == null && p.warning !== true;
 const tone = (p) => (unknown(p) ? 'unk' : !trouble(p) ? 'ok' : p.status === 'DEGRADED' || p.warning ? 'warn' : 'err');
 
 /** A ring with the used share in its middle, built element by element. */
@@ -71,19 +72,20 @@ function overview(s) {
   if (s.state !== 'connected' && !s.info) return h('div', 'kp-card tn-card', ...rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   // the boot pool counts too: a degraded boot disk needs a look as much as a data pool, also on a server with no other
-  // a pool whose state is unknown says nothing either way: it never makes the pill say healthy
-  const pools = [...(s.pools || []), ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])].filter((p) => !unknown(p));
+  // a pool whose state is unknown is named as such: the pill says healthy only when every pool is
+  const pools = [...(s.pools || []), ...(s.boot ? [{ ...s.boot, name: t('w.truenas.boot') }] : [])];
   if (pools.length) {
-    const bad = pools.filter(trouble);
-    const pill = h('div', 'tn-health ' + (bad.length ? (bad.some((p) => tone(p) === 'err') ? 'err' : 'warn') : 'ok'), h('span', 'mq-dot'),
-      h('span', null, bad.length ? t('w.truenas.attention', { names: bad.map((p) => p.name).join(', ') }) : t('w.truenas.healthy')));
-    rows.push(pill);
+    const bad = pools.filter((p) => !unknown(p) && trouble(p)), unk = pools.filter(unknown);
+    const names = (list) => list.map((p) => p.name).join(', ');
+    const cls = bad.length ? (bad.some((p) => tone(p) === 'err') ? 'err' : 'warn') : unk.length ? 'unk' : 'ok';
+    const text = bad.length ? t('w.truenas.attention', { names: names(bad) }) : unk.length ? t('w.truenas.unknown', { names: names(unk) }) : t('w.truenas.healthy');
+    rows.push(h('div', 'tn-health ' + cls, h('span', 'mq-dot'), h('span', null, text)));
   }
   const live = s.live || {};
   const mem = live.memTotal && live.memAvailable != null ? pct(live.memTotal - live.memAvailable, live.memTotal) : null;
   const [rx, rxUnit] = fmtRate(live.rx), [tx, txUnit] = fmtRate(live.tx);
   rows.push(h('div', 'tn-meters',
-    meter('cpu', t('w.truenas.cpu'), live.cpu != null ? Math.round(live.cpu) + '%' : '—', live.cpuTemp != null ? Math.round(live.cpuTemp) + '°' : null),
+    meter('cpu', t('w.truenas.cpu'), live.cpu != null ? Math.round(live.cpu) + '%' : '—', live.cpuTemp != null ? pcDeg(live.cpuTemp) + '°' : null),
     meter('ram', t('w.truenas.memory'), mem != null ? mem + '%' : '—', live.arc != null ? t('w.truenas.arc', { size: size(live.arc) }) : null),
     meter('net', t('w.truenas.network'), live.rx != null ? '↓ ' + rx + ' ' + rxUnit : '—', live.tx != null ? '↑ ' + tx + ' ' + txUnit : null)));
   return h('div', 'kp-card tn-card', ...rows);
@@ -112,6 +114,52 @@ function pools(s) {
   return h('div', 'kp-card tn-card', ...rows);
 }
 
+/** The head and the connection's error; the card itself when the server has not answered yet. */
+function frame(s, status) {
+  const info = s.info || {};
+  const rows = [head(s, info.hostname || s.name, status)];
+  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind)));
+  return rows;
+}
+
+const LEVEL = { EMERGENCY: 'err', ALERT: 'err', CRITICAL: 'err', ERROR: 'err', WARNING: 'warn' };
+
+function alerts(s) {
+  const list = s.alerts;
+  const rows = frame(s, list?.length ? String(list.length) : '');
+  if (s.state !== 'connected') return h('div', 'kp-card tn-card', ...rows);
+  // connected without alerts: the key's role may not read them
+  if (!list) rows.push(h('div', 'tn-note', t('w.truenas.err.role')));
+  else if (!list.length) rows.push(h('div', 'tn-health ok', h('span', 'mq-dot'), h('span', null, t('w.truenas.noAlerts'))));
+  else rows.push(h('div', 'tn-list', ...list.map((a) => h('div', 'tn-alert ' + (LEVEL[a.level] || 'info'), h('span', 'mq-dot'),
+    h('div', 'tn-alert-text', h('span', 'tn-msg', a.text || a.klass || '?'), a.at ? h('span', 'kp-info', ago(a.at)) : null)))));
+  return h('div', 'kp-card tn-card', ...rows);
+}
+
+/** Warm and hot for a disk of this type, in °C: spinning disks run cooler than SSDs, NVMe drives hotter. */
+const LIMITS = { HDD: [45, 55], SSD: [60, 70], NVME: [70, 80] };
+
+function disks(s) {
+  const list = s.disks;
+  const rows = frame(s, '');
+  if (s.state !== 'connected') return h('div', 'kp-card tn-card', ...rows);
+  if (!list) { rows.push(h('div', 'tn-note', t('w.truenas.err.role'))); return h('div', 'kp-card tn-card', ...rows); }
+  if (!list.length) { rows.push(h('div', 'tn-note', t('w.truenas.noDisks'))); return h('div', 'kp-card tn-card', ...rows); }
+  const deg = (c) => (c == null ? '—' : pcDeg(c) + degUnit());
+  rows.push(h('div', 'tn-list', ...list.map((d) => {
+    // TrueNAS calls an NVMe drive an SSD: its device name tells it apart
+    const [warm, hot] = LIMITS[/^nvme/.test(d.name) ? 'NVME' : String(d.type || '').toUpperCase()] || LIMITS.SSD;
+    const cls = d.temp == null ? 'unk' : d.temp >= hot ? 'err' : d.temp >= warm ? 'warn' : 'ok';
+    const sub = [d.model, d.size ? size(d.size) : null].filter(Boolean).join(' · ');
+    return h('div', 'tn-disk',
+      h('div', 'tn-disk-text', h('div', 'tn-pool-name', h('b', null, d.name), d.pool ? h('span', 'tn-tag unk', d.pool) : null),
+        sub ? h('div', 'kp-info', sub) : null),
+      h('div', 'tn-temp ' + cls, h('b', null, deg(d.temp)),
+        d.min != null && d.max != null ? h('span', 'kp-info', t('w.truenas.lastHour', { min: pcDeg(d.min), max: deg(d.max) })) : null));
+  })));
+  return h('div', 'kp-card tn-card', ...rows);
+}
+
 W.truenas = {
   needs: ['tick'],
   create(box, { o }) {
@@ -130,7 +178,7 @@ W.truenas = {
       const want = String(o.server || '').trim().toLowerCase();
       const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
       if (!s) { box.replaceChildren(h('div', 'empty', t(want ? 'w.truenas.notFound' : 'w.truenas.none'))); return; }
-      const card = o.show === 'pools' ? pools(s) : overview(s);
+      const card = { pools, alerts, disks }[o.show]?.(s) || overview(s);
       // a request that failed keeps the last answer on screen, and says how old it is
       box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, card].filter(Boolean));
     };
