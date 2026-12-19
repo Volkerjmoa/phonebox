@@ -210,6 +210,23 @@ test('Android Back closes the card first; a permission prompt over the card keep
   expect(await cardUp(page)).toBe(true);
 });
 
+test('the idle dimmer keeps Escape and Back; an enlarged camera keeps the banner', async ({ page }) => {
+  await load(page, { finishStyle: 'card', finishToastSec: 30 });
+  await run(page, ['busy', 'idle']);
+  await page.evaluate(() => document.body.classList.add('dimmed'));
+  await page.keyboard.press('Escape');
+  await page.evaluate(() => window.onAndroidBack());
+  expect(await cardUp(page), 'EXPECTED: the card waits under the dimmer').toBe(true);
+  await page.evaluate(() => document.body.classList.remove('dimmed'));
+  await page.keyboard.press('Escape');
+  expect(await cardUp(page)).toBe(false);
+  // the computer's desktop enlarged in a Camera widget: the card would cover it while its keyboard still types
+  await page.evaluate(() => { const v = document.createElement('div'); v.className = 'cam cam-big'; document.body.append(v); });
+  await run(page, ['busy', 'idle']);
+  expect(await cardUp(page)).toBe(false);
+  expect(await toastOn(page)).toBe(true);
+});
+
 test('with Reduce motion the card fades in without rising', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await load(page, { finishStyle: 'card' });

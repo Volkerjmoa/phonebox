@@ -788,7 +788,8 @@ function finishToastSeconds() {
 // Settings › Display › Finished message (#2076): the banner (the toast) or a full-screen card. The card takes the
 // finished, needs-input and failed messages of a session, each with the time its toast has (the finished one follows
 // "How long the finished message stays", the others keep the toast's own 2.6 s); every other toast stays a toast.
-const finishCard = () => cfg.display?.finishStyle === 'card';
+// an enlarged camera (the computer's desktop, its keyboard maybe in use) keeps the banner under it, as before
+const finishCard = () => cfg.display?.finishStyle === 'card' && !document.querySelector('.cam-big');
 function sessionCard(s, kind, state, detail, say, seconds = 2.6) {
   const now = new Date();
   showFinishCard({

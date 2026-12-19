@@ -29,10 +29,11 @@ function build() {
 }
 
 const isOpen = () => !!card && !card.hidden && !card.classList.contains('closing');
-// what is drawn over the card: a permission prompt, the night screen, the note editor
+// what is drawn over the card: a permission prompt, the night screen, the idle dimmer, the note editor
 function covered() {
-  const approval = document.getElementById('approval');
-  return (!!approval && !approval.hidden) || document.body.classList.contains('night') || !!document.querySelector('.note-edit');
+  const approval = document.getElementById('approval'), body = document.body.classList;
+  return (!!approval && !approval.hidden) || body.contains('night') || body.contains('dimmed')
+    || !!document.querySelector('.note-edit');
 }
 
 /** Escape or Back: closes the card when it is up and nothing is drawn over it. True when it closed. */
