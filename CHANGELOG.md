@@ -11,6 +11,12 @@
 - **Now playing: Vivaldi is not VLC** ([#2072](https://github.com/ersinkoc/phonebox/pull/2072), thanks @vualdirr1): a browser whose app id happens to contain "vlc" keeps its own name and volume.
 - **Settings: a number in a choice no longer breaks the Pages editor** ([#2074](https://github.com/ersinkoc/phonebox/pull/2074), thanks @git-Cha).
 - **WorkBuddy: long session names stay in their column** ([#2080](https://github.com/ersinkoc/phonebox/pull/2080), thanks @elong365).
+- **Finished message as a full-screen card** ([#2076](https://github.com/ersinkoc/phonebox/issues/2076), [#2082](https://github.com/ersinkoc/phonebox/pull/2082), thanks @mehmetnadir): Settings › Display › *Finished message* can show a session's finished, needs-input or failed message as a large card across the panel instead of the banner, readable from across the room; a tap closes it. Banner stays the default.
+- **OpenCode conversations on the phone** ([#2064](https://github.com/ersinkoc/phonebox/pull/2064), thanks @sudo-bot-47): with *Show the conversation on the phone* on in Settings › General › OpenCode (off by default), a session's details show its recent messages, read from OpenCode's local service on this computer; reasoning, tool arguments and output are left out.
+- **Synced lyrics find the closer match** ([#2096](https://github.com/ersinkoc/phonebox/pull/2096), thanks @mehmetnadir): a title with extras such as "(Live)" tries all its searches for a length within five seconds before taking a match up to twenty seconds off, so a longer video cut no longer wins over the song.
+- **Settings: an empty quota key from Apply JSON removes it** ([#2092](https://github.com/ersinkoc/phonebox/pull/2092), thanks @mehmetnadir): for Ollama, Z.ai, MiniMax, OpenCode Go and Kimi, as the Remove button does; typing in the field and clearing it no longer brings the old key back. PRIVACY.md and the GUIDE now say that a removed key stays in `config.json.bak` until the next save ([#2095](https://github.com/ersinkoc/phonebox/pull/2095)).
+- **Translations: `tools/merge-translations.js` refuses unknown options** ([#2086](https://github.com/ersinkoc/phonebox/pull/2086), thanks @vualdirr1), and the Translations page counts the corrections ready to export from the export itself.
+- **Fullscreen web video leaves fullscreen reliably** ([#2084](https://github.com/ersinkoc/phonebox/pull/2084)): a page change right after a player went fullscreen no longer misses it.
 
 ## 0.11.8 — 2026-12-19
 
