@@ -2,6 +2,32 @@
 
 ## Unreleased
 
+- **New year: one minute of fireworks at midnight on 1 January** ([#2056](https://github.com/ersinkoc/phonebox/pull/2056), thanks @vualdirr1): the panel plays a short show over the pages, with the new year in the middle. It takes no touch, plays once a year per phone, stays away from the night screen, AOD, e-ink and reduced motion, and can be turned off in Settings › Display.
+
+- **Bluetooth headset microphone as the phone mic** ([#1755](https://github.com/ersinkoc/phonebox/pull/1755), finished in [#2057](https://github.com/ersinkoc/phonebox/pull/2057), thanks @DylanM0): an off-by-default option lets the phone mic listen through a connected Bluetooth headset. The headset link is held only while the mic is live or connecting, and only the captured phone gets the setting. The app declares `MODIFY_AUDIO_SETTINGS`; it adds no permission prompt (see PRIVACY.md).
+
+- **TrueNAS widget, part 2** ([#1869](https://github.com/ersinkoc/phonebox/issues/1869), [#2047](https://github.com/ersinkoc/phonebox/pull/2047), thanks @bryan1993-HA): alerts and disks views, and a TrueNAS page template. Read calls only.
+
+- **Quota ring: dual ring and bar layouts** ([#1574](https://github.com/ersinkoc/phonebox/issues/1574), [#1991](https://github.com/ersinkoc/phonebox/pull/1991), finished in [#2045](https://github.com/ersinkoc/phonebox/pull/2045), thanks @mehmetnadir): up to three limits in one widget, as a single ring, a dual ring or horizontal bars, with Auto choosing by shape.
+
+- **Processes: group by app** ([#1659](https://github.com/ersinkoc/phonebox/issues/1659), [#2005](https://github.com/ersinkoc/phonebox/pull/2005), finished in [#2044](https://github.com/ersinkoc/phonebox/pull/2044), thanks @mehmetnadir): an off-by-default option that shows every process of one app as one row.
+
+- **Other accounts for OpenCode Go, Kimi for Coding, Cline and Command Code** ([#1881](https://github.com/ersinkoc/phonebox/pull/1881), finished in [#2046](https://github.com/ersinkoc/phonebox/pull/2046), thanks @GooDAnDReaDY): extra accounts beside the main one, each on its own card. A Cline or Command Code account needs a full folder or file path.
+
+- **AI quotas: Kilo as a CodexBar provider** ([#1964](https://github.com/ersinkoc/phonebox/issues/1964), [#2051](https://github.com/ersinkoc/phonebox/pull/2051), finished in [#2055](https://github.com/ersinkoc/phonebox/pull/2055), thanks @s1len7): selectable in the provider lists, off by default.
+
+- **Settings › System › Translations** ([#1864](https://github.com/ersinkoc/phonebox/issues/1864), [#2050](https://github.com/ersinkoc/phonebox/pull/2050), thanks @vualdirr1): a read-only report of the interface texts a language has not translated, leaves as in English or translates in several ways, with search and a *Shown in* filter. Nothing is saved.
+
+- **Camera widget: Keys** ([#2043](https://github.com/ersinkoc/phonebox/pull/2043), thanks @rachitst): a key row for controlling the computer without the phone's keyboard, with shortcuts and held modifiers.
+
+- **All apps: a tap no longer blanks every icon** ([#2052](https://github.com/ersinkoc/phonebox/issues/2052), [#2054](https://github.com/ersinkoc/phonebox/pull/2054)): the tiles and their icons are kept between renders, and a tap updates only the tapped tile.
+
+- **USB reconnect: a pending role swap is kept** ([#2042](https://github.com/ersinkoc/phonebox/pull/2042)): a script that replaces the one running asks the role back, and only its own wake lock is taken.
+
+- **Docs: PhoneBox Remote Workstation (Desktop View) as a community add-on** ([#2039](https://github.com/ersinkoc/phonebox/issues/2039), [#2041](https://github.com/ersinkoc/phonebox/pull/2041), thanks @rachitst).
+
+- **Tests: test ports from a fixed range** ([#1653](https://github.com/ersinkoc/phonebox/issues/1653), [#2003](https://github.com/ersinkoc/phonebox/pull/2003), replaced by [#2048](https://github.com/ersinkoc/phonebox/pull/2048), thanks @mehmetnadir for the diagnosis): no more runs stuck on a port the OS handed out again.
+
 - **AI sessions: WorkBuddy China and Global editions** ([#1979](https://github.com/ersinkoc/phonebox/issues/1979), [#1970](https://github.com/ersinkoc/phonebox/pull/1970), [#2004](https://github.com/ersinkoc/phonebox/pull/2004), [#2027](https://github.com/ersinkoc/phonebox/pull/2027), thanks @elong365; follow-ups in [#2020](https://github.com/ersinkoc/phonebox/pull/2020)): the Global edition (`~/.workbuddy-ai`) is read next to the China edition (`~/.workbuddy`), under the existing Sessions switch; a computer with one edition sees what it saw before. Where both share one `projects` folder, each chat goes to the edition whose own `workbuddy.db` lists it, and the history fold-out shows both editions' chats in one list. With both present, the sessions widget gets an All / China Edition / Global Edition filter and a Global Edition badge on Global chats. Both editions share one *Always allow* list.
 
 - **AI sessions: GitHub Copilot** ([#2016](https://github.com/ersinkoc/phonebox/issues/2016), [#2022](https://github.com/ersinkoc/phonebox/pull/2022), thanks @bsauvajon; follow-ups in [#2024](https://github.com/ersinkoc/phonebox/pull/2024)): GitHub Copilot app and CLI sessions with their project, model, status, tokens and context use, from `~/.copilot/data.db` and `session-store.db`. Off by default in **Settings › General › GitHub Copilot sessions**, with separate switches for sessions in running WSL distributions (Windows, read every 20 s; a stopped distribution is never started) and for the titles. Read-only: no prompts, replies or credentials; a locked database, or one in WSL, is copied into a folder only your user can open and deleted after the read.
