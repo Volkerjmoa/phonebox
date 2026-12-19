@@ -140,6 +140,7 @@ test('the device batteries row is on when any of its readers is on', async ({ pa
 });
 
 test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {
+  test.slow(); // eight full page loads: over the default 30 s on a busy runner
   const shortcuts = [{ id: 'usb-on', label: 'USB on', cmd: 'uhubctl', args: '-a on' }, { id: 'usb-off', label: 'USB off', cmd: 'uhubctl', args: '-a off' },
     { id: 'tools', label: 'Tools', subPage: 'tools' }]; // the last key only opens a sub page on the phone
   const row = page.locator('#nav a[data-slug="battery"] .st');
