@@ -4812,6 +4812,8 @@ window.onAndroidBack = () => {
   else openOverview();
 };
 window.addEventListener('resize', () => {
+  // the browser runs the resize steps before the fullscreen steps, so this can come before fullscreenchange
+  rememberFullscreenWebFrame();
   if (document.fullscreenElement?.matches('iframe.html-frame') && fullscreenWebFrames.has(document.fullscreenElement)) {
     fullscreenLayoutPending = true;
     return;
