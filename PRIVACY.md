@@ -14,7 +14,10 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
 
 - **Settings and layouts**: `config.json` in `%APPDATA%\PhoneBox` (Windows), `~/.config/PhoneBox` (Linux) or
   `~/Library/Application Support/PhoneBox` (macOS), plus `data.json` (pushed values and notifications) next to it.
-  On macOS and Linux these files are readable only by your user (0600). The local settings API gives the keys and tokens
+  On macOS and Linux these files are readable only by your user (0600). Each save keeps the previous `config.json` next
+  to it as `config.json.bak` (also 0600). A key, token or password you remove or replace in Settings, write-only ones
+  included, stays in that copy until the next successful save, or until you delete `config.json.bak`.
+  The local settings API gives the keys and tokens
   in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich, and IP camera
   addresses, which usually hold the camera's password) only to the settings page in your browser; other requests get
   the settings without them. This is not a login: a program running on
