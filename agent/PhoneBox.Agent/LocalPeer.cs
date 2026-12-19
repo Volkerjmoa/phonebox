@@ -26,7 +26,10 @@ namespace PhoneBox.Agent;
 /// WSL2 with mirrored networking: a program in the distro reaches 127.0.0.1 here through the Hyper-V network, so the
 /// client end of its connection is a socket in the Linux kernel and has no row in the Windows table, while the agent's
 /// own end has one. Such a connection is let through only when the user's own <c>%USERPROFILE%\.wslconfig</c> turns
-/// mirrored networking on; otherwise a connection without an owner is refused.
+/// mirrored networking on; otherwise a connection without an owner is refused. With it on, a Windows program that opens a
+/// connection, writes and resets it at once may also leave no client row behind by the time the check runs, so that
+/// setting widens the door a little beyond WSL.
+/// A table that can't be read at all lets the connection through with a Warning, so the user is never locked out.
 /// </summary>
 internal static class LocalPeer
 {
@@ -39,8 +42,10 @@ internal static class LocalPeer
         Other,
         /// <summary>The agent's end is there but the client's is not: on Windows, a WSL2 distro with mirrored networking.</summary>
         NoClient,
-        /// <summary>Neither end is in the table: the connection closed already, or the lookup failed.</summary>
+        /// <summary>Neither end is in the table: the connection closed already.</summary>
         Gone,
+        /// <summary>The system's table could not be read at all; nothing says the program is another account's.</summary>
+        Failed,
     }
 
     /// <summary>The answer for one connection, with what the log line names (a SID, a uid or a process id).</summary>
@@ -66,6 +71,7 @@ internal static class LocalPeer
             if (connection.RemoteEndPoint is IPEndPoint client && connection.LocalEndPoint is IPEndPoint server)
             {
                 var verdict = await DecideAsync(() => lookup(client, server), mirroredWsl, Task.Delay);
+                if (verdict.Verdict.Owner == Owner.Failed) logged.Failed(log());
                 if (!verdict.Allowed)
                 {
                     logged.Refused(log(), verdict);
@@ -83,24 +89,25 @@ internal static class LocalPeer
     /// <summary>
     /// Looks once, and once more after <see cref="Retry"/> when the table did not show the client's end (the table and
     /// the accept can race). <see cref="Owner.Same"/> passes, <see cref="Owner.NoClient"/> passes only with mirrored WSL,
-    /// everything else is refused.
+    /// and so does <see cref="Owner.Failed"/>: a table that can't be read says nothing about the other end, and refusing
+    /// then would lock the user out of their own settings page. Everything else is refused.
     /// </summary>
     internal static async Task<Decision> DecideAsync(Func<Verdict> lookup, Func<bool> mirroredWsl, Func<TimeSpan, Task> wait)
     {
         var verdict = Safe(lookup);
-        if (verdict.Owner is Owner.NoClient or Owner.Gone)
+        if (verdict.Owner is Owner.NoClient or Owner.Gone or Owner.Failed)
         {
             await wait(Retry);
             verdict = Safe(lookup);
         }
-        var allowed = verdict.Owner == Owner.Same || (verdict.Owner == Owner.NoClient && SafeBool(mirroredWsl));
+        var allowed = verdict.Owner is Owner.Same or Owner.Failed || (verdict.Owner == Owner.NoClient && SafeBool(mirroredWsl));
         return new Decision(allowed, verdict);
     }
 
     private static Verdict Safe(Func<Verdict> lookup)
     {
         try { return lookup(); }
-        catch (Exception ex) when (ex is not OutOfMemoryException) { return new Verdict(Owner.Gone); }
+        catch (Exception ex) when (ex is not OutOfMemoryException) { return new Verdict(Owner.Failed); }
     }
 
     private static bool SafeBool(Func<bool> check)
@@ -114,7 +121,22 @@ internal static class LocalPeer
     {
         private const int MaxKeys = 256;
         private readonly ConcurrentDictionary<string, byte> _seen = new(StringComparer.Ordinal);
-        private long _lastOther;
+        private long _lastOther, _lastFailed;
+
+        public void Failed(ILogger log)
+        {
+            if (Once(ref _lastFailed))
+                log.LogWarning("Local port: the system's connection table could not be read; a connection was let through unchecked");
+        }
+
+        /// <summary>True at most once a minute per field.</summary>
+        private static bool Once(ref long last)
+        {
+            var now = Environment.TickCount64;
+            var seen = Interlocked.Read(ref last);
+            if (seen != 0 && now - seen < 60_000) return false;
+            return Interlocked.CompareExchange(ref last, now, seen) == seen;
+        }
 
         public void Refused(ILogger log, Decision decision)
         {
@@ -126,12 +148,9 @@ internal static class LocalPeer
                     log.LogWarning("Local port: refused a connection to the local port from another account's program ({Who})", who);
                 return;
             }
-            var now = Environment.TickCount64;
-            var last = Interlocked.Read(ref _lastOther);
-            if (now - last < 60_000 && last != 0) return;
-            if (Interlocked.CompareExchange(ref _lastOther, now, last) != last) return;
+            if (!Once(ref _lastOther)) return;
             if (verdict.Owner == Owner.Gone)
-                // closed before it could be looked at, or the system's table could not be read
+                // closed before it could be looked at
                 log.LogWarning("Local port: refused a connection that was not found in the system's connection table");
             else if (verdict.Owner == Owner.NoClient)
                 log.LogWarning("Local port: refused a connection to the local port from another account's program (no program on this computer owns its other end{Hint})",
@@ -158,6 +177,7 @@ internal static class LocalPeer
     {
         var ipv6 = ListeningPorts.Plain(client.Address).AddressFamily == AddressFamily.InterNetworkV6;
         var table = ListeningPorts.ReadTcpTable(ipv6 ? ListeningPorts.AfInet6 : ListeningPorts.AfInet, TcpTableOwnerPidAll);
+        if (table.Length < 4) return new Verdict(Owner.Failed); // even an empty table has its row count
         var (clientPid, serverSeen) = FindConnection(ParseOwnerPidAll(table, ipv6), client, server, Environment.ProcessId);
         if (clientPid is not { } pid) return new Verdict(serverSeen ? Owner.NoClient : Owner.Gone);
         if (pid == Environment.ProcessId) return new Verdict(Owner.Same); // the agent itself (a self-check, a test)
@@ -315,7 +335,11 @@ internal static class LocalPeer
         {
             string text;
             try { text = File.ReadAllText(file); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { continue; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                if (file == "/proc/net/tcp") return new Verdict(Owner.Failed); // a kernel without IPv6 has no tcp6, which is fine
+                continue;
+            }
             var (uid, serverSeen) = FindInProcNetTcp(text, client, server);
             seen |= serverSeen;
             if (uid == Orphan) return new Verdict(Owner.Other);

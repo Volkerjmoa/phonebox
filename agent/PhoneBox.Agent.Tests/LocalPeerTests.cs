@@ -196,11 +196,21 @@ public sealed class LocalPeerTests
     }
 
     [Fact]
-    public async Task Decision_a_failing_lookup_or_wsl_check_refuses()
+    public async Task Decision_a_table_that_cannot_be_read_lets_the_connection_through()
     {
-        var decision = await LocalPeer.DecideAsync(() => throw new InvalidOperationException(), () => true, _ => Task.CompletedTask);
-        Assert.False(decision.Allowed);
-        decision = await LocalPeer.DecideAsync(() => new LocalPeer.Verdict(LocalPeer.Owner.NoClient), () => throw new IOException(),
+        // nothing says the program is another account's, and refusing would lock the user out of the settings page
+        Assert.Equal((true, 2, 1), await Decide(false, LocalPeer.Owner.Failed));
+        var decision = await LocalPeer.DecideAsync(() => throw new InvalidOperationException(), () => false, _ => Task.CompletedTask);
+        Assert.True(decision.Allowed);
+        Assert.Equal(LocalPeer.Owner.Failed, decision.Verdict.Owner);
+        // a second look that finds another account still refuses
+        Assert.Equal((false, 2, 1), await Decide(false, LocalPeer.Owner.Failed, LocalPeer.Owner.Other));
+    }
+
+    [Fact]
+    public async Task Decision_a_failing_wsl_check_refuses()
+    {
+        var decision = await LocalPeer.DecideAsync(() => new LocalPeer.Verdict(LocalPeer.Owner.NoClient), () => throw new IOException(),
             _ => Task.CompletedTask);
         Assert.False(decision.Allowed);
     }

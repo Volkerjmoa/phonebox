@@ -4,7 +4,8 @@ namespace PhoneBox.Agent;
 /// Who may reach what, decided by the port a request came in on. It lives here rather than inline in Program.cs so tests
 /// can put it in front of real endpoints on real (free) ports, and so a long-lived phone stream can ask it again later.
 /// <list type="bullet">
-/// <item>Local port (127.0.0.1 only): the Host check blocks DNS rebinding; from browsers only the settings page itself (same
+/// <item>Local port (127.0.0.1 only): on Windows and Linux a connection from another account's program never gets here
+/// (<see cref="LocalPeer"/> closes it before HTTP); the Host check blocks DNS rebinding; from browsers only the settings page itself (same
 /// origin) is accepted (no CSRF). The phone bridge's paths are refused here: nothing on this computer needs them, and any
 /// local process (another user's, a sandboxed app with network access) could otherwise read every copy.</item>
 /// <item>The phone's USB tunnel ends on a port of its own (UsbLink): every app on the phone can reach the tunnel, so it is
