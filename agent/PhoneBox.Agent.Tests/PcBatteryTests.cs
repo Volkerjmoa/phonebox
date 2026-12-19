@@ -123,6 +123,24 @@ public sealed class PcBatteryTests(ITestOutputHelper output)
     }
 
     [Fact]
+    public void LinuxBatteriesInDifferentUnitsAreAveragedFromTheirOwnPercentages()
+    {
+        var bat0 = new Dictionary<string, string> { ["type"] = "Battery", ["status"] = "Discharging", ["energy_now"] = "10", ["energy_full"] = "20" };
+        var bat1 = new Dictionary<string, string> { ["type"] = "Battery", ["status"] = "Discharging", ["charge_now"] = "4", ["charge_full"] = "5" };
+        Assert.Equal(65, LinuxPowerSupply.Parse([bat0, bat1])!.Percent);
+    }
+
+    [Fact]
+    public void LinuxAnIdleSecondBatteryStillGivesTheTimeLeft()
+    {
+        var bat0 = new Dictionary<string, string>
+            { ["type"] = "Battery", ["status"] = "Discharging", ["energy_now"] = "30000000", ["energy_full"] = "60000000", ["power_now"] = "10000000" };
+        var bat1 = new Dictionary<string, string>
+            { ["type"] = "Battery", ["status"] = "Full", ["energy_now"] = "30000000", ["energy_full"] = "30000000", ["power_now"] = "0" };
+        Assert.Equal(new PcBatteryReading(67, "battery", 21600u), LinuxPowerSupply.Parse([bat0, bat1]));
+    }
+
+    [Fact]
     public void LinuxFallsBackToCapacityOnly()
     {
         var bat0 = new Dictionary<string, string>

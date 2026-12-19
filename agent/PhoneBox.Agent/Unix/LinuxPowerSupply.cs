@@ -73,15 +73,18 @@ internal static class LinuxPowerSupply
         if (TrySumRatio(batteries, "charge_now", "charge_full", out var chargeNow, out var chargeFull))
             return ClampPercent(chargeNow * 100.0 / chargeFull);
 
+        // batteries that report different units: each one's own percentage, then their average
         double sum = 0;
         var count = 0;
         foreach (var b in batteries)
         {
-            if (TryNumber(b, "capacity", out var cap))
-            {
-                sum += cap;
-                count++;
-            }
+            double? own = TryNumber(b, "capacity", out var cap) ? cap
+                : TrySumRatio([b], "energy_now", "energy_full", out var en, out var ef) ? en * 100.0 / ef
+                : TrySumRatio([b], "charge_now", "charge_full", out var cn, out var cf) ? cn * 100.0 / cf
+                : null;
+            if (own is null) continue;
+            sum += own.Value;
+            count++;
         }
         return count > 0 ? ClampPercent(sum / count) : null;
     }
@@ -107,7 +110,8 @@ internal static class LinuxPowerSupply
         {
             var hasDen = TryNumber(b, denKey, out var den);
             if (rate) den = Math.Abs(den);
-            if (!TryNumber(b, numKey, out var num) || num < 0 || !hasDen || den <= 0)
+            // a full or idle battery next to a discharging one reports a rate of 0; only the total has to be above 0
+            if (!TryNumber(b, numKey, out var num) || num < 0 || !hasDen || den < 0 || (!rate && den == 0))
             {
                 numSum = 0;
                 denSum = 0;
