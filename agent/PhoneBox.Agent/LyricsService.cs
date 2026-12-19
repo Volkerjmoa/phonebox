@@ -134,17 +134,24 @@ public sealed partial class LyricsService : IDisposable
             // a warning, so agent.log says why (the back-off below keeps it rare); no track names in it
             _log.LogWarning("lyrics: LRCLIB lookup failed: {Msg} ({Cause})", ex.Message, ex.GetBaseException().Message);
             result = new LyricsResult("error");
-            lock (_gate)
-            {
-                // 1, 2, 4… minutes after failures in a row, at most 30; longer when LRCLIB's Retry-After asks for it
-                _failures = Math.Min(_failures + 1, 16);
-                keep = Math.Min(FirstBackoffMs << (_failures - 1), MaxBackoffMs);
-                if (ex is LrclibRefusedException { RetryAfter: { } wait }) keep = Math.Max((long)wait.TotalMilliseconds, keep);
-                // two lookups failing at once: the longer wait (an earlier Retry-After, say) stands
-                _quietUntil = Math.Max(_quietUntil, _clock() + keep);
-            }
+            keep = BackOff(ex);
         }
         return Remember(title, artist, album, seconds, result, keep, combined);
+    }
+
+    /// <summary>Counts a failure and leaves LRCLIB alone for a while; returns how long (ms).</summary>
+    private long BackOff(Exception ex)
+    {
+        lock (_gate)
+        {
+            // 1, 2, 4… minutes after failures in a row, at most 30; longer when LRCLIB's Retry-After asks for it
+            _failures = Math.Min(_failures + 1, 16);
+            var keep = Math.Min(FirstBackoffMs << (_failures - 1), MaxBackoffMs);
+            if (ex is LrclibRefusedException { RetryAfter: { } wait }) keep = Math.Max((long)wait.TotalMilliseconds, keep);
+            // two lookups failing at once: the longer wait (an earlier Retry-After, say) stands
+            _quietUntil = Math.Max(_quietUntil, _clock() + keep);
+            return keep;
+        }
     }
 
     /// <summary>How many answers are held now (tests: expired ones are dropped).</summary>
@@ -227,21 +234,41 @@ public sealed partial class LyricsService : IDisposable
         // in the title and several artists in one string; LRCLIB matches the track name as a whole, so such a title
         // finds nothing even when the song is there. An ordinary title has one query here, as before.
         // With an artist field that was split ("Artist — Album"), the whole field's searches come first, then the split artist's.
+        // Each search first looks for a length within five seconds. A match only within twenty (a video's cut) is kept
+        // while the later searches look for a closer one, so an earlier search's 15 s match no longer ends the lookup
+        // before a later one's 3 s match.
+        LyricsResult? wide = null;
         foreach (var (queryTitle, queryArtist) in combined is null ? Queries(title, artist) : Queries(title, combined).Concat(Queries(title, artist)).Distinct())
         {
+            // the title alone is for when the artist's searches found nothing: it must not trade the artist's match for
+            // another artist's song of the same name and length (with a split artist field it comes before the split
+            // artist's searches, which still run)
+            if (wide is not null && queryArtist.Length == 0 && artist.Length > 0) continue;
             // a failure of another lookup may have started a back-off meanwhile: no further request during it
-            if (PausedFor() is > 0 and var left) throw new LrclibPausedException(left);
+            if (PausedFor() is > 0 and var left) return wide ?? throw new LrclibPausedException(left);
             // no widget wants lyrics any more (its option was turned off while the exact lookup ran): no further request
             if (!_config.Get().Widgets(enabledPagesOnly: true).Any(w => (w.Type == "lyrics" && w.Bool("lookup") == true) || (w.Type == "media" && w.Bool("lyrics") == true)))
                 return new LyricsResult("off");
             var search = $"/api/search?track_name={Uri.EscapeDataString(queryTitle)}"
                 + (queryArtist.Length > 0 ? $"&artist_name={Uri.EscapeDataString(queryArtist)}" : "");
-            using var res = await _http.GetAsync(search);
-            if (!res.IsSuccessStatusCode) throw Refused(res);
-            using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
-            if (Best(doc.RootElement, seconds, queryTitle, queryArtist) is { } hit) return hit;
+            try
+            {
+                using var res = await _http.GetAsync(search);
+                if (!res.IsSuccessStatusCode) throw Refused(res);
+                using var doc = JsonDocument.Parse(await res.Content.ReadAsStringAsync());
+                if (Best(doc.RootElement, seconds, queryTitle, queryArtist, wide: false) is { } hit) return hit;
+                wide ??= Best(doc.RootElement, seconds, queryTitle, queryArtist);
+            }
+            catch (Exception ex) when (wide is not null)
+            {
+                // a later search failed: the back-off starts as for any failure, and the match already found is used,
+                // as it was before the later searches were tried
+                _log.LogWarning("lyrics: LRCLIB lookup failed: {Msg} ({Cause})", ex.Message, ex.GetBaseException().Message);
+                BackOff(ex);
+                return wide;
+            }
         }
-        return new LyricsResult("notfound");
+        return wide ?? new LyricsResult("notfound");
     }
 
     /// <summary>
@@ -312,9 +339,10 @@ public sealed partial class LyricsService : IDisposable
     /// <summary>
     /// Of LRCLIB's search results: the same title and artist first (the search matches keywords, so "Home" also finds
     /// "Coming Home"), then timed lyrics before plain ones, then the length closest to the track's. A video is the song
-    /// plus its intro and credits, so when nothing is within five seconds the closest within twenty is taken instead.
+    /// plus its intro and credits, so when nothing is within five seconds the closest within twenty is taken instead
+    /// (unless <paramref name="wide"/> is false: the lookup tries its other searches within five seconds first).
     /// </summary>
-    internal static LyricsResult? Best(JsonElement results, int seconds, string title = "", string artist = "")
+    internal static LyricsResult? Best(JsonElement results, int seconds, string title = "", string artist = "", bool wide = true)
     {
         if (results.ValueKind != JsonValueKind.Array) return null;
         static string Field(JsonElement e, string name) =>
@@ -335,7 +363,7 @@ public sealed partial class LyricsService : IDisposable
             .ThenBy(x => seconds > 0 ? x.Off : 0)
             .Select(x => x.Result)
             .FirstOrDefault();
-        return Pick(5) ?? Pick(20);
+        return Pick(5) ?? (wide ? Pick(20) : null);
     }
 
     /// <summary>One LRCLIB record, or null when it holds no lyrics at all.</summary>
