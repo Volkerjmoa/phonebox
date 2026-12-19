@@ -1715,6 +1715,9 @@ that is always plugged in lasts longer. Phones cannot stop charging without root
 where it comes from: a smart plug in Home Assistant, or two shortcuts (for example `uhubctl` for a USB hub with
 switchable ports). The panel keeps running over Wi-Fi while the USB power is off.
 
+If the phone limits charging itself (a Pixel's **Limit to 80%** in its battery settings), you don't need this: leave
+Battery care off. With the phone on adb, the settings menu then says **By Android** instead of Off.
+
 For manual charging, turn on **USB battery reminders** in Battery care. The reminders are off by default and use the
 same limits as automatic switching. Reminders pause while automatic switching is on, the panel is dimmed, or the
 night screen is showing. The panel asks you to unplug at the upper limit and reconnect at the lower limit. A panel used only over Wi-Fi or

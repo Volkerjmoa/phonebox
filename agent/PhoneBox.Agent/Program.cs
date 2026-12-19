@@ -1514,7 +1514,7 @@ app.MapPost("/api/phone/battery", (HttpRequest request, int level, bool plugged,
     PhoneRegistry.SetViewport(request.Headers["X-PhoneBox-Device"].ToString(), viewWidth, viewHeight);
     return Results.Ok();
 });
-app.MapGet("/api/charge", (ChargeGuard guard) => Results.Json(guard.Status()));
+app.MapGet("/api/charge", async (ChargeGuard guard, AdbReverse adb, CancellationToken ct) => Results.Json(guard.Status(await adb.AndroidLimitsChargeAsync(ct))));
 app.MapPost("/api/charge/test", async (string action, ChargeGuard guard, ConfigStore cfg) =>
 {
     if (action is not ("on" or "off")) return Results.BadRequest(new { error = "unknown action" });
