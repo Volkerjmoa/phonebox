@@ -736,9 +736,21 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .tr-en { margin-top: 4px; overflow-wrap: anywhere; }
 .tr-where { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 12px; color: var(--muted); }
 .tr-where > span { padding: 0 7px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); }
-.tr-meta { margin-bottom: 5px; }
+.tr-meta { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 5px; font-size: 12px; color: var(--muted); }
 .tr-badge { font-size: 11.5px; font-weight: 650; padding: 1px 8px; border-radius: 99px; background: var(--panel-2); border: 1px solid var(--line); color: var(--muted); }
 .tr-badge.en { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 40%, var(--line)); }
+.tr-badge.ov { color: var(--accent); border-color: color-mix(in srgb, var(--accent) 40%, var(--line)); background: color-mix(in srgb, var(--accent) 10%, var(--panel)); }
+.tr-badge.rv { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 50%, var(--line)); background: color-mix(in srgb, var(--warn) 10%, var(--panel)); }
+.tr-unsaved { color: var(--warn); font-weight: 600; }
+.tr-row.edited { background: color-mix(in srgb, var(--warn) 6%, var(--panel)); }
+.tr-row textarea { display: block; width: 100%; min-height: 38px; resize: vertical; overflow: hidden; font: inherit; line-height: 1.4; }
+.tr-row textarea[aria-invalid="true"] { border-color: var(--danger); }
+.tr-err { color: var(--danger); font-size: 12px; font-weight: 600; margin-top: 4px; }
+.tr-ship { font-size: 12px; color: var(--muted); margin-top: 4px; overflow-wrap: anywhere; }
+.tr-was { margin-top: 8px; font-size: 12px; color: var(--muted); padding: 6px 9px; border: 1px dashed color-mix(in srgb, var(--warn) 60%, var(--line)); border-radius: 8px; overflow-wrap: anywhere; }
+.tr-was b { color: var(--warn); display: block; }
+.tr-acts { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.tr-acts:empty { display: none; }
 .tr-text { padding: 7px 10px; border-radius: 8px; background: var(--panel-2); white-space: pre-wrap; overflow-wrap: anywhere; }
 .tr-src mark { font-family: ui-monospace, Consolas, monospace; font-size: 12px; padding: 0 5px; border-radius: 5px; background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--accent); }
 .tr-src mark.tag { background: color-mix(in srgb, var(--tr-tag) 14%, var(--panel)); color: var(--tr-tag); }
@@ -1824,9 +1836,9 @@ codex</pre>
         <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">A plugin you don't trust could send what it reads, its settings, and what you type into it, to someone else. Install plugins only from people you trust.</p>
       </div>
       <!-- a read-only report of the interface texts in each language, drawn by renderTranslations -->
-      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent">
+      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent correct correction override">
         <h3 data-i18n="s.tr.title">Translations</h3>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way. This list only shows them: nothing is changed here.</p>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page and in the panel preview; the phones keep the shipped text for now.</p>
         <div id="trApp"></div>
       </div>
       <div class="card" data-area="system">
@@ -8712,6 +8724,8 @@ async function loadInfo() {
 function fillDefaults() {
   cfg.libreHardwareMonitorPort ??= 8085;
   cfg.nvidiaSmi ??= true;
+  // the corrections of the interface text (Translations): there, even empty, so the last one taken back is no change
+  if (!cfg.translations || typeof cfg.translations !== 'object' || Array.isArray(cfg.translations)) cfg.translations = {};
   cfg.batteries ??= { corsair: false };
   cfg.pages = fitPages(cfg.pages); cfg.shortcuts ??= []; cfg.rules ??= []; cfg.display ??= {}; cfg.display.wallpaper ??= { dim: 45, blur: 0 }; cfg.night = { enabled: true, start: '00:30', end: '07:30', brightness: 0.02, torch: 'off', torchMin: 5, ...cfg.night }; cfg.weather ??= {}; cfg.weather.unit ??= 'celsius'; cfg.weather.model ??= ''; cfg.photos ??= { source: 'folder', folder: '', subfolders: true, immichUrl: '', immichKey: '', immichAlbum: '', immichAlbumName: '' }; cfg.lan ??= { enabled: false, port: 8766 }; cfg.updates ??= { auto: true, repo: 'ersinkoc/phonebox' }; cfg.claude ??= { phoneApprovals: true, timeoutSec: 90, onlyWhenAway: false, shareSessionTitles: false, shareConversation: false, replyOnStop: false, watchWsl: false }; cfg.claude.extraCredentialDirs ??= []; cfg.opencode ??= { phoneApprovals: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false, sessions: false };
   cfg.copilot = (cfg.copilot && typeof cfg.copilot === 'object' && !Array.isArray(cfg.copilot)) ? cfg.copilot : {};
@@ -8815,6 +8829,9 @@ async function load({ keepView = false, submitted } = {}) {
   forgetDeckPics();
   forgetPagePics();
   jellyfinSavedUrl = cfg.jellyfin?.url || ''; // the address the saved key belongs to
+  // the saved corrections of the interface text apply to this page too (i18n.js checks each one again); the panel
+  // preview shows the ones being edited
+  window.PhoneBoxI18n?.setOverrides?.(cfg.translations);
   renderSettings();
   // the editors fill in the sections and fields they own (feeds, cameras, an action's "enabled", ...), so the
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
@@ -8863,6 +8880,7 @@ async function doSave() {
   if (badAction) { toast(t('s.mqtt.actionBad'), true); badAction.reportValidity(); return false; }
   const badRelease = $('ruleList').querySelector('input[aria-invalid="true"]');
   if (badRelease) { toast(badRelease.validationMessage || t('s.couldNotSave'), true); badRelease.reportValidity(); return false; }
+  if (translationsBlockSave()) return false;
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   const submitted = JSON.stringify(cfg);
@@ -8889,16 +8907,22 @@ async function doSave() {
 }
 
 // ---------------------------------------------------------------- Settings › System › Translations
-// A read-only report of the interface texts of one language: those it ships no translation of, those that read the same
-// as in English, and those whose English text it translates in more than one way. Dictionary strings are listed by their
-// key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
-// "tp:<English>". Nothing here is saved.
+// The interface texts of one language: those it ships no translation of, those that read the same as in English, and
+// those whose English text it translates in more than one way, each with a field to correct it. Dictionary strings are
+// listed by their key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
+// "tp:<English>". A correction is saved in cfg.translations, text only (TranslationOverrides.cs), with the English text
+// and the shipped translation it was made against, so an update that changes either is listed under Needs review.
 const TR_PAGE = 40;
-// picked: the user chose the report's language; until then it follows the page's
-const tr = { lang: '', picked: false, q: '', filter: 'all', area: '', shown: TR_PAGE };
-let trUi = null, trKeysCache = null, trNamesCache = null, trSeen = false, trObserver = null;
+const TR_MAX = 1000; // corrections in all languages together (TranslationOverrides.MaxCount)
+// picked: the user chose the report's language; until then it follows the page's. open: the strings whose field the
+// user opened (Correct); a string with a correction has its field open anyway
+const tr = { lang: '', picked: false, q: '', filter: 'all', area: '', shown: TR_PAGE, open: new Set() };
+let trUi = null, trKeysCache = null, trKeySetCache = null, trNamesCache = null, trSeen = false, trObserver = null, trDrawWaits = false;
+let trSavedCache = { src: null, map: {} };
 const trMissingCache = new Map();
 const TR_TOKEN = /(\{\w+\}|<\/?[A-Za-z][^<>]*>)/;
+// a text whose English holds a tag (the hints drawn as HTML) cannot be corrected here: its fixes go through pull requests
+const TR_TAG = /<\/?[A-Za-z][^<>]*>/;
 const trI18n = () => window.PhoneBoxI18n;
 // widgets whose strings are keyed w.<name>.…: the name the catalog gives them
 const TR_WIDGETS = { a: 'Audio', bambu: 'Bambu Lab', camera: 'Camera', checklist: 'Checklist', computerTime: 'Computer time', console: 'App console',
@@ -8916,6 +8940,7 @@ function trKeys() {
   trKeysCache = [...Object.keys(I18n.STRINGS.en).sort(), ...[...catalog].sort().map((k) => 'tc:' + k), ...[...panel].sort().map((k) => 'tp:' + k)];
   return trKeysCache;
 }
+const trKeySet = () => (trKeySetCache ??= new Set(trKeys()));
 const trEnglish = (key) => (key.startsWith('tc:') || key.startsWith('tp:') ? key.slice(3) : trI18n().STRINGS.en[key] ?? '');
 // the translation a language ships; undefined when it ships none and the English text shows
 function trShippedOwn(lang, key) {
@@ -8963,18 +8988,46 @@ function trPlural(key) {
   const m = key.match(/^(.*)(One|Many)$/);
   return m && trI18n().STRINGS.en[m[1] + (m[2] === 'One' ? 'Many' : 'One')] !== undefined ? m[2] : '';
 }
-// the translations each English text has in the language shown: an entry the language ships none of has no translation
-// to compare (its English fallback is not one), and is listed as not translated yet instead
+// the user's corrections in the language shown: those being edited, and those saved (to tell an edit not saved yet)
+const trOv = (lang = tr.lang) => cfg?.translations?.[lang] || {};
+function trSaved(lang = tr.lang) {
+  if (trSavedCache.src !== saved) {
+    let map = {};
+    try { map = JSON.parse(saved).translations || {}; } catch (_) { }
+    trSavedCache = { src: saved, map };
+  }
+  return trSavedCache.map[lang] || {};
+}
+// what the language shows: the user's correction, or the shipped translation; undefined when the English text shows
+const trOwn = (key) => trOv()[key]?.text ?? trShippedOwn(tr.lang, key);
+function trProblem(english, text) {
+  const p = trI18n().overrideProblem(english, text);
+  if (!p) return '';
+  if (p.kind === 'keep') return t('s.tr.err.keep', { tokens: p.tokens.join(', ') });
+  if (p.kind === 'remove') return t('s.tr.err.remove', { tokens: p.tokens.join(', ') });
+  if (p.kind === 'long') return t('s.tr.err.long', { n: p.max.toLocaleString() });
+  if (p.kind === 'markup') return t('s.tr.err.markup');
+  if (p.kind === 'html') return t('s.tr.htmlOnly');
+  return t('s.tr.err.unclosed');
+}
+// the translations each English text has in the language shown: an entry with neither a correction nor a shipped
+// translation has none to compare (its English fallback is not one), and is listed as not translated yet instead
 function trVariants() {
   const by = new Map();
   for (const k of trKeys()) {
-    const own = trShippedOwn(tr.lang, k);
+    const own = trOwn(k);
     if (own !== undefined) { const en = trEnglish(k); (by.get(en) || by.set(en, []).get(en)).push(own); }
   }
   return by;
 }
 function trInfo(key, groups) {
-  const own = trShippedOwn(tr.lang, key), en = trEnglish(key), text = own ?? en;
+  // a correction of a text this version no longer has (an update removed it, or changed the English of a catalog or
+  // panel entry): listed under Needs review, where it can be removed
+  const gone = !trKeySet().has(key);
+  const shippedOwn = gone ? undefined : trShippedOwn(tr.lang, key), o = trOv()[key];
+  const en = gone ? o?.source || trEnglish(key) : trEnglish(key);
+  if (gone) return { key, en, text: o?.text ?? '', o, gone, review: true, edited: trEdited(key, o), err: '', others: [], area: trArea(key), plural: '' };
+  const own = o ? o.text : shippedOwn, text = own ?? en;
   const count = (list) => list.reduce((m, v) => m.set(v, (m.get(v) || 0) + 1), new Map());
   // the other ways the same English text is translated: either may be right (Clear a list, a clear sky)
   const others = own === undefined ? [] : [...count(groups.get(en) || [])].filter(([v]) => v !== text);
@@ -8982,13 +9035,76 @@ function trInfo(key, groups) {
   // ("Message" in French), which may be right
   const english = text === en && !trNames().has(key);
   const missing = english && own === undefined;
-  return { key, en, text, missing, same: english && !missing, others, inconsistent: others.length > 0, area: trArea(key), plural: trPlural(key) };
+  // an update changed what the correction was made against: the English text (a catalog or panel entry is keyed by its
+  // English, so it would be another entry) or the shipped translation; or it now ships the corrected text itself
+  const stale = !!o && !key.startsWith('tc:') && !key.startsWith('tp:') && o.source !== en;
+  const nowShipped = !!o && o.text === shippedOwn;
+  const shippedChanged = !!o && !nowShipped && (o.shipped ?? null) !== (shippedOwn ?? null);
+  return {
+    key, en, text, shippedOwn, o, missing, same: english && !missing, others, inconsistent: others.length > 0, area: trArea(key), plural: trPlural(key),
+    stale, nowShipped, shippedChanged, review: stale || nowShipped || shippedChanged, edited: trEdited(key, o), err: o ? trProblem(en, o.text) : '', html: TR_TAG.test(en),
+  };
 }
-const trAll = () => { const g = trVariants(); return trKeys().map((k) => trInfo(k, g)); };
+// changed since the last save
+function trEdited(key, o) {
+  const s = trSaved()[key];
+  return s?.text !== o?.text || (s?.source ?? '') !== (o?.source ?? '') || (s?.shipped ?? null) !== (o?.shipped ?? null);
+}
+// every string of the interface, then the corrections of strings it no longer has
+const trAll = () => {
+  const g = trVariants();
+  return [...trKeys(), ...Object.keys(trOv()).filter((k) => !trKeySet().has(k)).sort()].map((k) => trInfo(k, g));
+};
+
+// the shipped text (or, untranslated, the English) needs no correction: it removes the one there is
+function trSet(key, text) {
+  cfg.translations ??= {};
+  const map = (cfg.translations[tr.lang] ??= {});
+  const shippedOwn = trShippedOwn(tr.lang, key);
+  if (text === '' || text === (shippedOwn ?? trEnglish(key))) delete map[key];
+  else map[key] = { text, source: trEnglish(key), shipped: shippedOwn ?? null };
+  if (!Object.keys(map).length) delete cfg.translations[tr.lang];
+  changed();
+}
+// Keep my text: the correction stays, now made against the English and the translation this version ships
+function trKeep(key) {
+  const o = trOv()[key];
+  if (o) { o.source = trEnglish(key); o.shipped = trShippedOwn(tr.lang, key) ?? null; changed(); }
+}
+function trUndo(key) {
+  const was = trSaved()[key];
+  cfg.translations ??= {};
+  const map = (cfg.translations[tr.lang] ??= {});
+  if (was) map[key] = { ...was }; else delete map[key];
+  if (!Object.keys(map).length) delete cfg.translations[tr.lang];
+  changed();
+}
+
+/** The agent refuses a broken correction, and more than TR_MAX: Save says so and lists them instead. */
+function translationsBlockSave() {
+  const I18n = trI18n();
+  if (!I18n?.overrideProblem) return false;
+  let total = 0, broken = 0, brokenLang = null;
+  for (const [lang, map] of Object.entries(cfg.translations || {}))
+    for (const [key, o] of Object.entries(map || {})) {
+      total++;
+      const english = I18n.englishOf(key);
+      if (english !== undefined && I18n.overrideProblem(english, o?.text ?? '')) { broken++; brokenLang ??= lang; }
+    }
+  if (!broken && total <= TR_MAX) return false;
+  // the list shows one language: the first one with a broken correction
+  if (broken) { tr.lang = brokenLang; tr.picked = true; tr.filter = 'invalid'; } else tr.filter = 'override';
+  tr.shown = TR_PAGE;
+  const card = $('translationsSettings');
+  if (card.offsetParent === null) { location.hash = `#s/${card.dataset.area}/${card.dataset.slug}`; route(); }
+  if (trUi) { trSeen = true; trDrawList(); }
+  toast(broken ? t('s.tr.saveBlocked', { n: broken }) : t('s.tr.tooMany', { n: TR_MAX.toLocaleString() }), true);
+  return true;
+}
 
 function trBuild() {
   const I18n = trI18n();
-  const langSel = h('select', { id: 'trLang', onchange: (e) => { tr.lang = e.target.value; tr.picked = true; tr.shown = TR_PAGE; trDrawList(); } },
+  const langSel = h('select', { id: 'trLang', onchange: (e) => { tr.lang = e.target.value; tr.picked = true; tr.shown = TR_PAGE; tr.open.clear(); trDrawList(); } },
     I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => h('option', { value: l.code, lang: l.code === 'zh' ? 'zh-Hans' : l.code }, l.nativeName)));
   const areaSel = h('select', { id: 'trArea', onchange: (e) => { tr.area = e.target.value; tr.shown = TR_PAGE; trDrawList(); } });
   // built again with the page's language: the search that still filters the list stays in its field
@@ -9015,7 +9131,7 @@ function trBuild() {
 
 function renderTranslations() {
   const I18n = trI18n();
-  if (!$('trApp') || !I18n) return;
+  if (!$('trApp') || !I18n?.overrideProblem || !cfg) return; // the page is first translated before the settings are here
   const langs = I18n.LANGUAGES.filter((l) => l.code !== 'en').map((l) => l.code);
   // the page's language, which the saved one replaces once the settings are loaded, until the user picks another; the
   // first one while the page is in English
@@ -9023,17 +9139,27 @@ function renderTranslations() {
   else if (!langs.includes(tr.lang)) tr.lang = langs[0];
   trBuild(); // again on every call: the page's language may have changed
   // the list (thousands of strings) is drawn once the setting is on screen, not with the rest of the page
-  if (trSeen) { trDrawList(); return; }
+  if (trSeen) { trDrawSoon(); return; }
   trObserver ??= new IntersectionObserver((entries) => {
     if (!entries.some((e) => e.isIntersecting) || trSeen) return;
     trSeen = true; trObserver.disconnect(); trDrawList();
   });
   trObserver.observe($('trApp'));
 }
+// once the running code is done: load() draws the page before it takes the new settings as the saved ones, and a list
+// drawn in between would still call the corrections it has just saved "Not saved"
+function trDrawSoon() {
+  if (trDrawWaits) return;
+  trDrawWaits = true;
+  queueMicrotask(() => { trDrawWaits = false; if (trUi) trDrawList(); });
+}
 
 function trRows(all) {
   const q = tr.q.trim().toLowerCase();
   return all.filter((r) => {
+    if (tr.filter === 'override' && !r.o) return false;
+    if (tr.filter === 'review' && !r.review) return false;
+    if (tr.filter === 'invalid' && !r.err) return false;
     if (tr.filter === 'missing' && !r.missing) return false;
     if (tr.filter === 'same' && !r.same) return false;
     if (tr.filter === 'inconsistent' && !r.inconsistent) return false;
@@ -9043,21 +9169,27 @@ function trRows(all) {
 }
 
 function trDrawStats(all) {
-  const n = { all: all.length, missing: 0, same: 0, inconsistent: 0 };
-  for (const r of all) { if (r.missing) n.missing++; if (r.same) n.same++; if (r.inconsistent) n.inconsistent++; }
+  const n = { all: all.length, override: 0, review: 0, invalid: 0, missing: 0, same: 0, inconsistent: 0 };
+  for (const r of all) {
+    if (r.o) n.override++; if (r.review) n.review++; if (r.err) n.invalid++;
+    if (r.missing) n.missing++; if (r.same) n.same++; if (r.inconsistent) n.inconsistent++;
+  }
+  if (tr.filter === 'invalid' && !n.invalid) tr.filter = 'all'; // nothing left to fix: back to every string
   for (const opt of trUi.langSel.options) {
     const lang = trI18n().LANGUAGES.find((l) => l.code === opt.value);
     opt.textContent = t('s.tr.langOption', { lang: lang.nativeName, p: trCoverage(opt.value) });
   }
-  const pct = Math.floor((all.length - n.missing) / all.length * 100);
+  const total = all.filter((r) => !r.gone).length; // the strings of the interface: not the corrections of gone ones
+  const pct = Math.floor((total - n.missing) / total * 100);
   trUi.meterText.replaceChildren(
-    h('span', {}, t('s.tr.stats', { n: all.length.toLocaleString(), s: n.missing.toLocaleString() })),
+    h('span', {}, t('s.tr.stats', { n: total.toLocaleString(), s: n.missing.toLocaleString() })),
     h('span', {}, t('s.tr.coverage', { p: pct })));
-  trUi.meter.replaceChildren(h('i', { style: { width: ((all.length - n.missing) / all.length * 100) + '%' } }));
+  trUi.meter.replaceChildren(h('i', { style: { width: ((total - n.missing) / total * 100) + '%' } }));
   const chip = (id, label) => h('button', { type: 'button', class: 'pal-chip', 'data-filter': id, 'aria-pressed': String(tr.filter === id),
     onclick: () => { tr.filter = id; tr.shown = TR_PAGE; trDrawList(); } }, label, h('span', { class: 'pal-chip-n' }, n[id].toLocaleString()));
-  trUi.chips.replaceChildren(chip('all', t('s.tr.f.all')), chip('missing', t('s.tr.f.missing')), chip('same', t('s.tr.f.same')),
-    chip('inconsistent', t('s.tr.f.inconsistent')));
+  trUi.chips.replaceChildren(chip('all', t('s.tr.f.all')), chip('override', t('s.tr.f.override')), chip('review', t('s.tr.f.review')),
+    chip('missing', t('s.tr.f.missing')), chip('same', t('s.tr.f.same')), chip('inconsistent', t('s.tr.f.inconsistent')),
+    ...(n.invalid ? [chip('invalid', t('s.tr.f.invalid'))] : []));
   const areas = new Map();
   for (const r of all) { const a = areas.get(r.area.id) || areas.set(r.area.id, { label: r.area.label, n: 0 }).get(r.area.id); a.n++; }
   const order = [...areas].sort((x, y) => (x[0].startsWith('w:') - y[0].startsWith('w:')) || x[1].label.localeCompare(y[1].label));
@@ -9080,17 +9212,62 @@ const trMarked = (s, q) => String(s).split(TR_TOKEN).flatMap((p, i) => (i % 2
 
 function trRow(r) {
   const shownKey = r.key.startsWith('tc:') || r.key.startsWith('tp:') ? r.key.slice(0, 2) : r.key;
-  const badge = r.missing ? h('span', { class: 'tr-badge en' }, t('s.tr.f.missing')) : r.same ? h('span', { class: 'tr-badge' }, t('s.tr.f.same')) : null;
-  return h('div', { class: 'tr-row' + (r.plural ? ' tr-plural ' + r.plural.toLowerCase() : ''), 'data-key': r.key },
+  const lang = tr.lang === 'zh' ? 'zh-Hans' : tr.lang;
+  const meta = h('div', { class: 'tr-meta' }), below = h('div'), was = h('div');
+  // a text that holds a tag is shown, not corrected: the field is for text only. The others show their field once
+  // opened, or when they have a correction
+  const ta = r.html || r.gone || !(r.o || tr.open.has(r.key)) ? null : h('textarea', { rows: 1, 'aria-label': r.key, spellcheck: 'true', lang, dir: 'auto' });
+  const row = h('div', { class: 'tr-row' + (r.plural ? ' tr-plural ' + r.plural.toLowerCase() : ''), 'data-key': r.key },
     h('div', {},
       h('div', { class: 'tr-key' }, trHits(shownKey, tr.q), r.plural ? h('span', { class: 'tr-pl' }, r.plural === 'One' ? t('s.tr.pluralOne') : t('s.tr.pluralMany')) : null),
       h('div', { class: 'tr-en tr-src', lang: 'en', dir: 'ltr' }, trMarked(r.en, tr.q)),
-      h('div', { class: 'tr-where' }, h('span', {}, r.area.label))),
-    h('div', {},
-      badge ? h('div', { class: 'tr-meta' }, badge) : null,
-      h('div', { class: 'tr-text tr-src', lang: r.missing ? 'en' : tr.lang === 'zh' ? 'zh-Hans' : tr.lang, dir: 'auto' }, trMarked(r.text, tr.q)),
-      r.inconsistent ? h('div', { class: 'tr-incon' }, t('s.tr.alsoTranslated', { en: r.en }), ' ',
-        ...r.others.flatMap(([v, c], i) => [i ? ', ' : '', h('q', {}, v), c > 1 ? ` (${c}×)` : ''])) : null));
+      h('div', { class: 'tr-where' }, h('span', {}, r.area.label)), was),
+    h('div', {}, meta,
+      ta || h('div', { class: 'tr-text tr-src', lang: r.missing ? 'en' : lang, dir: 'auto' }, trMarked(r.text, tr.q)), below));
+  // each button draws the list again, with the field of its string in focus
+  const act = (label, id, run) => h('button', { class: 'btn sm', type: 'button', 'data-act': id, onclick: () => {
+    run(); trDrawList();
+    trUi.list.querySelector(`.tr-row[data-key="${CSS.escape(r.key)}"] textarea`)?.focus();
+  } }, label);
+  const paint = (x) => {
+    row.classList.toggle('edited', x.edited);
+    ta?.setAttribute('aria-invalid', String(!!x.err));
+    const [kind, label] = x.gone ? ['rv', 's.tr.b.gone'] : x.stale ? ['rv', 's.tr.b.englishChanged'] : x.shippedChanged ? ['rv', 's.tr.b.shippedChanged'] : x.nowShipped ? ['rv', 's.tr.b.nowShipped']
+      : x.o ? ['ov', 's.tr.b.yours'] : x.missing ? ['en', 's.tr.f.missing'] : x.same ? ['', 's.tr.f.same'] : [];
+    meta.replaceChildren(...[label ? h('span', { class: 'tr-badge ' + kind }, t(label)) : null, x.edited ? h('span', { class: 'tr-unsaved' }, t('s.tr.notSaved')) : null].filter(Boolean));
+    meta.hidden = !meta.childNodes.length;
+    was.replaceChildren(...(x.stale ? [h('div', { class: 'tr-was' }, h('b', {}, t('s.tr.englishWas')), t('s.tr.was'), ' ', h('s', {}, x.o.source))] : []));
+    const acts = h('div', { class: 'tr-acts' });
+    if (!ta && !x.html && !x.gone) acts.append(act(t('s.tr.correct'), 'correct', () => tr.open.add(x.key)));
+    if (x.stale || x.shippedChanged) acts.append(act(t('s.tr.keep'), 'keep', () => trKeep(x.key)));
+    if (x.o) acts.append(act(x.nowShipped || x.gone ? t('s.tr.remove') : x.shippedChanged ? t('s.tr.useNew') : t('s.tr.reset'), 'reset', () => trSet(x.key, '')));
+    if (x.edited) acts.append(act(t('s.tr.undo'), 'undo', () => trUndo(x.key)));
+    if (!x.html) for (const [v] of x.others.slice(0, 2)) acts.append(act(t('s.tr.use', { text: v.length > 40 ? v.slice(0, 40) + '…' : v }), 'use', () => trSet(x.key, v)));
+    below.replaceChildren(...[
+      x.err ? h('div', { class: 'tr-err', role: 'alert' }, x.err) : null,
+      x.html ? h('div', { class: 'tr-ship' }, t('s.tr.htmlOnly')) : null,
+      x.o && !x.shippedChanged && !x.nowShipped && !x.gone ? h('div', { class: 'tr-ship tr-src' }, t('s.tr.shippedLine'), ' ', trMarked(x.shippedOwn ?? x.en)) : null,
+      x.shippedChanged ? h('div', { class: 'tr-was tr-src' }, h('b', {}, t('s.tr.shippedWas')), t('s.tr.was'), ' ', h('s', {}, x.o.shipped ?? x.o.source), h('br'),
+        t('s.tr.now'), ' ', trMarked(x.shippedOwn ?? x.en)) : null,
+      x.nowShipped ? h('div', { class: 'tr-incon' }, t('s.tr.nowShippedHint')) : null,
+      x.inconsistent ? h('div', { class: 'tr-incon' }, t('s.tr.alsoTranslated', { en: x.en }), ' ',
+        ...x.others.flatMap(([v, c], i) => [i ? ', ' : '', h('q', {}, v), c > 1 ? ` (${c}×)` : ''])) : null,
+      acts].filter(Boolean));
+  };
+  if (ta) {
+    ta.value = r.text;
+    // the field grows with its text, so a long hint is read whole
+    const fit = () => { ta.style.height = 'auto'; ta.style.height = (ta.scrollHeight + 2) + 'px'; };
+    // typing keeps the row where it is, even when it leaves the filter shown; the buttons draw the list again
+    ta.addEventListener('input', () => {
+      trSet(r.key, ta.value); fit();
+      const all = trAll();
+      paint(all.find((x) => x.key === r.key)); trDrawStats(all);
+    });
+    requestAnimationFrame(fit);
+  }
+  paint(r);
+  return row;
 }
 
 function trDrawList() {
@@ -9110,7 +9287,7 @@ function trDrawList() {
 
 $('save').onclick = save;
 // one step in the pictures' queue: a picture chosen while it waits is uploaded after it, never halfway through
-$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); bindForm(); changed(); return restorePictures(); });
+$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); return restorePictures(); });
 // With two or more phones connected, the arrow next to Open on phone lists them (#1320). The ticks last until the page
 // is reloaded and are never saved: nothing ticked opens on every phone, as before.
 let openPhoneIds = new Set();
@@ -9963,7 +10140,7 @@ $('applyJson').onclick = () => {
     fillDefaults();
     $('jsonErr').textContent = '';
     forgetDeckPics();
-    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); bindForm(); changed(); toast(t('s.jsonLoaded'));
+    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); toast(t('s.jsonLoaded'));
   }
   catch (e) { $('jsonErr').textContent = e instanceof SyntaxError ? tc('Invalid settings JSON.') : e.message; }
 };

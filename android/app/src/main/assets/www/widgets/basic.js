@@ -225,6 +225,7 @@ W.media = {
   needs: ['state', 'fast', 'media'], // 'media': the agent reads the players every second while this is on screen
   create(box, { o, page, w }) {
     box.innerHTML = mediaHtml();
+    for (const name of ['aria-label', 'title']) box.querySelector('.m-swap').setAttribute(name, t('w.mediaSwitch'));
     box.classList.toggle('media-centered', o.align === 'center');
     box.classList.toggle('media-artwork-fit', o.artworkFit === 'fit');
     box.classList.toggle('media-no-volume', o.showVolume === false); // the volume row and its mute button stay out

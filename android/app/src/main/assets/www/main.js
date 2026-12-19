@@ -2092,11 +2092,12 @@ export function syncArtTint() {
   setAlbumArt(currentArtImg);
 }
 
-/** The empty media card. A function, not a constant: its texts are translated when the widget is built. */
+/** The empty media card. A function, not a constant: its texts are translated when the widget is built. The switch
+ *  button's label is not written here: a corrected text may hold a quote, which would end the attribute. */
 export const mediaHtml = () => `
   <div class="m-head-actions">
     <div class="m-phone-players" hidden></div>
-    <button class="m-swap" hidden aria-label="${t('w.mediaSwitch')}" title="${t('w.mediaSwitch')}" data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
+    <button class="m-swap" hidden data-i18n-aria="w.mediaSwitch" data-i18n-title="w.mediaSwitch"><svg class="sw-pc" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18v11H3zm5 13h8v2H8z"/></svg><svg class="sw-ph" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm4 17a1 1 0 1 0 0-2 1 1 0 0 0 0 2z"/></svg></button>
   </div>
   <div class="m-top">
     <div class="art-wrap"><img class="art" alt=""><div class="art-ph">♪</div></div>
@@ -5416,7 +5417,9 @@ function applyTheme() {
 
 export function applyDisplay() {
   const d = cfg.display || {};
-  const langChanged = I18n ? I18n.setLang(d.language || 'auto') : false;
+  // the user's corrections of the interface text (Settings › System › Translations); i18n.js checks each one again
+  const textChanged = I18n?.setOverrides ? I18n.setOverrides(cfg.translations) : false;
+  const langChanged = (I18n ? I18n.setLang(d.language || 'auto') : false) || textChanged;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
   const theme = applyTheme();

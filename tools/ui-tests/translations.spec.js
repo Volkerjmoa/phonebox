@@ -1,6 +1,7 @@
-// Settings › System › Translations: a read-only report of the interface texts of one language. It lists the strings the
-// language ships no translation of, those that read the same as in English (names left out), and those whose English
-// text it translates in more than one way. Nothing in it is saved.
+// Settings › System › Translations: the interface texts of one language. It lists the strings the language ships no
+// translation of, those that read the same as in English (names left out), and those whose English text it translates
+// in more than one way, and corrects them: text only, saved with the settings (TranslationOverrides.cs), shown on the
+// settings page once saved and in the panel preview while they are edited.
 const { test, expect } = require('@playwright/test');
 
 async function openReport(page) {
@@ -131,4 +132,138 @@ test('the report changes nothing: filters, search, place and language leave no u
   await expect(page.locator('.tr-row')).toHaveCount(120);
   await expect(page.locator('#save')).toBeDisabled();
   expect(writes).toEqual([]);
+});
+
+// a dictionary string with a placeholder that French translates
+const withPlaceholder = (page) => page.evaluate(() => trKeys().find((k) => /\{\w+\}/.test(trEnglish(k)) && trShippedOwn('fr', k) !== undefined && !k.startsWith('t')));
+
+test('a correction is typed in its field, saved with the settings, and shown on the page once saved', async ({ page }) => {
+  await openReport(page);
+  const shipped = await page.evaluate(() => trShippedOwn('fr', 's.tr.title'));
+  await page.locator('#trSearch').fill('s.tr.title');
+  await row(page, 's.tr.title').locator('[data-act="correct"]').click();
+  const field = row(page, 's.tr.title').locator('textarea');
+  await expect(field).toBeFocused();
+  await expect(field).toHaveValue(shipped);
+  await field.fill('Traductions de l’interface');
+  await expect(row(page, 's.tr.title')).toContainText('Not saved');
+  await expect(row(page, 's.tr.title').locator('.tr-ship')).toContainText(shipped);
+  expect(await chipCount(page, 'override')).toBe(1);
+  expect(await page.evaluate(() => cfg.translations.fr['s.tr.title'])).toEqual({ text: 'Traductions de l’interface', source: 'Translations', shipped });
+  await page.locator('#save').click();
+  await expect(page.locator('#save')).toBeDisabled();
+  await expect(row(page, 's.tr.title')).not.toContainText('Not saved');
+  await expect(row(page, 's.tr.title').locator('.tr-badge')).toHaveText('Your correction');
+  // the page in French shows the saved correction
+  await page.evaluate(() => applyLanguageUi('fr'));
+  await expect(page.locator('#translationsSettings h3')).toHaveText('Traductions de l’interface');
+  // the shipped text again: the correction is removed
+  await row(page, 's.tr.title').locator('[data-act="reset"]').click();
+  expect(await page.evaluate(() => cfg.translations.fr)).toBeUndefined();
+  await expect(page.locator('#save')).toBeEnabled();
+});
+
+test('a broken correction is marked, listed under To fix, and Save waits until it is fixed', async ({ page }) => {
+  await openReport(page);
+  const key = await withPlaceholder(page);
+  const token = await page.evaluate((key) => trEnglish(key).match(/\{\w+\}/)[0], key);
+  await page.locator('#trSearch').fill(key);
+  await row(page, key).locator('[data-act="correct"]').click();
+  const field = row(page, key).locator('textarea');
+  await field.fill('sans la variable');
+  await expect(row(page, key).locator('.tr-err')).toContainText(`Keep ${token}`);
+  await expect(field).toHaveAttribute('aria-invalid', 'true');
+  await field.fill(`${token} <img src=x onerror=alert(1)>`);
+  await expect(row(page, key).locator('.tr-err')).toContainText('Text only');
+  expect(await chipCount(page, 'invalid')).toBe(1);
+  await page.locator('#trSearch').fill('');
+  await page.locator('#save').click();
+  await expect(page.locator('#toast')).toContainText('Fix the corrections marked in red before saving (1)');
+  await expect(page.locator('#translationsSettings .pal-chip[data-filter="invalid"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.tr-row')).toHaveCount(1);
+  await expect(page.locator('#save')).toBeEnabled(); // not saved
+  await row(page, key).locator('[data-act="undo"]').click();
+  await expect(page.locator('#translationsSettings .pal-chip[data-filter="invalid"]')).toHaveCount(0);
+  await expect(page.locator('#save')).toBeDisabled();
+});
+
+test('a text drawn as HTML is listed but has no field: it is corrected in a pull request', async ({ page }) => {
+  await openReport(page);
+  await page.locator('#trSearch').fill('s.cal.hint');
+  await expect(row(page, 's.cal.hint').locator('.tr-text mark.tag').first()).toBeVisible();
+  await expect(row(page, 's.cal.hint')).toContainText('This text holds HTML: correct it in a pull request.');
+  await expect(row(page, 's.cal.hint').locator('textarea, [data-act="correct"]')).toHaveCount(0);
+});
+
+test('Needs review lists the corrections an update made doubtful, with what changed', async ({ page }) => {
+  await openReport(page);
+  const shipped = await page.evaluate(() => ({ title: trShippedOwn('fr', 's.tr.title'), clear: trShippedOwn('fr', 'w.a.clear'), idx: trShippedOwn('fr', 's.idx.clear') }));
+  const strings = await page.evaluate(() => trKeys().length);
+  // as if saved by an older version: its English text, its shipped translation, a text that is now shipped, or one that
+  // is gone
+  await page.evaluate((shipped) => {
+    cfg.translations = { fr: {
+      's.tr.title': { text: 'Mes traductions', source: 'Interface texts', shipped: shipped.title },
+      'w.a.clear': { text: 'Vider', source: 'Clear', shipped: 'Nettoyer' },
+      's.idx.clear': { text: shipped.idx, source: 'Clear', shipped: 'Supprimer' },
+      'w.gone.label': { text: 'Disparu', source: 'Gone', shipped: null },
+    } };
+    saved = JSON.stringify(cfg); changed(); trDrawList();
+  }, shipped);
+  expect(await chipCount(page, 'review')).toBe(4);
+  // the gone one is listed, not counted among the strings of the interface
+  await expect(page.locator('.tr-meter-text')).toContainText(`${strings.toLocaleString('en')} strings`);
+  await page.locator('#translationsSettings .pal-chip[data-filter="review"]').click();
+  await expect(row(page, 's.tr.title').locator('.tr-badge')).toHaveText('English changed');
+  await expect(row(page, 's.tr.title').locator('.tr-was s')).toHaveText('Interface texts');
+  await expect(row(page, 'w.a.clear').locator('.tr-badge')).toHaveText('Shipped text changed');
+  await expect(row(page, 'w.a.clear').locator('.tr-was')).toContainText(shipped.clear);
+  await expect(row(page, 's.idx.clear').locator('.tr-badge')).toHaveText('Now shipped');
+  await expect(row(page, 'w.gone.label').locator('.tr-badge')).toHaveText('No longer in the interface');
+  await expect(row(page, 'w.gone.label').locator('textarea, [data-act="correct"]')).toHaveCount(0);
+  await row(page, 'w.gone.label').locator('[data-act="reset"]').click();
+  // Keep my text: made against this version's English, it no longer needs a review
+  await row(page, 's.tr.title').locator('[data-act="keep"]').click();
+  expect(await page.evaluate(() => cfg.translations.fr['s.tr.title'].source)).toBe('Translations');
+  // Use the new shipped text, Remove the correction: both remove it
+  await row(page, 'w.a.clear').locator('[data-act="reset"]').click();
+  await row(page, 's.idx.clear').locator('[data-act="reset"]').click();
+  expect(await chipCount(page, 'review')).toBe(0);
+  expect(Object.keys(await page.evaluate(() => cfg.translations.fr))).toEqual(['s.tr.title']);
+});
+
+test('the panel preview shows the corrections as text, never as HTML, and ignores a broken one', async ({ page }) => {
+  await page.goto('/panel/');
+  await page.evaluate(() => {
+    const iframe = document.createElement('iframe');
+    iframe.id = 'tr-preview';
+    iframe.style.cssText = 'width:780px;height:360px;border:0';
+    iframe.src = '/panel/?preview=1';
+    document.body.appendChild(iframe);
+    window.addEventListener('message', (e) => {
+      if (e.data?.type !== 'phonebox-preview-ready') return;
+      iframe.contentWindow.postMessage({ type: 'phonebox-preview', page: 0, config: {
+        display: { language: 'fr' },
+        translations: { fr: {
+          // a quote must not end the button's attribute (main.js mediaHtml)
+          'w.mediaSwitch': { text: 'Basculer "PC" / téléphone', source: 'Switch between computer and phone' },
+          'w.startOnPc': 'Lancez la musique',
+          'w.nothingPlaying': { text: '<img src=x onerror="window.__pwned=1">', source: 'Nothing playing' },
+        } },
+        pages: [{ id: 'home', title: 'Home', enabled: true, widgets: [{ id: 'm', type: 'media', x: 0, y: 0, w: 6, h: 4, options: {} }] }],
+      } }, location.origin);
+    });
+  });
+  const frame = page.frameLocator('#tr-preview');
+  await expect(frame.locator('.m-swap')).toHaveAttribute('aria-label', 'Basculer "PC" / téléphone');
+  await expect(frame.locator('.m-swap')).toHaveAttribute('title', 'Basculer "PC" / téléphone');
+  const preview = page.frames().find((f) => f.url().includes('preview=1'));
+  const shown = await preview.evaluate(() => ({
+    start: PhoneBoxI18n.t('w.startOnPc'), nothing: PhoneBoxI18n.t('w.nothingPlaying'), shipped: PhoneBoxI18n.STRINGS.fr['w.nothingPlaying'],
+    attrs: [...document.querySelector('.m-swap').attributes].map((a) => a.name).sort(), pwned: window.__pwned,
+  }));
+  expect(shown.start).toBe('Lancez la musique');
+  expect(shown.nothing).toBe(shown.shipped); // markup: refused, the shipped text shows
+  expect(shown.attrs).toEqual(['aria-label', 'class', 'data-i18n-aria', 'data-i18n-title', 'hidden', 'title']);
+  expect(shown.pwned).toBeUndefined();
 });

@@ -17657,6 +17657,9 @@
 
   let pref = 'auto';
   let active = 'en';
+  // The user's corrections (Settings › System › Translations), by language and key: dictionary keys as they are, catalog
+  // and panel entries as "tc:" and "tp:" followed by their English text. Only those that pass overrideProblem are kept.
+  let OVERRIDES = {};
 
   try {
     const saved = localStorage.getItem('pb-lang');
@@ -17706,9 +17709,13 @@
   function getPref() { return pref; }
   function getLocale() { return BY_CODE.get(active).locale; }
 
-  function t(key, vars) {
+  function t(key, vars) { return translate(key, vars, true); }
+
+  // own: the user's correction first, if there is one; the shipped text otherwise
+  function translate(key, vars, own) {
     const dict = STRINGS[active] || STRINGS.en;
-    let s = dict[key];
+    let s = own ? overrideOf(key) : undefined;
+    if (s === undefined) s = dict[key];
     if (s === undefined) s = STRINGS.en[key];
     if (s === undefined) return key;
     if (vars) {
@@ -17724,6 +17731,8 @@
    *  English text. The catalog itself has no keys; anything missing stays English. */
   function tc(text) {
     if (!text) return text;
+    const own = overrideOf('tc:' + text);
+    if (own !== undefined) return own;
     const dict = CATALOG[active];
     // own entries only: text such as "constructor" must not pick up Object's inherited members
     if (!dict || !Object.prototype.hasOwnProperty.call(dict, text)) return text;
@@ -17766,10 +17775,74 @@
   /** Translate a panel literal by its English text (see PANEL); anything missing stays English. */
   function tp(text) {
     if (!text) return text;
+    const own = overrideOf('tp:' + text);
+    if (own !== undefined) return own;
     const dict = PANEL[active];
     // own entries only: text such as "constructor" must not pick up Object's inherited members
     if (!dict || !Object.prototype.hasOwnProperty.call(dict, text)) return text;
     return dict[text];
+  }
+
+  // ---- the user's corrections ------------------------------------------------------------------------------------
+  // A correction is text only, as the agent checks when it saves one (TranslationOverrides.cs): it holds exactly the
+  // placeholders ({n}) of the English text it replaces, in any order, and nothing that could open markup, and a text
+  // whose English holds a tag cannot be corrected. Checked again here against the English this bundle ships, which a
+  // hand-edited config.json cannot change: a correction that fails shows the shipped text instead.
+  const OVERRIDE_MAX = 1500; // TranslationOverrides.MaxText
+  const PLACEHOLDER = /\{\w+\}/g;
+  const TAG = /<\/?[A-Za-z][^<>]*>/;
+  const opensMarkup = (s) => /<(?:[A-Za-z/!?]|$)/.test(s);
+  const braces = (s) => (s.match(/[{}]/g) || []).length;
+
+  /** The English text a correction's key stands for, or undefined when the key is not one of the interface. */
+  function englishOf(key) {
+    if (typeof key !== 'string') return undefined;
+    if (key.startsWith('tc:') || key.startsWith('tp:')) return key.length > 3 ? key.slice(3) : undefined;
+    return Object.prototype.hasOwnProperty.call(STRINGS.en, key) ? STRINGS.en[key] : undefined;
+  }
+
+  /** Why `text` cannot stand for `english`: null when it can, or { kind, tokens } with kind html (the English holds a
+   *  tag), empty, long, keep (placeholders lost), remove (placeholders added), markup or unclosed. */
+  function overrideProblem(english, text) {
+    if (typeof english !== 'string' || typeof text !== 'string') return { kind: 'empty', tokens: [] };
+    if (TAG.test(english)) return { kind: 'html', tokens: [] };
+    if (!text) return { kind: 'empty', tokens: [] };
+    if (text.length > OVERRIDE_MAX) return { kind: 'long', tokens: [], max: OVERRIDE_MAX };
+    const count = (s) => (s.match(PLACEHOLDER) || []).reduce((m, p) => m.set(p, (m.get(p) || 0) + 1), new Map());
+    const want = count(english), have = count(text);
+    const lost = [...want].filter(([p, n]) => (have.get(p) || 0) < n).map(([p]) => p);
+    if (lost.length) return { kind: 'keep', tokens: lost };
+    const extra = [...have].filter(([p, n]) => (want.get(p) || 0) < n).map(([p]) => p);
+    if (extra.length) return { kind: 'remove', tokens: extra };
+    const rest = text.replace(PLACEHOLDER, '');
+    if (opensMarkup(rest)) return { kind: 'markup', tokens: [] };
+    // a brace of its own would make a placeholder the English text does not have
+    if (braces(rest) > braces(english.replace(PLACEHOLDER, ''))) return { kind: 'unclosed', tokens: [] };
+    return null;
+  }
+
+  /** Use the corrections in `all`: the settings' { lang: { key: { text } } }, or { lang: { key: text } }. Returns true
+   *  when what the active language shows changed. */
+  function setOverrides(all) {
+    const before = JSON.stringify(OVERRIDES[active] || {});
+    const next = {};
+    for (const [lang, map] of Object.entries(all && typeof all === 'object' ? all : {})) {
+      if (lang === 'en' || !BY_CODE.has(lang) || !map || typeof map !== 'object') continue;
+      const kept = {};
+      for (const [key, value] of Object.entries(map)) {
+        const text = typeof value === 'string' ? value : typeof value?.text === 'string' ? value.text : undefined;
+        const english = englishOf(key);
+        if (english !== undefined && text !== undefined && !overrideProblem(english, text)) kept[key] = text;
+      }
+      if (Object.keys(kept).length) next[lang] = kept;
+    }
+    OVERRIDES = next;
+    return JSON.stringify(OVERRIDES[active] || {}) !== before;
+  }
+
+  function overrideOf(key) {
+    const map = OVERRIDES[active];
+    return map && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
   }
 
   function applyDom(root = document) {
@@ -17779,9 +17852,10 @@
     }
     // A paragraph that carries inline <b>, <i>, <code> or a <span id> cannot use data-i18n: textContent would drop the
     // markup. Those elements are marked data-i18n-html and their translation is the original markup (with the English
-    // replaced), so the installed copy is written as HTML. The source is a static file in this bundle, not input.
+    // replaced), so the installed copy is written as HTML. The source is a static file in this bundle, not input: never
+    // the user's correction, which is text only.
     for (const el of root.querySelectorAll('[data-i18n-html]')) {
-      const html = t(el.dataset.i18nHtml);
+      const html = translate(el.dataset.i18nHtml, undefined, false);
       if (html !== el.dataset.i18nHtml) el.innerHTML = html;
     }
     for (const el of root.querySelectorAll('[data-i18n-placeholder]')) {
@@ -17869,5 +17943,8 @@
     tp,
     applyDom,
     populateSelect,
+    setOverrides,
+    overrideProblem,
+    englishOf,
   });
 })();
