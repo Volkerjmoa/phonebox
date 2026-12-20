@@ -542,7 +542,8 @@ would, every 20 seconds or so for about 5 minutes; the screen may light up meanw
 switch off, does not set it off. A port that only charges but answers like a computer for its first seconds does (some
 car ports, power banks, monitors and USB-A chargers): it refuses the swap, so nothing else changes, but the phone stops
 charging for a few seconds at each try, up to 15 times. After a restart of the phone the script is gone until the phone
-has connected once. It writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only).
+has connected once. It writes what it does to `/data/local/tmp/phonebox-usb.log` on the phone (times and states only). On a phone whose kernel has no USB-C port class (a micro-USB phone or tablet, often on a custom ROM) the script ends at
+once and changes nothing.
 Tried on a Pixel 6 with Android 17.
 </details>
 
