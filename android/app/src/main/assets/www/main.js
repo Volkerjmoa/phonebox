@@ -4188,7 +4188,7 @@ export function onScroll() {
 }
 pager.addEventListener('scroll', onScroll, { passive: true });
 
-export /**
+/**
  * The Minimize entry of the All pages overview and the optional corner button (Settings › Display). Both exist only
  * inside the Android app, and only while sending the panel to the background does something: a pinned panel (Home and
  * Recents are held) or one that is the phone's home app has nothing to go back to, so the app says no through
@@ -4211,7 +4211,7 @@ function renderMinimizeEntries() {
   }
 }
 
-function openOverview() {
+export function openOverview() {
   haptic();
   const ov = $('overview');
   const tile = (p, i) => {
@@ -4358,6 +4358,7 @@ $('nAodExit').addEventListener('click', (e) => { e.stopPropagation(); setAod(fal
 document.body.classList.toggle('aod', aodOn);
 $('ovBridge').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openBridge?.(); });
 if ($('ovPhoneMedia')) $('ovPhoneMedia').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openPhoneMedia?.(); });
+renderMinimizeEntries();
 $('ovMin')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.minimizePanel?.(); });
 $('minBtn')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); bridge?.minimizePanel?.(); });
 
@@ -5346,7 +5347,6 @@ export function tick() {
   applyBurnIn();
   fireworks(now);
   document.body.classList.toggle('controls-top', cfg.display?.controlsTop === true && !controlsSide());
-  renderMinimizeEntries();
   applyPageBar();
   if (!nightOn) { emit('tick'); updatePhotoBg(); }
   // AOD can stay up for hours: a timer or Pomodoro set before it must still go off (alarmWake lights the screen)
@@ -5624,6 +5624,7 @@ export async function loadConfig() {
         nightBeforeBuild();
         buildLayout();
         applyDisplay();
+        renderMinimizeEntries();
         // the night screen follows the new settings now, not at the next tick: a schedule turned off (or the
         // default one, shown before the first config arrives) must not take the next touch
         reconcileUnreachableNight();
@@ -5906,6 +5907,7 @@ document.addEventListener('visibilitychange', () => {
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {
   refreshPhonePlayersOnWake();
+  renderMinimizeEntries(); // the default home app or the pinning may have changed while the panel was away
   if (!online) return;
   loadConfig(); loadPush(); loadApprovals();
   watchMedia(true);
