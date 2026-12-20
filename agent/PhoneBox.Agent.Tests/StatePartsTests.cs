@@ -86,11 +86,14 @@ public sealed class StatePartsTests
         cache.Get(1);
         var hung = Task.Factory.StartNew(() => cache.Get(1), TaskCreationOptions.LongRunning);
         await WaitUntil(() => Volatile.Read(ref builds) == 2);
+        var waits = 0;
+        cache.Waiting = () => Interlocked.Increment(ref waits);
 
         // an event was emitted: the last frame carries an older counter, so it waits for the build in progress...
         var newer = Task.Factory.StartNew(() => cache.Get(2), TaskCreationOptions.LongRunning);
-        await Task.Delay(200);
+        await WaitUntil(() => Volatile.Read(ref waits) > 0);
         Assert.False(newer.IsCompleted);
+        Assert.Equal(2, Volatile.Read(ref builds)); // waiting, not building
         // ...but only until that build counts as stuck: then it builds its own
         Interlocked.Add(ref clock, 50);
         Assert.Contains("\"n\":3", await newer.WaitAsync(TimeSpan.FromSeconds(10)));

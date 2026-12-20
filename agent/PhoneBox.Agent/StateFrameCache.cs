@@ -26,6 +26,8 @@ internal sealed class StateFrameCache(Func<object> build, JsonSerializerOptions 
     private long _buildingSince;  // when the build in progress began; 0 when none is
     private int _builds;
     public int Builds => Volatile.Read(ref _builds);
+    /// <summary>For tests: called each time a caller is about to wait for another build.</summary>
+    internal Action? Waiting { get; set; }
 
     private string _content = "";
 
@@ -54,6 +56,7 @@ internal sealed class StateFrameCache(Func<object> build, JsonSerializerOptions 
                 // would look like an agent restart to a phone that already got the event); otherwise wait for that build,
                 // but never longer than until it counts as stuck
                 if (_frame is not null && eventSeq == _builtSeq) return (_frame, _content);
+                Waiting?.Invoke();
                 Monitor.Wait(_gate, (int)Math.Clamp(stuckMs - (now - _buildingSince), 1, int.MaxValue));
             }
         }

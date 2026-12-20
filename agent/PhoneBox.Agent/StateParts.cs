@@ -22,7 +22,7 @@ internal static class StateParts
     {
         public readonly string Part = part;
         public readonly long Since = since;
-        public int Reported; // 1 once a later build has logged it as stuck
+        public int State; // 0 reading, 1 reported stuck by a later build, 2 returned: each moves only forward, once
     }
 
     private static readonly ConcurrentDictionary<OpenRead, byte> Open = new();
@@ -36,7 +36,8 @@ internal static class StateParts
         var now = clock ?? Now;
         if (StuckRead(part, stuckMs, now()) is { } stuck)
         {
-            if (Interlocked.Exchange(ref stuck.Reported, 1) == 0)
+            // reported once, and only while it is still reading: one that returned meanwhile is not called stuck
+            if (Interlocked.CompareExchange(ref stuck.State, 1, 0) == 0)
                 Log?.LogWarning("state: the {Part} read has not returned for {Seconds} s; the phone's state goes on without it until it does",
                     part, (now() - stuck.Since) / 1000);
             return default;
@@ -47,7 +48,7 @@ internal static class StateParts
         finally
         {
             Open.TryRemove(mine, out _);
-            if (Volatile.Read(ref mine.Reported) == 1)
+            if (Interlocked.Exchange(ref mine.State, 2) == 1) // its stuck warning went out: so does its return
                 Log?.LogWarning("state: the {Part} read returned after {Seconds} s", part, (now() - mine.Since) / 1000);
         }
     }
