@@ -27,6 +27,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         connected = true
         bound = this
         PhoneMediaMonitor.sync(applicationContext) // the phone's own music for the Now playing widget, when its switch is on
+        if (BridgePrefs.badgesEnabled(this)) AppBadges.seed(this)
         seedRunningCalls() // only with the notification switch on: the phone's music alone must not read any notification (PRIVACY.md)
     }
 
@@ -49,6 +50,7 @@ class PhoneNotificationListener : NotificationListenerService() {
             n.extras?.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$CallStyle"
 
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        if (BridgePrefs.badgesEnabled(this)) AppBadges.removed(sbn) // read or cleared: its badge goes too
         if (!BridgePrefs.notificationsEnabled(this)) return // nothing is read of a notification for the phone's music alone
         if (sbn.packageName !in NotificationFilter.IN_CALL_UIS) return
         val key = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
@@ -73,6 +75,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         connected = false
         if (bound === this) bound = null
         PhoneMediaMonitor.stop()
+        AppBadges.clear()
         clearCallState()
         super.onDestroy()
     }
@@ -81,14 +84,16 @@ class PhoneNotificationListener : NotificationListenerService() {
         connected = false
         if (bound === this) bound = null
         PhoneMediaMonitor.stop()
+        AppBadges.clear() // removals are not heard from here on; connecting again counts anew
         clearCallState()
         // Android may drop the listener; ask to be bound again while a switch that needs it is on
-        if (Build.VERSION.SDK_INT >= 24 && (BridgePrefs.notificationsEnabled(this) || BridgePrefs.phoneMediaEnabled(this)))
+        if (Build.VERSION.SDK_INT >= 24 && (BridgePrefs.notificationsEnabled(this) || BridgePrefs.phoneMediaEnabled(this) || BridgePrefs.badgesEnabled(this)))
             requestRebind(ComponentName(this, PhoneNotificationListener::class.java))
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = applicationContext
+        if (BridgePrefs.badgesEnabled(app)) AppBadges.posted(sbn, try { currentRanking } catch (_: Exception) { null })
         val mark = queue.mark()
         val queuedAt = SystemClock.elapsedRealtime()
         if (!BridgePrefs.notificationsEnabled(app)) return
@@ -209,6 +214,9 @@ class PhoneNotificationListener : NotificationListenerService() {
 
         /** The notification switch was turned on while the listener was already bound (for the phone's music): note the calls in progress. */
         fun seedCalls() { bound?.seedRunningCalls() }
+
+        /** The badge switch was turned on while the listener was already bound (for another switch): count what is in the shade. */
+        fun seedBadges() { bound?.let { AppBadges.seed(it) } }
 
         /**
          * Forgets the calls being tracked. With the notification switch off the listener may stay bound (for the phone's music)

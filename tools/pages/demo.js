@@ -2035,6 +2035,7 @@
       // the Apps (this device) widget: made-up apps without icons (the widget shows their first letters); opening does nothing
       phoneApps: () => JSON.stringify(['Browser', 'Calculator', 'Calendar', 'Camera', 'Clock', 'Contacts', 'Files', 'Gallery', 'Maps',
         'Messages', 'Music', 'Notes', 'Phone', 'Recorder', 'Settings', 'Weather'].map((name) => ({ id: 'com.example.' + name.toLowerCase(), name }))),
+      appBadges: () => JSON.stringify({ 'com.example.messages': 3, 'com.example.phone': 1 }),
       launchApp: () => true,
       // the Phone queue widget: a made-up queue of the phone's music app; a tap moves the playing mark
       phoneQueue: () => JSON.stringify({ app: 'Symfonium', ...DEMO_QUEUE.items[DEMO_QUEUE.active], playing: true, queueTitle: 'Evening mix',

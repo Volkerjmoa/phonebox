@@ -5,7 +5,7 @@ import { every } from './helpers.js';
 // ---------------------------------------------------------------- this device's apps
 // The native bridge supplies launchable apps and WebViewAssetLoader serves their cached icons
 // (see PhoneApps.kt), so this widget does not depend on the agent or a network connection.
-// The list stays on the phone: it is never sent to the agent, logged or stored by the page.
+// The list and the badge counts (AppBadges.kt) stay on the phone: never sent to the agent, logged or stored by the page.
 const ICON_BASE = '/phoneicons/';
 
 /** Search text without case or accents: "É" finds "e", "ı" and "İ" find "i". */
@@ -21,6 +21,7 @@ W.phoneapps = {
     // in the order they are given, so a small launcher of chosen apps keeps the order the user wrote.
     const only = String(o.only || '').split(',').map((s) => foldName(s.trim())).filter(Boolean);
     const rank = (a) => only.findIndex((part) => foldName(a.name).includes(part));
+    const badges = o.badges === 'dot' || o.badges === 'count' ? o.badges : ''; // off unless chosen
     // null: not read yet (or the phone is still reading the list); [] : no launcher apps
     let apps = null, raw = '', q = '', busy = null, armed = null, armTimer = 0, destroyed = false, shown = '';
     // id -> { key, el, img, name, fold }: tiles are built once per app and reused, so a search, a tap or a refresh with
@@ -44,6 +45,11 @@ W.phoneapps = {
     const empty = h('div', 'empty');
     empty.hidden = true;
     box.append(head, ...(o.search === false ? [] : [search]), grid, empty);
+    // the option is on but the phone's own switch is not: the line opens the screen that has it
+    const hint = h('button', 'ap-hint', tp('Turn on badges on this phone'));
+    hint.hidden = true;
+    hint.addEventListener('click', () => { haptic(); bridge?.openPhoneMedia?.(); });
+    if (badges) box.append(hint);
 
     // An icon is fetched when its tile first scrolls into view: a phone with hundreds of apps loads a screenful at first.
     const seen = typeof IntersectionObserver === 'function'
@@ -115,6 +121,21 @@ W.phoneapps = {
       }
     };
 
+    // The phone's counts on the tiles, in place. A count goes away with its notification: read in the app or cleared.
+    const showBadges = () => {
+      if (!badges || !bridge?.appBadges) return; // an app from before the badges: none
+      let counts = null;
+      try { counts = JSON.parse(bridge.appBadges() || 'null'); } catch (_) {}
+      hint.hidden = !!counts;
+      for (const e of tiles.values()) {
+        const n = Number(counts && Object.prototype.hasOwnProperty.call(counts, e.id) && counts[e.id]) || 0;
+        if (n > 0 && !e.badge) { e.badge = h('span', `ap-badge ${badges}`); e.el.append(e.badge); }
+        if (!e.badge) continue;
+        e.badge.hidden = n <= 0;
+        e.badge.textContent = badges === 'count' && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+      }
+    };
+
     const available = () => !!(bridge && bridge.phoneApps && bridge.launchApp);
 
     // false when the list could not be read, so every() tries again soon
@@ -158,6 +179,7 @@ W.phoneapps = {
       for (const el of added) if (seen) seen.observe(el); else loadIcon(el);
       shown = '';
       mark();
+      showBadges();
     };
 
     const message = (text) => {
@@ -191,6 +213,7 @@ W.phoneapps = {
 
     const changed = () => { if (!destroyed && load()) render(); };
     window.addEventListener('phoneapps', changed);
+    window.addEventListener('phonebadges', showBadges);
     // Ask again now and then: the phone reads the list again when it is old, and when apps are installed or removed.
     const tick = every(10 * 60_000, () => { const ok = load(); render(); return ok; }, 3000);
     tick();
@@ -201,6 +224,7 @@ W.phoneapps = {
         destroyed = true;
         clearTimeout(armTimer);
         window.removeEventListener('phoneapps', changed);
+        window.removeEventListener('phonebadges', showBadges);
         if (seen) seen.disconnect();
       },
     };

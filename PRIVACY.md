@@ -575,6 +575,13 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   icons in its cache, deleting those of removed apps. Once no widget has asked for 12 minutes (it was removed, or its
   page is gone), installs and removals no longer start a read. The list stays on the phone: it is not sent to the
   computer, logged or kept anywhere else.
+- **Notification badges on the phone's own apps** (Android, off by default; **Phone bridge › Show notification badges in
+  the Apps widget** with a Mac, **Phone music** in the page overview on Windows and Linux, plus Android's Notification
+  access; the widget's **Notification badges** option chooses a dot or the count): while the switch is on, the app counts
+  the notifications in the phone's shade for each app. It looks at which app posted one, its flags, the number the app
+  gives it and whether Android allows badges for it, never at its title, text or sender. It keeps only the app's package
+  name and the count, in memory, until the notification is read or cleared or the switch is turned off. The counts stay
+  on the phone: they are not sent to the computer, stored or logged.
 - **Phone notifications on the computer, the phone bridge** (macOS only, off by default; **Settings › Phone bridge ›
   Show phone notifications on this Mac**): while it is on, the agent shows the call, message and app notifications your
   phone sends it, as ordinary macOS notifications: the app's name, the title (who is calling or who wrote) and the text. Only the apps you allow on the phone are sent, and only to this computer over the same USB / paired Wi-Fi
