@@ -30,30 +30,30 @@ internal static class StateParts
     /// <summary>The part's value, or default when an earlier read of the same part is stuck.</summary>
     public static T? Read<T>(string part, Func<T?> read) => Read(part, read, StuckMs);
 
-    /// <summary><see cref="Read{T}(string, Func{T})"/> with its own limit, for tests.</summary>
-    internal static T? Read<T>(string part, Func<T?> read, long stuckMs)
+    /// <summary><see cref="Read{T}(string, Func{T})"/> with its own limit and clock, for tests.</summary>
+    internal static T? Read<T>(string part, Func<T?> read, long stuckMs, Func<long>? clock = null)
     {
-        if (StuckRead(part, stuckMs) is { } stuck)
+        var now = clock ?? Now;
+        if (StuckRead(part, stuckMs, now()) is { } stuck)
         {
             if (Interlocked.Exchange(ref stuck.Reported, 1) == 0)
                 Log?.LogWarning("state: the {Part} read has not returned for {Seconds} s; the phone's state goes on without it until it does",
-                    part, (Now() - stuck.Since) / 1000);
+                    part, (now() - stuck.Since) / 1000);
             return default;
         }
-        var mine = new OpenRead(part, Now());
+        var mine = new OpenRead(part, now());
         Open[mine] = 0;
         try { return read(); }
         finally
         {
             Open.TryRemove(mine, out _);
             if (Volatile.Read(ref mine.Reported) == 1)
-                Log?.LogWarning("state: the {Part} read returned after {Seconds} s", part, (Now() - mine.Since) / 1000);
+                Log?.LogWarning("state: the {Part} read returned after {Seconds} s", part, (now() - mine.Since) / 1000);
         }
     }
 
-    private static OpenRead? StuckRead(string part, long stuckMs)
+    private static OpenRead? StuckRead(string part, long stuckMs, long now)
     {
-        var now = Now();
         foreach (var r in Open.Keys)
             if (r.Part == part && now - r.Since >= stuckMs) return r;
         return null;

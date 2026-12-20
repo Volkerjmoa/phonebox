@@ -64,17 +64,19 @@ public static class Shortcuts
     }
 
     /// <summary>On / off state of the toggle keys, for the phone.</summary>
-    public static Dictionary<string, bool>? States(AgentConfig cfg, PushStore push, AudioControl audio)
+    /// <param name="audioNow">The volume as already read for this state, so the mute key does not read it a second time
+    /// (the phone's state reads it once, through <see cref="StateParts"/>, #2139); null: read it from <paramref name="audio"/>.</param>
+    public static Dictionary<string, bool>? States(AgentConfig cfg, PushStore push, AudioControl audio, Func<AudioSnapshot?>? audioNow = null)
     {
         Dictionary<string, bool>? map = null;
         foreach (var sc in cfg.Shortcuts.Where(s => s.Toggle || s.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd))
-            if (State(sc, push, audio) is { } on) (map ??= [])[sc.Id] = on;
+            if (State(sc, push, audio, audioNow) is { } on) (map ??= [])[sc.Id] = on;
         return map;
     }
 
-    public static bool? State(Shortcut sc, PushStore? push, AudioControl? audio)
+    public static bool? State(Shortcut sc, PushStore? push, AudioControl? audio, Func<AudioSnapshot?>? audioNow = null)
     {
-        if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return audio?.Snapshot()?.Muted;
+        if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return (audioNow is not null ? audioNow() : audio?.Snapshot())?.Muted;
         // the phone mic key is lit while the mic is live and not muted
         if (sc.Cmd == PhoneDevices.MicCmd && sc.StateKey is null) return PhoneDevices.MicOn;
         // lit while the screens are on

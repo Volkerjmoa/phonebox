@@ -966,6 +966,8 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
 {
     var upd = sp.GetRequiredService<UpdateService>();
     var push = sp.GetRequiredService<PushStore>();
+    // read once: the mute key's lit state uses this reading, so a hung volume read is not reached again through it (#2139)
+    var audioNow = StateParts.Read("audio", () => sp.GetRequiredService<AudioControl>().Snapshot());
     return new
     {
         // the parts that call into Windows, a sound server or another lock go through StateParts: one that never returns is
@@ -981,7 +983,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         pc = sp.GetRequiredService<SystemMonitor>().Read(), // a panel reads it: GPU data is wanted (#1474)
         // the last reading only: a widget that shows the media asks for fresh ones through GET /api/media (#523)
         media = StateParts.Read("media", () => sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek())),
-        audio = StateParts.Read("audio", () => sp.GetRequiredService<AudioControl>().Snapshot()),
+        audio = audioNow,
         // the playing app's own volume for Now Playing (null: no mixer session of its own, the row shows `audio`)
         mediaAudio = StateParts.Read("mediaAudio", () => sp.GetRequiredService<ControlDeck>().MediaAppAudio(sp.GetRequiredService<ControlDeck>().EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()))),
         ping = sp.GetRequiredService<PingMonitor>().Snapshot(),
@@ -989,7 +991,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         rulesPaused = sp.GetRequiredService<RuleEngine>().PausedUntil(),
         privacy = sp.GetRequiredService<PrivacyMonitor>().Snapshot(),
         obs = sp.GetRequiredService<ObsMonitor>().Snapshot() is { Connected: true } o ? new { o.Streaming, o.Recording, o.RecordPaused } : null,
-        toggles = StateParts.Read("toggles", () => Shortcuts.States(sp.GetRequiredService<ConfigStore>().Get(), push, sp.GetRequiredService<AudioControl>())),
+        toggles = StateParts.Read("toggles", () => Shortcuts.States(sp.GetRequiredService<ConfigStore>().Get(), push, sp.GetRequiredService<AudioControl>(), () => audioNow)),
         cycles = StateParts.Read("cycles", () => Shortcuts.CycleStates(sp.GetRequiredService<ConfigStore>().Get())),
         phoneMic = StateParts.Read("phoneMic", () => sp.GetRequiredService<PhoneMic>().PhoneState(phoneMicCaptured)),
         // Windows "follow the computer lock": while the session is locked, a panel with Standby on lets go of its screen hold

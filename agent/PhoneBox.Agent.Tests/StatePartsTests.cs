@@ -2,7 +2,10 @@ using System.Text.Json;
 using PhoneBox.Agent;
 using Xunit;
 
-/// <summary>#2139: one read of the phone's state that never returns must not stop the state, nor every stream after it.</summary>
+/// <summary>
+/// #2139: one read of the phone's state that never returns must not stop the state, nor every stream after it. The clocks
+/// are the tests' own, so no assertion depends on how fast a thread is scheduled.
+/// </summary>
 public sealed class StatePartsTests
 {
     private static readonly JsonSerializerOptions Web = new(JsonSerializerDefaults.Web);
@@ -11,28 +14,32 @@ public sealed class StatePartsTests
     public async Task APartThatDoesNotReturnIsLeftOutOfLaterReadsUntilItDoes()
     {
         var part = "test-" + Guid.NewGuid().ToString("N");
+        long clock = 1000;
+        long Now() => Interlocked.Read(ref clock);
         using var release = new ManualResetEventSlim();
-        var stuck = Task.Factory.StartNew(() => StateParts.Read(part, () => { release.Wait(); return "late"; }, 200), TaskCreationOptions.LongRunning);
+        var stuck = Task.Factory.StartNew(() => StateParts.Read(part, () => { release.Wait(); return "late"; }, 5000, Now), TaskCreationOptions.LongRunning);
         await WaitUntil(() => StateParts.Reading().Contains(part));
 
         // still inside the limit: a second read is not left out (it is not stuck yet, only slow)
-        Assert.Equal("fresh", StateParts.Read(part, () => "fresh", 200));
-        await Task.Delay(300);
+        Interlocked.Add(ref clock, 4999);
+        Assert.Equal("fresh", StateParts.Read(part, () => "fresh", 5000, Now));
         // past the limit: left out at once, without calling into what is stuck
+        Interlocked.Add(ref clock, 1);
         var called = false;
-        Assert.Null(StateParts.Read(part, () => { called = true; return "fresh"; }, 200));
+        Assert.Null(StateParts.Read(part, () => { called = true; return "fresh"; }, 5000, Now));
         Assert.False(called);
         // another part is not affected
-        Assert.Equal("other", StateParts.Read(part + "-other", () => "other", 200));
+        Assert.Equal("other", StateParts.Read(part + "-other", () => "other", 5000, Now));
 
         release.Set();
         Assert.Equal("late", await stuck);
-        Assert.Equal("fresh", StateParts.Read(part, () => "fresh", 200)); // back once it returned
+        Assert.Equal("fresh", StateParts.Read(part, () => "fresh", 5000, Now)); // back once it returned
     }
 
     [Fact]
     public async Task AStuckBuildHoldsNoStreamBack()
     {
+        long clock = 1000;
         using var release = new ManualResetEventSlim();
         var builds = 0;
         var cache = new StateFrameCache(() =>
@@ -40,21 +47,20 @@ public sealed class StatePartsTests
             var n = Interlocked.Increment(ref builds);
             if (n == 2) release.Wait(); // the second build hangs, as a read inside State() did
             return new { n };
-        }, Web, maxAgeMs: 100_000, stuckMs: 300);
+        }, Web, maxAgeMs: 100_000, clock: () => Interlocked.Read(ref clock), stuckMs: 5000);
         Assert.Contains("\"n\":1", cache.Get(1, signal: 1));
 
         // something changed (signal 2): a build starts and hangs
         var hung = Task.Factory.StartNew(() => cache.Get(1, signal: 2), TaskCreationOptions.LongRunning);
         await WaitUntil(() => Volatile.Read(ref builds) == 2);
 
-        // a stream asking meanwhile gets the last frame at once instead of waiting on the hung build
-        var watch = System.Diagnostics.Stopwatch.StartNew();
+        // a stream asking meanwhile gets the last frame instead of waiting on the hung build, and starts no build
+        Interlocked.Add(ref clock, 4999);
         Assert.Contains("\"n\":1", cache.Get(1, signal: 3));
-        Assert.True(watch.ElapsedMilliseconds < 200, $"{watch.ElapsedMilliseconds} ms");
         Assert.Equal(2, Volatile.Read(ref builds));
 
         // once the hung build counts as stuck, the next caller builds again, and its frame is the one served
-        await Task.Delay(400);
+        Interlocked.Add(ref clock, 1);
         Assert.Contains("\"n\":3", cache.Get(1, signal: 3));
         Assert.Contains("\"n\":3", cache.Get(1, signal: 3));
         Assert.Equal(3, Volatile.Read(ref builds));
@@ -68,29 +74,33 @@ public sealed class StatePartsTests
     [Fact]
     public async Task AFrameForANewerEventWaitsForTheBuildOnlyUntilItIsStuck()
     {
+        long clock = 1000;
         using var release = new ManualResetEventSlim();
         var builds = 0;
         var cache = new StateFrameCache(() =>
         {
-            if (Interlocked.Increment(ref builds) == 2) release.Wait();
-            return new { n = builds };
-        }, Web, maxAgeMs: 0, stuckMs: 300);
+            var n = Interlocked.Increment(ref builds);
+            if (n == 2) release.Wait();
+            return new { n };
+        }, Web, maxAgeMs: 0, clock: () => Interlocked.Read(ref clock), stuckMs: 50);
         cache.Get(1);
         var hung = Task.Factory.StartNew(() => cache.Get(1), TaskCreationOptions.LongRunning);
         await WaitUntil(() => Volatile.Read(ref builds) == 2);
 
-        // an event was emitted: the last frame carries an older counter, so it waits, but only until the build is stuck
-        var watch = System.Diagnostics.Stopwatch.StartNew();
-        var frame = await Task.Run(() => cache.Get(2));
-        Assert.InRange(watch.ElapsedMilliseconds, 100, 5000);
-        Assert.Contains("\"n\":3", frame);
+        // an event was emitted: the last frame carries an older counter, so it waits for the build in progress...
+        var newer = Task.Factory.StartNew(() => cache.Get(2), TaskCreationOptions.LongRunning);
+        await Task.Delay(200);
+        Assert.False(newer.IsCompleted);
+        // ...but only until that build counts as stuck: then it builds its own
+        Interlocked.Add(ref clock, 50);
+        Assert.Contains("\"n\":3", await newer.WaitAsync(TimeSpan.FromSeconds(10)));
         release.Set();
         await hung;
     }
 
     private static async Task WaitUntil(Func<bool> done)
     {
-        for (var i = 0; i < 500 && !done(); i++) await Task.Delay(10);
+        for (var i = 0; i < 1000 && !done(); i++) await Task.Delay(10);
         Assert.True(done());
     }
 }
