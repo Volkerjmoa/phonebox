@@ -772,6 +772,24 @@ public class ConfigTests
         Assert.Equal(150, display.GetProperty("approvalTextSize").GetInt32());
     }
 
+    // #1924 follow-up: the value is kept on the Settings slider's 10 % steps, so the slider, its label and the panel agree
+    [Theory]
+    [InlineData(155, 160)]
+    [InlineData(154, 150)]
+    [InlineData(105, 110)]
+    [InlineData(104, 100)]
+    [InlineData(199, 200)]
+    [InlineData(130, 130)]
+    public void ApprovalTextSizeIsKeptOnTheSlidersSteps(int stored, int read)
+    {
+        var c = Load($$"""{ "display": { "approvalTextSize": {{stored}} } }""");
+        Assert.Equal(read, c.Display.ApprovalTextSize);
+        // a value set in code is written on the steps too
+        c.Display.ApprovalTextSize = stored;
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("approvalTextSize").GetInt32());
+    }
+
     [Fact]
     public void TemplatesExpandIntoWidgets()
     {
