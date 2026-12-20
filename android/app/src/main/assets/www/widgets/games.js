@@ -244,11 +244,14 @@ W.games = {
         if (s.start != null || s.sec != null || s.avg != null) cur.ss.push([s.start, s.sec, s.avg]);
         byName.set(s.n, cur);
       }
-      const liveSec = num(d?.sec);
-      if (currentName && liveSec != null) {
-        const cur = byName.get(currentName) || { n: currentName, sec: 0, avg: num(d.avg), last: d.t, img: cleanGame(d.g)?.img || '', icon: '', ss: [] };
-        cur.sec = addTime(cur.sec, liveSec);
-        byName.set(currentName, cur);
+      if (currentName) {
+        const liveSec = num(d.sec);
+        const cur = byName.get(currentName);
+        if (!cur) {
+          byName.set(currentName, { n: currentName, sec: liveSec, avg: num(d.avg), last: d.t, img: cleanGame(d.g)?.img || '', icon: '', ss: [] });
+        } else if (liveSec != null) {
+          cur.sec = addTime(cur.sec, liveSec);
+        }
       }
       const games = [...byName.values()].sort((a, b) => (b.sec ?? -1) - (a.sec ?? -1)).slice(0, 5);
       return { since: null, games, others: null, live: 0, fromStats: false };

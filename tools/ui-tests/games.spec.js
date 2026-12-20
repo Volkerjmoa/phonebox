@@ -240,11 +240,19 @@ test('the play-time board distinguishes unknown totals from zero, including a li
   await expect(w.locator('.gm-trow-time')).toHaveText('0 min');
 });
 
-test('the fallback board keeps recorded play time when the live timer is invalid', async ({ page }) => {
+test('the fallback board keeps the current game and any recorded time when the live timer is invalid', async ({ page }) => {
   await show(page);
-  await push(page, 'game', playing({ sec: 'bad', recent: [{ n: 'Counter-Strike 2', sec: 1200 }] }));
   const w = page.locator('[data-id="games-page"] .w-games');
+  await push(page, 'game', playing({ sec: 'bad', recent: [] }));
+  await expect(w.locator('.gm-trow-name')).toHaveText('Counter-Strike 2');
+  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  const recent = [{ n: 'Counter-Strike 2', sec: 1200 }];
+  await push(page, 'game', playing({ sec: 'bad', recent }));
   await expect(w.locator('.gm-trow-time')).toHaveText('20 min');
+  await push(page, 'game', playing({ sec: 300, recent }));
+  await expect(w.locator('.gm-trow-time')).toHaveText('25 min');
+  await push(page, 'game', playing({ sec: 0, recent: [] }));
+  await expect(w.locator('.gm-trow-time')).toHaveText('0 min');
 });
 
 test('a missing recent duration stays unknown in the idle widget and fallback board', async ({ page }) => {
