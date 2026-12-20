@@ -192,14 +192,20 @@ function stores(s) {
   return [...list, ...(s.pools || [])];
 }
 
-/** What needs a look: a stopped array, a disk in trouble, a failed parity check (bad); a store almost full (warn). */
+/**
+ * What needs a look: a stopped array, a disk or a pool in trouble, a failed parity check (bad); a store almost full (warn).
+ * Also the pools whose health Unraid did not give (unk), which the Pools view marks "?".
+ */
 function unraidTrouble(s) {
-  const a = s.array, bad = [], warn = [];
+  const a = s.array, disks = s.disks || [], bad = [], warn = [];
   if (a?.state && a.state !== 'STARTED' && !(a.state === 'NO_DATA_DISKS' && !a.disks)) bad.push(t('w.truenas.unraid.array'));
-  for (const d of s.disks || []) if (d.healthy === false) bad.push(d.name);
+  for (const d of disks) if (d.healthy === false) bad.push(d.name);
+  // a pool in trouble is named when none of its disks is: the list stops at 40 disks, the pools' disks coming last
+  for (const p of s.pools || []) if (p.healthy === false && !disks.some((d) => d.pool === p.name && d.healthy === false)) bad.push(p.name);
   if (a?.parities > 0 && a.check && (a.check.status === 'FAILED' || a.check.errors > 0)) bad.push(t('w.truenas.unraid.parity'));
   for (const x of stores(s)) if ((pct(x.used, x.size) ?? 0) >= FULL) warn.push(x.name);
-  return { bad, warn };
+  const unk = (s.pools || []).filter((p) => p.healthy == null).map((p) => p.name);
+  return { bad, warn, unk };
 }
 
 const uHead = (s, status) => head(s, s.info?.hostname || s.name, status);
@@ -218,9 +224,11 @@ function uOverview(s) {
   if (s.state !== 'connected' && !s.array) return card(rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   if (s.array || s.pools?.length) {
-    const { bad, warn } = unraidTrouble(s);
-    const cls = bad.length ? 'err' : warn.length ? 'warn' : 'ok';
+    // as for TrueNAS, the pill says healthy only when the health of every pool is known
+    const { bad, warn, unk } = unraidTrouble(s);
+    const cls = bad.length ? 'err' : warn.length ? 'warn' : unk.length ? 'unk' : 'ok';
     const text = bad.length || warn.length ? t('w.truenas.attention', { names: [...bad, ...warn].join(', ') })
+      : unk.length ? t('w.truenas.unknown', { names: unk.join(', ') })
       : t(s.array?.disks > 0 ? 'w.truenas.unraid.healthy' : 'w.truenas.healthy');
     rows.push(h('div', 'tn-health ' + cls, h('span', 'mq-dot'), h('span', null, text)));
   }
