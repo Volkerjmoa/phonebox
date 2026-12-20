@@ -150,8 +150,10 @@ same views and one more:
 - **Docker** (Unraid only): each container and its state, the ones that need a look first: unhealthy, stopped though
   set to start on its own, or paused.
 
-The overview says **Needs attention** when the array is stopped, a disk is disabled, missing or invalid or has errors,
-or the last parity check failed or found errors; and, in amber, when the array or a pool is 90 % full or more.
+The overview says **Needs attention** when the array is stopped, a disk or a pool is disabled, missing or invalid or
+has errors, or the last parity check failed or found errors; and, in amber, when the array or a pool is 90 % full or
+more. When Unraid gives no status for a pool's disks, it says **Health unknown** for that pool, as the Pools view shows
+it with a "?".
 
 Sizes are shown in powers of 1000 (1 TB is 10¹² bytes), as Unraid's web interface shows them; TrueNAS sizes are in
 powers of 1024, as TrueNAS shows them.

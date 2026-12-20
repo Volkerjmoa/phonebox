@@ -204,7 +204,8 @@ internal static class UnraidReport
         var status = Text(d, "status", 24);
         if (status == "DISK_NP") return null; // an empty slot
         var errors = Long(d, "numErrors");
-        bool? healthy = status is null ? null : Problems.Contains(status) || errors > 0 ? false : true;
+        // errors make a disk unhealthy even without a status; without a status and errors, its health is unknown
+        bool? healthy = errors > 0 || status is not null && Problems.Contains(status) ? false : status is null ? null : true;
         var temp = Long(d, "temp") is { } t && t is > 0 and < 150 ? (int?)t : null;
         var size = Long(d, "size") is { } s && s > 0 && s < long.MaxValue / SizeUnit ? s * SizeUnit : (long?)null;
         return new UnraidDisk(name, role, pool, status, healthy, temp, errors, size, Bool(d, "isSpinning"), Bool(d, "rotational"));
@@ -321,20 +322,29 @@ internal sealed class UnraidApi : IDisposable
     private readonly string _key;
     private readonly TrueNasRpc.Trust _trust;
     private readonly string _pin;
+    private readonly TimeSpan _deadline;
 
-    internal UnraidApi(TrueNasServer s, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TrueNasRpc.Trust trust)
+    internal UnraidApi(TrueNasServer s, Func<string, CancellationToken, Task<IPAddress[]>> resolve, TrueNasRpc.Trust trust, TimeSpan? deadline = null)
     {
         _pin = s.Fingerprint ?? throw new TrueNasFailure("config");
         _key = s.ApiKey ?? throw new TrueNasFailure("config");
         _trust = trust;
-        _http = new HttpClient(TrueNasRpc.PinnedHandler(_pin, resolve, trust)) { Timeout = TimeSpan.FromSeconds(15) };
+        _deadline = deadline ?? TimeSpan.FromSeconds(15);
+        // the deadline is per query, in QueryAsync: HttpClient.Timeout would stop at the headers, the body being a stream
+        _http = new HttpClient(TrueNasRpc.PinnedHandler(_pin, resolve, trust)) { Timeout = Timeout.InfiniteTimeSpan };
         var host = s.Host!.Contains(':') ? $"[{s.Host}]" : s.Host;
         _url = new Uri($"https://{host}:{s.Port}/graphql");
     }
 
-    /// <summary>Sends one query and answers the parsed reply. An HTTP failure becomes a <see cref="TrueNasFailure"/> with a kind.</summary>
+    /// <summary>
+    /// Sends one query and answers the parsed reply. An HTTP failure becomes a <see cref="TrueNasFailure"/> with a kind; the
+    /// whole query, the answer's body included, has one deadline, and passing it is a timeout, while the caller's own cancel
+    /// stays a cancel.
+    /// </summary>
     internal async Task<JsonElement> QueryAsync(string query, CancellationToken ct)
     {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(_deadline);
         using var req = new HttpRequestMessage(HttpMethod.Post, _url)
         {
             Content = new StringContent(JsonSerializer.Serialize(new { query }), Encoding.UTF8, "application/json"),
@@ -343,8 +353,8 @@ internal sealed class UnraidApi : IDisposable
         req.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
         req.Headers.UserAgent.ParseAdd("PhoneBox/" + AppPaths.Version);
         HttpResponseMessage res;
-        try { res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct); }
-        catch (Exception e) when (!ct.IsCancellationRequested) { throw new TrueNasFailure(KindOf(e, _trust, _pin)); }
+        try { res = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, deadline.Token); }
+        catch (Exception e) when (!ct.IsCancellationRequested) { throw Failure(e, deadline); }
         using (res)
         {
             var code = (int)res.StatusCode;
@@ -357,10 +367,10 @@ internal sealed class UnraidApi : IDisposable
             if (code is not (200 or 400)) throw new TrueNasFailure("notUnraid");
             try
             {
-                await using var body = await res.Content.ReadAsStreamAsync(ct);
+                await using var body = await res.Content.ReadAsStreamAsync(deadline.Token);
                 using var buffer = new MemoryStream();
                 var chunk = new byte[64 * 1024];
-                for (int n; (n = await body.ReadAsync(chunk, ct)) > 0;)
+                for (int n; (n = await body.ReadAsync(chunk, deadline.Token)) > 0;)
                 {
                     if (buffer.Length + n > MaxAnswerBytes) throw new TrueNasFailure("other");
                     buffer.Write(chunk, 0, n);
@@ -369,9 +379,16 @@ internal sealed class UnraidApi : IDisposable
                 return doc.RootElement.Clone();
             }
             catch (JsonException) { throw new TrueNasFailure("notUnraid"); }
-            catch (Exception e) when (e is not TrueNasFailure && !ct.IsCancellationRequested) { throw new TrueNasFailure(KindOf(e, _trust, _pin)); }
+            catch (Exception e) when (e is not TrueNasFailure && !ct.IsCancellationRequested) { throw Failure(e, deadline); }
         }
     }
+
+    /// <summary>
+    /// The kind of a failed query: past the deadline it is a timeout, whatever the exception (a read stopped by it can come
+    /// as an aborted socket); else what the exception says.
+    /// </summary>
+    private TrueNasFailure Failure(Exception e, CancellationTokenSource deadline) =>
+        new(deadline.IsCancellationRequested ? "timeout" : KindOf(e, _trust, _pin));
 
     /// <summary>The kind of a failed request, as for a TrueNAS connection; never its text, which names the address.</summary>
     internal static string KindOf(Exception e, TrueNasRpc.Trust trust, string? pin) => TrueNasRpc.KindOf(e, trust, pin) switch

@@ -135,6 +135,49 @@ test('an Unraid overview shows the array and pools healthy, their space, the unr
   await expect(page.locator('.w-truenas')).not.toContainText('192.168');
 });
 
+/**
+ * Changes the demo's Unraid server before the widget gets it: the demo replaces fetch when it loads, so a setter keeps its
+ * fetch and the panel gets one that edits /api/truenas. `kind` is what to change: a pool whose health is unknown, a pool
+ * in trouble whose disks are not in the list (it stops at 40), or a pool in trouble through one of its disks.
+ */
+async function changeUnraid(page, kind) {
+  await page.addInitScript((kind) => {
+    const native = window.fetch;
+    let demo = null;
+    const edit = (s) => {
+      const pool = s.pools[0];
+      if (kind === 'unknown') Object.assign(pool, { status: null, healthy: null });
+      if (kind === 'poolDown') { Object.assign(pool, { status: 'DISK_DSBL', healthy: false }); s.disks = s.disks.filter((d) => d.pool !== pool.name); }
+      if (kind === 'diskDown') {
+        Object.assign(pool, { status: 'DISK_DSBL', healthy: false });
+        Object.assign(s.disks.find((d) => d.name === 'cache2'), { status: 'DISK_DSBL', healthy: false });
+      }
+    };
+    const changed = async (input, init) => {
+      const res = await demo(input, init);
+      if (!new URL(typeof input === 'string' ? input : input.url, location.href).pathname.endsWith('/api/truenas')) return res;
+      const body = await res.json();
+      for (const s of body.servers || []) if (s.type === 'unraid' && s.pools?.length) edit(s);
+      return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    };
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => (demo ? changed : native), set: (f) => { demo = f; } });
+  }, kind);
+}
+
+for (const [kind, cls, text, why] of [
+  ['unknown', 'unk', 'Health unknown: cache', 'a pool whose health Unraid did not give is not called healthy'],
+  ['poolDown', 'err', 'Needs attention: cache', 'a pool in trouble is named when its disks are not in the list'],
+  ['diskDown', 'err', 'Needs attention: cache2', 'a pool in trouble through one of its disks names the disk, not both'],
+]) {
+  test(`the Unraid overview: ${why}`, async ({ page }) => {
+    await changeUnraid(page, kind);
+    await open(page, unraid());
+    const health = page.locator('.w-truenas .tn-card .tn-health');
+    await expect(health).toHaveText(text);
+    await expect(health).toHaveClass(new RegExp(`\\b${cls}\\b`));
+  });
+}
+
 test('the Unraid pools view shows the array with its disks and last parity check, then the pool', async ({ page }) => {
   await open(page, unraid('pools'));
   const pools = page.locator('.w-truenas .tn-pool');

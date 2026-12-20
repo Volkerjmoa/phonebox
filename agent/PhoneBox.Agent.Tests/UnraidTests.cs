@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics;
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
@@ -238,6 +239,18 @@ public sealed class UnraidTests : IDisposable
         Assert.Equal((UnraidArray?)null, UnraidReport.Storage(Json("null")).Array);
     }
 
+    [Fact(DisplayName = "A disk with errors is in trouble even without a status; with neither, its health and its pool's are unknown")]
+    public void ErrorsWithoutAStatus()
+    {
+        var (_, pools, disks) = UnraidReport.Storage(Json("""
+            { "state": "STARTED", "disks": [ { "name": "disk1", "numErrors": 3 }, { "name": "disk2" } ],
+              "caches": [ { "name": "cache", "status": "DISK_OK" }, { "name": "cache2", "numErrors": 2 },
+                          { "name": "fast", "status": "DISK_OK" }, { "name": "fast2" } ] }
+            """));
+        Assert.Equal(new bool?[] { false, null, true, false, true, null }, disks.Select(d => d.Healthy));
+        Assert.Equal(new bool?[] { false, null }, pools.Select(p => p.Healthy));
+    }
+
     [Fact(DisplayName = "An Unraid server: no user, its own default name; a myunraid.net address is Strict mode; http:// is refused")]
     public void Settings()
     {
@@ -326,6 +339,23 @@ public sealed class UnraidTests : IDisposable
         nas.RedirectTo = "https://127.0.0.1/login";
         Assert.Equal("notUnraid", (await UnraidMonitor.TestAsync(new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         Assert.All(nas.Requests, r => Assert.Equal("POST /graphql", r));
+    }
+
+    [Fact(DisplayName = "A server that stops in the middle of an answer is a timeout: the deadline covers the body, not only the headers; the caller's cancel stays a cancel")]
+    public async Task StalledAnswer()
+    {
+        await using var nas = await FakeUnraid.StartAsync();
+        nas.Stall = true;
+        var server = new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint };
+        using var api = new UnraidApi(server, Dns.GetHostAddressesAsync, new TrueNasRpc.Trust(), TimeSpan.FromSeconds(1));
+        var watch = Stopwatch.StartNew();
+        var failure = await Assert.ThrowsAsync<TrueNasFailure>(() => api.QueryAsync("{ array { state } }", CancellationToken.None));
+        Assert.Equal("timeout", failure.Kind);
+        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(10));
+        Assert.Single(nas.Requests); // the answer had begun: the headers came, then nothing
+
+        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.QueryAsync("{ array { state } }", cancel.Token));
     }
 
     [Fact(DisplayName = "A server is read only while a widget shows it, only for its views' parts; the phone gets no address, key or pin")]
@@ -464,7 +494,7 @@ public sealed class UnraidTests : IDisposable
         public List<string> Requests => [.. _requests];
         public List<string> Queries => [.. _queries];
         public List<string> Keys => [.. _keys];
-        public volatile bool Forbidden, FailDocker, FailNotifications;
+        public volatile bool Forbidden, FailDocker, FailNotifications, Stall;
         public volatile string? RedirectTo;
 
         public static async Task<FakeUnraid> StartAsync()
@@ -487,6 +517,15 @@ public sealed class UnraidTests : IDisposable
             _requests.Enqueue($"{ctx.Request.Method} {ctx.Request.Path}");
             _keys.Enqueue(ctx.Request.Headers["x-api-key"].ToString());
             if (RedirectTo is { } to) { ctx.Response.StatusCode = 302; ctx.Response.Headers.Location = to; return; }
+            if (Stall)
+            {
+                // the headers and the start of an answer, then nothing until the client goes
+                ctx.Response.ContentType = "application/json";
+                await ctx.Response.WriteAsync("{\"data\":{");
+                await ctx.Response.Body.FlushAsync();
+                try { await Task.Delay(Timeout.Infinite, ctx.RequestAborted); } catch (OperationCanceledException) { }
+                return;
+            }
             var query = JsonNode.Parse(await new StreamReader(ctx.Request.Body).ReadToEndAsync())!["query"]!.GetValue<string>();
             _queries.Enqueue(query);
             var recorded = Fixture()["recorded"]!;
