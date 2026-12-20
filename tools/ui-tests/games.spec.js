@@ -186,10 +186,13 @@ test('a malformed gamestats list is cleaned before drawing and does not clear th
   await push(page, 'gamestats', {
     week: {
       sec: 3600, since: Date.now() - 86400000, others: null,
-      games: [null, { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '', ss: [[Date.now() - 3600000, 600, 139], null], ssMore: 1 }, null],
+      games: [
+        null, { n: { toString: null } }, { n: 42 },
+        { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '', ss: [[Date.now() - 3600000, 600, 139], null], ssMore: 1 },
+      ],
     },
     total: { sec: 0, since: null, games: [null], others: null },
-    cur: null,
+    cur: { n: { toString: null }, sec: 60 },
   });
   const w = page.locator('[data-id="games-page"] .w-games');
   await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
