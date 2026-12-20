@@ -710,7 +710,8 @@ own switch. The **Now playing** widget can instead show just the line being sung
 **Look up lyrics on LRCLIB** option on (the same lookup and disclosure); that line ignores the lyrics widget's *Timing offset*
 and *Timing offset per player*, and shows nothing for untimed lyrics. Then the agent (never the phone) asks LRCLIB once per song, only for a widget with the option on while it
 is on an enabled page, and sends the title, artist, album and length, nothing about you. Answers stay in memory, never on disk; after a failure the agent
-leaves LRCLIB alone for a while (1 minute, doubling up to 30, or as long as LRCLIB asks).
+leaves LRCLIB alone for a while (1 minute, doubling up to 30, or as long as LRCLIB asks; when LRCLIB could not be
+reached at all, 15 seconds, doubling up to 5 minutes).
 
 Songs without timed lyrics show their plain lyrics, unless you turn that off. A player that reports no position (no
 timeline in Now playing) gets the words as a page, with a note that the lines can't follow the song. *Timing offset*

@@ -18,13 +18,21 @@ public sealed record LyricsResult(string Status, string? Title = null, string? A
 /// sends the title, artist, album and length of the track playing now, nothing else. Answers are kept in memory only
 /// (a found track for 6 hours, a miss for 30 minutes, at most <see cref="CacheSize"/> songs), so a song is looked up
 /// once however often the phones ask. After a failure no request goes to LRCLIB for a while, longer after each failure
-/// in a row (from <see cref="FirstBackoffMs"/> to <see cref="MaxBackoffMs"/>), or as long as its Retry-After asks.
+/// in a row (from <see cref="FirstBackoffMs"/> to <see cref="MaxBackoffMs"/>), or as long as its Retry-After asks; when
+/// LRCLIB could not be reached at all, a shorter while (<see cref="FirstNetworkBackoffMs"/> to <see cref="MaxNetworkBackoffMs"/>).
 /// </summary>
 public sealed partial class LyricsService : IDisposable
 {
     public const string Host = "https://lrclib.net";
     internal const int CacheSize = 100;
     internal const long FirstBackoffMs = 60_000, MaxBackoffMs = 30 * 60_000;
+    /// <summary>
+    /// The pause after LRCLIB could not be reached at all (a timeout, a lost connection): shorter than after a refusal,
+    /// because nothing asked PhoneBox to slow down and a slow route often works again on the next try (#2111).
+    /// </summary>
+    internal const long FirstNetworkBackoffMs = 15_000, MaxNetworkBackoffMs = 5 * 60_000;
+    /// <summary>How long one request may take: a search answer can still be arriving after 10 s on a slow route (#2111).</summary>
+    internal static readonly TimeSpan RequestTimeout = TimeSpan.FromSeconds(20);
 
     private readonly ConfigStore _config;
     private readonly ILogger<LyricsService> _log;
@@ -49,7 +57,7 @@ public sealed partial class LyricsService : IDisposable
         })
         {
             BaseAddress = new Uri(Host),
-            Timeout = TimeSpan.FromSeconds(10),
+            Timeout = RequestTimeout,
             MaxResponseContentBufferSize = 2 * 1024 * 1024, // a song's lyrics are a few KB; a search answer is a short list
         };
         // LRCLIB asks clients to say who they are
@@ -148,9 +156,12 @@ public sealed partial class LyricsService : IDisposable
     {
         lock (_gate)
         {
-            // 1, 2, 4… minutes after failures in a row, at most 30; longer when LRCLIB's Retry-After asks for it
+            // after a refusal (an HTTP error answer) 1, 2, 4… minutes for failures in a row, at most 30, longer when LRCLIB's
+            // Retry-After asks for it; when LRCLIB could not be reached at all, 15, 30, 60… seconds, at most 5 minutes
             _failures = Math.Min(_failures + 1, 16);
-            var keep = Math.Min(FirstBackoffMs << (_failures - 1), MaxBackoffMs);
+            var unreachable = ex is OperationCanceledException || (ex is HttpRequestException && ex is not LrclibRefusedException);
+            var (first, max) = unreachable ? (FirstNetworkBackoffMs, MaxNetworkBackoffMs) : (FirstBackoffMs, MaxBackoffMs);
+            var keep = Math.Min(first << (_failures - 1), max);
             if (ex is LrclibRefusedException { RetryAfter: { } wait }) keep = Math.Max((long)wait.TotalMilliseconds, keep);
             // two lookups failing at once: the longer wait (an earlier Retry-After, say) stands
             _quietUntil = Math.Max(_quietUntil, _clock() + keep);
