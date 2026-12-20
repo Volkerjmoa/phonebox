@@ -6850,10 +6850,11 @@ function ruleCard(r, i) {
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
   const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
     if (v === 'session-ended') {
-      r.forSec = 0;
-      if (r.then === 'night') r.then = 'notify';
-    }
-    if (hasDiscordEvent(r) || ruleUses(r, 'session-ended')) {
+    r.forSec = 0;
+    r.whileActive = false;   // a turn's end acts once: no held value or switch to release
+    if (r.then === 'night') r.then = 'notify';
+  }
+  if (hasDiscordEvent(r) || ruleUses(r, 'session-ended')) {
       const clearNot = (x) => {
         if (hasDiscordEvent(x) || ruleUses(x, 'session-ended')) delete x.not;
         if (isRuleGroup(x)) (x.conditions || []).forEach(clearNot);
@@ -6950,7 +6951,7 @@ function ruleCard(r, i) {
     ...whenLine,
     h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, pulse ? instantActions : ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
     r.then === 'night' ? h('span', { class: 'hint' }, t('s.r.onlyWhileNight')) :
-      r.then !== 'notify' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
+      r.then !== 'notify' && !ruleUses(r, 'session-ended') ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
         r.then === 'goto' ? t('s.r.onlyWhileGoto') : r.then === 'shortcut' ? t('s.r.onlyWhileShortcut') : t('s.r.onlyWhileValue')) : null,
     sentence,
     opts);
@@ -7011,7 +7012,7 @@ function ruleSentence(r) {
     night: () => sn('then.night'),
   }[r.then]?.() || '…';
   const out = [!group && !r.not && r.when === 'always' ? sn('ruleAlways', { then }) : sn('rule', { when, then })];
-  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false)) out.push(sn('undo.' + r.then));
+  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false && !ruleUses(r, 'session-ended'))) out.push(sn('undo.' + r.then));
   if (ruleHold(r)) out.push(sn('hold', { n: ruleHold(r) }));
   const days = (r.days || '').split(',').filter(Boolean);
   if (days.length) {

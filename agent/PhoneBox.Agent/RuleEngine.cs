@@ -326,11 +326,6 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var value = (r.PushValue ?? "true").Replace("{detail}", detail);
                 if (state is { TracksDiscord: true } && r.WhileActive)
                     state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value)) ?? state.HeldPush;
-                else if (r.WhileActive && state is { TracksDiscord: false } && r.Uses("session-ended"))
-                    // a held turn-end write lives in memory only and is removed by its exact write:
-                    // it never outlives a restart and never deletes a newer value another producer
-                    // wrote after it — it takes the key over for its hold
-                    state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value), replace: true) ?? state.HeldPush;
                 else push.Set(r.Key, PushStore.ParseValue(value), null);
                 break;
             case "shortcut" when !string.IsNullOrWhiteSpace(r.Shortcut):
@@ -339,7 +334,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                     && (target.Toggle || target.Cmd == "builtin:mute"))
                 {
                     if (refreshing) break;
-                    if (state is not null) state.HeldShortcut = target;   // the hold's own target, whatever tool's event fired it
+                    if (state is { TracksDiscord: true }) state.HeldShortcut = target;
                     if (Shortcuts.State(target, push, audio) == true) break;
                 }
                 if (Shortcuts.Run(cfgNow, r.Shortcut, log, push, audio) is { } error)
@@ -361,20 +356,16 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         if (r.Then == "goto") push.Emit("back", JsonSerializer.SerializeToElement(new { rule = r.Id }));
         else if (r.Then == "push" && !string.IsNullOrWhiteSpace(r.Key))
         {
-            if (st.HeldPush is { } written) push.Remove(r.Key, written);   // only the write this rule made
-            else if (!st.TracksDiscord) push.Remove(r.Key);                // a durable state write: the key is the rule's
+            if (!st.TracksDiscord) push.Remove(r.Key);
+            else if (st.HeldPush is { } written) push.Remove(r.Key, written);
             st.HeldPush = null;
         }
         else if (r.Then == "shortcut")
         {
-            // one settings snapshot for the lookup and the run: a save in between must not run another shortcut.
-            // A hold releases only what it holds: a rule whose fire ran no toggle (a plain macro)
-            // recorded no target, so a shortcut that turns into a toggle under the same
-            // id later is not this hold's switch to undo.
+            // one settings snapshot for the lookup and the run: a save in between must not run another shortcut
             var cfgNow = config.Get();
             if (cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is not { } sc
-                || st.HeldShortcut is not { } held
-                || HeldShortcutsDiffer(held, sc)
+                || (st.TracksDiscord && !ReferenceEquals(st.HeldShortcut, sc))
                 || !(sc.Toggle || sc.Cmd == "builtin:mute") || Shortcuts.State(sc, push, audio) == false) return;
             // another "while active" rule still holds the same toggle on (Do skipped it because it was on already):
             // only the last one to end switches it off
@@ -384,14 +375,6 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 log.LogWarning("rule {Id}: could not switch {Shortcut} back off: {Error}", r.Id, sc.Id, error);
         }
     }
-
-    /// <summary>Whether a shortcut's switching behaviour changed from the one a hold remembered:
-    /// the command, its arguments, the macro steps, the off switch or the state source.</summary>
-    private static bool HeldShortcutsDiffer(Shortcut held, Shortcut now) =>
-        held.Cmd != now.Cmd || held.Args != now.Args || held.Cwd != now.Cwd
-        || held.Toggle != now.Toggle || held.OffCmd != now.OffCmd || held.OffArgs != now.OffArgs
-        || held.StateKey != now.StateKey
-        || !(held.Steps ?? []).SequenceEqual(now.Steps ?? []);
 
     /// <summary>
     /// How long the condition must hold before the rule acts: the rule's own seconds, or for the CPU's load and
@@ -446,7 +429,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             // chat-title sharing off — never a chat title, whatever the title switches say.
             // A WorkBuddy row's Name/Project can be the chat's own title (sharing on), so its
             // display name is UntitledName alone; a blank one says nothing. Another tool's
-            // display name is the one the row itself carries.
+            // display name is what session-waiting already says for its rows: the Project.
             if (DisplayName(s) is not { Length: > 0 } name || name.All(char.IsWhiteSpace)) continue;
             ends.Add(new TurnEnd(s.Id, ++_turnSeq, status, $"{name} {status}"));
         }
@@ -454,7 +437,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         // id tells its own first transition again
         foreach (var gone in _turns.Keys.Where(id => !seen.Contains(id)).ToList()) _turns.Remove(gone);
         _turnEnds = ends;
-        static string? DisplayName(AgentSession s) => s.Tool == "workbuddy" ? s.UntitledName : s.UntitledName ?? s.Name;
+        static string? DisplayName(AgentSession s) => s.Tool == "workbuddy" ? s.UntitledName : s.Project;
     }
 
     /// <summary>

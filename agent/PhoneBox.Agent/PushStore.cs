@@ -146,16 +146,13 @@ public sealed partial class PushStore : IDisposable
         SetCore(key, data, ttlSec, false, out _);
 
     // A temporary rule value belongs to this Agent session. Return the exact write for conditional undo.
-    // Replace: true takes a key that held a durable value over — the held rule's write owns
-    // the key while it lasts, and releasing removes the whole value so the producer's next
-    // write rebuilds it; a plain SetTransient never touches a durable value.
-    internal PushItem? SetTransient(string key, JsonElement data, bool replace = false)
+    internal PushItem? SetTransient(string key, JsonElement data)
     {
-        SetCore(key, data, null, true, out var written, replace);
+        SetCore(key, data, null, true, out var written);
         return written;
     }
 
-    private string? SetCore(string key, JsonElement data, int? ttlSec, bool transient, out PushItem? written, bool replace = false)
+    private string? SetCore(string key, JsonElement data, int? ttlSec, bool transient, out PushItem? written)
     {
         written = null;
         if (!ValidKey(key)) return "key must be 1-64 characters: letters, digits, '.', '_' or '-'";
@@ -171,10 +168,8 @@ public sealed partial class PushStore : IDisposable
         // make the phone apply the same key in the wrong order.
         lock (_setLock)
         {
-            // A session-only write must never evict a durable value from the next disk snapshot —
-            // unless the held rule's write takes the key over on purpose (replace), which keeps
-            // the takeover in memory too
-            if (transient && !replace && _items.TryGetValue(key, out var existing) && !existing.Transient)
+            // A session-only write must never evict a durable value from the next disk snapshot.
+            if (transient && _items.TryGetValue(key, out var existing) && !existing.Transient)
                 return "key already has a persistent value";
             if (!_items.ContainsKey(key) && _items.Count >= MaxItems) return $"too many keys (max {MaxItems}); delete some first";
             // the event is built before anything changes: a value it cannot carry leaves the store as it was

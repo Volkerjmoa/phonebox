@@ -45,9 +45,10 @@ public sealed class SessionEndedRuleTests : IDisposable
 
     private void Rule(string when, string match) =>
         // one save carries both: the rows switch (the monitor hides WorkBuddy rows while it
-        // is off) and the rule — Save replaces the file, so a second save would drop the first
+        // is off) and the rule — Save replaces the file, so a second save would drop the first.
+        // A push write is "Run once" here (WhileActive = false): a turn's end cannot be "while active".
         Assert.Null(_cfg.Save($$"""
-            {"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"{{when}}","match":"{{match}}","then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}
+            {"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"{{when}}","match":"{{match}}","then":"push","key":"wbhit","pushValue":"{detail}","whileActive":false,"cooldownMin":0}]}
             """));
 
     /// <summary>Runs one pass and returns the push values written (empty: the condition never held).
@@ -235,9 +236,9 @@ public sealed class SessionEndedRuleTests : IDisposable
         // that does not want the state can no longer swallow it for the next
         Assert.Null(_cfg.Save($$"""
             {"workBuddy":{"sessions":true},"rules":[
-              {"id":"r1","name":"done","when":"session-ended","match":"completed","then":"push","key":"wbdone","pushValue":"done","cooldownMin":0},
-              {"id":"r2","name":"broke","when":"session-ended","match":"failed","then":"push","key":"wbbroke","pushValue":"broke","cooldownMin":0},
-              {"id":"r3","name":"broke-too","when":"session-ended","match":"failed","then":"push","key":"wbagain","pushValue":"again","cooldownMin":0}]}
+              {"id":"r1","name":"done","when":"session-ended","match":"completed","then":"push","key":"wbdone","pushValue":"done","whileActive":false,"cooldownMin":0},
+              {"id":"r2","name":"broke","when":"session-ended","match":"failed","then":"push","key":"wbbroke","pushValue":"broke","whileActive":false,"cooldownMin":0},
+              {"id":"r3","name":"broke-too","when":"session-ended","match":"failed","then":"push","key":"wbagain","pushValue":"again","whileActive":false,"cooldownMin":0}]}
             """));
         Assert.Equal([], Pass(Row("s:e", "busy")));
         Assert.Equal(["done"], Pass(Row("s:e", "completed")));   // the failed-wanting rules leave it alone
@@ -276,7 +277,7 @@ public sealed class SessionEndedRuleTests : IDisposable
     {
         // "the turn failed AND the switch is on": the group holds on the pass of the
         // end and acts then — no inherited wait may swallow the edge inside a group
-        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"grp","when":"all","conditions":[{"when":"session-ended","match":"failed"},{"when":"push","match":"armed"}],"then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
+        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"grp","when":"all","conditions":[{"when":"session-ended","match":"failed"},{"when":"push","match":"armed"}],"then":"push","key":"wbhit","pushValue":"{detail}","whileActive":false,"cooldownMin":0}]}"""));
         _push.Set("armed", JsonSerializer.SerializeToElement(true), null);
         Assert.Equal([], Pass(Row("s:g", "busy")));
         var pushed = Pass(Row("s:g", "failed"));
@@ -313,54 +314,32 @@ public sealed class SessionEndedRuleTests : IDisposable
         Assert.Equal(["Quarterly report failed"], Pass(Row("s:t", "failed")));
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AHeldTurnEndValueNeverOutlivesAWriteItDoesNotOwn(bool restart)
-    {
-        // the held "while active" write of a turn-end rule lives in memory
-        // only: it does not survive a restart, and releasing removes the write
-        // the rule made, never a newer value another producer left on the key
-        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"session-ended","then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
-        _push.Set("wbhit", JsonSerializer.SerializeToElement("persistent"), null);
-        Assert.Equal([], Pass(Row("s:h", "busy")));
-        var seq = _push.Seq;
-        Assert.Equal(["Quarterly report failed"], Pass(Row("s:h", "failed")));
-        Assert.Equal("Quarterly report failed", _push.Get("wbhit")!.Data.GetString());
-        // another producer replaces the value before the release
-        _push.Set("wbhit", JsonSerializer.SerializeToElement("replacement"), null);
-        Assert.Equal([], Pass());                      // the rule ends: release
-        Assert.Equal("replacement", _push.Get("wbhit")!.Data.GetString());
-        var file = Path.Combine(_dir, "push.json");
-        _push.Dispose();
-        Assert.DoesNotContain("Quarterly report failed", File.ReadAllText(file));
-        // the producer's durable replacement survives the restart; the held write does not
-        using var reopened = new PushStore(NullLogger<PushStore>.Instance, file);
-        Assert.Equal("replacement", reopened.Get("wbhit")!.Data.GetString());
-        reopened.Dispose();
-    }
-
     [Fact]
-    public void AStandaloneTurnEndRuleReleasesItsHeldValue()
+    public void ATurnEndRuleRunsItsActionOnce()
     {
-        // a standalone session-ended rule becomes active on the edge and releases
-        // its "while active" write when the edge passes: without an active lifetime
-        // the held value would sit on the key for ever
-        _engine.Ticks = () => _ticks;   // a fixed clock from the first pass on: the release below is timed on it
-        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"session-ended","then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
+        // a turn's end lasts one pass: a held value or a held switch would only
+        // flicker, so the agent refuses "while active" on a turn-end rule —
+        // it acts once, like "Run once", and the editor hides the box
+        _engine.Ticks = () => _ticks;   // the release window below is timed on the fixed clock
+        Rule("session-ended", "");
         Assert.Equal([], Pass(Row("s:r", "busy")));
-        var pushed = Pass(Row("s:r", "failed"));
-        Assert.Equal(["Quarterly report failed"], pushed);
+        Assert.Equal(["Quarterly report failed"], Pass(Row("s:r", "failed")));
         Assert.Equal("Quarterly report failed", _push.Get("wbhit")!.Data.GetString());
-        // the edge made the rule active: the release below proves the standalone
-        // turn-end rule has an active lifetime — without it the held write
-        // would sit on the key for ever
-        Assert.Equal("r1", _engine.Active().FirstOrDefault());
+        // the write is durable: the release window passes with no end in it,
+        // and the value stays — a rule that cannot be "while active" never
+        // takes its write back
+        _ticks += RuleEngine.ReleaseSec * 1000;
         Assert.Equal([], Pass());
-        _ticks += RuleEngine.ReleaseSec * 1000;    // the release window passes while the row stands finished
-        Assert.Equal([], Pass());
-        Assert.Null(_push.Get("wbhit"));           // the held write is gone again
-        Assert.DoesNotContain("r1", _engine.Active());
+        Assert.Equal("Quarterly report failed", _push.Get("wbhit")!.Data.GetString());
+        // a hand-edited "while active": the rule loads turned off, with the problem named
+        var path = Path.Combine(_dir, "hold.json");
+        File.WriteAllText(path, """{ "rules": [ { "when": "session-ended", "then": "goto", "page": "p", "whileActive": true } ] }""");
+        var loaded = new ConfigStore(path).Get().Rules[0];
+        Assert.False(loaded.Enabled);
+        Assert.Contains("while active", loaded.LoadProblem, StringComparison.OrdinalIgnoreCase);
+        // the settings refuse it at save time too
+        Assert.Contains("while active", ConfigStore.RuleProblem(
+            new RuleConfig { Id = "r", Name = "ended", When = "session-ended", Then = "push", Key = "k", WhileActive = true }));
     }
 
     public void Dispose()
