@@ -230,8 +230,21 @@ test('the play-time board distinguishes unknown totals from zero, including a li
     total: { games: [{ n: 'Counter-Strike 2', sec: 1200 }], others: { sec: 600 } },
     cur: { n: 'Counter-Strike 2', sec: null },
   });
-  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  // A missing live increment leaves the saved total intact.
+  await expect(w.locator('.gm-trow-time')).toHaveText('20 min');
   await expect(w.locator('.gm-totals .gm-sub')).toContainText('— more games · 10 min');
+  await push(page, 'gamestats', {
+    total: { games: [{ n: 'Counter-Strike 2', sec: 0 }] },
+    cur: { n: 'Counter-Strike 2', sec: 'bad' },
+  });
+  await expect(w.locator('.gm-trow-time')).toHaveText('0 min');
+});
+
+test('the fallback board keeps recorded play time when the live timer is invalid', async ({ page }) => {
+  await show(page);
+  await push(page, 'game', playing({ sec: 'bad', recent: [{ n: 'Counter-Strike 2', sec: 1200 }] }));
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-trow-time')).toHaveText('20 min');
 });
 
 test('a missing recent duration stays unknown in the idle widget and fallback board', async ({ page }) => {

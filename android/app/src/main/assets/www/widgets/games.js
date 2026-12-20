@@ -244,9 +244,10 @@ W.games = {
         if (s.start != null || s.sec != null || s.avg != null) cur.ss.push([s.start, s.sec, s.avg]);
         byName.set(s.n, cur);
       }
-      if (currentName && d?.sec != null) {
+      const liveSec = num(d?.sec);
+      if (currentName && liveSec != null) {
         const cur = byName.get(currentName) || { n: currentName, sec: 0, avg: num(d.avg), last: d.t, img: cleanGame(d.g)?.img || '', icon: '', ss: [] };
-        cur.sec = addTime(cur.sec, num(d.sec));
+        cur.sec = addTime(cur.sec, liveSec);
         byName.set(currentName, cur);
       }
       const games = [...byName.values()].sort((a, b) => (b.sec ?? -1) - (a.sec ?? -1)).slice(0, 5);
@@ -290,7 +291,7 @@ W.games = {
       }
       const rows = h('div', 'gm-trows');
       const entries = p.games.slice(0, 5).map((g) => ({
-        g, sec: g.n === currentName && p.fromStats ? addTime(g.sec, p.live) : g.sec,
+        g, sec: g.n === currentName && p.fromStats && p.live != null ? addTime(g.sec, p.live) : g.sec,
       }));
       const top = Math.max(1, ...entries.map(({ sec }) => sec ?? 0));
       for (const { g, sec } of entries) {
