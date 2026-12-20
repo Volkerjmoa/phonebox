@@ -488,6 +488,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DisplayMinimizeButtonIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.MinimizeButton);
+        Assert.True(Load("""{ "display": { "minimizeButton": true } }""").Display.MinimizeButton);
+        Assert.False(Load("""{ "display": { "minimizeButton": "true" } }""").Display.MinimizeButton);
+    }
+
+    [Fact]
     public void DisplayTapSoundIsOffUntilTurnedOn()
     {
         Assert.False(Load("{}").Display.TapSound);

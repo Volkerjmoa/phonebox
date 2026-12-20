@@ -96,7 +96,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
+  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -121,7 +121,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -524,6 +524,7 @@ const ICONS = {
   'mail': 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z|m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7',
   'mailbox': 'M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z|M15 9L18 9L18 11|M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2|M6 10L7 10',
   'message-square': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  'minus': 'M5 12h14',
   'moon': 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
   'mouse': 'M12 2h0a7 7 0 0 1 7 7v6a7 7 0 0 1 -7 7h-0a7 7 0 0 1 -7 -7v-6a7 7 0 0 1 7 -7z|M12 6v4',
   'music': 'M9 18V5l12-2v13|M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0|M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
@@ -4187,7 +4188,30 @@ export function onScroll() {
 }
 pager.addEventListener('scroll', onScroll, { passive: true });
 
-export function openOverview() {
+export /**
+ * The Minimize entry of the All pages overview and the optional corner button (Settings › Display). Both exist only
+ * inside the Android app, and only while sending the panel to the background does something: a pinned panel (Home and
+ * Recents are held) or one that is the phone's home app has nothing to go back to, so the app says no through
+ * canMinimize and neither is shown. The corner button also needs the Display switch; the entry does not.
+ */
+function renderMinimizeEntries() {
+  let can = false;
+  try { can = !PREVIEW && typeof bridge?.minimizePanel === 'function' && cfg.display?.pin !== true && bridge.canMinimize?.() !== false; } catch (_) {}
+  const om = $('ovMin');
+  if (om) {
+    om.hidden = !can;
+    om.replaceChildren(icon('minus', 'm'), t('panel.minimize'));
+  }
+  const pill = $('minBtn');
+  if (pill) {
+    pill.hidden = !(can && cfg.display?.minimizeButton === true);
+    pill.setAttribute('aria-label', t('panel.minimize'));
+    pill.title = t('panel.minimize');
+    if (!pill.firstChild) pill.append(icon('minus', 'm'));
+  }
+}
+
+function openOverview() {
   haptic();
   const ov = $('overview');
   const tile = (p, i) => {
@@ -4225,6 +4249,7 @@ export function openOverview() {
   const oc = $('ovConn');
   oc.hidden = PREVIEW || !bridge?.connectionSettings;
   oc.replaceChildren(icon('wifi', 'm'), t('status.wiFi'));
+  renderMinimizeEntries();
   renderOverviewPcs();
   $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(mainCount * 1.6))));
   ov.hidden = false;
@@ -4333,6 +4358,9 @@ $('nAodExit').addEventListener('click', (e) => { e.stopPropagation(); setAod(fal
 document.body.classList.toggle('aod', aodOn);
 $('ovBridge').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openBridge?.(); });
 if ($('ovPhoneMedia')) $('ovPhoneMedia').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openPhoneMedia?.(); });
+$('ovMin')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.minimizePanel?.(); });
+$('minBtn')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); bridge?.minimizePanel?.(); });
+
 $('ovGfx')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); const m = $('ovGfxMenu'); m.hidden = !m.hidden; renderGraphicsBtn(true); });
 $('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.connectionSettings?.(); });
 
@@ -5318,6 +5346,7 @@ export function tick() {
   applyBurnIn();
   fireworks(now);
   document.body.classList.toggle('controls-top', cfg.display?.controlsTop === true && !controlsSide());
+  renderMinimizeEntries();
   applyPageBar();
   if (!nightOn) { emit('tick'); updatePhotoBg(); }
   // AOD can stay up for hours: a timer or Pomodoro set before it must still go off (alarmWake lights the screen)

@@ -2003,6 +2003,31 @@ class MainActivity : Activity(), SensorEventListener {
         }
 
         /**
+         * Whether sending the panel to the background would do anything: not while screen pinning holds it, and not when
+         * PhoneBox is the phone's home app (the system would bring it straight back). The panel hides its Minimize
+         * entries then, instead of showing a button that does nothing.
+         */
+        @JavascriptInterface
+        fun canMinimize(key: String): Boolean {
+            if (!ok(key)) return false
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val pinned = if (am == null) false
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+                else @Suppress("DEPRECATION") am.isInLockTaskMode
+            if (pinned) return false
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            return defaultHome != packageName
+        }
+
+        /** Sends the panel to the background (the phone's Home screen or the last app shows); Recents brings it back. */
+        @JavascriptInterface
+        fun minimizePanel(key: String) {
+            if (!ok(key)) return
+            runOnUiThread { moveTaskToBack(true) }
+        }
+
+        /**
          * The phone's light/dark setting as "light" or "dark". The panel's "Follow system" theme asks here because the
          * WebView's prefers-color-scheme follows this activity's theme, which is always dark.
          */

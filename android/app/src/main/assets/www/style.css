@@ -3881,3 +3881,17 @@ body.card-edit .grid > .w { overflow: visible; }
 }
 #cardEditBar .ce-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cardEditBar .ce-done { pointer-events: auto; flex: none; border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 700; color: #04121a; background: rgb(var(--ambient)); }
+
+/* The optional Minimize button (Settings › Display): a small pill in the bottom-right corner, at the top with the controls
+   there. Kept off the night screen and the always-on display, like the page dots. */
+#minBtn {
+  position: fixed; right: max(26px, calc(env(safe-area-inset-right, 0px) + 18px)); bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 26px));
+  z-index: 7; width: 32px; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: .38; transition: opacity .15s, transform .12s;
+}
+#minBtn[hidden], body.night #minBtn, body.aod #minBtn { display: none; }
+#minBtn:active { opacity: .95; transform: scale(.92); }
+#minBtn .ico { width: 14px; height: 14px; }
+body.controls-top #minBtn { bottom: auto; top: max(28px, calc(env(safe-area-inset-top, 0px) + 26px)); }
