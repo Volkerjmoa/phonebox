@@ -126,12 +126,16 @@
     // The notice names Android System WebView and Chrome; the iOS shell's WebKit is part of the OS and can't be updated that way.
     if (window.__phoneboxIOS) return;
     if (window.CSS && typeof CSS.supports === 'function' && CSS.supports('font-size', '1cqw')) return;
-    try { if (sessionStorage.getItem('pb-wv-dismissed') === '1') return; } catch (_) {}
+    // Closing it is remembered on the device, for this WebView version: where the WebView can't be updated (Android 5's
+    // last is 95) the notice can't be acted on, so it must not come back on every start (#2107). A new version shows it
+    // again, though one that fixes the cause hides it anyway.
+    var wv = (/Chrome\/(\d+)/.exec(navigator.userAgent) || [])[1] || '?';
+    try { if (localStorage.getItem('pb-wv-dismissed') === wv) return; } catch (_) {}
     el.hidden = false; el.style.display = 'flex';
     if (btn) btn.onclick = function (e) {
       e.stopPropagation();
       el.style.display = ''; el.hidden = true;
-      try { sessionStorage.setItem('pb-wv-dismissed', '1'); } catch (_) {}
+      try { localStorage.setItem('pb-wv-dismissed', wv); } catch (_) {}
     };
   } catch (_) {}
 })();
