@@ -900,10 +900,11 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-ov-val { font-size: clamp(18px, 8cqh, 26px); font-weight: 600; color: var(--text); white-space: nowrap; }
 /* A short card keeps the rings and drops the extras, least useful first. A tall, narrow card stacks its rings.
    The Overview card has no rings to make room for: it keeps its details and footer down to a 200px card, as when the
-   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side). */
+   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side,
+   so the query drops them below 178px, not at it: the List layout gives a card 200px, #1716). */
 @container (max-height: 300px) { .q-card:not(.q-overview-card) .q-details { display: none; } }
 @container (max-height: 230px) { .q-pace { display: none; } }
-@container (max-height: 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
+@container (height < 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
 @container (max-height: 175px) { .q-reset, .q-left, .q-card:not(.q-overview-card) .q-foot { display: none; } }
 @container (max-height: 120px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
 @container (max-aspect-ratio: 3 / 4) {

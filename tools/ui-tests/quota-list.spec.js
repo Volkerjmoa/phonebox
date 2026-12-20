@@ -71,6 +71,36 @@ test('a list card is tall enough for its footer and an error stays visible', asy
   await expect(cards(page).first().locator('.q-err')).toHaveText('Could not fetch quota (HTTP 500)');
 });
 
+test('the Overview card in the list keeps its details and footer, and none of it is cut off (#1716)', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 360 });
+  // the most the card shows: three subscriptions and two models
+  const overview = { windowDays: 30, totalCost: 1234.56, currencyCode: 'USD', totalTokens: 987654321, updatedAt: NOW, providerCount: 3,
+    subscriptions: [{ name: 'Claude Max', tokens: 543210000, cost: 812.3 }, { name: 'Codex Pro', tokens: 222000000, cost: 301.1 },
+      { name: 'Z.ai Coding Plan', tokens: 99000000, cost: 121.16 }],
+    topModels: [{ modelName: 'claude-opus-5-5', cost: 700.12 }, { modelName: 'gpt-5.5-codex', cost: 250.4 }] };
+  await panel(page, 'quotas', { layout: 'list', showOverview: true, providers: ['zai'] }, { ...QUOTAS, overview });
+  const card = page.locator('.w-quotas .q-list .q-overview-card');
+  await expect(card).toHaveCount(1);
+  // a 200px card has a content box of exactly 178px, which the query that drops them for a shorter card matched too
+  await expect(card.locator('.q-details')).toBeVisible();
+  await expect(card.locator('.q-detail')).toHaveCount(5);
+  await expect(card.locator('.q-foot')).toBeVisible();
+  const fit = await card.evaluate((el) => {
+    const box = el.getBoundingClientRect(), cs = getComputedStyle(el);
+    const inner = box.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth);
+    const parts = [...el.children].map((k) => k.getBoundingClientRect());
+    const hero = el.querySelector('.q-ov-hero').getBoundingClientRect();
+    return {
+      height: box.height,
+      // the parts follow one another without overlapping, the last ends inside the card, the totals stay in their row
+      inOrder: parts.every((r, i) => i === 0 || r.top >= parts[i - 1].bottom - 0.5),
+      inside: parts[parts.length - 1].bottom <= inner + 0.5,
+      totals: [...el.querySelectorAll('.q-ov-stat')].every((s) => s.getBoundingClientRect().bottom <= hero.bottom + 0.5),
+    };
+  });
+  expect(fit).toEqual({ height: 200, inOrder: true, inside: true, totals: true });
+});
+
 test('the scroll position survives a redraw of the list', async ({ page }) => {
   await page.setViewportSize({ width: 780, height: 360 });
   const quotas = { providers: Array.from({ length: 6 }, (_, i) => ({
