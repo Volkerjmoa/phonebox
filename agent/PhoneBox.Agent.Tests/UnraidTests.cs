@@ -339,6 +339,10 @@ public sealed class UnraidTests : IDisposable
         nas.Forbidden = true;
         Assert.Equal("role", (await UnraidMonitor.TestAsync(new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         nas.Forbidden = false;
+        // the name and version answered but the array failed: the widget could not read this server, so Test does not pass
+        nas.FailArray = true;
+        Assert.Equal("notUnraid", (await UnraidMonitor.TestAsync(new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
+        nas.FailArray = false;
         nas.RedirectTo = "https://192-168-1-50.0123456789abcdef.myunraid.net/graphql";
         Assert.Equal("strict", (await UnraidMonitor.TestAsync(new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         nas.RedirectTo = "https://127.0.0.1/login";
@@ -515,7 +519,7 @@ public sealed class UnraidTests : IDisposable
         public List<string> Requests => [.. _requests];
         public List<string> Queries => [.. _queries];
         public List<string> Keys => [.. _keys];
-        public volatile bool Forbidden, FailDocker, FailNotifications, Stall;
+        public volatile bool Forbidden, FailDocker, FailNotifications, FailArray, Stall;
         public volatile string NotificationsCode = "INTERNAL_SERVER_ERROR";
         private volatile TaskCompletionSource _headersSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>Done once a stalled answer's headers and first bytes are out.</summary>
@@ -569,6 +573,11 @@ public sealed class UnraidTests : IDisposable
                 foreach (var part in new[] { "info", "array", "notifications", "docker" })
                     if (query.Contains(part + " {")) data[part] = recorded[part]!["data"]![part]!.DeepClone();
                 answer = new JsonObject { ["data"] = data };
+                if (FailArray && data.ContainsKey("array"))
+                {
+                    data["array"] = null;
+                    answer["errors"] = new JsonArray(new JsonObject { ["message"] = "array failed", ["path"] = new JsonArray("array"), ["extensions"] = new JsonObject { ["code"] = "INTERNAL_SERVER_ERROR" } });
+                }
                 if (FailDocker && data.ContainsKey("docker"))
                 {
                     data["docker"] = null;

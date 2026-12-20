@@ -600,6 +600,9 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
                 if (answer.Data is not { } data) return new(false, answer.Kind is null or "partial" ? "other" : answer.Kind, null, null, null);
                 // answered, but without the server's version: not the API this widget reads
                 if (UnraidReport.Info(UnraidReport.Obj(data, "info"), 0) is not { Version: not null } info) return new(false, "notUnraid", null, null, null);
+                // the array part failed while the rest answered: the widget cannot read this server (it says notUnraid), so
+                // neither may the Test say it works
+                if (UnraidReport.Storage(UnraidReport.Obj(data, "array")).Array is null) return new(false, "notUnraid", null, null, null);
                 return new(true, null, trust.Seen, info.Hostname, info.Version);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
