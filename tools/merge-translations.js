@@ -240,6 +240,10 @@ function main(argv) {
   for (const [name, text] of original)
     for (const [start, end] of literals(text)) {
       const raw = text.slice(start, end);
+      // a key of an object (after { or , and before :) names an entry, it is not its text: a catalog or panel entry
+      // shipped as its English ("Moon": "Moon") would otherwise be renamed by its mark, and never found
+      const before = text.slice(0, start).trimEnd().slice(-1), after = text.slice(end).trimStart()[0];
+      if ((before === '{' || before === ',') && after === ':') continue;
       if (raw.length > 2 && wanted.has(decode(raw))) candidates.push({ name, start, end, value: decode(raw) });
     }
   const marked = (list) => {

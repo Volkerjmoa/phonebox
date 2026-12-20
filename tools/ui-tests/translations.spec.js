@@ -399,15 +399,16 @@ test('tools/merge-translations.js writes an export where each text is written, a
   fs.copyFileSync(path.join(repo, 'tools/merge-translations.js'), path.join(tmp, 'tools/merge-translations.js'));
   for (const name of fs.readdirSync(path.join(repo, 'android/app/src/main/assets/www')).filter((n) => n.endsWith('.js')))
     fs.copyFileSync(path.join(repo, 'android/app/src/main/assets/www', name), path.join(www, name));
-  // a pack of the copy's own, merged deeply: an entry Turkish and German translate, French not, and a German block
-  // without a catalog
+  // a pack of the copy's own, merged deeply: an entry Turkish and German translate, French not, a German block without
+  // a catalog, and an entry Turkish ships as its English (its key and its text are the same string)
   fs.writeFileSync(path.join(www, 'locale-zz-merge-test.js'), `window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "tr": {
     "catalog": {
       "Merge test widget": "Birleştirme deneme aracı"
     },
     "panel": {
-      "Merge test state": "Birleştirme durumu"
+      "Merge test state": "Birleştirme durumu",
+      "Merge test name": "Merge test name"
     }
   },
   "de": {
@@ -430,6 +431,7 @@ test('tools/merge-translations.js writes an export where each text is written, a
       'tp:Merge test state': 'État du test de fusion', // missing: the pack gets a French block
     },
     de: { 'tc:Merge test widget': 'Zusammenführungs-Widget' }, // missing: the German block gets a catalog
+    tr: { 'tp:Merge test name': 'Birleştirme adı' }, // shipped as its English: the text changes, not the entry's key
   };
   const bad = {
     fr: { 's.tr.title': '<b>Traductions</b>', 'w.nope': 'Rien', 'tc:Cline': 'Cline CLI' },
@@ -437,7 +439,7 @@ test('tools/merge-translations.js writes an export where each text is written, a
     xx: { 's.save': '?' },
   };
   const input = path.join(tmp, 'phonebox-translations.json');
-  fs.writeFileSync(input, JSON.stringify({ ...bad, fr: { ...good.fr, ...bad.fr }, de: { ...good.de, 's.save': loadDictionaries(tmp).STRINGS.de['s.save'] } }));
+  fs.writeFileSync(input, JSON.stringify({ ...bad, fr: { ...good.fr, ...bad.fr }, de: { ...good.de, 's.save': loadDictionaries(tmp).STRINGS.de['s.save'] }, tr: good.tr }));
   const run = (...args) => spawnSync(process.execPath, [path.join(tmp, 'tools/merge-translations.js'), input, ...args], { cwd: tmp, encoding: 'utf8' });
 
   // --dry-run says what it would do and writes nothing
@@ -459,6 +461,7 @@ test('tools/merge-translations.js writes an export where each text is written, a
   expect(r.status).toBe(1); // some were left out
   expect(r.stdout).toContain('fr: 3 changed, 1 added');
   expect(r.stdout).toContain('de: 0 changed, 1 added');
+  expect(r.stdout).toContain('tr: 1 changed, 0 added');
   expect(r.stdout).toContain('1 already shipped');
   expect(r.stdout).toContain('fr s.tr.title: it holds something that opens markup (<)');
   expect(r.stdout).toContain('fr w.nope: not an entry of the interface');
@@ -495,6 +498,8 @@ test('tools/merge-translations.js writes an export where each text is written, a
   expect(I.STRINGS.fr['w.haVoice.tap']).toBe(good.fr['w.haVoice.tap']);
   expect(I.PANEL.fr['Merge test state']).toBe(good.fr['tp:Merge test state']);
   expect(I.CATALOG.de['Merge test widget']).toBe(good.de['tc:Merge test widget']);
+  expect(I.PANEL.tr['Merge test name']).toBe(good.tr['tp:Merge test name']);
+  expect(after.get('locale-zz-merge-test.js')).toContain('"Merge test name": "Birleştirme adı"');
   // the packs are still the JSON check-release.py reads
   for (const name of after.keys()) if (name.startsWith('locale-')) {
     const text = after.get(name), start = text.indexOf('{', text.indexOf('{', text.indexOf('Object.assign')) + 1);
@@ -505,7 +510,7 @@ test('tools/merge-translations.js writes an export where each text is written, a
   fs.writeFileSync(input, JSON.stringify(good));
   r = run();
   expect(r.status).toBe(0);
-  expect(r.stdout).toContain('5 already shipped');
+  expect(r.stdout).toContain('6 already shipped');
   expect(r.stdout).toContain('No file to change.');
   fs.rmSync(tmp, { recursive: true, force: true });
 });
