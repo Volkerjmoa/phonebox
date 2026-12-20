@@ -56,6 +56,17 @@ test('renaming keeps the zone, and removing drops the line', async ({ page }) =>
   expect(await stored(page)).toEqual(['Tóquio=Asia/Tokyo', 'London=Europe/London']);
 });
 
+test('a name typed with = loses it, so the Name=Zone line still splits at the right place', async ({ page }) => {
+  await open(page);
+  await names(page).nth(1).fill('To=kyo');
+  await names(page).nth(1).blur();
+  expect(await stored(page)).toEqual(['Tallinn=Europe/Tallinn', 'Tokyo=Asia/Tokyo', 'London=Europe/London']);
+  await expect(names(page).nth(1)).toHaveValue('Tokyo');
+  await names(page).nth(2).fill('=');
+  await names(page).nth(2).blur();
+  expect(await stored(page)).toEqual(['Tallinn=Europe/Tallinn', 'Tokyo=Asia/Tokyo', 'London=Europe/London']);
+});
+
 test('a search adds the city with its zone; a place without a known zone cannot be picked; no line twice', async ({ page }) => {
   await open(page, ZONES, [
     { name: 'Lisbon', admin1: 'Lisbon', country: 'Portugal', timezone: 'Europe/Lisbon' },

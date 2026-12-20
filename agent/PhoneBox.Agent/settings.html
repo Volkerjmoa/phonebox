@@ -4147,6 +4147,8 @@ function optionField(w, o, onValChange, stack) {
       // World clocks: one row per city (name, zone), a search to add one, moved up and down or dragged, and the same
       // "Name=Zone" lines as text. The stored value is those lines either way, so nothing needs converting.
       const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? x.filter((z) => typeof z === 'string' && z.trim()) : []; };
+      // the first '=' ends the name in a Name=Zone line, so a name cannot contain one
+      const cityName = (x) => String(x ?? '').replace(/=/g, '').trim();
       const split = (line) => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line.split('/').pop().replace(/_/g, ' '), line.trim()]; };
       const box = h('div', {});
       let asText = false;
@@ -4174,7 +4176,7 @@ function optionField(w, o, onValChange, stack) {
           row.addEventListener('dragover', (e) => e.preventDefault());
           row.addEventListener('drop', (e) => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain'), 10); if (Number.isInteger(from)) move(from, i); });
           const input = h('input', { type: 'text', value: name, 'aria-label': t('s.weather.displayName'), style: { flex: '1', minWidth: '0' },
-            onchange: (e) => { const l = cur(); l[i] = `${e.target.value.trim() || split(l[i])[0]}=${zone}`; put(l, false); } });
+            onchange: (e) => { const l = cur(); const n = cityName(e.target.value) || split(l[i])[0]; e.target.value = n; l[i] = `${n}=${zone}`; put(l, false); } });
           const btn = (text, label, fn, disabled) => h('button', { type: 'button', class: 'btn sm', 'aria-label': label, title: label, disabled, onclick: fn }, text);
           row.append(handle, input,
             h('small', { class: 'hint', style: { whiteSpace: 'nowrap', color: zoneKnown(zone) ? null : 'var(--bad, #e66)' } }, zoneKnown(zone) ? zone : `${zone} \u00b7 ${t('s.wc.unknown')}`),
@@ -4186,7 +4188,7 @@ function optionField(w, o, onValChange, stack) {
         const find = h('input', { type: 'text', placeholder: t('s.wc.search'), style: { flex: '1' } });
         const results = h('div', { class: 'results', hidden: true });
         const go = () => searchCity(find, results, null, (c) => {
-          const line = `${c.name}=${c.timezone}`;
+          const line = `${cityName(c.name) || c.timezone}=${c.timezone}`;
           const l = cur();
           if (!l.includes(line)) put([...l, line]); else draw();
         });
