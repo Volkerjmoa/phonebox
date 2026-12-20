@@ -67,10 +67,12 @@ test('the switch must be a real true', async ({ page }) => {
 
 test('the corner button moves to the top with the controls', async ({ page }) => {
   await openPanel(page, { canMinimize: true, display: { minimizeButton: true, controlsTop: true } });
+  await expect(page.locator('#minBtn')).toBeVisible(); // the pill and body.controls-top are set in the same tick
   const box = await page.locator('#minBtn').boundingBox();
   const view = page.viewportSize();
   expect(box.y).toBeLessThan(view.height / 2);
   await openPanel(page, { canMinimize: true, display: { minimizeButton: true } });
+  await expect(page.locator('#minBtn')).toBeVisible();
   expect((await page.locator('#minBtn').boundingBox()).y).toBeGreaterThan(view.height / 2);
 });
 
@@ -85,4 +87,18 @@ test('a pinned panel, or one that is the phone\'s home app, shows neither the en
   await expect(page.locator('#minBtn')).toBeHidden();
   await openOverview(page);
   await expect(page.locator('#ovMin')).toBeHidden();
+});
+
+// Settings: the box shows what the agent will read. The agent turns the corner button on only for a real true, so a
+// stored "true" text must show as off, and saving must not send the text back.
+test('the Settings box shows a stored "true" text as off and a real true as on', async ({ page }) => {
+  const seed = (value) => page.evaluate((v) => localStorage.setItem('pb-demo-config', JSON.stringify({ display: { language: 'en', minimizeButton: v }, pages: [] })), value);
+  await page.goto('/panel/style.css');
+  await seed('true');
+  await page.goto('/settings/#s/device/display');
+  const box = page.locator('input[data-bind="display.minimizeButton"]');
+  await expect(box).not.toBeChecked();
+  await seed(true);
+  await page.reload(); // the same address with the same #, so goto would not load the page again
+  await expect(box).toBeChecked();
 });
