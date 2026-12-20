@@ -65,6 +65,7 @@ test('a name typed with = loses it, so the Name=Zone line still splits at the ri
   await names(page).nth(2).fill('=');
   await names(page).nth(2).blur();
   expect(await stored(page)).toEqual(['Tallinn=Europe/Tallinn', 'Tokyo=Asia/Tokyo', 'London=Europe/London']);
+  await expect(names(page).nth(2)).toHaveValue('London'); // the box shows the kept name, not the typed '='
 });
 
 test('a search adds the city with its zone; a place without a known zone cannot be picked; no line twice', async ({ page }) => {
