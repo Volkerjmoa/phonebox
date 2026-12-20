@@ -78,11 +78,13 @@ var me=document.currentScript;if(me&&me.parentNode)me.parentNode.removeChild(me)
 
 // The panel-written frame around the plugin's. It holds no plugin bytes: it makes the inner frame when the panel sends the
 // document over its own port, forwards the inner frame's hello (the port) once, and reports a second load of the inner
-// frame (it was navigated or replaced) and a CSP violation of frame-src or child-src.
-export const PLUGIN_WRAPPER = `<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="__CSP__"><style>html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{display:block;width:100%;height:100%;border:0;background:transparent}</style><body><script>(function(){
+// frame (it was navigated or replaced) and a CSP violation of frame-src or child-src. Its colour scheme is the plugin
+// document's (dark, light in the White theme): a frame whose document has another scheme than the frame element gets an
+// opaque canvas, so a wrapper without one would paint the plugin's card white or black instead of see-through (#2129).
+export const PLUGIN_WRAPPER = `<!doctype html><html data-theme="__THEME__"><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="__CSP__"><meta name="color-scheme" content="dark light"><style>:root{color-scheme:dark}html[data-theme=white]{color-scheme:light}html,body{margin:0;height:100%;overflow:hidden;background:transparent}iframe{display:block;width:100%;height:100%;border:0;background:transparent}</style><body><script>(function(){
 var T='__PB_TOKEN__',ch=new MessageChannel(),p=ch.port1,inner=null,loads=0,relayed=false;
 document.addEventListener('securitypolicyviolation',function(e){var d=String(e.effectiveDirective||e.violatedDirective||'').split(' ')[0];if(d==='frame-src'||d==='child-src')p.postMessage({k:'violation',d:d})});
-p.onmessage=function(e){var m=e.data;if(!m||m.k!=='doc'||inner||typeof m.doc!=='string')return;
+p.onmessage=function(e){var m=e.data;if(m&&m.k==='theme'){document.documentElement.setAttribute('data-theme',m.theme==='white'?'white':'default');return}if(!m||m.k!=='doc'||inner||typeof m.doc!=='string')return;
 inner=document.createElement('iframe');inner.setAttribute('sandbox','allow-scripts');inner.setAttribute('referrerpolicy','no-referrer');
 inner.addEventListener('load',function(){loads++;if(loads>1)p.postMessage({k:'moved'})});
 inner.srcdoc=m.doc;document.body.appendChild(inner)};
@@ -115,17 +117,19 @@ export function pluginDocument(body, token, lang, dir, theme) {
  *  violation(d) the wrapper saw a frame-src or child-src violation (a navigation was refused)
  * Returns { frame, ready, send(m), close() }.
  */
-function openSandbox(parent, innerDoc, innerToken, on) {
+function openSandbox(parent, innerDoc, innerToken, on, theme) {
   const wrapToken = rand();
   const frame = h('iframe', 'html-frame plugin-frame');
   frame.setAttribute('sandbox', 'allow-scripts');
   frame.setAttribute('referrerpolicy', 'no-referrer');
-  frame.srcdoc = PLUGIN_WRAPPER.replace('__CSP__', PLUGIN_CSP).replace('__PB_TOKEN__', wrapToken);
-  let wport = null, iport = null, dead = false, muted = 0, stamp = 0, count = 0;
+  frame.srcdoc = PLUGIN_WRAPPER.replace('__CSP__', PLUGIN_CSP).replace('__PB_TOKEN__', wrapToken).replace('__THEME__', THEMES.includes(theme) ? theme : 'default');
+  let wport = null, iport = null, dead = false, muted = 0, stamp = 0, count = 0, look = theme;
   const box = {
     frame,
     get ready() { return !!iport && !dead; },
     send(m) { if (iport && !dead) try { iport.postMessage(m); } catch (_) {} },
+    /** The wrapper's own colour scheme follows the theme with the plugin document's, so neither frame paints a canvas. */
+    theme(t) { look = t; if (wport && !dead) try { wport.postMessage({ k: 'theme', theme: t }); } catch (_) {} },
     close() {
       dead = true;
       window.removeEventListener('message', onWindow);
@@ -143,6 +147,7 @@ function openSandbox(parent, innerDoc, innerToken, on) {
     if (wport || e.ports.length !== 1) { on.moved(); return; }
     wport = e.ports[0];
     wport.onmessage = onWrapper;
+    if (look !== theme) wport.postMessage({ k: 'theme', theme: look }); // the theme changed before the wrapper said hello
     wport.postMessage({ k: 'doc', doc: innerDoc });
   }
   function onWrapper(e) {
@@ -466,7 +471,7 @@ W['plugin:*'] = {
       needs: ['state', 'push'],
       id, rev: entry.rev, halt,
       update(kind) { if (kind === 'state' || kind === 'push') queue(kind); },
-      theme() { sb?.send({ k: 'theme', theme: currentTheme() }); },
+      theme() { const t = currentTheme(); sb?.theme(t); sb?.send({ k: 'theme', theme: t }); },
       destroy() { gone = true; live.delete(inst); stop(); },
     };
     live.add(inst);
@@ -520,7 +525,7 @@ W['plugin:*'] = {
         // a refused navigation of a frame that was running (or that says hello after it); a frame that could not be made at all
         // never says hello and is "not available"
         violation(d) { if (d === 'frame-src' || d === 'child-src') { if (sb?.ready) trip(); else early = true; } },
-      });
+      }, theme);
       const hello = later(() => { if (sb && !sb.ready) { stop(); fail(); } }, HELLO_WAIT);
     }
 
