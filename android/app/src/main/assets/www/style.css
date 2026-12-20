@@ -3398,8 +3398,8 @@ body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: t
   .w-games .gm-tabs { display: flex; }
   .w-games .gm-body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   .w-games .gm-col { width: auto; flex: none; }
-  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys { display: none; }
-  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol { display: flex; }
+  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys, .w-games .gm-col.gm-idle { display: none; }
+  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol, .w-games .gm-root[data-tab="session"] .gm-col.gm-idle { display: flex; }
   .w-games .gm-root[data-tab="totals"] .gm-totals { display: flex; flex: 1; }
   .w-games .gm-root[data-tab="pc"] .gm-sys { display: flex; flex: 1; }
   .w-games .gm-cover { width: 132px; }

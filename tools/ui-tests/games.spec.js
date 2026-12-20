@@ -127,6 +127,80 @@ test('a pushed cover from an unknown host is never loaded, an approved one is', 
   expect(requested.filter((u) => u.includes('shared.akamai.steamstatic.com'))).not.toHaveLength(0);
 });
 
+test('a narrow idle widget shows the last session only on the Session tab', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [],
+      pages: [{ id: 'games-page', title: 'Games', widgets: [{ id: 'games', type: 'games', x: 0, y: 0, w: 4, h: 6, options: {} }] }],
+    }));
+  });
+  await page.goto('/panel/');
+  const start = Date.now() - 1800000;
+  await push(page, 'game', {
+    on: false, t: Date.now(), err: '', today: 3600, week: [], recent: [], lastIcon: '',
+    last: { n: 'Stardew Valley', exe: 'Stardew Valley', appid: 413150, store: 'Steam', start, end: start + 1800000, sec: 1800, avg: 59, low1: 40, img: '' },
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  const last = w.locator('.gm-col.gm-idle');
+  await expect(last.locator('.gm-name')).toHaveText('Stardew Valley');
+  await expect(last).toBeVisible();
+  // the other tabs own their column: the last session must not sit above the play-time board or the PC numbers
+  await w.locator('.gm-tab', { hasText: 'Play time' }).click();
+  await expect(w.locator('.gm-totals')).toBeVisible();
+  await expect(last).toBeHidden();
+  await w.locator('.gm-tab', { hasText: 'PC' }).click();
+  await expect(w.locator('.gm-sys')).toBeVisible();
+  await expect(last).toBeHidden();
+  await w.locator('.gm-tab', { hasText: 'Session' }).click();
+  await expect(last).toBeVisible();
+});
+
+test('GPU memory capacity keeps its decimal on the Games widget', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await push(page, 'game', playing());
+  // let the pushed game reach the panel before the state sample moves its ts ahead of the demo's own polls
+  await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
+  const report = (gpu) => page.evaluate(async (gpu) => {
+    const m = await import('/panel/main.js');
+    const next = { ...m.D.state.pc.gpu, ...gpu };
+    m.applyState({ ...m.D.state, ts: Date.now() + 8000, pc: { ...m.D.state.pc, gpu: next, gpus: [next] } });
+  }, gpu);
+  const vram = w.locator('.gm-meter', { hasText: 'VRAM' }).locator('.gm-meter-value');
+  await report({ vramUsed: 5.8, vramTotal: 11.9 });
+  await expect(vram).toHaveText('5.8/11.9 GB');
+  // an integrated GPU under half a gigabyte must not round down to 0 GB
+  await report({ vramUsed: 0.1, vramTotal: 0.4 });
+  await expect(vram).toHaveText('0.1/0.4 GB');
+});
+
+test('a malformed gamestats list is cleaned before drawing and does not clear the widget', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', playing());
+  await push(page, 'gamestats', {
+    week: {
+      sec: 3600, since: Date.now() - 86400000, others: null,
+      games: [null, { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '', ss: [[Date.now() - 3600000, 600, 139], null], ssMore: 1 }, null],
+    },
+    total: { sec: 0, since: null, games: [null], others: null },
+    cur: null,
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
+  await expect(w.locator('.gm-trow')).toHaveCount(1);
+  await expect(w.locator('.gm-trow')).toContainText('1 h');
+  await w.locator('.gm-trow').click();
+  await expect(w.locator('.gm-session-row')).toHaveCount(1);
+  await expect(w.locator('.gm-sessions')).toContainText('10 min');
+  expect(errors).toEqual([]);
+});
+
 test('a non-Steam game shows the collector total and a tidy name', async ({ page }) => {
   await show(page);
   await push(page, 'game', playing({

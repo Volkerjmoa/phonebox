@@ -41,6 +41,23 @@ const cleanSession = (s) => (s && typeof s === 'object' ? {
   avg: num(s.avg), low1: num(s.low1), img: typeof s.img === 'string' ? s.img : '',
   icon: typeof s.icon === 'string' ? s.icon : '',
 } : null);
+// A pushed gamestats object is read as defensively as a game push: a malformed row (null, a string, a session
+// that is not a tuple) is dropped instead of throwing inside paint and taking the whole widget down.
+const cleanStatGame = (g) => (g && typeof g === 'object' && g.n ? {
+  n: String(g.n), sec: num(g.sec) || 0, avg: num(g.avg), last: num(g.last),
+  img: typeof g.img === 'string' ? g.img : '', icon: typeof g.icon === 'string' ? g.icon : '',
+  ss: Array.isArray(g.ss) ? g.ss.filter((s) => Array.isArray(s)).map((s) => [num(s[0]) || 0, num(s[1]) || 0, num(s[2])]) : [],
+  ssMore: Math.max(0, Math.floor(num(g.ssMore) || 0)),
+} : null);
+const cleanStatPeriod = (p) => (p && typeof p === 'object' ? {
+  sec: num(p.sec) || 0, since: num(p.since),
+  games: Array.isArray(p.games) ? p.games.map(cleanStatGame).filter(Boolean) : null,
+  others: { count: Math.max(0, Math.floor(num(p.others?.count) || 0)), sec: Math.max(0, num(p.others?.sec) || 0) },
+} : null);
+const cleanStats = (d) => (d && typeof d === 'object' ? {
+  week: cleanStatPeriod(d.week), total: cleanStatPeriod(d.total),
+  cur: d.cur && typeof d.cur === 'object' ? { n: String(d.cur.n || ''), sec: num(d.cur.sec) || 0 } : null,
+} : null);
 
 /** A pushed image may be loaded only when it is local (collector icon) or an HTTPS cover from Steam/Microsoft:
  *  a pushed URL from anywhere else would make the phone fetch an undisclosed third party. */
@@ -169,8 +186,7 @@ W.games = {
     };
     const statsPayload = () => {
       const item = Object.prototype.hasOwnProperty.call(D.push, 'gamestats') ? D.push.gamestats : null;
-      const d = item?.data;
-      return d && typeof d === 'object' ? d : null;
+      return cleanStats(item?.data);
     };
 
     const meter = (label, value, max, text, color) => {
@@ -191,7 +207,7 @@ W.games = {
       gcol.append(meter(t('w.games.load'), gpu?.util, 100, gpu?.util != null ? `${Math.round(gpu.util)}%` : null));
       gcol.append(meter(t('w.games.temp'), gpu?.temp, gpu?.tempMax || 95, gpu?.temp != null ? degText(gpu.temp, true) : null,
         gpu?.temp >= 85 ? '#f87171' : gpu?.temp >= 75 ? '#fbbf24' : '#4ade80'));
-      gcol.append(meter('VRAM', gpu?.vramUsed, gpu?.vramTotal || 1, gpu?.vramUsed != null ? `${nf1.format(gpu.vramUsed)}/${gpu.vramTotal ? Math.round(gpu.vramTotal) : '?'} GB` : null));
+      gcol.append(meter('VRAM', gpu?.vramUsed, gpu?.vramTotal || 1, gpu?.vramUsed != null ? `${nf1.format(gpu.vramUsed)}/${gpu.vramTotal ? nf1.format(gpu.vramTotal) : '?'} GB` : null));
       if (live?.gpu != null) gcol.append(meter(t('w.games.game'), live.gpu, 100, `${Math.round(live.gpu)}%`));
       if (gpu?.power != null) gcol.append(meter(t('w.games.power'), gpu.power, gpu.powerLimit || 130, `${Math.round(gpu.power)} W`));
       col.append(gcol);
