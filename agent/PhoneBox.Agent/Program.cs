@@ -211,6 +211,7 @@ AddMonitor<BambuMonitor>(builder.Services);
 builder.Services.AddSingleton<BambuCamera>();
 AddMonitor<OctoPrintMonitor>(builder.Services);
 AddMonitor<TrueNasMonitor>(builder.Services);
+AddMonitor<UnraidMonitor>(builder.Services);
 AddMonitor<WebsiteMonitor>(builder.Services);
 AddMonitor<TrelloMonitor>(builder.Services);
 AddMonitor<GiteaMonitor>(builder.Services);
@@ -1168,13 +1169,14 @@ app.MapGet("/api/octoprint", (OctoPrintMonitor octo, ConfigStore cfg) =>
 });
 app.MapPost("/api/octoprint/test", async (OctoPrintPrinter body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await OctoPrintMonitor.TestTypedAsync(body, cfg.Get().OctoPrint, ct)));
-// TrueNAS servers: each server's name, the connection's state and what it last read (the system, the pools, the live
-// figures), for the TrueNAS widget (never the address, the user, the key or the system serial). The test, which reads the
-// server's certificate to pin it and then logs in with the key, stays local.
-app.MapGet("/api/truenas", (TrueNasMonitor truenas, ConfigStore cfg) =>
+// NAS servers: each server's name and type, the connection's state and what it last read (a TrueNAS server's system,
+// pools and live figures; an Unraid server's array, pools, disks, notifications and containers), for the NAS widget (never
+// the address, the user, the key or a serial number). The test, which reads the server's certificate to pin it and then
+// sends the key, stays local.
+app.MapGet("/api/truenas", (TrueNasMonitor truenas, UnraidMonitor unraid, ConfigStore cfg) =>
 {
     var n = cfg.Get().TrueNas; // one read: the switch and the servers come from the same save
-    return Results.Json(new { enabled = n.Enabled, servers = truenas.Snapshot(n), at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
+    return Results.Json(new { enabled = n.Enabled, servers = TrueNasMonitor.Snapshot(n, truenas, unraid), at = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() });
 });
 app.MapPost("/api/truenas/test", async (TrueNasServer body, ConfigStore cfg, CancellationToken ct) =>
     Results.Json(await TrueNasMonitor.TestTypedAsync(body, cfg.Get().TrueNas, ct)));

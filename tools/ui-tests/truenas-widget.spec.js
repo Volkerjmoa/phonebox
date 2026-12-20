@@ -1,6 +1,6 @@
-// The TrueNAS widget: the demo serves one server, "NAS", with two healthy pools and a boot pool. Show picks the overview
-// (uptime, the pools' health, CPU, memory and network) or the pools (space, layout, last scrub), and the widget never
-// shows the address, the user or the key.
+// The NAS widget: the demo serves a TrueNAS server, "NAS", with two healthy pools and a boot pool, and an Unraid server,
+// "Unraid". Show picks the overview (uptime, the pools' health, CPU, memory and network) or the pools (space, layout,
+// last scrub), and for Unraid also Docker; the widget never shows the address, the user or the key.
 const { test, expect } = require('@playwright/test');
 
 const config = (widgets, trueNas) => ({
@@ -107,4 +107,98 @@ test('the widget is translated', async ({ page }) => {
   const card = page.locator('.w-truenas .tn-card');
   await expect(card.locator('.tn-health')).toHaveText('Pools en bonne santé');
   await expect(card.locator('.tn-meter.ram .tn-k')).toHaveText('Mémoire');
+});
+
+// Unraid: three data disks and a parity disk (one of them spun down), a cache pool of two SSDs, one unread warning and
+// six containers; sizes in powers of 1000, as Unraid shows them
+const UNRAID = { enabled: true, servers: [{ name: 'NAS' }, { name: 'Unraid', type: 'unraid' }] };
+const unraid = (show) => config(big({ server: 'Unraid', ...(show ? { show } : {}) }), UNRAID);
+
+test('an Unraid overview shows the array and pools healthy, their space, the unread alerts and the disks', async ({ page }) => {
+  await open(page, unraid());
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.kp-name')).toHaveText('tower');
+  await expect(card.locator('.kp-status')).toHaveText('Unraid 7.2.0');
+  // 278520 s read 20 s ago: 3 days and 5 hours
+  await expect(card.locator('.kp-info')).toHaveText('Up 3 d 5 h');
+  await expect(card.locator('.tn-health')).toHaveClass(/\bok\b/);
+  await expect(card.locator('.tn-health')).toHaveText('Array and pools healthy');
+  await expect(card.locator('.tn-meter')).toHaveCount(3);
+  // 14.23 TB + 312.4 GB used of 23.99 TB + 980.1 GB
+  await expect(card.locator('.tn-meter.space .tn-v')).toHaveText('58%');
+  await expect(card.locator('.tn-meter.space .tn-s')).toHaveText('14.5 TB of 25.0 TB');
+  await expect(card.locator('.tn-meter.alerts')).toHaveClass(/\bwarn\b/);
+  await expect(card.locator('.tn-meter.alerts .tn-v')).toHaveText('1');
+  await expect(card.locator('.tn-meter.alerts .tn-s')).toHaveText('2 notices');
+  await expect(card.locator('.tn-meter.disks .tn-v')).toHaveText('43°C');
+  await expect(card.locator('.tn-meter.disks .tn-s')).toHaveText('1 of 6 spun down');
+  await expect(page.locator('.w-truenas')).not.toContainText('192.168');
+});
+
+test('the Unraid pools view shows the array with its disks and last parity check, then the pool', async ({ page }) => {
+  await open(page, unraid('pools'));
+  const pools = page.locator('.w-truenas .tn-pool');
+  await expect(pools).toHaveCount(2);
+  const array = pools.nth(0);
+  await expect(array.locator('.tn-pool-name b')).toHaveText('Array');
+  await expect(array.locator('.tn-tag')).toHaveText('STARTED');
+  await expect(array.locator('.tn-ring > b')).toHaveText('59%');
+  await expect(array.locator('.tn-l1')).toHaveText('14.2 TB of 24.0 TB');
+  await expect(array.locator('.kp-info')).toHaveText('Data disks: 3 · Parity: 1 · Last parity check 9d ago');
+  const cache = pools.nth(1);
+  await expect(cache.locator('.tn-pool-name b')).toHaveText('cache');
+  await expect(cache.locator('.tn-tag')).toHaveText('OK');
+  await expect(cache.locator('.tn-l1')).toHaveText('312 GB of 980 GB');
+  await expect(cache.locator('.kp-info')).toHaveText('2 disks');
+});
+
+test('the Unraid alerts, disks and Docker views', async ({ page }) => {
+  await open(page, unraid('alerts'));
+  let card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.kp-status')).toHaveText('1');
+  await expect(card.locator('.tn-alert')).toHaveCount(1);
+  await expect(card.locator('.tn-alert')).toHaveClass(/\bwarn\b/);
+  await expect(card.locator('.tn-alert .tn-msg')).toHaveText('Disk 2 temperature');
+  await expect(card.locator('.tn-alert .kp-info')).toHaveText(/^Disk 2 reached 46 °C · 5\s?h\b.*ago$/);
+
+  await open(page, unraid('disks'));
+  const disks = page.locator('.w-truenas .tn-disk');
+  await expect(disks).toHaveCount(6);
+  await expect(disks.nth(0).locator('.tn-pool-name')).toHaveText('parity');
+  await expect(disks.nth(0).locator('.tn-temp b')).toHaveText('34°C');
+  await expect(disks.nth(0).locator('.tn-temp')).toHaveClass(/\bok\b/);
+  // a spun-down disk has no temperature: Unraid does not wake it to read one
+  await expect(disks.nth(3).locator('.kp-info')).toHaveText('8.00 TB · Spun down');
+  await expect(disks.nth(3).locator('.tn-temp b')).toHaveText('—');
+  await expect(disks.nth(3).locator('.tn-temp')).toHaveClass(/\bunk\b/);
+  // a pool's other device carries its pool's name; the one that names the pool needs no tag
+  await expect(disks.nth(4).locator('.tn-tag')).toHaveCount(0);
+  await expect(disks.nth(5).locator('.tn-pool-name')).toHaveText('cache2cache');
+
+  await open(page, unraid('docker'));
+  card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.kp-status')).toHaveText('5/6');
+  const containers = card.locator('.tn-alert');
+  await expect(containers).toHaveCount(6);
+  // the unhealthy one first, then those running by name, then the one stopped on purpose
+  await expect(containers.locator('.tn-msg')).toHaveText(['photos', 'database', 'downloads', 'streaming', 'web', 'backup']);
+  await expect(containers.nth(0)).toHaveClass(/\berr\b/);
+  await expect(containers.nth(0).locator('.kp-info')).toHaveText('Running · Unhealthy');
+  await expect(containers.nth(5)).toHaveClass(/\boff\b/);
+  await expect(containers.nth(5).locator('.kp-info')).toHaveText('Stopped');
+});
+
+test('Docker is an Unraid view: a TrueNAS server shows its overview instead', async ({ page }) => {
+  await open(page, config(big({ show: 'docker' }), UNRAID));
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.kp-name')).toHaveText('nas');
+  await expect(card.locator('.tn-meter.cpu')).toBeVisible();
+});
+
+test('the Unraid views are translated', async ({ page }) => {
+  await open(page, { ...unraid(), display: { language: 'fr' } });
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.tn-health')).toHaveText('Grappe et pools en bonne santé');
+  await expect(card.locator('.tn-meter.space .tn-s')).toHaveText('14.5 To sur 25.0 To');
+  await expect(card.locator('.tn-meter.disks .tn-s')).toHaveText('1 sur 6 en veille');
 });
