@@ -2,15 +2,22 @@ import { agentClock, ago, api, degUnit, fmtDur, fmtRate, h, pcDeg, t, tp } from 
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
-// ---------------------------------------------------------------- TrueNAS: a server's overview or its pools
-// The agent reads each TrueNAS server (Settings › General › NAS servers) through its API, read-only, only while this
-// widget shows it, and the widget reads /api/truenas: the servers' names, the connections' states and what each server
-// last said, never an address, a user, a key or a serial number. Show picks the view: the overview (uptime, CPU, memory,
-// network and the pools' health), the pools (space, layout, errors and the last scrub), the alerts or the disks (their
-// temperatures from the server's stored graph: nothing here wakes a disk).
+// ---------------------------------------------------------------- NAS: a TrueNAS or Unraid server's overview or its pools
+// The agent reads each server (Settings › General › NAS servers) through its API, read-only, only while this widget shows
+// it, and the widget reads /api/truenas: the servers' names and types, the connections' states and what each server last
+// said, never an address, a user, a key or a serial number. The type picks the drawing. Show picks the view: the overview
+// (uptime and health; a TrueNAS server's CPU, memory and network, an Unraid server's space, alerts and disks), the pools
+// (space, layout, errors, the last scrub or parity check), the alerts, the disks (their temperatures as the server keeps
+// them: nothing here wakes a disk) or, for Unraid, the Docker containers.
 
 const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'];
-const err = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network' : ERRORS.includes(kind) ? kind : 'other'));
+/** An Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode). */
+const UNRAID_ERRORS = ['network', 'auth', 'role', 'notUnraid', 'strict', 'config'];
+const err = (kind, type) => {
+  const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network' : kind;
+  if (type === 'unraid' && UNRAID_ERRORS.includes(k)) return t('w.truenas.unraid.err.' + k);
+  return t('w.truenas.err.' + (ERRORS.includes(k) ? k : 'other'));
+};
 
 /** Bytes as TrueNAS shows them, in powers of 1024. */
 function size(b) {
@@ -68,7 +75,7 @@ function overview(s) {
   // the uptime counts on from when the agent read it, on the agent's clock
   const up = info.uptimeSec != null ? info.uptimeSec * 1000 + Math.max(0, agentClock() - (info.uptimeAt || agentClock())) : null;
   const rows = [head(s, info.hostname || s.name, info.version || '')];
-  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind)));
+  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
   if (s.state !== 'connected' && !s.info) return h('div', 'kp-card tn-card', ...rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   // the boot pool counts too: a degraded boot disk needs a look as much as a data pool, also on a server with no other
@@ -107,7 +114,7 @@ function pool(p, small) {
 function pools(s) {
   const info = s.info || {};
   const rows = [head(s, info.hostname || s.name, info.version || '')];
-  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind)));
+  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
   const list = (s.pools || []).map((p) => pool(p, false));
   if (s.boot) list.push(pool({ ...s.boot, name: t('w.truenas.boot') }, true));
   if (list.length) rows.push(h('div', 'tn-pools', ...list));
@@ -118,7 +125,7 @@ function pools(s) {
 function frame(s, status) {
   const info = s.info || {};
   const rows = [head(s, info.hostname || s.name, status)];
-  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind)));
+  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
   return rows;
 }
 
@@ -160,6 +167,170 @@ function disks(s) {
   return h('div', 'kp-card tn-card', ...rows);
 }
 
+// ---------------------------------------------------------------- Unraid
+// The array (when it has data disks: an Unraid 7 server can keep everything in pools), the pools, every disk, the unread
+// warnings and alerts and the Docker containers. Sizes as Unraid shows them, in powers of 1000.
+
+/** Bytes as Unraid shows them, in powers of 1000. */
+function usize(b) {
+  if (b == null) return '—';
+  for (const [unit, n] of [['TB', 1e12], ['GB', 1e9], ['MB', 1e6]]) if (b >= n) return (b / n).toFixed(b / n >= 100 ? 0 : b / n >= 10 ? 1 : 2) + ' ' + tp(unit);
+  return Math.round(b / 1000) + ' ' + tp('KB');
+}
+
+/** A share of a disk or pool that Unraid's own default calls critical. */
+const FULL = 90;
+const deg = (c) => (c == null ? '—' : pcDeg(c) + degUnit());
+const DISK_WORDS = { DISK_DSBL: 'disabled', DISK_NP_DSBL: 'disabled', DISK_DSBL_NEW: 'disabled', DISK_NP_MISSING: 'missing', DISK_INVALID: 'invalid', DISK_WRONG: 'invalid' };
+/** A disk's status in words when it needs a look; nothing for a healthy one. */
+const diskWord = (status) => (DISK_WORDS[status] ? t('w.truenas.unraid.' + DISK_WORDS[status]) : status && status !== 'DISK_OK' && status !== 'DISK_NEW' ? status.replace(/^DISK_/, '') : null);
+
+/** The array (only when it has data disks) and the pools, each with its space. */
+function stores(s) {
+  const a = s.array, list = [];
+  if (a && a.disks > 0) list.push({ name: t('w.truenas.unraid.array'), used: a.used, size: a.size, healthy: !(s.disks || []).some((d) => d.role !== 'pool' && d.healthy === false) });
+  return [...list, ...(s.pools || [])];
+}
+
+/** What needs a look: a stopped array, a disk in trouble, a failed parity check (bad); a store almost full (warn). */
+function unraidTrouble(s) {
+  const a = s.array, bad = [], warn = [];
+  if (a?.state && a.state !== 'STARTED' && !(a.state === 'NO_DATA_DISKS' && !a.disks)) bad.push(t('w.truenas.unraid.array'));
+  for (const d of s.disks || []) if (d.healthy === false) bad.push(d.name);
+  if (a?.parities > 0 && a.check && (a.check.status === 'FAILED' || a.check.errors > 0)) bad.push(t('w.truenas.unraid.parity'));
+  for (const x of stores(s)) if ((pct(x.used, x.size) ?? 0) >= FULL) warn.push(x.name);
+  return { bad, warn };
+}
+
+const uHead = (s, status) => head(s, s.info?.hostname || s.name, status);
+const uVersion = (s) => (s.info?.version ? 'Unraid ' + s.info.version : '');
+function uFrame(s, status) {
+  const rows = [uHead(s, status)];
+  if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
+  return rows;
+}
+const card = (rows) => h('div', 'kp-card tn-card', ...rows);
+
+function uOverview(s) {
+  const info = s.info || {};
+  const up = info.uptimeSec != null ? info.uptimeSec * 1000 + Math.max(0, agentClock() - (info.uptimeAt || agentClock())) : null;
+  const rows = uFrame(s, uVersion(s));
+  if (s.state !== 'connected' && !s.array) return card(rows);
+  if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
+  if (s.array || s.pools?.length) {
+    const { bad, warn } = unraidTrouble(s);
+    const cls = bad.length ? 'err' : warn.length ? 'warn' : 'ok';
+    const text = bad.length || warn.length ? t('w.truenas.attention', { names: [...bad, ...warn].join(', ') })
+      : t(s.array?.disks > 0 ? 'w.truenas.unraid.healthy' : 'w.truenas.healthy');
+    rows.push(h('div', 'tn-health ' + cls, h('span', 'mq-dot'), h('span', null, text)));
+  }
+  const known = stores(s).filter((x) => x.used != null && x.size > 0);
+  const used = known.reduce((n, x) => n + x.used, 0), size = known.reduce((n, x) => n + x.size, 0);
+  const n = s.notices, alerts = n ? n.warning + n.alert : null;
+  const disks = s.disks || [], down = disks.filter((d) => d.spinning === false).length;
+  const temps = disks.map((d) => d.temp).filter((c) => c != null), hottest = temps.length ? Math.max(...temps) : null;
+  rows.push(h('div', 'tn-meters',
+    meter('space', t('w.truenas.unraid.space'), size ? pct(used, size) + '%' : '—', size ? t('w.truenas.usedOf', { used: usize(used), total: usize(size) }) : null),
+    meter('alerts' + (n?.alert ? ' err' : n?.warning ? ' warn' : ''), t('w.truenas.unraid.alerts'), alerts != null ? String(alerts) : '—',
+      n?.info ? t('w.truenas.unraid.info', { n: n.info }) : null),
+    meter('disks', t('w.truenas.unraid.disks'), deg(hottest),
+      !disks.length ? null : down ? t('w.truenas.unraid.spunDownOf', { n: down, total: disks.length }) : t('w.truenas.unraid.diskCount', { n: disks.length }))));
+  return card(rows);
+}
+
+/** The parity check's line: under way, paused, or how the last one ended. */
+function checkLine(c) {
+  if (!c) return null;
+  if (c.status === 'RUNNING') return t('w.truenas.unraid.checking', { pct: c.progress ?? 0 });
+  if (c.status === 'PAUSED') return t('w.truenas.unraid.paused', { pct: c.progress ?? 0 });
+  if (c.status === 'NEVER_RUN') return t('w.truenas.unraid.never');
+  if (c.status === 'FAILED') return t('w.truenas.unraid.failed');
+  if (c.ended) return t(c.status === 'CANCELLED' ? 'w.truenas.unraid.cancelled' : 'w.truenas.unraid.checked', { when: ago(c.ended) });
+  return null;
+}
+
+/** One store's row: its ring, its name and tag, its space, what it is made of. */
+function store(name, used, size, tag, tone, info, errors) {
+  const lines = [h('div', 'tn-pool-name', h('b', null, name), h('span', 'tn-tag ' + tone, tag)),
+    h('div', 'tn-l1', t('w.truenas.usedOf', { used: usize(used), total: usize(size) })),
+    info ? h('div', 'kp-info', info) : null];
+  if (errors > 0) lines.push(h('div', 'st-error', t('w.truenas.errors', { n: errors })));
+  return h('div', 'tn-pool', ring(pct(used, size), tone), h('div', 'tn-pool-text', ...lines.filter(Boolean)));
+}
+
+const fullTone = (used, size, healthy) => (healthy === false ? 'err' : healthy == null ? 'unk' : (pct(used, size) ?? 0) >= FULL ? 'warn' : 'ok');
+
+function uPools(s) {
+  const rows = uFrame(s, uVersion(s));
+  const a = s.array, list = [];
+  if (a && a.disks > 0) {
+    const healthy = !(s.disks || []).some((d) => d.role !== 'pool' && d.healthy === false) && a.state === 'STARTED';
+    const tone = a.check?.status === 'FAILED' || a.check?.errors > 0 ? 'err' : fullTone(a.used, a.size, healthy);
+    const info = [t('w.truenas.unraid.layout', { n: a.disks, p: a.parities }), a.parities > 0 ? checkLine(a.check) : null].filter(Boolean).join(' · ');
+    list.push(store(t('w.truenas.unraid.array'), a.used, a.size, a.state || '?', tone, info, a.parities > 0 ? a.check?.errors : null));
+  }
+  for (const p of s.pools || []) {
+    const tag = p.healthy === false ? diskWord(p.status) || '!' : p.healthy ? 'OK' : '?';
+    list.push(store(p.name, p.used, p.size, tag, fullTone(p.used, p.size, p.healthy),
+      p.disks > 1 ? t('w.truenas.unraid.diskCount', { n: p.disks }) : t('w.truenas.single'), p.errors));
+  }
+  if (list.length) rows.push(h('div', 'tn-pools', ...list));
+  else if (s.state === 'connected') rows.push(h('div', 'tn-note', t('w.truenas.noDisks')));
+  return card(rows);
+}
+
+function uAlerts(s) {
+  const list = s.alerts;
+  const rows = uFrame(s, list?.length ? String(list.length) : '');
+  if (s.state !== 'connected') return card(rows);
+  // connected without the alerts: the notifications did not answer, or the key's role may not read them
+  if (!list) rows.push(h('div', 'tn-note', err('role', 'unraid')));
+  else if (!list.length) rows.push(h('div', 'tn-health ok', h('span', 'mq-dot'), h('span', null, t('w.truenas.noAlerts'))));
+  else rows.push(h('div', 'tn-list', ...list.map((a) => h('div', 'tn-alert ' + (a.level === 'ALERT' ? 'err' : 'warn'), h('span', 'mq-dot'),
+    h('div', 'tn-alert-text', h('span', 'tn-msg', a.subject || a.text || '?'),
+      h('span', 'kp-info', [a.subject ? a.text : null, a.at ? ago(a.at) : null].filter(Boolean).join(' · ')))))));
+  return card(rows);
+}
+
+function uDisks(s) {
+  const list = s.disks;
+  const rows = uFrame(s, '');
+  if (s.state !== 'connected') return card(rows);
+  if (!list?.length) { rows.push(h('div', 'tn-note', t('w.truenas.noDisks'))); return card(rows); }
+  rows.push(h('div', 'tn-list', ...list.map((d) => {
+    const [warm, hot] = d.rotational === false ? LIMITS.SSD : LIMITS.HDD;
+    const cls = d.healthy === false ? 'err' : d.temp == null ? 'unk' : d.temp >= hot ? 'err' : d.temp >= warm ? 'warn' : 'ok';
+    const word = diskWord(d.status);
+    // a pool's other devices carry its name ("cache2" in "cache"); a device that is the whole pool needs no tag
+    const tag = word ? h('span', 'tn-tag err', word) : d.pool && d.pool !== d.name ? h('span', 'tn-tag unk', d.pool) : null;
+    const sub = [d.size ? usize(d.size) : null, d.spinning === false ? t('w.truenas.unraid.spunDown') : null,
+      d.errors > 0 ? t('w.truenas.errors', { n: d.errors }) : null].filter(Boolean).join(' · ');
+    return h('div', 'tn-disk',
+      h('div', 'tn-disk-text', h('div', 'tn-pool-name', h('b', null, d.name), tag), sub ? h('div', 'kp-info', sub) : null),
+      h('div', 'tn-temp ' + cls, h('b', null, deg(d.temp))));
+  })));
+  return card(rows);
+}
+
+/** Trouble first: unhealthy, then stopped though set to start on its own, then paused; then running, then stopped. */
+const rank = (c) => (c.healthy === false ? 0 : c.state === 'EXITED' && c.autoStart ? 1 : c.state === 'PAUSED' ? 2 : c.state === 'RUNNING' ? 3 : 4);
+
+function uDocker(s) {
+  const list = s.docker;
+  const rows = uFrame(s, list ? list.filter((c) => c.state === 'RUNNING').length + '/' + list.length : '');
+  if (s.state !== 'connected') return card(rows);
+  if (!list) { rows.push(h('div', 'tn-note', t('w.truenas.unraid.noDocker'))); return card(rows); }
+  if (!list.length) { rows.push(h('div', 'tn-note', t('w.truenas.unraid.noContainers'))); return card(rows); }
+  rows.push(h('div', 'tn-list', ...[...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => {
+    const cls = ['err', 'warn', 'warn', 'ok', 'off'][rank(c)];
+    const sub = [t(c.state === 'RUNNING' ? 'w.truenas.unraid.running' : c.state === 'PAUSED' ? 'w.truenas.unraid.pausedState' : 'w.truenas.unraid.stopped'),
+      c.healthy === false ? t('w.truenas.unraid.unhealthy') : null, c.state === 'EXITED' && c.autoStart ? t('w.truenas.unraid.autostart') : null];
+    return h('div', 'tn-alert ' + cls, h('span', 'mq-dot'),
+      h('div', 'tn-alert-text', h('span', 'tn-msg', c.name), h('span', 'kp-info', sub.filter(Boolean).join(' · '))));
+  })));
+  return card(rows);
+}
+
 W.truenas = {
   needs: ['tick'],
   create(box, { o }) {
@@ -178,9 +349,12 @@ W.truenas = {
       const want = String(o.server || '').trim().toLowerCase();
       const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
       if (!s) { box.replaceChildren(h('div', 'empty', t(want ? 'w.truenas.notFound' : 'w.truenas.none'))); return; }
-      const card = { pools, alerts, disks }[o.show]?.(s) || overview(s);
+      // the type picks the drawing; Docker is an Unraid view, and anything else a view does not know is the overview
+      const view = s.type === 'unraid'
+        ? { pools: uPools, alerts: uAlerts, disks: uDisks, docker: uDocker }[o.show]?.(s) || uOverview(s)
+        : { pools, alerts, disks }[o.show]?.(s) || overview(s);
       // a request that failed keeps the last answer on screen, and says how old it is
-      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, card].filter(Boolean));
+      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));
     };
     const tick = every(5000, async () => { await load(); if (data && !failed) okAt = Date.now(); render(); });
     return { update: () => { tick(); render(); } };
