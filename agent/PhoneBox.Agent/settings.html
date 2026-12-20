@@ -6792,7 +6792,9 @@ function ruleReleaseProblem(c) {
 const ruleHold = (r) => r.holdSec || (hasDiscordEvent(r) ? 30 : 0);
 const hasDiscordEvent = (c) => ruleUses(c, 'discord-joined') || ruleUses(c, 'discord-left');
 function ruleCard(r, i) {
-  const pulse = hasDiscordEvent(r);
+  // a turn's end is an event like a Discord one: it acts at once, so no "for" wait and no night
+  // screen (the agent refuses a rule that has either)
+  const pulse = hasDiscordEvent(r) || ruleUses(r, 'session-ended');
   const { night, ...instantActions } = ACTIONS;
   const set = (k, v, rerender = false) => { r[k] = v; changed(); if (rerender) renderRules(); };
   const sel = (value, options, onchange) => h('select', { onchange: (e) => onchange(e.target.value) },
@@ -6846,6 +6848,10 @@ function ruleCard(r, i) {
   const notBox = (c) => hasDiscordEvent(c) ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
   const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
+    if (v === 'session-ended') {
+      r.forSec = 0;
+      if (r.then === 'night') r.then = 'notify';
+    }
     if (hasDiscordEvent(r)) {
       const clearNot = (x) => {
         if (hasDiscordEvent(x)) delete x.not;
@@ -6989,7 +6995,7 @@ function ruleConditionSentence(c) {
 function ruleSentence(r) {
   const sn = (k, v) => t('s.r.sn.' + k, v);
   const group = isRuleGroup(r);
-  const forSec = hasDiscordEvent(r) ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
+  const forSec = hasDiscordEvent(r) || ruleUses(r, 'session-ended') ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
   let when = ruleConditionSentence(r);
   if (forSec) when = sn('for', { c: group ? `(${when})` : when, n: forSec });
   const page = plain(cfg.pages.find((p) => p.id === r.page)?.title || '') || '…';

@@ -227,6 +227,89 @@ public sealed class SessionEndedRuleTests : IDisposable
         Assert.True(d.GetProperty("wake").GetBoolean()); // an error wakes the phone
     }
 
+    [Fact]
+    public void TwoRulesWantingDifferentStatesBothHearTheEnd()
+    {
+        // the rows are watched once a pass for the whole engine: the rule
+        // beside the one that acts still sees the same end — an earlier rule
+        // that does not want the state can no longer swallow it for the next
+        Assert.Null(_cfg.Save($$"""
+            {"workBuddy":{"sessions":true},"rules":[
+              {"id":"r1","name":"done","when":"session-ended","match":"completed","then":"push","key":"wbdone","pushValue":"done","cooldownMin":0},
+              {"id":"r2","name":"broke","when":"session-ended","match":"failed","then":"push","key":"wbbroke","pushValue":"broke","cooldownMin":0},
+              {"id":"r3","name":"broke-too","when":"session-ended","match":"failed","then":"push","key":"wbagain","pushValue":"again","cooldownMin":0}]}
+            """));
+        Assert.Equal([], Pass(Row("s:e", "busy")));
+        Assert.Equal(["done"], Pass(Row("s:e", "completed")));   // the failed-wanting rules leave it alone
+        Assert.Equal([], Pass(Row("s:e", "busy")));
+        Assert.Equal(["broke", "again"], Pass(Row("s:e", "failed"))); // both failed rules hear the same end
+    }
+
+    [Fact]
+    public void ATurnsEndWaitsForNoSustain()
+    {
+        // the condition holds on the pass of the end only, so a "for" wait can never be
+        // satisfied: session-ended ignores forSec, and the CPU's inherited 15 s does not
+        // reach a group either. The settings refuse the combination like the Discord one.
+        Assert.Equal(0, RuleEngine.SustainSec(new RuleConfig { When = "session-ended", ForSec = 30 }));
+        Assert.Equal(0, RuleEngine.SustainSec(new RuleConfig
+        {
+            When = "all",
+            Conditions = [new() { When = "session-ended" }, new() { When = "cpu-above" }],
+        }));
+        var forSec = new RuleConfig { Id = "r", Name = "ended", When = "session-ended", ForSec = 30, Then = "notify" };
+        Assert.Contains("forSec", ConfigStore.RuleProblem(forSec));
+        Assert.Contains("night", ConfigStore.RuleProblem(new RuleConfig { Id = "r", Name = "ended", When = "session-ended", Then = "night" }));
+        // and a hand-edited file loads the rule turned off, with the problem named
+        var path = Path.Combine(_dir, "forsec.json");
+        File.WriteAllText(path, """{ "rules": [ { "when": "session-ended", "forSec": 30, "then": "notify" } ] }""");
+        var loaded = new ConfigStore(path).Get().Rules[0];
+        Assert.False(loaded.Enabled);
+        Assert.NotNull(loaded.LoadProblem);
+    }
+
+    [Fact]
+    public void AGroupHoldingOnTheEdgeActsOnIt()
+    {
+        // "the turn failed AND the switch is on": the group holds on the pass of the
+        // end and acts then — no inherited wait may swallow the edge inside a group
+        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"grp","when":"all","conditions":[{"when":"session-ended","match":"failed"},{"when":"push","match":"armed"}],"then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
+        _push.Set("armed", JsonSerializer.SerializeToElement(true), null);
+        Assert.Equal([], Pass(Row("s:g", "busy")));
+        var pushed = Pass(Row("s:g", "failed"));
+        Assert.Single(pushed);
+        Assert.Contains("Quarterly report failed", pushed.Single());
+    }
+
+    [Fact]
+    public void ATurnEndingDuringAPauseIsNotAnnouncedAfterIt()
+    {
+        // the engine watches nothing while paused: the turn that ends in the
+        // pause is not stored up — what stands finished when the rules come
+        // back is a first sight, and a first sight never fires
+        Rule("session-ended", "");
+        Assert.Equal([], Pass(Row("s:p", "busy")));
+        _engine.Pause(5);
+        Assert.Equal([], Pass(Row("s:p", "failed")));   // the pause
+        _engine.Pause(0);
+        Assert.Equal([], Pass(Row("s:p", "failed")));   // back: first sight, no invention
+        Assert.Equal([], Pass(Row("s:p", "busy")));     // watching again
+        Assert.Equal(["Quarterly report failed"], Pass(Row("s:p", "failed")));
+    }
+
+    [Fact]
+    public void ASecondTurnActsWhileTheRuleIsStillActive()
+    {
+        // a second turn inside the release window, while the rule is still
+        // active: each turn is its own event, so the rule acts for both
+        // (the subject is the turn, not the session that had it)
+        Rule("session-ended", "");
+        Assert.Equal([], Pass(Row("s:t", "busy")));
+        Assert.Equal(["Quarterly report failed"], Pass(Row("s:t", "failed")));
+        Assert.Equal([], Pass(Row("s:t", "busy")));
+        Assert.Equal(["Quarterly report failed"], Pass(Row("s:t", "failed")));
+    }
+
     public void Dispose()
     {
         _push.Dispose();

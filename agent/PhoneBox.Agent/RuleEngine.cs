@@ -106,9 +106,18 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             }
             _states.Remove(key);
         }
-        if (paused) { _active = []; return; }
+        if (paused)
+        {
+            _active = [];
+            // the engine watches nothing while it is paused: a turn that ends during the pause must
+            // not look like an edge when the rules come back — the row then stands finished, a first
+            // sight, and first sights never fire
+            _turns.Clear();
+            return;
+        }
 
         var now = Ticks();
+        ObserveTurns();
         var clock = DateTime.Now;
         var active = new List<string>();
         foreach (var (key, rule) in keys)
@@ -339,9 +348,12 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// <summary>
     /// How long the condition must hold before the rule acts: the rule's own seconds, or for the CPU's load and
     /// temperature 15 s, so a CPU hovering around the limit or a one-second boost spike does not fire, end and fire again.
+    /// A turn's edge waits for nothing: the condition holds on this pass only (the row stands finished
+    /// on the next one), so a wait would swallow every end for good — a session-ended rule acts now or never.
     /// </summary>
     internal static int SustainSec(RuleConfig rule) =>
-        rule.ForSec > 0 ? rule.ForSec : rule.Uses("cpu-above") || rule.Uses("cpu-temp-above") ? CpuSustainSec : 0;
+        rule.Uses("session-ended") ? 0
+        : rule.ForSec > 0 ? rule.ForSec : rule.Uses("cpu-above") || rule.Uses("cpu-temp-above") ? CpuSustainSec : 0;
 
     // "a session's turn ended" holds on the turn's edge, not while a row stands in the state:
     // per session id, the state seen on the last pass — so only a session that *was* busy and then
@@ -353,19 +365,24 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// <summary>For tests: forget every session, as a fresh start does.</summary>
     internal void ForgetSessionTurns() => _turns.Clear();
 
-    private (bool Holds, string Detail) SessionEnded(RuleCondition r, string[] names, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    /// <summary>
+    /// One turn's end, as every session-ended condition of the pass sees it: a row that was busy on the
+    /// last pass and stands in a terminal state now. The observation is engine-wide and happens once a
+    /// pass — a rule that only wants "completed" still leaves the edge for the rule next to it that wants
+    /// "failed", and two conditions of one rule do not consume each other's edges either.
+    /// </summary>
+    private sealed record TurnEnd(string SessionId, long Seq, string Status, string Detail);
+
+    /// <summary>The ends observed on this pass, for the session-ended conditions to read; set by <see cref="ObserveTurns"/>.</summary>
+    private IReadOnlyList<TurnEnd> _turnEnds = [];
+    private long _turnSeq;
+
+    /// <summary>Watches the session rows once a pass, before any condition reads them.</summary>
+    private void ObserveTurns()
     {
-        subjects = null;
-        // The Match lists the states to react to ("completed|failed|stopped"), any of them holds the
-        // rule; an empty Match means failed — the state worth reacting to. "busy" and "unknown" are
-        // not ends: a busy row is a turn running, and an unknown one says nothing, so neither is
-        // ever authorized by this condition (a Match naming them simply never holds).
-        var wanted = names.Length == 0 ? ["failed"]
-            : names.Select(n => n.ToLowerInvariant()).Where(n => n is "completed" or "stopped" or "failed").ToArray();
-        if (wanted.Length == 0) return (false, "");
         var rows = sessions.Snapshot();
+        var ends = new List<TurnEnd>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        var fired = new List<AgentSession>();
         foreach (var s in rows)
         {
             seen.Add(s.Id);
@@ -377,23 +394,41 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             // entry is new) has no watched beginning, and an already-finished chat must not run
             // the shortcut just because the rule arrived.
             if (was is null || was.Status != "busy" || status is not ("completed" or "stopped" or "failed")) continue;
-            if (!wanted.Contains(status)) continue;
-            fired.Add(s);
+            // The detail is the session's display name only — the name the row shows with
+            // chat-title sharing off — never a chat title, whatever the title switches say.
+            // A WorkBuddy row's Name/Project can be the chat's own title (sharing on), so its
+            // display name is UntitledName alone; a blank one says nothing. Another tool's
+            // display name is the one the row itself carries.
+            if (DisplayName(s) is not { Length: > 0 } name) continue;
+            ends.Add(new TurnEnd(s.Id, ++_turnSeq, status, $"{name} {status}"));
         }
         // a session whose row is gone has ended for good: forget it, so a later chat reusing the
         // id tells its own first transition again
         foreach (var gone in _turns.Keys.Where(id => !seen.Contains(id)).ToList()) _turns.Remove(gone);
-        // The detail is the session's display name only — the name the row shows with
-        // chat-title sharing off — never a chat title, whatever the title switches say.
-        // A WorkBuddy row's Name/Project can be the chat's own title (sharing on), so its
-        // display name is UntitledName alone; a blank one says nothing. Another tool's
-        // display name is the one the row itself carries.
-        fired = fired.Where(s => !string.IsNullOrWhiteSpace(DisplayName(s))).ToList();
-        subjects = fired.Select(s => (s.Id, Status(s))).ToList();
-        return fired.Count == 0 ? (false, "") : (true, string.Join(" · ", fired.Select(Status)));
+        _turnEnds = ends;
+        static string? DisplayName(AgentSession s) => s.Tool == "workbuddy" ? s.UntitledName : s.UntitledName ?? s.Name;
+    }
 
-        static string DisplayName(AgentSession s) => s.Tool == "workbuddy" ? s.UntitledName : s.UntitledName ?? s.Name;
-        static string Status(AgentSession s) => $"{DisplayName(s)} {s.Status?.Trim().ToLowerInvariant()}";
+    /// <summary>
+    /// The rule's share of the pass's turn ends: the ends whose state the Match lists — an empty
+    /// Match means failed, the state worth reacting to. "busy" and "unknown" are not ends: a busy
+    /// row is a turn running, and an unknown one says nothing, so a Match naming them never holds.
+    /// The observation itself happened once for the whole engine this pass (<see cref="ObserveTurns"/>),
+    /// so a rule that wants fewer states leaves the other ends for the conditions beside it.
+    /// </summary>
+    private (bool Holds, string Detail) SessionEnded(string[] names, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    {
+        subjects = null;
+        var wanted = names.Length == 0 ? ["failed"]
+            : names.Select(n => n.ToLowerInvariant()).Where(n => n is "completed" or "stopped" or "failed").ToArray();
+        if (wanted.Length == 0) return (false, "");
+        var ends = _turnEnds.Where(e => wanted.Contains(e.Status)).ToList();
+        if (ends.Count == 0) return (false, "");
+        // the subject carries the turn, not just the session: while the rule is still active
+        // (within its release window), a second turn of the same session is a new event and
+        // acts again — the old key (the session id alone) let one turn swallow the next
+        subjects = ends.Select(e => ($"{e.SessionId}#{e.Seq}", e.Detail)).ToList();
+        return (true, string.Join(" · ", ends.Select(e => e.Detail)));
     }
 
     /// <summary>"A calendar event starts in N minutes": 10 by default, 1 to 120.</summary>
@@ -447,7 +482,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 return s is null ? (false, "") : (true, status == "waiting" ? $"{s.Project}: {s.WaitingFor ?? "needs you"}" : $"{s.Project} is working");
             }
             case "session-ended":
-                return SessionEnded(r, names, out subjects);
+                return SessionEnded(names, out subjects);
             case "media-playing":
             {
                 var m = media.Snapshot();
