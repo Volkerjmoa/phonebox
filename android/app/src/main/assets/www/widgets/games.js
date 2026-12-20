@@ -423,9 +423,10 @@ W.games = {
       } else {
         const a = h('div', 'gm-col gm-idle');
         if (stale) a.append(h('div', 'gm-lbl gm-warn', t('w.games.stale')));
-        const last = cleanSession(d.last) || (Array.isArray(d.recent) ? d.recent.map(cleanSession).filter(Boolean)[0] : null);
+        const lastFromPush = cleanSession(d.last);
+        const last = lastFromPush || (Array.isArray(d.recent) ? d.recent.map(cleanSession).filter(Boolean)[0] : null);
         if (last) {
-          const lastGame = { name: last.n, img: last.img, icon: d.last ? (typeof d.lastIcon === 'string' ? d.lastIcon : '') : last.icon };
+          const lastGame = { name: last.n, img: last.img, icon: lastFromPush ? (typeof d.lastIcon === 'string' ? d.lastIcon : '') : last.icon };
           a.append(h('div', 'gm-lbl gm-accent', t('w.games.lastSession')), cover(lastGame), h('div', 'gm-name', last.n));
           const ls = h('div', 'gm-sub', h('b', null, hm(last.sec)));
           if (last.start) ls.append(' · ' + ago(last.start));

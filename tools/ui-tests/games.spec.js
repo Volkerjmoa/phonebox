@@ -287,9 +287,23 @@ test('idle shows the last session, and hardware/covers options hide their sectio
   await expect(w.locator('.gm-cover')).toBeVisible();
 });
 
+const dot = (fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`);
+
+test('the idle icon follows the selected session when the last session is malformed', async ({ page }) => {
+  await show(page, { covers: false });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  const recent = [{ n: 'Stardew Valley', sec: 600, icon: dot('green') }];
+  const idle = (last) => push(page, 'game', { on: false, t: Date.now(), last, lastIcon: dot('red'), recent });
+  await idle({ n: 'Celeste', sec: 120 });
+  await expect(w.locator('.gm-name')).toHaveText('Celeste');
+  await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', dot('red'));
+  await idle({ sec: 120 });
+  await expect(w.locator('.gm-name')).toHaveText('Stardew Valley');
+  await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', dot('green'));
+});
+
 test('the pictures stay through the repaint of every pc sample, and a new game gets its own', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const dot = (fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`);
   const start = Date.now() - 1800000;
   const idle = (n, icon, today) => ({
     on: false, t: Date.now(), err: '', today, week: [], recent: [],
