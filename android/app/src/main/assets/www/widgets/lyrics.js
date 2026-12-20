@@ -325,7 +325,7 @@ W.lyrics = {
         if (cover.state === 'wait') { list.replaceChildren(); say(t('w.lyrics.loading')); return; }
         paintColours(box, cover.colours);
         stage = createStage(look, {
-          h, lines, center: look === 'sing' || look === 'neon',
+          h, lines, center: look !== 'thread' && look !== 'scroll',
           scriptOf: (i) => scriptOf(lines[i]?.text),
           wordsOf: (i) => { const l = lines[i], { ws, span } = timingOf(i); return ws.map((w) => ({ t: l.ms + w.at * span, text: w.text, glue: w.glue })); },
           colours: () => cover.colours || FALLBACK_COLOURS,
@@ -511,6 +511,7 @@ W.lyrics = {
         sizeW = bw; sizeH = bh;
         const ls = Math.max(0.5, Math.min(1, bw / 480, bh / 260)).toFixed(2);
         box.style.setProperty('--ls', ls); box.style.setProperty('--lsb', ls);
+        stage.el.classList.toggle('tall', bw < bh || bw < 520); // a box higher than it is wide: Vinyl puts the record above the words
         stage.resize();
       }
       schedule(0);
