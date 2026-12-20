@@ -2767,9 +2767,9 @@ function fitApproval() {
       return r && (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < left - 1 || r.right > right + 1);
     });
   };
-  // the command keeps two whole lines inside its padding
+  // the command keeps two whole lines inside its padding, or all of it when it is shorter: a one-line question shows whole
   const detailCut = () => {
-    if (detail.hidden) return false;
+    if (detail.hidden || detail.scrollHeight <= detail.clientHeight + 1) return false;
     const cs = getComputedStyle(detail);
     const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
     return detail.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1 < line * 2;
