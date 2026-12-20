@@ -340,6 +340,29 @@ public sealed class SessionEndedRuleTests : IDisposable
         reopened.Dispose();
     }
 
+    [Fact]
+    public void AStandaloneTurnEndRuleReleasesItsHeldValue()
+    {
+        // a standalone session-ended rule becomes active on the edge and releases
+        // its "while active" write when the edge passes: without an active lifetime
+        // the held value would sit on the key for ever
+        _engine.Ticks = () => _ticks;   // a fixed clock from the first pass on: the release below is timed on it
+        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"session-ended","then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
+        Assert.Equal([], Pass(Row("s:r", "busy")));
+        var pushed = Pass(Row("s:r", "failed"));
+        Assert.Equal(["Quarterly report failed"], pushed);
+        Assert.Equal("Quarterly report failed", _push.Get("wbhit")!.Data.GetString());
+        // the edge made the rule active: the release below proves the standalone
+        // turn-end rule has an active lifetime — without it the held write
+        // would sit on the key for ever
+        Assert.Equal("r1", _engine.Active().FirstOrDefault());
+        Assert.Equal([], Pass());
+        _ticks += RuleEngine.ReleaseSec * 1000;    // the release window passes while the row stands finished
+        Assert.Equal([], Pass());
+        Assert.Null(_push.Get("wbhit"));           // the held write is gone again
+        Assert.DoesNotContain("r1", _engine.Active());
+    }
+
     public void Dispose()
     {
         _push.Dispose();

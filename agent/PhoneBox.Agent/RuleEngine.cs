@@ -33,6 +33,10 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         public DiscordMonitor.RuleEvent[] Events = [];
         public long TrueSince;
         public long FalseSince;
+        // the turn-end sequence this state starts from: a rule added or edited does not
+        // consume an end that was observed before it existed (its first sight is a
+        // first sight, like a Discord rule seeded with the latest event id)
+        public long TurnSeq;
         // the events a "calendar-soon" rule has acted for since it became active: when windows overlap the condition
         // never lets go, so the rule acts again for each event that comes up next
         public readonly HashSet<string> Subjects = [];
@@ -122,7 +126,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         var active = new List<string>();
         foreach (var (key, rule) in keys)
         {
-            if (!_states.TryGetValue(key, out var st)) _states[key] = st = new RuleState(rule) { Cursor = discord?.LatestRuleEventId ?? 0 };
+            if (!_states.TryGetValue(key, out var st)) _states[key] = st = new RuleState(rule) { Cursor = discord?.LatestRuleEventId ?? 0, TurnSeq = _turnSeq };
             if (st.TracksDiscord && discord is not null)
             {
                 st.Events = discord.RuleEventsAfter(st.Cursor);
@@ -131,16 +135,17 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             IReadOnlyList<(string Key, string Detail)>? subjects = null;
             var allowed = Allowed(rule, clock);
             if (!allowed) st.Latched.Clear();
-            var pulse = false;
             var sustainSec = SustainSec(rule);
-            // Track the state-only result separately so an event and a simultaneous rise fire just once.
-            var (_, detail, holds) = allowed ? Eval(rule, st, "", out subjects, out pulse) : (false, "", false);
+            // holds is the state-only result: an event rides in on pulse and fires
+            // without waiting out a sustain, while the state beside it keeps its
+            // own — so an event and a simultaneous rise fire just once.
+            var (_, detail, holds, pulse) = allowed ? Eval(rule, st, "", out subjects) : (false, "", false, PulseKind.None);
             if (holds) { st.FalseSince = 0; if (st.TrueSince == 0) st.TrueSince = now; }
             else { st.TrueSince = 0; if (st.FalseSince == 0) st.FalseSince = now; }
 
             // An event (Discord or a turn's end) acts the pass it happens; a state waits out its
             // sustain. A discarded event must never fall through to the state path with member names in detail.
-            var sustained = !pulse && holds && now - st.TrueSince >= sustainSec * 1000L;
+            var sustained = pulse == PulseKind.None && holds && now - st.TrueSince >= sustainSec * 1000L;
             var cooled = !_fired.TryGetValue(rule.Id, out var last) || now - last >= rule.CooldownMin * 60_000L;
 
             // A state can end and rise again while an overlapping Discord window is still open.
@@ -152,14 +157,19 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 st.Subjects.Clear();
             }
 
-            var fromDiscord = pulse && cooled && discord?.IsCurrentRuleEvent(st.Cursor) == true;
-            var fromEdge = pulse && !fromDiscord && cooled;  // a turn's end: its own kind of event
+            // a Discord pulse is an event only if the monitor still owns it; a turn's
+            // end was observed this pass and needs nothing more
+            var fromDiscord = pulse == PulseKind.Discord && cooled && discord?.IsCurrentRuleEvent(st.Cursor) == true;
+            var fromEdge = pulse == PulseKind.TurnEnd && cooled;  // a turn's end: its own kind of event
             if (fromDiscord || fromEdge || (sustained && !st.StateActive && cooled))
             {
                 var refresh = fromDiscord && st.DiscordUntil != 0 && (!holds || st.StateActive)
                     && subjects?.Any(s => !st.Subjects.Contains(s.Key)) != true;
                 if (fromDiscord) st.DiscordUntil = now + (rule.HoldSec > 0 ? rule.HoldSec : 30) * 1000L;
-                if (holds) st.StateActive = true;
+                // a turn's end is its own event and has no state of its own to
+                // keep the rule alive with: the edge itself starts the active
+                // lifetime, so a "while active" effect is released when it ends
+                if (holds || fromEdge) st.StateActive = true;
                 foreach (var s in subjects ?? []) st.Subjects.Add(s.Key);
                 _fired[rule.Id] = now;
                 if (fromDiscord) log.LogInformation("rule {Id} fired", rule.Id);
@@ -197,9 +207,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// any of its conditions, then turned around by "not". Every condition of a group is read on every pass, so a release
     /// value keeps track of its value even while another condition decides the group.
     /// </summary>
-    private (bool Holds, string Detail, bool WithoutEvents) Eval(RuleCondition c, RuleState st, string path, out IReadOnlyList<(string Key, string Detail)>? subjects, out bool pulse)
+    /// <summary>The kinds of events a condition can carry, so the caller knows which path the
+    /// pulse rode in on: a Discord member event needs the monitor's validity check; a turn's
+    /// end was observed this pass and needs nothing more.</summary>
+    private enum PulseKind { None, Discord, TurnEnd }
+
+    private (bool Holds, string Detail, bool WithoutEvents, PulseKind Pulse) Eval(RuleCondition c, RuleState st, string path, out IReadOnlyList<(string Key, string Detail)>? subjects)
     {
-        pulse = false;
+        var pulse = PulseKind.None;
         bool withoutEvents;
         bool holds;
         string detail;
@@ -210,14 +225,18 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             var i = 0;
             foreach (var child in c.Conditions ?? [])
             {
-                var (h, d, state) = Eval(child, st, $"{path}/{i++}", out var s, out var childPulse);
+                var (h, d, state, childPulse) = Eval(child, st, $"{path}/{i++}", out var s);
                 withoutEvents = c.When == "all" ? withoutEvents && state : withoutEvents || state;
-                pulse |= childPulse;
+                // a turn's end is real on its own; a Discord pulse still has to pass the monitor's
+                // validity check, so when both ride one pass the end wins — an invalidated member
+                // event must neither fire nor swallow the end beside it
+                if (childPulse == PulseKind.TurnEnd || (childPulse == PulseKind.Discord && pulse == PulseKind.None))
+                    pulse = childPulse;
                 parts.Add((h, d, s));
             }
             holds = c.When == "all" ? parts.Count > 0 && parts.All(p => p.Holds) : parts.Any(p => p.Holds);
             withoutEvents &= parts.Count > 0;
-            pulse &= holds;
+            if (pulse != PulseKind.None && !holds) pulse = PulseKind.None;
             var on = parts.Where(p => p.Holds).ToList();
             detail = string.Join(" · ", on.Select(p => p.Detail).Where(d => d.Length > 0));
             var all = on.SelectMany(p => p.Subjects ?? []).ToList();
@@ -229,7 +248,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             var names = (c.Match ?? "").Split('|', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var matches = st.Events.Where(e => e.Kind == c.When && (string.IsNullOrWhiteSpace(c.Match) ||
                 names.Any(n => n.All(char.IsAsciiDigit) ? e.MemberId == n : e.Name.Contains(n, StringComparison.OrdinalIgnoreCase)))).ToList();
-            holds = pulse = matches.Count > 0;
+            holds = matches.Count > 0;
+            pulse = holds ? PulseKind.Discord : PulseKind.None;
             detail = string.Join(", ", matches.Select(e => e.Name));
             subjects = null;
         }
@@ -237,21 +257,21 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         {
             // a turn's end is an event like a Discord one: it acts the pass it happens,
             // waiting out no sustain (the edge holds this pass only). The pulse rides on
-            // holds, the way the group's own "pulse &= holds" gates it.
-            (holds, detail) = Check(c, false, out subjects);
+            // holds, the way the group's own gating keeps a rise from firing an event.
+            (holds, detail) = Check(c, st, false, out subjects);
             withoutEvents = false;
-            if (holds) pulse = true;
+            if (holds) pulse = PulseKind.TurnEnd;
         }
         else
         {
-            (holds, detail) = Check(c, st.Latched.Contains(path), out subjects);
+            (holds, detail) = Check(c, st, st.Latched.Contains(path), out subjects);
             withoutEvents = holds;
             if (c.ReleaseArg is not null && holds) st.Latched.Add(path); else st.Latched.Remove(path);
         }
         // "not": there is nothing to tell about a thing that is not happening
-        if (c.Not) { withoutEvents = !withoutEvents; holds = !holds; detail = ""; subjects = null; pulse = false; }
+        if (c.Not) { withoutEvents = !withoutEvents; holds = !holds; detail = ""; subjects = null; pulse = PulseKind.None; }
         if (!holds) { detail = ""; subjects = null; }
-        return (holds, detail, withoutEvents);
+        return (holds, detail, withoutEvents, pulse);
     }
 
     /// <summary>The rule's extra conditions: only on some days, only at some hours.</summary>
@@ -306,7 +326,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var value = (r.PushValue ?? "true").Replace("{detail}", detail);
                 if (state is { TracksDiscord: true } && r.WhileActive)
                     state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value)) ?? state.HeldPush;
-                else if (r.WhileActive && state is { TracksDiscord: false })
+                else if (r.WhileActive && state is { TracksDiscord: false } && r.Uses("session-ended"))
                     // a held turn-end write lives in memory only and is removed by its exact write:
                     // it never outlives a restart and never deletes a newer value another producer
                     // wrote after it — it takes the key over for its hold
@@ -348,13 +368,13 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         else if (r.Then == "shortcut")
         {
             // one settings snapshot for the lookup and the run: a save in between must not run another shortcut.
-            // A held shortcut is released only into a shortcut whose switching behaviour is the one
-            // this hold saw when it fired — a toggle replaced under the same id (a different command
-            // or a different off switch) is not this hold's target any more. The identity is the
-            // behaviour, not the object: every settings save re-deserializes the shortcuts.
+            // A hold releases only what it holds: a rule whose fire ran no toggle (a plain macro)
+            // recorded no target, so a shortcut that turns into a toggle under the same
+            // id later is not this hold's switch to undo.
             var cfgNow = config.Get();
             if (cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is not { } sc
-                || (st.HeldShortcut is { } held && HeldShortcutsDiffer(held, sc))
+                || st.HeldShortcut is not { } held
+                || HeldShortcutsDiffer(held, sc)
                 || !(sc.Toggle || sc.Cmd == "builtin:mute") || Shortcuts.State(sc, push, audio) == false) return;
             // another "while active" rule still holds the same toggle on (Do skipped it because it was on already):
             // only the last one to end switches it off
@@ -443,14 +463,17 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// row is a turn running, and an unknown one says nothing, so a Match naming them never holds.
     /// The observation itself happened once for the whole engine this pass (<see cref="ObserveTurns"/>),
     /// so a rule that wants fewer states leaves the other ends for the conditions beside it.
+    /// A rule added or edited mid-flight starts from the sequence it was seeded with
+    /// (<see cref="RuleState.TurnSeq"/>): ends observed before the rule existed are
+    /// not its events — its first sight is a first sight.
     /// </summary>
-    private (bool Holds, string Detail) SessionEnded(string[] names, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    private (bool Holds, string Detail) SessionEnded(RuleState st, string[] names, out IReadOnlyList<(string Key, string Detail)>? subjects)
     {
         subjects = null;
         var wanted = names.Length == 0 ? ["failed"]
             : names.Select(n => n.ToLowerInvariant()).Where(n => n is "completed" or "stopped" or "failed").ToArray();
         if (wanted.Length == 0) return (false, "");
-        var ends = _turnEnds.Where(e => wanted.Contains(e.Status)).ToList();
+        var ends = _turnEnds.Where(e => e.Seq > st.TurnSeq && wanted.Contains(e.Status)).ToList();
         if (ends.Count == 0) return (false, "");
         // the subject carries the turn, not just the session: while the rule is still active
         // (within its release window), a second turn of the same session is a new event and
@@ -494,7 +517,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// until the value comes back over the release value.</param>
     /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
     /// events), the things that hold it now, each with its own detail; null for the rest.</param>
-    private (bool Holds, string Detail) Check(RuleCondition r, bool latched, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    private (bool Holds, string Detail) Check(RuleCondition r, RuleState st, bool latched, out IReadOnlyList<(string Key, string Detail)>? subjects)
     {
         subjects = null;
         var match = r.Match?.Trim() ?? "";
@@ -510,7 +533,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 return s is null ? (false, "") : (true, status == "waiting" ? $"{s.Project}: {s.WaitingFor ?? "needs you"}" : $"{s.Project} is working");
             }
             case "session-ended":
-                return SessionEnded(names, out subjects);
+                return SessionEnded(st, names, out subjects);
             case "media-playing":
             {
                 var m = media.Snapshot();
