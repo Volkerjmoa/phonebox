@@ -48,18 +48,21 @@ test('the report follows the page language until another one is picked', async (
 
 test('an entry the language does not translate is not counted as one of its translations', async ({ page }) => {
   await openReport(page);
-  // an English text that French translates in one entry and leaves in English in another
+  // an English text that a language translates in one entry and leaves in English in another: read from the shipped
+  // translations, since a language that translates everything has none
   const pair = await page.evaluate(() => {
     const by = new Map();
     for (const k of trKeys()) (by.get(trEnglish(k)) || by.set(trEnglish(k), []).get(trEnglish(k))).push(k);
-    for (const keys of by.values()) {
-      const shipped = keys.filter((k) => trShippedOwn('fr', k) !== undefined);
-      const missing = keys.filter((k) => trShippedOwn('fr', k) === undefined && !trNames().has(k));
-      if (shipped.length === 1 && missing.length) return { shipped: shipped[0], missing: missing[0] };
-    }
+    for (const { code } of PhoneBoxI18n.LANGUAGES.filter((l) => l.code !== 'en'))
+      for (const keys of by.values()) {
+        const shipped = keys.filter((k) => trShippedOwn(code, k) !== undefined);
+        const missing = keys.filter((k) => trShippedOwn(code, k) === undefined && !trNames().has(k));
+        if (shipped.length === 1 && missing.length) return { lang: code, shipped: shipped[0], missing: missing[0] };
+      }
     return null;
   });
   expect(pair).not.toBeNull();
+  await page.locator('#trLang').selectOption(pair.lang);
   const info = (key) => page.evaluate((key) => { const x = trInfo(key, trVariants()); return { missing: x.missing, inconsistent: x.inconsistent }; }, key);
   expect(await info(pair.shipped)).toEqual({ missing: false, inconsistent: false });
   expect(await info(pair.missing)).toEqual({ missing: true, inconsistent: false });
@@ -87,11 +90,17 @@ test('each filter lists its strings, and the search and the place narrow the lis
   await openReport(page);
   const total = async () => Number((await page.locator('#translationsSettings .pal-count').textContent()).split(' of ')[1].replace(/\D/g, ''));
 
+  // a language with strings it does not translate yet (French has none left)
+  const untranslated = await page.evaluate(() => PhoneBoxI18n.LANGUAGES.map((l) => l.code)
+    .find((code) => code !== 'en' && trKeys().some((k) => trShippedOwn(code, k) === undefined && !trNames().has(k))));
+  expect(untranslated).toBeTruthy();
+  await page.locator('#trLang').selectOption(untranslated);
   await page.locator('#translationsSettings .pal-chip[data-filter="missing"]').click();
   expect(await total()).toBe(await chipCount(page, 'missing'));
   const missing = page.locator('.tr-row .tr-badge');
   await expect(missing.first()).toHaveText('Not translated yet');
   expect(await page.locator('.tr-row').count()).toBe(await page.locator('.tr-row .tr-badge.en').count());
+  await page.locator('#trLang').selectOption('fr');
 
   await page.locator('#translationsSettings .pal-chip[data-filter="same"]').click();
   expect(await total()).toBe(await chipCount(page, 'same'));

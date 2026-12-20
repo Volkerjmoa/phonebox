@@ -56,11 +56,11 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fr": {
     "strings": {
       "s.kiro.title": "Sessions Kiro",
-      "s.kiro.hint": "Afficher les sessions Kiro récentes (IDE et CLI) dans le widget des sessions IA (désactivé par défaut). Kiro les conserve dans ~/.kiro/sessions, et un Kiro en cours d'exécution pose un bail sur chaque session qu'il a ouverte (~/.kiro/session-leases). La ligne affiche le dossier de l'espace de travail, l'état (en cours, en attente d'une approbation, inactif), le modèle, les crédits utilisés par la session et le remplissage de son contexte ; les invites, les réponses et les arguments des outils n'apparaissent pas sur la ligne. L'utilisation du forfait Kiro (crédits utilisés sur la limite du mois) est le fournisseur « Kiro » des widgets de quotas IA, lu dans le journal de l'IDE lui-même.",
+      "s.kiro.hint": "Afficher les sessions Kiro récentes (IDE et CLI) dans le widget Sessions IA (désactivé par défaut). Kiro les conserve dans ~/.kiro/sessions, et un Kiro en cours d'exécution détient un bail sur chaque session qu'il a ouverte (~/.kiro/session-leases). La ligne affiche le dossier de l'espace de travail, l'état (en cours, en attente d'une approbation, inactif), le modèle, les crédits utilisés par la session et le remplissage de son contexte ; les prompts, les réponses et les arguments des outils n'apparaissent pas sur la ligne. L'utilisation du forfait Kiro (crédits utilisés sur la limite du mois) est le fournisseur « Kiro » des widgets Quotas IA, lu dans le journal de l'IDE lui-même.",
       "s.kiro.sessions": "Afficher les sessions Kiro",
       "s.kiro.shareSessionTitles": "Afficher les titres des sessions Kiro sur le téléphone (Kiro écrit un titre pour chaque discussion)",
-      "s.kiro.shareConversation": "Afficher la conversation sur le téléphone (vos dernières invites, les réponses de Kiro et les noms de ses dernières étapes, lus dans le messages.jsonl de la session quand vous l'ouvrez)",
-      "s.opencode.shareConversation": "Afficher la conversation sur le téléphone"
+      "s.kiro.shareConversation": "Afficher la conversation sur le téléphone (vos derniers prompts, les réponses de Kiro et les noms de ses dernières étapes, lus dans le messages.jsonl de la session quand vous l'ouvrez)",
+      "s.opencode.shareConversation": "Afficher la conversation OpenCode sur le téléphone (derniers prompts et réponses, lus depuis le service local)"
     },
     "catalog": {
       "Kiro": "Kiro"
@@ -68,9 +68,9 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "panel": {
       "Session credits": "Crédits de la session",
       "Context used": "Contexte utilisé",
-      "Credits are for this session; the plan's usage is on the AI quotas widget.": "Les crédits concernent cette session ; l'utilisation du forfait figure dans le widget des quotas IA.",
+      "Credits are for this session; the plan's usage is on the AI quotas widget.": "Les crédits concernent cette session ; l'utilisation du forfait figure dans le widget Quotas IA.",
       "The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.": "La conversation est désactivée. Activez-la dans Paramètres › Général › Sessions Kiro › Afficher la conversation sur le téléphone.",
-      "The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.": "La conversation est désactivée. Activez-la dans Paramètres › Général › Sessions OpenCode › Afficher la conversation sur le téléphone."
+      "The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.": "La conversation est désactivée. Activez-la dans Paramètres › Général › OpenCode › Afficher la conversation sur le téléphone."
     }
   },
   "es": {

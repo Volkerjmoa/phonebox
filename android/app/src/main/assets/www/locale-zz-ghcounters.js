@@ -89,22 +89,22 @@ window.PhoneBoxLocaleData = Object.assign(pbGhCountersMerge(window.PhoneBoxLocal
       "w.gh.toReview": "À vérifier",
       "w.gh.myPrs": "Mes PR",
       "w.gh.needsMe": "Besoin de moi",
-      "w.gh.ciFailed": "CI échoué",
+      "w.gh.ciFailed": "CI en échec",
       "w.gh.mentions": "Mentions",
       "w.gh.unavailable": "indisponible",
       "w.gh.me": "moi",
       "w.gh.team": "équipe"
     },
     "catalog": {
-      "To review counter": "À vérifier compteur",
-      "My PRs counter": "Mes PR compteur",
-      "Needs me counter": "Besoin de moi compteur",
-      "CI failed counter": "CI échoué compteur",
-      "Mentions counter": "Mentions compteur",
+      "To review counter": "Compteur « À vérifier »",
+      "My PRs counter": "Compteur « Mes PR »",
+      "Needs me counter": "Compteur « Besoin de moi »",
+      "CI failed counter": "Compteur « CI en échec »",
+      "Mentions counter": "Compteur « Mentions »",
       "Layout": "Disposition",
       "Lists (default, today's card)": "Listes (par défaut, carte du jour)",
-      "Counters only": "Comptoirs uniquement",
-      "Counters + lists": "Comptoirs + listes"
+      "Counters only": "Compteurs uniquement",
+      "Counters + lists": "Compteurs + listes"
     }
   },
   "es": {
