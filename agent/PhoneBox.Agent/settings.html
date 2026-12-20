@@ -5517,6 +5517,7 @@ $('mqttPasswordRemove').onclick = () => { markRemoving(cfg.mqtt); cfg.mqtt.passw
 // Slack: the token is write-only like the MQTT password ("tokenSet" instead); "Remove" sends an empty one
 function renderSlack() {
   const saved = !!cfg.slack.tokenSet && cfg.slack.token !== '';
+  if (cfg.slack.tokenSet && cfg.slack.token === '') markRemoving(cfg.slack); // an empty token from Apply JSON is a removal, as Remove makes it
   $('slackToken').value = typeof cfg.slack.token === 'string' ? cfg.slack.token : '';
   $('slackToken').placeholder = saved ? '••••••••' : 'xoxp-…';
   $('slackTokenRemove').hidden = !saved;
@@ -5533,6 +5534,9 @@ $('slackTokenRemove').onclick = () => { markRemoving(cfg.slack); cfg.slack.token
 function renderTrello() {
   for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'tokenSet', 'trelloToken']]) {
     const saved = !!cfg.trello[flag] && cfg.trello[field] !== '';
+    // an empty key or token from Apply JSON is a removal too, as its Remove makes it
+    const removing = 'removing' + field[0].toUpperCase() + field.slice(1);
+    if (cfg.trello[flag] && cfg.trello[field] === '') Object.defineProperty(cfg.trello, removing, { value: true, writable: true, configurable: true, enumerable: false });
     $(id).value = typeof cfg.trello[field] === 'string' ? cfg.trello[field] : '';
     $(id).placeholder = saved ? '••••••••' : '';
     $(id + 'Remove').hidden = !saved;
@@ -5555,6 +5559,7 @@ for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'toke
 // Gitea: the access token is write-only like the Slack token ("tokenSet" instead); "Remove" sends an empty one
 function renderGitea() {
   const saved = !!cfg.gitea.tokenSet && cfg.gitea.token !== '';
+  if (cfg.gitea.tokenSet && cfg.gitea.token === '') markRemoving(cfg.gitea);
   $('giteaHost').value = typeof cfg.gitea.host === 'string' ? cfg.gitea.host : '';
   $('giteaToken').value = typeof cfg.gitea.token === 'string' ? cfg.gitea.token : '';
   $('giteaToken').placeholder = saved ? '••••••••' : '';
