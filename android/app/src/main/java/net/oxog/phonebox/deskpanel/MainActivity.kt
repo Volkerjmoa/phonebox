@@ -2158,6 +2158,10 @@ class MainActivity : Activity(), SensorEventListener {
         @JavascriptInterface
         fun phoneApps(key: String): String = if (ok(key)) livePhoneApps()?.list() ?: "[]" else "[]"
 
+        /** Android's App info for a launcher app, by its package name only; [PhoneApps.openInfo] checks it the same way. */
+        @JavascriptInterface
+        fun appInfo(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.openInfo(pkg) == true
+
         /** Start a launcher app by its package name only; [PhoneApps.launch] checks it against a fresh launcher query. */
         @JavascriptInterface
         fun launchApp(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.launch(pkg) == true

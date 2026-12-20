@@ -42,6 +42,7 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
     localStorage.setItem('pb-demo-config', config);
     window.__phoneApps = apps;
     window.__launched = [];
+    window.__info = [];
     window.__ready = ready;
     // a browser: keep the web demo from installing its pretend bridge
     if (!app) { Object.defineProperty(window, 'Android', { get: () => undefined, set() {} }); return; }
@@ -49,6 +50,7 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
     window.Android = {
       phoneApps: () => (window.__ready ? JSON.stringify(window.__phoneApps) : 'null'),
       launchApp: (key, id) => { window.__launched.push(id); return true; },
+      appInfo: (key, id) => { window.__info.push(id); return true; },
       haptic() {},
     };
   }, { app, apps, options, display, w, h, ready });
@@ -259,6 +261,20 @@ test('a refused launch says so', async ({ page }) => {
   await page.evaluate(() => { window.Android.launchApp = () => false; });
   await widget.getByRole('button', { name: 'Firefox', exact: true }).click();
   await expect(page.locator('#toast')).toContainText('Could not open Firefox');
+});
+
+test('a long press opens the app\'s App info and does not open the app', async ({ page }) => {
+  const widget = await openWidget(page, { options: { confirm: true } });
+  const tile = widget.getByRole('button', { name: 'Firefox', exact: true });
+  await tile.dispatchEvent('contextmenu');
+  // the tap that ends a long press on a phone
+  await tile.click();
+  expect(await page.evaluate(() => window.__info)).toEqual(['org.mozilla.firefox']);
+  expect(await page.evaluate(() => window.__launched)).toEqual([]);
+  await expect(tile).not.toHaveClass(/\barmed\b/);
+  await page.evaluate(() => { window.Android.appInfo = () => false; });
+  await widget.locator('[title="Calendar"]').dispatchEvent('contextmenu');
+  await expect(page.locator('#toast')).toContainText('Could not open Calendar');
 });
 
 test('one tap launches the selected app by its exact id', async ({ page }) => {

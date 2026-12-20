@@ -94,7 +94,20 @@ W.phoneapps = {
       const entry = { id: a.id, name: a.name, version: a.iconVersion == null ? '' : String(a.iconVersion), img, el, label: name,
         fold: foldName(a.name), key: JSON.stringify([a.name, a.iconVersion ?? '']), icon: false };
       el.pbTile = entry;
+      // A long press opens Android's App info for the app instead (#2113). The WebView sends contextmenu for a long press
+      // that stayed in place, not for one that scrolled the list; a mouse's right click is the same.
+      let heldAt = 0;
+      el.addEventListener('contextmenu', (ev) => {
+        ev.preventDefault();
+        if (!bridge?.appInfo) return; // an app from before this: nothing, and a tap still opens the app
+        heldAt = Date.now();
+        haptic();
+        let ok = false;
+        try { ok = bridge.appInfo(a.id) === true; } catch (_) { ok = false; }
+        if (!ok) toast(tpv('Could not open {name}', { name: a.name }), 'err');
+      });
       el.addEventListener('click', () => {
+        if (Date.now() - heldAt < 800) return; // the end of that long press, not a tap
         if (!confirm || armed === a.id) { clearTimeout(armTimer); armed = null; open(a); return; }
         haptic();
         armed = a.id;
