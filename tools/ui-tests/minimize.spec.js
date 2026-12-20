@@ -78,6 +78,23 @@ test('the corner button moves to the top with the controls', async ({ page }) =>
   expect((await page.locator('#minBtn').boundingBox()).y).toBeGreaterThan(view.height / 2);
 });
 
+test('a cached config with the controls at the top does not stop the panel from starting', async ({ page }) => {
+  const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
+  await page.addInitScript(() => { window.Android = { minimizePanel() {}, canMinimize: () => true }; });
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    const display = { language: 'en', controlsTop: true, minimizeButton: true };
+    localStorage.setItem('cfg', JSON.stringify({ display })); // what the panel kept from its last run
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [], display,
+      pages: [{ id: 'one', title: 'One', enabled: true, widgets: [{ id: 'n1', type: 'note', x: 0, y: 0, w: 6, h: 3, options: { text: 'loaded', color: '#fbbf24' } }] }] }));
+  });
+  await page.goto('/panel/');
+  await expect(page.locator('.note-t')).toHaveText('loaded');
+  await expect(page.locator('#minBtn')).toBeVisible();
+  expect(errors).toEqual([]);
+});
+
 test('a pinned panel, or one that is the phone\'s home app, shows neither the entry nor the button', async ({ page }) => {
   // the app says no (home app, or pinned when the setting has not reached the config yet)
   await openPanel(page, { canMinimize: false, display: { minimizeButton: true } });
