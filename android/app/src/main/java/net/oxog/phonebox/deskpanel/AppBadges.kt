@@ -1,19 +1,29 @@
 package net.oxog.phonebox.deskpanel
 
 import android.app.Notification
+import android.content.Context
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.Process
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
+import java.security.MessageDigest
 
 /**
  * How many notifications each app has in the phone's shade, for the badges of the Apps (this device) widget (#1541).
  * Off until the owner turns on its switch ([BridgePrefs.badgesEnabled]); [PhoneNotificationListener] feeds it. Only an app's
  * package name and a number are kept, in memory: never a title, a text or a sender, nothing is stored, logged or sent to the
  * computer. A notification that is read or cleared leaves the shade, and its count goes with it.
+ *
+ * Every change runs on the main thread and checks the switch there, in the same order as the switch's own changes: below
+ * Android 7 the listener's callbacks may arrive on other threads, and one that started before the switch went off must not
+ * put a count back afterwards.
  */
 object AppBadges {
+    private val main = Handler(Looper.getMainLooper())
     private val counts = BadgeCounts()
+    private var recount: Runnable? = null
 
     /** Tells the panel on screen that a count changed; null while it is paused. */
     @Volatile var onChange: (() -> Unit)? = null
@@ -21,22 +31,51 @@ object AppBadges {
     fun current(): Map<String, Int> = counts.perApp()
 
     /** Counts what is in the shade now: the listener connected, or the switch was turned on while it was connected. */
-    fun seed(listener: NotificationListenerService) {
+    fun seed(listener: NotificationListenerService) = onMain(listener) {
         val ranking = try { listener.currentRanking } catch (_: Exception) { null }
         val active = try { listener.activeNotifications } catch (_: Exception) { null }
-        tell(counts.replace(active.orEmpty().map { Triple(keyOf(it), it.packageName, count(it, ranking)) }))
+        counts.replace(active.orEmpty().map { Triple(idOf(it), it.packageName, count(it, ranking)) })
     }
 
-    fun posted(sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?) =
-        tell(counts.set(keyOf(sbn), sbn.packageName, count(sbn, ranking)))
+    fun posted(context: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?) {
+        val id = idOf(sbn)
+        val n = count(sbn, ranking)
+        onMain(context) { counts.set(id, sbn.packageName, n) }
+    }
 
-    fun removed(sbn: StatusBarNotification) = tell(counts.remove(keyOf(sbn)))
+    fun removed(context: Context, sbn: StatusBarNotification) {
+        val id = idOf(sbn)
+        onMain(context) { counts.remove(id) }
+    }
 
-    fun clear() = tell(counts.replace(emptyList()))
+    /**
+     * Android's badge setting of an app or a channel changed, or anything else in the ranking: count the shade again, once a
+     * burst of updates is over (every post and removal also updates the ranking), so a badge turned off goes at once.
+     */
+    fun rankingChanged(listener: NotificationListenerService) = main.post {
+        recount?.let(main::removeCallbacks)
+        recount = Runnable { recount = null; seed(listener) }.also { main.postDelayed(it, 1_000) }
+    }
+
+    /** Forgets every count: the switch went off or the listener went away. Called on the main thread. */
+    fun clear() = main.post {
+        recount?.let(main::removeCallbacks)
+        recount = null
+        tell(counts.replace(emptyList()))
+    }
+
+    private fun onMain(context: Context, change: () -> Boolean) {
+        val app = context.applicationContext
+        main.post { if (BridgePrefs.badgesEnabled(app)) tell(change()) }
+    }
 
     private fun tell(changed: Boolean) { if (changed) onChange?.invoke() }
 
-    private fun keyOf(sbn: StatusBarNotification) = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
+    /**
+     * What matches a removal to its post. Android's key holds the tag the app chose, which can carry a conversation's name, so
+     * only a digest of it is kept.
+     */
+    private fun idOf(sbn: StatusBarNotification) = BadgeCounts.digest(sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}")
 
     private fun count(sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?): Int {
         val n = sbn.notification ?: return 0
@@ -59,17 +98,17 @@ class BadgeCounts {
 
     /** Each of these says whether an app's count changed. A [count] of 0 is a notification that gets no badge. */
     @Synchronized
-    fun set(key: String, pkg: String, count: Int): Boolean = changes {
-        if (count > 0) held[key] = Held(pkg, count) else held.remove(key)
+    fun set(id: String, pkg: String, count: Int): Boolean = changes {
+        if (count > 0) held[id] = Held(pkg, count) else held.remove(id)
     }
 
     @Synchronized
-    fun remove(key: String): Boolean = changes { held.remove(key) }
+    fun remove(id: String): Boolean = changes { held.remove(id) }
 
     @Synchronized
     fun replace(all: List<Triple<String, String, Int>>): Boolean = changes {
         held.clear()
-        for ((key, pkg, count) in all) if (count > 0) held[key] = Held(pkg, count)
+        for ((id, pkg, count) in all) if (count > 0) held[id] = Held(pkg, count)
     }
 
     @Synchronized
@@ -89,5 +128,9 @@ class BadgeCounts {
         /** What one notification adds: the number its app gives it (a chat's unread messages), else 1; 0 for one without a badge. */
         fun of(flags: Int, number: Int, ownUser: Boolean, allowed: Boolean): Int =
             if (!ownUser || !allowed || flags and (STAYS or Notification.FLAG_GROUP_SUMMARY) != 0) 0 else number.coerceIn(1, MAX)
+
+        /** A notification's key as 16 bytes of its SHA-256 in hex: the same key gives the same id, and the key can't be read back. */
+        fun digest(key: String): String =
+            MessageDigest.getInstance("SHA-256").digest(key.toByteArray()).take(16).joinToString("") { "%02x".format(it) }
     }
 }

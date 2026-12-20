@@ -27,7 +27,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Bildirim rozetleri",
-      "Off": "Kapalı",
       "Dot": "Nokta",
       "Count": "Sayı",
       "Apps (this device)": "Uygulamalar (bu cihaz)",
@@ -47,7 +46,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Benachrichtigungsabzeichen",
-      "Off": "Aus",
       "Dot": "Punkt",
       "Count": "Anzahl",
       "Apps (this device)": "Apps (dieses Gerät)",
@@ -67,7 +65,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Pastilles de notification",
-      "Off": "Désactivé",
       "Dot": "Point",
       "Count": "Nombre",
       "Apps (this device)": "Applications (cet appareil)",
@@ -87,7 +84,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Distintivos de notificación",
-      "Off": "Desactivado",
       "Dot": "Punto",
       "Count": "Número",
       "Apps (this device)": "Aplicaciones (este dispositivo)",
@@ -107,7 +103,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Badge di notifica",
-      "Off": "Disattivato",
       "Dot": "Punto",
       "Count": "Numero",
       "Apps (this device)": "App (questo dispositivo)",
@@ -127,7 +122,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Indicadores de notificação",
-      "Off": "Desligado",
       "Dot": "Ponto",
       "Count": "Número",
       "Apps (this device)": "Aplicações (este dispositivo)",
@@ -147,7 +141,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Selos de notificação",
-      "Off": "Desligado",
       "Dot": "Ponto",
       "Count": "Número",
       "Apps (this device)": "Apps (este dispositivo)",
@@ -167,7 +160,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Insigne de notificare",
-      "Off": "Oprit",
       "Dot": "Punct",
       "Count": "Număr",
       "Apps (this device)": "Aplicații (acest dispozitiv)",
@@ -187,7 +179,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Meldingsbadges",
-      "Off": "Uit",
       "Dot": "Stip",
       "Count": "Aantal",
       "Apps (this device)": "Apps (dit apparaat)",
@@ -207,7 +198,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Plakietki powiadomień",
-      "Off": "Wyłączone",
       "Dot": "Kropka",
       "Count": "Liczba",
       "Apps (this device)": "Aplikacje (to urządzenie)",
@@ -227,7 +217,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Значки уведомлений",
-      "Off": "Выкл.",
       "Dot": "Точка",
       "Count": "Число",
       "Apps (this device)": "Приложения (это устройство)",
@@ -247,7 +236,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Σήματα ειδοποιήσεων",
-      "Off": "Ανενεργό",
       "Dot": "Κουκκίδα",
       "Count": "Αριθμός",
       "Apps (this device)": "Εφαρμογές (αυτή η συσκευή)",
@@ -267,7 +255,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Huy hiệu thông báo",
-      "Off": "Tắt",
       "Dot": "Chấm",
       "Count": "Số lượng",
       "Apps (this device)": "Ứng dụng (thiết bị này)",
@@ -287,7 +274,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "通知角标",
-      "Off": "关闭",
       "Dot": "圆点",
       "Count": "数量",
       "Apps (this device)": "应用（本设备）",
@@ -307,7 +293,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "通知バッジ",
-      "Off": "オフ",
       "Dot": "ドット",
       "Count": "件数",
       "Apps (this device)": "アプリ（このデバイス）",
@@ -327,7 +312,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "알림 배지",
-      "Off": "꺼짐",
       "Dot": "점",
       "Count": "개수",
       "Apps (this device)": "앱 (이 기기)",
@@ -347,7 +331,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Lencana notifikasi",
-      "Off": "Mati",
       "Dot": "Titik",
       "Count": "Jumlah",
       "Apps (this device)": "Aplikasi (perangkat ini)",
@@ -367,7 +350,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "ป้ายการแจ้งเตือน",
-      "Off": "ปิด",
       "Dot": "จุด",
       "Count": "จำนวน",
       "Apps (this device)": "แอป (อุปกรณ์นี้)",
@@ -387,7 +369,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Значки сповіщень",
-      "Off": "Вимкнено",
       "Dot": "Крапка",
       "Count": "Кількість",
       "Apps (this device)": "Застосунки (цей пристрій)",
@@ -407,7 +388,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "सूचना बैज",
-      "Off": "बंद",
       "Dot": "बिंदु",
       "Count": "संख्या",
       "Apps (this device)": "ऐप (यह डिवाइस)",
@@ -427,7 +407,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "Odznaky oznámení",
-      "Off": "Vypnuto",
       "Dot": "Tečka",
       "Count": "Počet",
       "Apps (this device)": "Aplikace (toto zařízení)",
@@ -447,7 +426,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "شارات الإشعارات",
-      "Off": "إيقاف",
       "Dot": "نقطة",
       "Count": "العدد",
       "Apps (this device)": "التطبيقات (هذا الجهاز)",
@@ -467,7 +445,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "通知標記",
-      "Off": "關閉",
       "Dot": "圓點",
       "Count": "數量",
       "Apps (this device)": "應用程式（本裝置）",
@@ -487,7 +464,6 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
     },
     "catalog": {
       "Notification badges": "نشان‌های اعلان",
-      "Off": "خاموش",
       "Dot": "نقطه",
       "Count": "تعداد",
       "Apps (this device)": "برنامه‌ها (این دستگاه)",

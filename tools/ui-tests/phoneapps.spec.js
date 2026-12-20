@@ -213,6 +213,15 @@ test('with the phone\'s switch off the widget says so and opens its screen', asy
   await expect(hint).toBeVisible();
 });
 
+test('with the switch on but no notification access yet (the phone answers null) the hint stays', async ({ page }) => {
+  // MainActivity.appBadges answers "null" until the listener is connected, as with the switch off
+  const widget = await openWidget(page, { options: { badges: 'dot' }, badges: null });
+  await expect(widget.getByRole('button', { name: 'Turn on badges on this phone' })).toBeVisible();
+  await expect(widget.locator('.ap-badge')).toHaveCount(0);
+  await setBadges(page, {});
+  await expect(widget.locator('.ap-hint')).toBeHidden();
+});
+
 test('an app from before the badges shows the apps without them', async ({ page }) => {
   const widget = await openWidget(page, { options: { badges: 'count' } });
   await expect(widget.locator('.ap-tile')).toHaveCount(2);

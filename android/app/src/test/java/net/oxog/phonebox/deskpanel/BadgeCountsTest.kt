@@ -63,6 +63,16 @@ class BadgeCountsTest {
     }
 
     @Test
+    fun aKeyIsKeptOnlyAsADigest() {
+        val key = "0|org.telegram.messenger|1|Alice and Bob|10123"
+        val id = BadgeCounts.digest(key)
+        assertEquals(id, BadgeCounts.digest(key))
+        assertEquals(32, id.length)
+        assertFalse(id.contains("Alice"))
+        assertTrue(id != BadgeCounts.digest(key.replace("Bob", "Carol")))
+    }
+
+    @Test
     fun anAppsTotalIsCapped() {
         val counts = BadgeCounts()
         counts.replace(listOf(Triple("a", "chat", 999), Triple("b", "chat", 999)))

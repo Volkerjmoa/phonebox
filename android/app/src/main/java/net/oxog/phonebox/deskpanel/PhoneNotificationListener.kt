@@ -49,8 +49,12 @@ class PhoneNotificationListener : NotificationListenerService() {
         n != null && pkg in NotificationFilter.IN_CALL_UIS && n.category == "call" &&
             n.extras?.getString(Notification.EXTRA_TEMPLATE) == "android.app.Notification\$CallStyle"
 
+    override fun onNotificationRankingUpdate(rankingMap: RankingMap?) {
+        if (BridgePrefs.badgesEnabled(this)) AppBadges.rankingChanged(this) // a badge setting may have changed in Android
+    }
+
     override fun onNotificationRemoved(sbn: StatusBarNotification) {
-        if (BridgePrefs.badgesEnabled(this)) AppBadges.removed(sbn) // read or cleared: its badge goes too
+        AppBadges.removed(this, sbn) // read or cleared: its badge goes too (only while its switch is on)
         if (!BridgePrefs.notificationsEnabled(this)) return // nothing is read of a notification for the phone's music alone
         if (sbn.packageName !in NotificationFilter.IN_CALL_UIS) return
         val key = sbn.key ?: "${sbn.packageName}|${sbn.id}|${sbn.tag}"
@@ -93,7 +97,7 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = applicationContext
-        if (BridgePrefs.badgesEnabled(app)) AppBadges.posted(sbn, try { currentRanking } catch (_: Exception) { null })
+        if (BridgePrefs.badgesEnabled(app)) AppBadges.posted(app, sbn, try { currentRanking } catch (_: Exception) { null })
         val mark = queue.mark()
         val queuedAt = SystemClock.elapsedRealtime()
         if (!BridgePrefs.notificationsEnabled(app)) return

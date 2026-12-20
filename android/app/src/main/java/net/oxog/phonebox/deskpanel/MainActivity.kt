@@ -2143,12 +2143,13 @@ class MainActivity : Activity(), SensorEventListener {
         fun phoneApps(key: String): String = if (ok(key)) livePhoneApps()?.list() ?: "[]" else "[]"
 
         /**
-         * The notification count of each app as {package: count}, or "null" while the badge switch is off (see [AppBadges]); a
+         * The notification count of each app as {package: count}, or "null" while the badge switch is off or the listener is not
+         * connected (no notification access yet), so the widget can say what is missing (see [AppBadges]); a
          * "phonebadges" event tells the page to ask again. The counts never leave the phone.
          */
         @JavascriptInterface
         fun appBadges(key: String): String =
-            if (ok(key) && BridgePrefs.badgesEnabled(applicationContext)) JSONObject(AppBadges.current()).toString() else "null"
+            if (ok(key) && BridgePrefs.badgesEnabled(applicationContext) && PhoneNotificationListener.connected) JSONObject(AppBadges.current()).toString() else "null"
 
         /** Start a launcher app by its package name only; [PhoneApps.launch] checks it against a fresh launcher query. */
         @JavascriptInterface
