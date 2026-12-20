@@ -67,12 +67,14 @@ test('the switch must be a real true', async ({ page }) => {
 
 test('the corner button moves to the top with the controls', async ({ page }) => {
   await openPanel(page, { canMinimize: true, display: { minimizeButton: true, controlsTop: true } });
-  await expect(page.locator('#minBtn')).toBeVisible(); // the pill and body.controls-top are set in the same tick
+  await expect(page.locator('#minBtn')).toBeVisible();
+  await expect(page.locator('body')).toHaveClass(/controls-top/); // measured only once the class is there
   const box = await page.locator('#minBtn').boundingBox();
   const view = page.viewportSize();
   expect(box.y).toBeLessThan(view.height / 2);
   await openPanel(page, { canMinimize: true, display: { minimizeButton: true } });
   await expect(page.locator('#minBtn')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveClass(/controls-top/);
   expect((await page.locator('#minBtn').boundingBox()).y).toBeGreaterThan(view.height / 2);
 });
 

@@ -4195,6 +4195,8 @@ pager.addEventListener('scroll', onScroll, { passive: true });
  * canMinimize and neither is shown. The corner button also needs the Display switch; the entry does not.
  */
 function renderMinimizeEntries() {
+  // the corner button sits at the top with the controls: the class must be there when the button first shows, not a tick later
+  document.body.classList.toggle('controls-top', cfg.display?.controlsTop === true && !controlsSide());
   let can = false;
   try { can = !PREVIEW && typeof bridge?.minimizePanel === 'function' && cfg.display?.pin !== true && bridge.canMinimize?.() !== false; } catch (_) {}
   const om = $('ovMin');
@@ -5625,6 +5627,7 @@ export async function loadConfig() {
         buildLayout();
         applyDisplay();
         renderMinimizeEntries();
+        setTimeout(renderMinimizeEntries, 600); // unpinning stops the lock task on the UI thread, a moment after setPinned returns
         // the night screen follows the new settings now, not at the next tick: a schedule turned off (or the
         // default one, shown before the first config arrives) must not take the next touch
         reconcileUnreachableNight();
