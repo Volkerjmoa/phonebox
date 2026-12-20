@@ -189,9 +189,14 @@ public sealed class UnraidTests : IDisposable
         var partial = UnraidReport.Answer(Json("""{"errors":[{"message":"x","path":["notifications","warningsAndAlerts"],"extensions":{"code":"INTERNAL_SERVER_ERROR"}}],"data":null}"""));
         Assert.Equal("partial", partial.Kind);
         Assert.Equal(["notifications"], partial.Failed);
+        Assert.Equal("other", partial.Why!["notifications"]);
+        // a role that may not read the notifications: still asked again without them, and the reason is kept
+        var forbidden = UnraidReport.Answer(Json("""{"errors":[{"message":"no","path":["notifications","overview"],"extensions":{"code":"FORBIDDEN"}}],"data":null}"""));
+        Assert.Equal(("partial", "role"), (forbidden.Kind, forbidden.Why!["notifications"]));
         // Docker can be null: its failure leaves the rest
         var docker = UnraidReport.Answer(Json("""{"errors":[{"message":"x","path":["docker","containers"],"extensions":{"code":"INTERNAL_SERVER_ERROR"}}],"data":{"array":{"state":"STARTED"},"docker":null}}"""));
         Assert.True(docker.Data.HasValue);
+        Assert.Equal("other", docker.Why!["docker"]);
         Assert.Null(UnraidReport.Containers(UnraidReport.Obj(docker.Data!.Value, "docker")));
         Assert.Equal("notUnraid", UnraidReport.Answer(Json("""{"errors":[{"message":"Cannot query field","extensions":{"code":"GRAPHQL_VALIDATION_FAILED"}}]}""")).Kind);
         Assert.Equal("notUnraid", UnraidReport.Answer(Json("[1]")).Kind);
@@ -341,21 +346,30 @@ public sealed class UnraidTests : IDisposable
         Assert.All(nas.Requests, r => Assert.Equal("POST /graphql", r));
     }
 
-    [Fact(DisplayName = "A server that stops in the middle of an answer is a timeout: the deadline covers the body, not only the headers; the caller's cancel stays a cancel")]
+    [Fact(DisplayName = "A server that stops in the middle of an answer is a timeout: the deadline covers the body, not only the headers; a cancel during the body stays a cancel")]
     public async Task StalledAnswer()
     {
         await using var nas = await FakeUnraid.StartAsync();
         nas.Stall = true;
         var server = new TrueNasServer { Type = "unraid", Host = "127.0.0.1", Port = nas.Port, ApiKey = FakeUnraid.Key, Fingerprint = nas.Fingerprint };
-        using var api = new UnraidApi(server, Dns.GetHostAddressesAsync, new TrueNasRpc.Trust(), TimeSpan.FromSeconds(1));
-        var watch = Stopwatch.StartNew();
-        var failure = await Assert.ThrowsAsync<TrueNasFailure>(() => api.QueryAsync("{ array { state } }", CancellationToken.None));
-        Assert.Equal("timeout", failure.Kind);
-        Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(10));
-        Assert.Single(nas.Requests); // the answer had begun: the headers came, then nothing
+        using (var api = new UnraidApi(server, Dns.GetHostAddressesAsync, new TrueNasRpc.Trust(), TimeSpan.FromSeconds(1)))
+        {
+            var watch = Stopwatch.StartNew();
+            var failure = await Assert.ThrowsAsync<TrueNasFailure>(() => api.QueryAsync("{ array { state } }", CancellationToken.None));
+            Assert.Equal("timeout", failure.Kind);
+            Assert.InRange(watch.Elapsed, TimeSpan.FromSeconds(0.9), TimeSpan.FromSeconds(10));
+            Assert.True(nas.HeadersSent.IsCompleted); // the answer had begun: the headers were out, then nothing
+        }
 
-        using var cancel = new CancellationTokenSource(TimeSpan.FromMilliseconds(300));
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => api.QueryAsync("{ array { state } }", cancel.Token));
+        // the caller cancels once the headers are out, with the deadline minutes away: the body's read ends as a cancel
+        nas.ResetHeadersSent();
+        using var slow = new UnraidApi(server, Dns.GetHostAddressesAsync, new TrueNasRpc.Trust(), TimeSpan.FromMinutes(5));
+        using var cancel = new CancellationTokenSource();
+        var query = slow.QueryAsync("{ array { state } }", cancel.Token);
+        await nas.HeadersSent.WaitAsync(TimeSpan.FromSeconds(10));
+        await Task.Delay(500); // time for the headers to reach the client, which then waits on the body
+        cancel.Cancel();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => query);
     }
 
     [Fact(DisplayName = "A server is read only while a widget shows it, only for its views' parts; the phone gets no address, key or pin")]
@@ -414,7 +428,14 @@ public sealed class UnraidTests : IDisposable
             var before = nas.Queries.Count;
             await Until(() => Tower() is { State: "connected", Docker: null, Notices: null, Pools.Count: 2 } && nas.Queries.Count > before + 1);
             Assert.Contains(nas.Queries.Skip(before), q => !q.Contains("notifications"));
-            nas.FailDocker = nas.FailNotifications = false;
+            // the phone is told which parts did not answer and why, so it names the role only when it is the cause
+            static string Why(UnraidServerStatus s) => string.Join(" ", (s.Unanswered ?? new Dictionary<string, string>()).OrderBy(k => k.Key).Select(k => $"{k.Key}={k.Value}"));
+            Assert.Equal("docker=other notifications=other", Why(Tower()));
+            nas.FailDocker = false;
+            nas.NotificationsCode = "FORBIDDEN";
+            await Until(() => Why(Tower()) == "notifications=role", () => Why(Tower()));
+            nas.FailNotifications = false;
+            await Until(() => Tower() is { Unanswered: null, Notices: not null, Docker.Count: 21 });
 
             // the widgets go away: nothing more is asked
             Assert.Null(store.Save(Config("clock")));
@@ -495,6 +516,11 @@ public sealed class UnraidTests : IDisposable
         public List<string> Queries => [.. _queries];
         public List<string> Keys => [.. _keys];
         public volatile bool Forbidden, FailDocker, FailNotifications, Stall;
+        public volatile string NotificationsCode = "INTERNAL_SERVER_ERROR";
+        private volatile TaskCompletionSource _headersSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        /// <summary>Done once a stalled answer's headers and first bytes are out.</summary>
+        public Task HeadersSent => _headersSent.Task;
+        public void ResetHeadersSent() => _headersSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public volatile string? RedirectTo;
 
         public static async Task<FakeUnraid> StartAsync()
@@ -523,6 +549,7 @@ public sealed class UnraidTests : IDisposable
                 ctx.Response.ContentType = "application/json";
                 await ctx.Response.WriteAsync("{\"data\":{");
                 await ctx.Response.Body.FlushAsync();
+                _headersSent.TrySetResult();
                 try { await Task.Delay(Timeout.Infinite, ctx.RequestAborted); } catch (OperationCanceledException) { }
                 return;
             }
@@ -535,7 +562,7 @@ public sealed class UnraidTests : IDisposable
             else if (Forbidden)
                 answer = Error("Forbidden resource", "FORBIDDEN", "array", data: false);
             else if (FailNotifications && query.Contains("notifications {"))
-                answer = Error("Notifications failed", "INTERNAL_SERVER_ERROR", "notifications", data: false);
+                answer = Error("Notifications failed", NotificationsCode, "notifications", data: false);
             else
             {
                 var data = new JsonObject();

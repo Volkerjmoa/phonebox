@@ -138,7 +138,8 @@ test('an Unraid overview shows the array and pools healthy, their space, the unr
 /**
  * Changes the demo's Unraid server before the widget gets it: the demo replaces fetch when it loads, so a setter keeps its
  * fetch and the panel gets one that edits /api/truenas. `kind` is what to change: a pool whose health is unknown, a pool
- * in trouble whose disks are not in the list (it stops at 40), or a pool in trouble through one of its disks.
+ * in trouble whose disks are not in the list (it stops at 40), a pool in trouble through one of its disks, an array disk
+ * or a pool disk whose health is unknown, or a part that did not answer, with the reason the agent gives.
  */
 async function changeUnraid(page, kind) {
   await page.addInitScript((kind) => {
@@ -152,6 +153,16 @@ async function changeUnraid(page, kind) {
         Object.assign(pool, { status: 'DISK_DSBL', healthy: false });
         Object.assign(s.disks.find((d) => d.name === 'cache2'), { status: 'DISK_DSBL', healthy: false });
       }
+      // the agent's unknown health: a disk without a status, and the pool it is in
+      if (kind === 'diskUnknown') Object.assign(s.disks.find((d) => d.name === 'disk2'), { status: null, healthy: null });
+      if (kind === 'poolDiskUnknown') {
+        Object.assign(pool, { healthy: null });
+        Object.assign(s.disks.find((d) => d.name === 'cache2'), { status: null, healthy: null });
+      }
+      if (kind === 'notificationsOther' || kind === 'notificationsRole')
+        Object.assign(s, { notices: null, alerts: null, unanswered: { notifications: kind === 'notificationsRole' ? 'role' : 'other' } });
+      if (kind === 'dockerRole') Object.assign(s, { docker: null, unanswered: { docker: 'role' } });
+      if (kind === 'dockerOff') s.docker = null;
     };
     const changed = async (input, init) => {
       const res = await demo(input, init);
@@ -168,6 +179,8 @@ for (const [kind, cls, text, why] of [
   ['unknown', 'unk', 'Health unknown: cache', 'a pool whose health Unraid did not give is not called healthy'],
   ['poolDown', 'err', 'Needs attention: cache', 'a pool in trouble is named when its disks are not in the list'],
   ['diskDown', 'err', 'Needs attention: cache2', 'a pool in trouble through one of its disks names the disk, not both'],
+  ['diskUnknown', 'unk', 'Health unknown: disk2', 'an array disk whose health Unraid did not give is not called healthy'],
+  ['poolDiskUnknown', 'unk', 'Health unknown: cache2', 'a pool unknown through one of its disks names the disk, not both'],
 ]) {
   test(`the Unraid overview: ${why}`, async ({ page }) => {
     await changeUnraid(page, kind);
@@ -175,6 +188,28 @@ for (const [kind, cls, text, why] of [
     const health = page.locator('.w-truenas .tn-card .tn-health');
     await expect(health).toHaveText(text);
     await expect(health).toHaveClass(new RegExp(`\\b${cls}\\b`));
+  });
+}
+
+test('the Unraid pools view: an array disk whose health is unknown makes the array grey, not green', async ({ page }) => {
+  await changeUnraid(page, 'diskUnknown');
+  await open(page, unraid('pools'));
+  const array = page.locator('.w-truenas .tn-card .tn-pool').first();
+  await expect(array.locator('.tn-pool-name b')).toHaveText('Array');
+  await expect(array.locator('.tn-tag')).toHaveClass(/\bunk\b/);
+  await expect(array.locator('.tn-ring')).toHaveClass(/\bunk\b/);
+});
+
+for (const [kind, show, text, why] of [
+  ['notificationsOther', 'alerts', 'The server did not answer as expected. Press Test in Settings.', 'alerts that did not answer get the general text'],
+  ['notificationsRole', 'alerts', 'The key may not read this. Give it the Viewer role (see docs/TRUENAS.md).', "alerts the key's role may not read name the role"],
+  ['dockerOff', 'docker', 'Docker did not answer. Check that Docker is enabled on the server.', 'Docker without an answer says so'],
+  ['dockerRole', 'docker', 'The key may not read this. Give it the Viewer role (see docs/TRUENAS.md).', "Docker the key's role may not read names the role"],
+]) {
+  test(`the Unraid ${show} view: ${why}`, async ({ page }) => {
+    await changeUnraid(page, kind);
+    await open(page, unraid(show));
+    await expect(page.locator('.w-truenas .tn-card .tn-note')).toHaveText(text);
   });
 }
 
