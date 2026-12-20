@@ -18,11 +18,12 @@ internal static class LocalFileArt
     internal const int MaxTagBytes = 16 * 1024 * 1024;
     private const int Candidates = 5;
 
-    /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it.</summary>
     /// <summary>A picture frame or block larger than this holds a picture over <see cref="MediaMonitor.MaxArtBytes"/>: it is not read.
-    /// The margin is for its other fields (MIME type, description, the ID3 data length and unsynchronisation).</summary>
+    /// The margin is for its other fields (MIME type, description, the ID3 data length). An ID3v2.4 frame that is
+    /// unsynchronised on its own may be up to twice this: unsynchronisation puts a zero after an FF.</summary>
     internal const int MaxPictureBlock = MediaMonitor.MaxArtBytes + MediaMonitor.MaxArtBytes / 4 + 64 * 1024;
 
+    /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it.</summary>
     internal static readonly string[] CloudFolders = ["Library/Mobile Documents", "Library/CloudStorage"];
 
     /// <summary>The cover of the first audio file in the home folder with these tags, or null; gives up when <paramref name="ct"/> ends.</summary>
@@ -144,8 +145,10 @@ internal static class LocalFileArt
                 _ => BinaryPrimitives.ReadUInt32BigEndian(tag.AsSpan(at + 4, 4)),
             };
             if (frameSize <= 0 || pos + frameHeader + frameSize > tag.Length) break; // an oversize length: the rest is not frames
-            // a picture frame too large for any picture the phone is sent is not copied at all
-            if (id is "APIC" or "PIC" && frameSize <= MaxPictureBlock && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
+            // a picture frame too large for any picture the phone is sent is not copied at all; a v2.4 frame that says it is
+            // unsynchronised is measured after it is undone (ApicPicture), so it may be up to twice as long here
+            var limit = version == 4 && (tag[at + 9] & 0x02) != 0 ? 2L * MaxPictureBlock : MaxPictureBlock;
+            if (id is "APIC" or "PIC" && frameSize <= limit && FrameBody(tag.AsSpan(at + frameHeader, (int)frameSize), version, version == 2 ? (byte)0 : tag[at + 9]) is { } body
                 && ApicPicture(body, version == 2) is var (type, data) && MediaMonitor.SniffImageMime(data) is not null)
             {
                 if (type == 3) return data; // the front cover
@@ -260,7 +263,7 @@ internal static class LocalFileArt
         foreach (var name in new[] { "moov", "udta", "meta", "ilst", "covr", "data" })
         {
             ct.ThrowIfCancellationRequested();
-            if (Atom(file, span.Start, span.End, name) is not { } found) return null;
+            if (Atom(file, span.Start, span.End, name, ct) is not { } found) return null;
             span = found;
             if (name == "meta") span.Start += 4; // version and flags before its children
         }
@@ -270,13 +273,17 @@ internal static class LocalFileArt
         return ReadBlock(file, span.End - span.Start - 8, MediaMonitor.MaxArtBytes);
     }
 
-    private static (long Start, long End)? Atom(Stream file, long start, long end, string name)
+    /// <summary>The atom with this name among the siblings from <paramref name="start"/> to <paramref name="end"/>, or null.
+    /// A file may hold many small atoms before it, so the scan stops between two of them once <paramref name="ct"/> ends
+    /// (a read already under way is not interrupted).</summary>
+    private static (long Start, long End)? Atom(Stream file, long start, long end, string name, CancellationToken ct)
     {
         Span<byte> header = stackalloc byte[16];
         var wanted = Encoding.ASCII.GetBytes(name);
         var pos = start;
         while (pos + 8 <= end)
         {
+            ct.ThrowIfCancellationRequested();
             file.Position = pos;
             if (!Read(file, header[..8])) return null;
             long size = BinaryPrimitives.ReadUInt32BigEndian(header);

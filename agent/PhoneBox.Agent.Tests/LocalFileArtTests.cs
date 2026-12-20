@@ -157,6 +157,40 @@ public sealed class LocalFileArtTests
         Assert.Null(LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 3, big)))));
     }
 
+    // #1756 follow-up: unsynchronisation puts a zero after every FF, so a v2.4 frame can be twice its picture; one under
+    // the artwork limit is still read
+    [Fact]
+    public void AnUnsynchronisedVersion24PictureUnderTheLimitIsRead()
+    {
+        byte[] picture = [.. Jpeg, .. Enumerable.Repeat((byte)0xff, MediaMonitor.MaxArtBytes - 1024)];
+        var body = Unsync(Apic(0, 3, picture));
+        Assert.True(body.Length > LocalFileArt.MaxPictureBlock); // the frame as stored is over the block limit
+        Assert.Equal(picture, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", body, format: 0x02)))!.Bytes);
+    }
+
+    // #1756 follow-up: an M4A may hold many small atoms; the scan stops between two of them once the lookup's deadline ends
+    [Fact]
+    public void TheAtomScanStopsWhenTheLookupIsCancelled()
+    {
+        byte[] file = [.. Atom("ftyp", "M4A "u8.ToArray()), .. Enumerable.Range(0, 1000).SelectMany(_ => Atom("free"))];
+        using var cts = new CancellationTokenSource();
+        using var stream = new CountingStream(file, 5, cts.Cancel);
+        Assert.Throws<OperationCanceledException>(() => LocalFileArt.Embedded(stream, cts.Token));
+        Assert.True(stream.Reads < 10, $"{stream.Reads} reads after the deadline ended at the 5th");
+    }
+
+    /// <summary>A file in memory that runs <paramref name="at"/> on its given read, as a deadline that ends mid-scan.</summary>
+    private sealed class CountingStream(byte[] data, int after, Action at) : MemoryStream(data, false)
+    {
+        public int Reads { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (++Reads == after) at();
+            return base.Read(buffer);
+        }
+    }
+
     [Fact]
     public void TruncatedFlacAndMp4FilesHaveNone()
     {
