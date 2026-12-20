@@ -343,6 +343,59 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     internal static int SustainSec(RuleConfig rule) =>
         rule.ForSec > 0 ? rule.ForSec : rule.Uses("cpu-above") || rule.Uses("cpu-temp-above") ? CpuSustainSec : 0;
 
+    // "a session's turn ended" holds on the turn's edge, not while a row stands in the state:
+    // per session id, the state seen on the last pass — so only a session that *was* busy and then
+    // reached a terminal state is an end, and once per state, so a flicker (a missed read answered by
+    // the next pass, the same failed row again) does not fire the rule twice for one turn.
+    private sealed record TurnSeen(string Status);
+    private readonly Dictionary<string, TurnSeen> _turns = new(StringComparer.Ordinal);
+
+    /// <summary>For tests: forget every session, as a fresh start does.</summary>
+    internal void ForgetSessionTurns() => _turns.Clear();
+
+    private (bool Holds, string Detail) SessionEnded(RuleCondition r, string[] names, out IReadOnlyList<(string Key, string Detail)>? subjects)
+    {
+        subjects = null;
+        // The Match lists the states to react to ("completed|failed|stopped"), any of them holds the
+        // rule; an empty Match means failed — the state worth reacting to. "busy" and "unknown" are
+        // not ends: a busy row is a turn running, and an unknown one says nothing, so neither is
+        // ever authorized by this condition (a Match naming them simply never holds).
+        var wanted = names.Length == 0 ? ["failed"]
+            : names.Select(n => n.ToLowerInvariant()).Where(n => n is "completed" or "stopped" or "failed").ToArray();
+        if (wanted.Length == 0) return (false, "");
+        var rows = sessions.Snapshot();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var fired = new List<AgentSession>();
+        foreach (var s in rows)
+        {
+            seen.Add(s.Id);
+            var status = s.Status?.Trim().ToLowerInvariant();
+            _turns.TryGetValue(s.Id, out var was);
+            _turns[s.Id] = new TurnSeen(status ?? "");
+            // the edge only: a session that was busy and now reached a terminal state. A first
+            // sighting (the pass after a start or after the rule was added or edited — the state
+            // entry is new) has no watched beginning, and an already-finished chat must not run
+            // the shortcut just because the rule arrived.
+            if (was is null || was.Status != "busy" || status is not ("completed" or "stopped" or "failed")) continue;
+            if (!wanted.Contains(status)) continue;
+            fired.Add(s);
+        }
+        // a session whose row is gone has ended for good: forget it, so a later chat reusing the
+        // id tells its own first transition again
+        foreach (var gone in _turns.Keys.Where(id => !seen.Contains(id)).ToList()) _turns.Remove(gone);
+        // The detail is the session's display name only — the name the row shows with
+        // chat-title sharing off — never a chat title, whatever the title switches say.
+        // A WorkBuddy row's Name/Project can be the chat's own title (sharing on), so its
+        // display name is UntitledName alone; a blank one says nothing. Another tool's
+        // display name is the one the row itself carries.
+        fired = fired.Where(s => !string.IsNullOrWhiteSpace(DisplayName(s))).ToList();
+        subjects = fired.Select(s => (s.Id, Status(s))).ToList();
+        return fired.Count == 0 ? (false, "") : (true, string.Join(" · ", fired.Select(Status)));
+
+        static string DisplayName(AgentSession s) => s.Tool == "workbuddy" ? s.UntitledName : s.UntitledName ?? s.Name;
+        static string Status(AgentSession s) => $"{DisplayName(s)} {s.Status?.Trim().ToLowerInvariant()}";
+    }
+
     /// <summary>"A calendar event starts in N minutes": 10 by default, 1 to 120.</summary>
     internal static int CalendarSoonMinutes(double? value) => (int)Math.Clamp(Math.Round(value ?? 10), 1, 120);
 
@@ -393,6 +446,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                     || names.Any(n => s.Project.Contains(n, StringComparison.OrdinalIgnoreCase) || s.Tool.Equals(n, StringComparison.OrdinalIgnoreCase))));
                 return s is null ? (false, "") : (true, status == "waiting" ? $"{s.Project}: {s.WaitingFor ?? "needs you"}" : $"{s.Project} is working");
             }
+            case "session-ended":
+                return SessionEnded(r, names, out subjects);
             case "media-playing":
             {
                 var m = media.Snapshot();
