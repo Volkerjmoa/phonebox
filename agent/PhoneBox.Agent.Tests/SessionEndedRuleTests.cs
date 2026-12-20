@@ -248,11 +248,12 @@ public sealed class SessionEndedRuleTests : IDisposable
     [Fact]
     public void ATurnsEndWaitsForNoSustain()
     {
-        // the condition holds on the pass of the end only, so a "for" wait can never be
-        // satisfied: session-ended ignores forSec, and the CPU's inherited 15 s does not
-        // reach a group either. The settings refuse the combination like the Discord one.
-        Assert.Equal(0, RuleEngine.SustainSec(new RuleConfig { When = "session-ended", ForSec = 30 }));
-        Assert.Equal(0, RuleEngine.SustainSec(new RuleConfig
+        // the edge holds on the pass of the end only, so a "for" wait could never be
+        // satisfied — the edge bypasses the wait the way a Discord event does, while
+        // the conditions beside it keep theirs (a cpu-above in the group waits 15 s
+        // for a spike that never ended a turn). The settings still refuse forSec and
+        // night on such a rule: the edge alone carries the action.
+        Assert.Equal(15, RuleEngine.SustainSec(new RuleConfig
         {
             When = "all",
             Conditions = [new() { When = "session-ended" }, new() { When = "cpu-above" }],
@@ -260,6 +261,8 @@ public sealed class SessionEndedRuleTests : IDisposable
         var forSec = new RuleConfig { Id = "r", Name = "ended", When = "session-ended", ForSec = 30, Then = "notify" };
         Assert.Contains("forSec", ConfigStore.RuleProblem(forSec));
         Assert.Contains("night", ConfigStore.RuleProblem(new RuleConfig { Id = "r", Name = "ended", When = "session-ended", Then = "night" }));
+        // a negated turn-end would act without any end: refused too
+        Assert.Contains("negated", ConfigStore.RuleProblem(new RuleConfig { Id = "r", Name = "ended", When = "session-ended", Not = true, Then = "notify" }));
         // and a hand-edited file loads the rule turned off, with the problem named
         var path = Path.Combine(_dir, "forsec.json");
         File.WriteAllText(path, """{ "rules": [ { "when": "session-ended", "forSec": 30, "then": "notify" } ] }""");
@@ -308,6 +311,33 @@ public sealed class SessionEndedRuleTests : IDisposable
         Assert.Equal(["Quarterly report failed"], Pass(Row("s:t", "failed")));
         Assert.Equal([], Pass(Row("s:t", "busy")));
         Assert.Equal(["Quarterly report failed"], Pass(Row("s:t", "failed")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AHeldTurnEndValueNeverOutlivesAWriteItDoesNotOwn(bool restart)
+    {
+        // the held "while active" write of a turn-end rule lives in memory
+        // only: it does not survive a restart, and releasing removes the write
+        // the rule made, never a newer value another producer left on the key
+        Assert.Null(_cfg.Save("""{"workBuddy":{"sessions":true},"rules":[{"id":"r1","name":"ended","when":"session-ended","then":"push","key":"wbhit","pushValue":"{detail}","cooldownMin":0}]}"""));
+        _push.Set("wbhit", JsonSerializer.SerializeToElement("persistent"), null);
+        Assert.Equal([], Pass(Row("s:h", "busy")));
+        var seq = _push.Seq;
+        Assert.Equal(["Quarterly report failed"], Pass(Row("s:h", "failed")));
+        Assert.Equal("Quarterly report failed", _push.Get("wbhit")!.Data.GetString());
+        // another producer replaces the value before the release
+        _push.Set("wbhit", JsonSerializer.SerializeToElement("replacement"), null);
+        Assert.Equal([], Pass());                      // the rule ends: release
+        Assert.Equal("replacement", _push.Get("wbhit")!.Data.GetString());
+        var file = Path.Combine(_dir, "push.json");
+        _push.Dispose();
+        Assert.DoesNotContain("Quarterly report failed", File.ReadAllText(file));
+        // the producer's durable replacement survives the restart; the held write does not
+        using var reopened = new PushStore(NullLogger<PushStore>.Instance, file);
+        Assert.Equal("replacement", reopened.Get("wbhit")!.Data.GetString());
+        reopened.Dispose();
     }
 
     public void Dispose()

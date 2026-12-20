@@ -6939,7 +6939,9 @@ function ruleCard(r, i) {
       h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
       h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
       live ? h('span', { class: 'live' }, '● ' + t('s.r.activeNow')) : null,
-      r.then !== 'night' && !(pulse && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
+      // a Discord push write is a preview the agent declines, not the value itself; a
+      // session-ended push write is a real value, so its rule keeps the Test button
+      r.then !== 'night' && !(hasDiscordEvent(r) && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
         const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
         toast(res.ok ? t('s.r.done') : t('s.js.couldNotRun'), !res.ok);
       } }, t('s.r.test')) : null,

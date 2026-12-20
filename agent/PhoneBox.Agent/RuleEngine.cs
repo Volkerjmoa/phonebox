@@ -132,13 +132,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             var allowed = Allowed(rule, clock);
             if (!allowed) st.Latched.Clear();
             var pulse = false;
+            var sustainSec = SustainSec(rule);
             // Track the state-only result separately so an event and a simultaneous rise fire just once.
             var (_, detail, holds) = allowed ? Eval(rule, st, "", out subjects, out pulse) : (false, "", false);
             if (holds) { st.FalseSince = 0; if (st.TrueSince == 0) st.TrueSince = now; }
             else { st.TrueSince = 0; if (st.FalseSince == 0) st.FalseSince = now; }
 
-            var sustainSec = SustainSec(rule);
-            // A discarded event must never fall through to the state path with member names in detail.
+            // An event (Discord or a turn's end) acts the pass it happens; a state waits out its
+            // sustain. A discarded event must never fall through to the state path with member names in detail.
             var sustained = !pulse && holds && now - st.TrueSince >= sustainSec * 1000L;
             var cooled = !_fired.TryGetValue(rule.Id, out var last) || now - last >= rule.CooldownMin * 60_000L;
 
@@ -152,7 +153,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             }
 
             var fromDiscord = pulse && cooled && discord?.IsCurrentRuleEvent(st.Cursor) == true;
-            if (fromDiscord || (sustained && !st.StateActive && cooled))
+            var fromEdge = pulse && !fromDiscord && cooled;  // a turn's end: its own kind of event
+            if (fromDiscord || fromEdge || (sustained && !st.StateActive && cooled))
             {
                 var refresh = fromDiscord && st.DiscordUntil != 0 && (!holds || st.StateActive)
                     && subjects?.Any(s => !st.Subjects.Contains(s.Key)) != true;
@@ -231,6 +233,15 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             detail = string.Join(", ", matches.Select(e => e.Name));
             subjects = null;
         }
+        else if (c.When == "session-ended")
+        {
+            // a turn's end is an event like a Discord one: it acts the pass it happens,
+            // waiting out no sustain (the edge holds this pass only). The pulse rides on
+            // holds, the way the group's own "pulse &= holds" gates it.
+            (holds, detail) = Check(c, false, out subjects);
+            withoutEvents = false;
+            if (holds) pulse = true;
+        }
         else
         {
             (holds, detail) = Check(c, st.Latched.Contains(path), out subjects);
@@ -238,7 +249,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             if (c.ReleaseArg is not null && holds) st.Latched.Add(path); else st.Latched.Remove(path);
         }
         // "not": there is nothing to tell about a thing that is not happening
-        if (c.Not) { withoutEvents = !withoutEvents; holds = !holds; detail = ""; subjects = null; }
+        if (c.Not) { withoutEvents = !withoutEvents; holds = !holds; detail = ""; subjects = null; pulse = false; }
         if (!holds) { detail = ""; subjects = null; }
         return (holds, detail, withoutEvents);
     }
@@ -295,6 +306,11 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var value = (r.PushValue ?? "true").Replace("{detail}", detail);
                 if (state is { TracksDiscord: true } && r.WhileActive)
                     state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value)) ?? state.HeldPush;
+                else if (r.WhileActive && state is { TracksDiscord: false })
+                    // a held turn-end write lives in memory only and is removed by its exact write:
+                    // it never outlives a restart and never deletes a newer value another producer
+                    // wrote after it — it takes the key over for its hold
+                    state.HeldPush = push.SetTransient(r.Key, PushStore.ParseValue(value), replace: true) ?? state.HeldPush;
                 else push.Set(r.Key, PushStore.ParseValue(value), null);
                 break;
             case "shortcut" when !string.IsNullOrWhiteSpace(r.Shortcut):
@@ -303,7 +319,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                     && (target.Toggle || target.Cmd == "builtin:mute"))
                 {
                     if (refreshing) break;
-                    if (state is { TracksDiscord: true }) state.HeldShortcut = target;
+                    if (state is not null) state.HeldShortcut = target;   // the hold's own target, whatever tool's event fired it
                     if (Shortcuts.State(target, push, audio) == true) break;
                 }
                 if (Shortcuts.Run(cfgNow, r.Shortcut, log, push, audio) is { } error)
@@ -325,16 +341,20 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         if (r.Then == "goto") push.Emit("back", JsonSerializer.SerializeToElement(new { rule = r.Id }));
         else if (r.Then == "push" && !string.IsNullOrWhiteSpace(r.Key))
         {
-            if (!st.TracksDiscord) push.Remove(r.Key);
-            else if (st.HeldPush is { } written) push.Remove(r.Key, written);
+            if (st.HeldPush is { } written) push.Remove(r.Key, written);   // only the write this rule made
+            else if (!st.TracksDiscord) push.Remove(r.Key);                // a durable state write: the key is the rule's
             st.HeldPush = null;
         }
         else if (r.Then == "shortcut")
         {
-            // one settings snapshot for the lookup and the run: a save in between must not run another shortcut
+            // one settings snapshot for the lookup and the run: a save in between must not run another shortcut.
+            // A held shortcut is released only into a shortcut whose switching behaviour is the one
+            // this hold saw when it fired — a toggle replaced under the same id (a different command
+            // or a different off switch) is not this hold's target any more. The identity is the
+            // behaviour, not the object: every settings save re-deserializes the shortcuts.
             var cfgNow = config.Get();
             if (cfgNow.Shortcuts.FirstOrDefault(s => s.Id == r.Shortcut) is not { } sc
-                || (st.TracksDiscord && !ReferenceEquals(st.HeldShortcut, sc))
+                || (st.HeldShortcut is { } held && HeldShortcutsDiffer(held, sc))
                 || !(sc.Toggle || sc.Cmd == "builtin:mute") || Shortcuts.State(sc, push, audio) == false) return;
             // another "while active" rule still holds the same toggle on (Do skipped it because it was on already):
             // only the last one to end switches it off
@@ -345,15 +365,23 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         }
     }
 
+    /// <summary>Whether a shortcut's switching behaviour changed from the one a hold remembered:
+    /// the command, its arguments, the macro steps, the off switch or the state source.</summary>
+    private static bool HeldShortcutsDiffer(Shortcut held, Shortcut now) =>
+        held.Cmd != now.Cmd || held.Args != now.Args || held.Cwd != now.Cwd
+        || held.Toggle != now.Toggle || held.OffCmd != now.OffCmd || held.OffArgs != now.OffArgs
+        || held.StateKey != now.StateKey
+        || !(held.Steps ?? []).SequenceEqual(now.Steps ?? []);
+
     /// <summary>
     /// How long the condition must hold before the rule acts: the rule's own seconds, or for the CPU's load and
     /// temperature 15 s, so a CPU hovering around the limit or a one-second boost spike does not fire, end and fire again.
-    /// A turn's edge waits for nothing: the condition holds on this pass only (the row stands finished
-    /// on the next one), so a wait would swallow every end for good — a session-ended rule acts now or never.
+    /// A turn's edge waits for nothing — but its own: the edge holds on this pass only (the row stands
+    /// finished on the next one), so a wait would swallow every end for good. The edge bypasses the
+    /// wait the way a Discord event does, while the conditions beside it keep theirs.
     /// </summary>
     internal static int SustainSec(RuleConfig rule) =>
-        rule.Uses("session-ended") ? 0
-        : rule.ForSec > 0 ? rule.ForSec : rule.Uses("cpu-above") || rule.Uses("cpu-temp-above") ? CpuSustainSec : 0;
+        rule.ForSec > 0 ? rule.ForSec : rule.Uses("cpu-above") || rule.Uses("cpu-temp-above") ? CpuSustainSec : 0;
 
     // "a session's turn ended" holds on the turn's edge, not while a row stands in the state:
     // per session id, the state seen on the last pass — so only a session that *was* busy and then
@@ -399,7 +427,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             // A WorkBuddy row's Name/Project can be the chat's own title (sharing on), so its
             // display name is UntitledName alone; a blank one says nothing. Another tool's
             // display name is the one the row itself carries.
-            if (DisplayName(s) is not { Length: > 0 } name) continue;
+            if (DisplayName(s) is not { Length: > 0 } name || name.All(char.IsWhiteSpace)) continue;
             ends.Add(new TurnEnd(s.Id, ++_turnSeq, status, $"{name} {status}"));
         }
         // a session whose row is gone has ended for good: forget it, so a later chat reusing the
