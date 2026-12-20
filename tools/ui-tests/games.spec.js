@@ -189,7 +189,7 @@ test('a malformed gamestats list is cleaned before drawing and does not clear th
       games: [
         null, { n: { toString: null } }, { n: 42 },
         { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '',
-          ss: [[Date.now() - 3600000, 600, 139], null, [], [null, 'bad', null], [0, 0, 0]], ssMore: 1 },
+          ss: [[Date.now() - 3600000, 600, 139], null, [], [null, 'bad', null], [null, null, 60], [0, 0, 0]], ssMore: 1 },
       ],
     },
     total: { sec: 0, since: null, games: [null], others: null },
@@ -200,9 +200,54 @@ test('a malformed gamestats list is cleaned before drawing and does not clear th
   await expect(w.locator('.gm-trow')).toHaveCount(1);
   await expect(w.locator('.gm-trow')).toContainText('1 h');
   await w.locator('.gm-trow').click();
-  await expect(w.locator('.gm-session-len')).toHaveText(['0 min', '10 min']);
-  await expect(w.locator('.gm-session-fps').first()).toHaveText('0 fps');
+  await expect(w.locator('.gm-session-len')).toHaveText(['0 min', '', '10 min']);
+  await expect(w.locator('.gm-session-fps')).toHaveText(['0 fps', '60 fps', '139 fps']);
   expect(errors).toEqual([]);
+});
+
+test('the play-time board distinguishes unknown totals from zero, including a live game', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', playing({ today: null, background: [{ g: { id: 2, n: 'Other' }, live: {} }] }));
+  await push(page, 'gamestats', {
+    week: {
+      games: [{ n: 'Counter-Strike 2' }, { n: 'Other', sec: 'bad' }, { n: 'Zero', sec: 0 }],
+      others: { count: 2 },
+    },
+    total: { games: [{ n: 'Counter-Strike 2', sec: 1200 }], others: { count: 2, sec: 0 } },
+    cur: { n: 'Counter-Strike 2', sec: 300 },
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-trow-time')).toHaveText(['—', '—', '0 min']);
+  await expect(w.locator('.gm-trow-bar i').first()).toHaveCSS('width', '0px');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('2 more games · —');
+  await expect(w.locator('.gm-id .gm-sub').first()).toContainText('—');
+  await expect(w.locator('.gm-game-chip').last()).toHaveText('Other');
+  await w.locator('.gm-chip', { hasText: 'Total' }).click();
+  await expect(w.locator('.gm-trow-time')).toHaveText('25 min');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('2 more games · 0 min');
+  await push(page, 'gamestats', {
+    total: { games: [{ n: 'Counter-Strike 2', sec: 1200 }], others: { sec: 600 } },
+    cur: { n: 'Counter-Strike 2', sec: null },
+  });
+  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('— more games · 10 min');
+});
+
+test('a missing recent duration stays unknown in the idle widget and fallback board', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', {
+    on: false, t: Date.now(), recent: [{ n: 'Other', avg: 0, low1: 0 }, { n: 'Other', sec: 120 }, { n: 'Other' }],
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  await expect(w.locator('.gm-today')).toHaveText('—');
+  await expect(w.locator('.gm-idle .gm-sub').first()).toHaveText('—');
+  await expect(w.locator('.gm-idle .gm-sub').last()).toContainText('0 fps · 1% low 0');
+  await w.locator('.gm-trow').click();
+  await expect(w.locator('.gm-session-len')).toHaveText(['2 min', '']);
+  await expect(w.locator('.gm-session-fps').last()).toHaveText('0 fps');
 });
 
 test('a non-Steam game shows the collector total and a tidy name', async ({ page }) => {
