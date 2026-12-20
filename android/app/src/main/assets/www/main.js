@@ -2675,12 +2675,12 @@ export function renderApproval() {
   $('apAllow').hidden = $('apDeny').hidden = asking;
   // "Got it" is for questions answered at the PC (Claude's, or OpenCode forms with nothing to tap); a card that
   // carries its own answers answers them right here, so the extra button would only crowd the row.
-  // A reply card (a finished Claude Code turn) keeps its text field and offers Done next to it, which ends the turn
-  // at once instead of at the end of the countdown.
+  // A reply card with choices sends the answer on tap, so dismissing it skips the question.
+  // A finished Claude Code turn has no choices and keeps Done to end the turn early.
   const reply = asking && !!a.reply;
   $('apSkip').hidden = !asking || (!reply && (options.length > 0 || !!a.custom));
   // the key too, so a language change while the card is up keeps the right label
-  $('apSkip').dataset.i18n = reply ? 'panel.done' : 'panel.gotIt';
+  $('apSkip').dataset.i18n = !reply ? 'panel.gotIt' : options.length > 0 ? 's.guide.skip' : 'panel.done';
   $('apSkip').textContent = t($('apSkip').dataset.i18n);
   // "Always allow" comes with OpenCode prompts (OpenCode saves the pattern for the project); the other agents have no
   // such answer and keep their two buttons. Three buttons are tighter: the countdown steps aside while the third shows.
