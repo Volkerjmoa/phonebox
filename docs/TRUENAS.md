@@ -234,4 +234,5 @@ itself.
 | Something answered, but not the Unraid API | The address and the port, and that the server runs Unraid 7.2 or later |
 | Unraid's Strict mode is not supported yet | Set **Use SSL/TLS** to **Yes** and enter the server's local IP address |
 | Docker did not answer | That Docker is enabled on the server (Settings › Docker) |
+| The server did not answer as expected (in the Alerts view only) | Nothing in PhoneBox: Unraid's notifications failed while the rest answered, and the widget asks for them again at its next read, a minute later |
 | The server's certificate changed | See [The certificate](#the-certificate) |

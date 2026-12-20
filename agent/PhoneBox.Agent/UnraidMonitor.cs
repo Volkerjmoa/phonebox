@@ -12,11 +12,13 @@ namespace PhoneBox.Agent;
 /// <summary>
 /// What a NAS widget gets for one Unraid server: its name and type (which picks the drawing), the connection's state (and
 /// only the kind of an error), and what the server last said. Never the address, the key, the certificate's fingerprint or
-/// a disk's serial number or device.
+/// a disk's serial number or device. <paramref name="Unanswered"/> names the optional parts the last round asked for and
+/// did not get ("notifications", "docker"), each with why: "role" when the key's role may not read it, else "other".
 /// </summary>
 public sealed record UnraidServerStatus(string Name, string Type, string State, string? ErrorKind, long? Updated,
     UnraidInfo? Info, UnraidArray? Array, IReadOnlyList<UnraidPool>? Pools, IReadOnlyList<UnraidDisk>? Disks,
-    UnraidNotices? Notices, IReadOnlyList<UnraidAlert>? Alerts, IReadOnlyList<UnraidContainer>? Docker);
+    UnraidNotices? Notices, IReadOnlyList<UnraidAlert>? Alerts, IReadOnlyList<UnraidContainer>? Docker,
+    IReadOnlyDictionary<string, string>? Unanswered = null);
 
 /// <summary>
 /// The server: its name, its Unraid version and how long it has been up, as of <paramref name="UptimeAt"/> (unix ms, the
@@ -116,23 +118,28 @@ internal static class UnraidReport
     {
         if (root.ValueKind != JsonValueKind.Object) return new(null, "notUnraid", []);
         var codes = new HashSet<string>(StringComparer.Ordinal);
-        var failed = new HashSet<string>(StringComparer.Ordinal);
+        // each top-level part that failed, and why: "role" when one of its errors is FORBIDDEN, else "other"
+        var failed = new Dictionary<string, string>(StringComparer.Ordinal);
         var unplaced = false;
         if (root.TryGetProperty("errors", out var errors) && errors.ValueKind == JsonValueKind.Array)
             foreach (var e in errors.EnumerateArray())
             {
-                codes.Add(Text(Obj(e, "extensions"), "code", 64) ?? "");
+                var code = Text(Obj(e, "extensions"), "code", 64) ?? "";
+                codes.Add(code);
                 if (e.ValueKind == JsonValueKind.Object && e.TryGetProperty("path", out var path) && path.ValueKind == JsonValueKind.Array
                     && path.GetArrayLength() > 0 && path[0].ValueKind == JsonValueKind.String)
-                    failed.Add(path[0].GetString()!);
+                {
+                    var part = path[0].GetString()!;
+                    failed[part] = code == "FORBIDDEN" || failed.GetValueOrDefault(part) == "role" ? "role" : "other";
+                }
                 else unplaced = true;
             }
         if (codes.Contains("UNAUTHENTICATED")) return new(null, "auth", []);
         var data = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : (JsonElement?)null;
-        if (data is { } ok) return new(ok, null, [.. failed]);
+        if (data is { } ok) return new(ok, null, [.. failed.Keys], failed);
         // the query itself was refused: a field this version does not have, or not GraphQL at all
         if (codes.Count == 0 || codes.Contains("GRAPHQL_VALIDATION_FAILED") || codes.Contains("GRAPHQL_PARSE_FAILED")) return new(null, "notUnraid", []);
-        if (!unplaced && failed.Count > 0 && failed.All(Optional.Contains)) return new(null, "partial", [.. failed]);
+        if (!unplaced && failed.Count > 0 && failed.Keys.All(Optional.Contains)) return new(null, "partial", [.. failed.Keys], failed);
         return new(null, codes.Contains("FORBIDDEN") ? "role" : "other", []);
     }
 
@@ -305,8 +312,11 @@ internal static class UnraidReport
     }
 }
 
-/// <summary>An answer's data, or the kind of its failure; <paramref name="Failed"/> the top-level parts that failed.</summary>
-internal sealed record UnraidAnswer(JsonElement? Data, string? Kind, string[] Failed);
+/// <summary>
+/// An answer's data, or the kind of its failure; <paramref name="Failed"/> the top-level parts that failed, and
+/// <paramref name="Why"/> for each of them "role" (the key's role may not read it) or "other".
+/// </summary>
+internal sealed record UnraidAnswer(JsonElement? Data, string? Kind, string[] Failed, IReadOnlyDictionary<string, string>? Why = null);
 
 /// <summary>
 /// The Unraid API of one server: <c>POST https://host:port/graphql</c> with the key in the <c>x-api-key</c> header. The
@@ -429,6 +439,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         public volatile UnraidNotices? Notices;
         public volatile IReadOnlyList<UnraidAlert>? Alerts;
         public volatile IReadOnlyList<UnraidContainer>? Docker;
+        public volatile IReadOnlyDictionary<string, string>? Unanswered;
     }
 
     private readonly ConcurrentDictionary<string, Link> _links = new(StringComparer.OrdinalIgnoreCase);
@@ -451,7 +462,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
             return new UnraidServerStatus(s.Name!, type, TrueNasMonitor.Connecting, null, null, null, null, null, null, null, null, null);
         var at = Interlocked.Read(ref link.Updated);
         return new UnraidServerStatus(s.Name!, type, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Array, link.Pools,
-            link.Disks, link.Notices, link.Alerts, link.Docker);
+            link.Disks, link.Notices, link.Alerts, link.Docker, link.Unanswered);
     }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
@@ -540,8 +551,15 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
     {
         var views = link.Shows;
         var answer = UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views), ct));
+        // the optional parts that did not answer, and why: those the first answer lost, then those the second one did
+        var unanswered = new Dictionary<string, string>(StringComparer.Ordinal);
+        void Note(UnraidAnswer a) { foreach (var (part, why) in a.Why ?? new Dictionary<string, string>()) if (UnraidReport.Optional.Contains(part)) unanswered[part] = why; }
+        Note(answer);
         if (answer is { Data: null, Kind: "partial" })
+        {
             answer = UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views, answer.Failed), ct));
+            Note(answer);
+        }
         if (answer.Data is not { } data) throw new TrueNasFailure(answer.Kind is null or "partial" ? "other" : answer.Kind);
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
         var (array, pools, disks) = UnraidReport.Storage(UnraidReport.Obj(data, "array"));
@@ -554,6 +572,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         link.Notices = UnraidReport.Notices(notifications);
         link.Alerts = views.HasFlag(TrueNasMonitor.Views.Alerts) ? UnraidReport.Alerts(notifications) : null;
         link.Docker = views.HasFlag(TrueNasMonitor.Views.Docker) ? UnraidReport.Containers(UnraidReport.Obj(data, "docker")) : null;
+        link.Unanswered = unanswered.Count > 0 ? unanswered : null;
         Interlocked.Exchange(ref link.Updated, now);
     }
 

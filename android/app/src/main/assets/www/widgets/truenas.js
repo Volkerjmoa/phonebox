@@ -185,16 +185,26 @@ const DISK_WORDS = { DISK_DSBL: 'disabled', DISK_NP_DSBL: 'disabled', DISK_DSBL_
 /** A disk's status in words when it needs a look; nothing for a healthy one. */
 const diskWord = (status) => (DISK_WORDS[status] ? t('w.truenas.unraid.' + DISK_WORDS[status]) : status && status !== 'DISK_OK' && status !== 'DISK_NEW' ? status.replace(/^DISK_/, '') : null);
 
+/**
+ * The array's health from its parity and data disks: false when one is in trouble, null (unknown) when Unraid gave no
+ * status for one, else true. They come first in the list, which never cuts them: an array has 30 disks at most.
+ */
+function arrayHealth(s) {
+  const own = (s.disks || []).filter((d) => d.role !== 'pool');
+  return own.some((d) => d.healthy === false) ? false : own.some((d) => d.healthy == null) ? null : true;
+}
+
 /** The array (only when it has data disks) and the pools, each with its space. */
 function stores(s) {
   const a = s.array, list = [];
-  if (a && a.disks > 0) list.push({ name: t('w.truenas.unraid.array'), used: a.used, size: a.size, healthy: !(s.disks || []).some((d) => d.role !== 'pool' && d.healthy === false) });
+  if (a && a.disks > 0) list.push({ name: t('w.truenas.unraid.array'), used: a.used, size: a.size, healthy: arrayHealth(s) });
   return [...list, ...(s.pools || [])];
 }
 
 /**
  * What needs a look: a stopped array, a disk or a pool in trouble, a failed parity check (bad); a store almost full (warn).
- * Also the pools whose health Unraid did not give (unk), which the Pools view marks "?".
+ * Also the disks and pools whose health Unraid did not give (unk), which the Pools view shows grey: only a health that is
+ * fully known reads as healthy.
  */
 function unraidTrouble(s) {
   const a = s.array, disks = s.disks || [], bad = [], warn = [];
@@ -204,7 +214,9 @@ function unraidTrouble(s) {
   for (const p of s.pools || []) if (p.healthy === false && !disks.some((d) => d.pool === p.name && d.healthy === false)) bad.push(p.name);
   if (a?.parities > 0 && a.check && (a.check.status === 'FAILED' || a.check.errors > 0)) bad.push(t('w.truenas.unraid.parity'));
   for (const x of stores(s)) if ((pct(x.used, x.size) ?? 0) >= FULL) warn.push(x.name);
-  const unk = (s.pools || []).filter((p) => p.healthy == null).map((p) => p.name);
+  // the same for an unknown health: each disk, and a pool when none of its disks is named
+  const unk = disks.filter((d) => d.healthy == null).map((d) => d.name);
+  for (const p of s.pools || []) if (p.healthy == null && !disks.some((d) => d.pool === p.name && d.healthy == null)) unk.push(p.name);
   return { bad, warn, unk };
 }
 
@@ -224,7 +236,7 @@ function uOverview(s) {
   if (s.state !== 'connected' && !s.array) return card(rows);
   if (up != null) rows.push(h('div', 'kp-info', t('w.truenas.up', { dur: fmtDur(up) })));
   if (s.array || s.pools?.length) {
-    // as for TrueNAS, the pill says healthy only when the health of every pool is known
+    // as for TrueNAS, the pill says healthy only when the health of every disk and pool is known
     const { bad, warn, unk } = unraidTrouble(s);
     const cls = bad.length ? 'err' : warn.length ? 'warn' : unk.length ? 'unk' : 'ok';
     const text = bad.length || warn.length ? t('w.truenas.attention', { names: [...bad, ...warn].join(', ') })
@@ -272,7 +284,7 @@ function uPools(s) {
   const rows = uFrame(s, uVersion(s));
   const a = s.array, list = [];
   if (a && a.disks > 0) {
-    const healthy = !(s.disks || []).some((d) => d.role !== 'pool' && d.healthy === false) && a.state === 'STARTED';
+    const healthy = a.state === 'STARTED' ? arrayHealth(s) : false;
     const tone = a.check?.status === 'FAILED' || a.check?.errors > 0 ? 'err' : fullTone(a.used, a.size, healthy);
     const info = [t('w.truenas.unraid.layout', { n: a.disks, p: a.parities }), a.parities > 0 ? checkLine(a.check) : null].filter(Boolean).join(' · ');
     list.push(store(t('w.truenas.unraid.array'), a.used, a.size, a.state || '?', tone, info, a.parities > 0 ? a.check?.errors : null));
@@ -291,8 +303,9 @@ function uAlerts(s) {
   const list = s.alerts;
   const rows = uFrame(s, list?.length ? String(list.length) : '');
   if (s.state !== 'connected') return card(rows);
-  // connected without the alerts: the notifications did not answer, or the key's role may not read them
-  if (!list) rows.push(h('div', 'tn-note', err('role', 'unraid')));
+  // connected without the alerts: the notifications did not answer. The role is named only when the agent says it was
+  // the cause; any other failure gets the general text
+  if (!list) rows.push(h('div', 'tn-note', err(s.unanswered?.notifications === 'role' ? 'role' : 'other', 'unraid')));
   else if (!list.length) rows.push(h('div', 'tn-health ok', h('span', 'mq-dot'), h('span', null, t('w.truenas.noAlerts'))));
   else rows.push(h('div', 'tn-list', ...list.map((a) => h('div', 'tn-alert ' + (a.level === 'ALERT' ? 'err' : 'warn'), h('span', 'mq-dot'),
     h('div', 'tn-alert-text', h('span', 'tn-msg', a.subject || a.text || '?'),
@@ -327,7 +340,8 @@ function uDocker(s) {
   const list = s.docker;
   const rows = uFrame(s, list ? list.filter((c) => c.state === 'RUNNING').length + '/' + list.length : '');
   if (s.state !== 'connected') return card(rows);
-  if (!list) { rows.push(h('div', 'tn-note', t('w.truenas.unraid.noDocker'))); return card(rows); }
+  // the same for Docker: the role when the agent says so, else Docker did not answer (or is off)
+  if (!list) { rows.push(h('div', 'tn-note', s.unanswered?.docker === 'role' ? err('role', 'unraid') : t('w.truenas.unraid.noDocker'))); return card(rows); }
   if (!list.length) { rows.push(h('div', 'tn-note', t('w.truenas.unraid.noContainers'))); return card(rows); }
   rows.push(h('div', 'tn-list', ...[...list].sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name)).map((c) => {
     const cls = ['err', 'warn', 'warn', 'ok', 'off'][rank(c)];
