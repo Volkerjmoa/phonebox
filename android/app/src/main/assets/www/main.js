@@ -270,7 +270,7 @@ function buzzCompletion() {
 }
 // One AudioContext for the whole panel: Chrome limits how many can be open, so a new one per chime would run out.
 // It is suspended a second after the last tone, so a panel that runs all day doesn't keep an audio output open.
-let chimeCtx = null, chimeIdle = 0;
+let chimeCtx = null, chimeIdle = 0, chimeSleepAt = 0;
 // A resumed context reports "running" before its output plays: on a slow phone the output
 // needs 0.3 to 0.4 s more, which swallowed a whole chime scheduled right away.
 const CHIME_RESUME_LEAD = 0.4;
@@ -286,11 +286,15 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
     if (!Ctx) return;
     if (!chimeCtx) chimeCtx = new Ctx();
     const ctx = chimeCtx;
+    // The output sleeps at the latest moment any sound asked for, so a chime right after a tap doesn't cut short the
+    // awake window the tap opened (TAP_AWAKE_SEC).
     const sleepAfter = (sec) => {
+      const now = performance.now();
+      chimeSleepAt = Math.max(chimeSleepAt, now + sec * 1000);
       clearTimeout(chimeIdle);
       chimeIdle = setTimeout(() => {
         try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-      }, sec * 1000);
+      }, chimeSleepAt - now);
     };
     const play = (lead) => {
       try {
@@ -316,10 +320,7 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
       // the night screen may have come on while it waited: it stays quiet then too
       if (!nightOn && performance.now() - asked < 3000) { play(CHIME_RESUME_LEAD); return; }
       // dropped: let the output sleep again, as it would have after the sound
-      clearTimeout(chimeIdle);
-      chimeIdle = setTimeout(() => {
-        try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-      }, 1000);
+      sleepAfter(1);
     };
     const r = ctx.resume();
     if (r && r.then) r.then(resumed, () => {}); else resumed();

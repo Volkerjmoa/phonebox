@@ -66,6 +66,19 @@ test('a tap on a sleeping output only wakes it, and the next tap clicks', async 
   expect(await tones(page)).toHaveLength(1);
 });
 
+test('a short sound right after a tap keeps the output awake for the tap\'s 20 s', async ({ page }) => {
+  await page.clock.install();
+  await load(page, { tapSound: true });
+  await tap(page);
+  expect(await tones(page)).toHaveLength(1);
+  // a 0.1 s sound asks for the output for about a second more, far less than the tap's window
+  await page.evaluate(async () => { (await import('/panel/main.js')).playSound(() => 0.1); });
+  await page.clock.runFor(5000);
+  expect(await page.evaluate(() => window.__audio.state), 'EXPECTED: still awake for the next tap').toBe('running');
+  await page.clock.runFor(16000);
+  expect(await page.evaluate(() => window.__audio.state), 'EXPECTED: asleep after the tap\'s window').toBe('suspended');
+});
+
 test('the night screen keeps taps silent', async ({ page }) => {
   const NOON = new Date(2026, 0, 1, 12, 0, 0).getTime();
   await page.clock.install({ time: NOON });
