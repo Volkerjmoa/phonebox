@@ -188,7 +188,8 @@ test('a malformed gamestats list is cleaned before drawing and does not clear th
       sec: 3600, since: Date.now() - 86400000, others: null,
       games: [
         null, { n: { toString: null } }, { n: 42 },
-        { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '', ss: [[Date.now() - 3600000, 600, 139], null], ssMore: 1 },
+        { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '',
+          ss: [[Date.now() - 3600000, 600, 139], null, [], [null, 'bad', null], [0, 0, 0]], ssMore: 1 },
       ],
     },
     total: { sec: 0, since: null, games: [null], others: null },
@@ -199,8 +200,8 @@ test('a malformed gamestats list is cleaned before drawing and does not clear th
   await expect(w.locator('.gm-trow')).toHaveCount(1);
   await expect(w.locator('.gm-trow')).toContainText('1 h');
   await w.locator('.gm-trow').click();
-  await expect(w.locator('.gm-session-row')).toHaveCount(1);
-  await expect(w.locator('.gm-sessions')).toContainText('10 min');
+  await expect(w.locator('.gm-session-len')).toHaveText(['0 min', '10 min']);
+  await expect(w.locator('.gm-session-fps').first()).toHaveText('0 fps');
   expect(errors).toEqual([]);
 });
 
@@ -216,7 +217,12 @@ test('a non-Steam game shows the collector total and a tidy name', async ({ page
   });
   const w = page.locator('[data-id="games-page"] .w-games');
   await expect(w.locator('.gm-name')).toHaveText('FortniteClient');
-  await expect(w.locator('.gm-id .gm-sub', { hasText: 'Total' })).toContainText('12 h');
+  const total = w.locator('.gm-id .gm-sub', { hasText: 'Total' });
+  await expect(total).toContainText('12 h');
+  await push(page, 'gamestats', { total: { games: [{ n: 'FortniteClient' }] } });
+  await expect(total).toHaveCount(0);
+  await push(page, 'gamestats', { total: { games: [{ n: 'FortniteClient', sec: 0 }] } });
+  await expect(total).toContainText('0 min');
 });
 
 test('idle shows the last session, and hardware/covers options hide their sections', async ({ page }) => {

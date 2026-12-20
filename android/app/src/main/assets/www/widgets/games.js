@@ -44,9 +44,11 @@ const cleanSession = (s) => (s && typeof s === 'object' ? {
 // A pushed gamestats object is read as defensively as a game push: a malformed row (null, a string, a session
 // that is not a tuple) is dropped instead of throwing inside paint and taking the whole widget down.
 const cleanStatGame = (g) => (typeof g?.n === 'string' && g.n ? {
-  n: g.n, sec: num(g.sec) || 0, avg: num(g.avg), last: num(g.last),
+  n: g.n, sec: num(g.sec), avg: num(g.avg), last: num(g.last),
   img: typeof g.img === 'string' ? g.img : '', icon: typeof g.icon === 'string' ? g.icon : '',
-  ss: Array.isArray(g.ss) ? g.ss.filter((s) => Array.isArray(s)).map((s) => [num(s[0]) || 0, num(s[1]) || 0, num(s[2])]) : [],
+  ss: Array.isArray(g.ss) ? g.ss.filter(Array.isArray)
+    .map((s) => [num(s[0]), num(s[1]), num(s[2])])
+    .filter((s) => s.some((v) => v != null)) : [],
   ssMore: Math.max(0, Math.floor(num(g.ssMore) || 0)),
 } : null);
 const cleanStatPeriod = (p) => (p && typeof p === 'object' ? {
