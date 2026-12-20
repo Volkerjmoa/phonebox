@@ -75,7 +75,9 @@ test('a short sound right after a tap keeps the output awake for the tap\'s 20 s
   await page.evaluate(async () => { (await import('/panel/main.js')).playSound(() => 0.1); });
   await page.clock.runFor(5000);
   expect(await page.evaluate(() => window.__audio.state), 'EXPECTED: still awake for the next tap').toBe('running');
-  await page.clock.runFor(16000);
+  await page.clock.runFor(14000);
+  expect(await page.evaluate(() => window.__audio.state), 'EXPECTED: still awake at 19 s').toBe('running');
+  await page.clock.runFor(2000);
   expect(await page.evaluate(() => window.__audio.state), 'EXPECTED: asleep after the tap\'s window').toBe('suspended');
 });
 
