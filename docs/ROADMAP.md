@@ -160,9 +160,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   [#215](https://github.com/ersinkoc/phonebox/issues/215)): [#2079](https://github.com/ersinkoc/phonebox/pull/2079) through
   Antigravity's documented `PreToolUse` hook: off by default, Install / Remove hook with a backup, failing open to
   Antigravity's own prompt, no Always allow at first. Later: show `edit_file`'s `Target` (the text replaced) on the card.
-- **Finished message as a full-screen card** ([#2076](https://github.com/ersinkoc/phonebox/issues/2076)):
-  [#2082](https://github.com/ersinkoc/phonebox/pull/2082): a Settings › Display choice *Banner / Full-screen card*, Banner by
-  default, following the message's duration, night screen and pause rules.
 - **Lyrics translation through a LibreTranslate server you configure** ([#1206](https://github.com/ersinkoc/phonebox/issues/1206)):
   the Synced lyrics widget translates the current song on a tap, through a LibreTranslate URL (and optional key) set
   in the agent's settings. Off while no URL is set; only the lyric lines and the target language are sent, https or
@@ -350,6 +347,14 @@ people who proposed or prototyped something are credited in the [changelog](../C
   and the rest of the macOS idle CPU series ([#1428](https://github.com/ersinkoc/phonebox/issues/1428)): [#1437](https://github.com/ersinkoc/phonebox/pull/1437), [#1440](https://github.com/ersinkoc/phonebox/pull/1440), [#1441](https://github.com/ersinkoc/phonebox/pull/1441).
 - **NOX9GO panels in Community add-ons** ([#1460](https://github.com/ersinkoc/phonebox/issues/1460)): a pull request
   with its row in [COMMUNITY-ADDONS.md](COMMUNITY-ADDONS.md), checked against the add-on's repository when it arrives.
+- **Unraid in the NAS widget** ([#2089](https://github.com/ersinkoc/phonebox/issues/2089)): Unraid becomes a second server
+  type of the TrueNAS widget, read-only through Unraid's GraphQL API with a Viewer key and the TrueNAS certificate pinning.
+  The stored type stays `truenas`; the visible names become *NAS*. Two pull requests: the server *Type* field and the
+  renames with no behaviour change, then the Unraid reader and its views (Docker only for Unraid). The *Yes* TLS mode
+  only at first; *Strict* (myunraid.net) later.
+- **Minimize the panel** ([#2094](https://github.com/ersinkoc/phonebox/issues/2094)): a *Minimize* entry in the All pages
+  overview that sends the app to the background, and an optional small button on the panel behind a Settings › Display
+  switch, off by default. Hidden when PhoneBox is the home app or pinned, and in a browser.
 
 ## Open for a contributor
 
@@ -367,14 +372,10 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Plex queue: player buttons** ([#1840](https://github.com/ersinkoc/phonebox/issues/1840)): previous, play/pause and next in the Now playing card of the existing Plex queue widget, the way the Spotify queue widget has them (an *Player buttons* option, on by default), sent to the Companion player the widget already uses; the state comes from the timeline the widget already polls. The phone sends only an action id; the Plex token is still not sent to the player.
 - **More follow-ups of merged pull requests** (small; each can be a pull request on its own):
   - *Settings save keeps edits made during the save* ([#1646](https://github.com/ersinkoc/phonebox/pull/1646)): pages without ids are matched by position, so reordering two new pages during the request can swap their server ids (track row identity instead); arrays without ids, such as mail accounts, fall back to the whole draft and can lose the server's `passwordSet`; if the save succeeds but the reload fails, the toast still says it could not save.
-  - *Lyrics* ([#1797](https://github.com/ersinkoc/phonebox/pull/1797)): the widened 20 s fallback window can end the lookup on a 6 to 20 s match before a later query returns a 5 s one; try every query with the tight window first.
   - *WorkBuddy history* ([#1692](https://github.com/ersinkoc/phonebox/pull/1692)): an external edit of `config.json` that turns sessions off does not drop the cached history until its next request or the TTL; a locked database probe should not read as a missing title column.
   - *Synced lyrics and the sung line* ([#1741](https://github.com/ersinkoc/phonebox/pull/1741), taken over as #1850): clear the previous song's lines before awaiting the next song's lookup (a delayed lookup repaints A's lines with B's position); reset the fetcher when the Synced lyrics widget goes idle, so the same track coming back after the miss window is looked up again.
   - *WorkBuddy task usage* ([#1696](https://github.com/ersinkoc/phonebox/pull/1696)): enforce the 256 MB limit during the transcript read, not only before it; clear the open usage card when *Show usage* is switched off; PRIVACY.md should say that a model name with a single slash (`vendor/model`) is sent unchanged.
   - *WorkBuddy history* ([#1693](https://github.com/ersinkoc/phonebox/pull/1693)): keep a read that came back `available:false` retryable (the panel keeps `histLoaded` and never asks again); `docs/WORKBUDDY.md` should describe the status from the database (`sessions.status`, mapped to *unfinished*), not the transcript's last turn.
-  - *Shared quota reader, refusals*: keep one refusal record per key fingerprint and address (pruned when it expires), so a key refused earlier is not sent again within its 30 minutes after another key was refused in between.
-  - *Write-only quota keys in Apply JSON*: an empty key pasted through Apply JSON should count as a removal (`markRemoving`), as the Remove button and the Klipper and OctoPrint keys already do, for Kimi, OpenCode Go, Z.ai, Ollama and MiniMax.
-  - *Write-only keys* (PRIVACY and GUIDE): say that after a key is removed, `config.json.bak` still holds the previous settings, key included, until the next successful save.
   - *Discord voice rules* ([#1895](https://github.com/ersinkoc/phonebox/pull/1895)): match a rule's held toggle shortcut after a settings save by its id and keep the command it was turned on with (not the object reference, and not a command edited during the hold), so a save during a Discord hold cannot leave the toggle on after the rule ends; the rule editor's Test button sends a held page switch with no release (make it a plain switch, or give it the rule's hold).
   - *Disk used metric* ([#1891](https://github.com/ersinkoc/phonebox/pull/1891)): two Linux mounts with the same last path segment (`/mnt/a/data`, `/mnt/b/data`) get the same label, so the Drive option and the history cannot tell them apart (a unique id from the agent, the label kept for display); a drive that comes back after a while shows its old history as recent (drop the series of a drive that is no longer listed).
   - *Album art tint, Now playing, widgets that hide when empty, Linux notification pictures*: see the notes on their pull requests (#1834, #1829).
@@ -619,6 +620,9 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 ## Waiting on a report
 
+- **Samsung N8005 restarts while the agent runs** ([#2097](https://github.com/ersinkoc/phonebox/issues/2097)): an Android 9
+  tablet on USB keeps restarting after 0.11.8 until the agent is closed. `agent.log`, whether *Reconnect the phone when
+  the computer starts* is on, the ROM, and whether the whole tablet or only the app restarts tell where it comes from.
 - **Radio: Save stops working after adding one station** (reported privately, not a security issue): on Android 6 with
   WebView 106 over USB (agent 0.11.0 on Windows 10), after adding the station *Luxury Lounge Late Night* the radio
   settings' Save did nothing and stations failed with *The user aborted a request*. Needs a way to reproduce: the

@@ -734,4 +734,66 @@ public sealed class LyricsServiceTests : IDisposable
         await Ask(lyrics, Track("C", "Artist"));
         Assert.Equal(2, lyrics.CachedSongs);
     }
+
+    private const string WideCut = """[{"trackName":"Song (Live)","artistName":"Artist","duration":215,"syncedLyrics":"[00:01.00] wide"}]""";
+
+    [Fact]
+    public async Task ALaterSearchWithinFiveSecondsBeatsAnEarlierOneWithinTwenty()
+    {
+        // "Song (Live)" is searched as named, then without the bracketed note: the first search finds a cut 15 s longer,
+        // the second the song 2 s off. The closer one wins; before, the first search's 15 s match ended the lookup.
+        var lrclib = new Lrclib(req => Json(Uri.UnescapeDataString(req.RequestUri!.Query).Contains("track_name=Song (Live)", StringComparison.Ordinal)
+            ? WideCut
+            : """[{"trackName":"Song","artistName":"Artist","duration":202,"syncedLyrics":"[00:01.00] tight"}]"""));
+        using var lyrics = new LyricsService(Config("lyrics"), NullLogger<LyricsService>.Instance, lrclib);
+        var found = await Ask(lyrics, Track("Song (Live)", "Artist"));
+        Assert.Equal("ok", found.Status);
+        Assert.Contains("tight", found.Synced);
+        Assert.Equal(2, lrclib.Asked.Count);
+    }
+
+    [Fact]
+    public async Task TheTitleAloneDoesNotTradeTheArtistsMatchForAnotherArtistsSong()
+    {
+        // the artist's searches find only the cut 15 s longer; the title alone would find another artist's song of the
+        // same name 1 s off, so it is not asked and the artist's match stands
+        var lrclib = new Lrclib(req =>
+        {
+            var q = Uri.UnescapeDataString(req.RequestUri!.Query);
+            if (!q.Contains("artist_name=", StringComparison.Ordinal))
+                return Json("""[{"trackName":"Song","artistName":"Someone Else","duration":201,"syncedLyrics":"[00:01.00] other"}]""");
+            return Json(q.Contains("track_name=Song (Live)", StringComparison.Ordinal) ? WideCut : "[]");
+        });
+        using var lyrics = new LyricsService(Config("lyrics"), NullLogger<LyricsService>.Instance, lrclib);
+        var found = await Ask(lyrics, Track("Song (Live)", "Artist"));
+        Assert.Contains("wide", found.Synced);
+        Assert.Equal(2, lrclib.Asked.Count);
+        Assert.All(lrclib.Asked, a => Assert.Contains("artist_name=", a, StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task ALaterSearchThatFailsKeepsTheMatchFoundAndStillStartsTheBackOff()
+    {
+        long now = 0;
+        var lrclib = new Lrclib(req => Uri.UnescapeDataString(req.RequestUri!.Query).Contains("track_name=Song (Live)", StringComparison.Ordinal)
+            ? Json(WideCut)
+            : Json("""{"message":"slow down"}""", HttpStatusCode.TooManyRequests));
+        using var lyrics = new LyricsService(Config("lyrics"), NullLogger<LyricsService>.Instance, lrclib, () => now);
+        var found = await Ask(lyrics, Track("Song (Live)", "Artist"));
+        Assert.Equal("ok", found.Status);
+        Assert.Contains("wide", found.Synced);
+        Assert.Equal(2, lrclib.Asked.Count);
+        // the 429 still leaves LRCLIB alone: another song is not asked during the back-off
+        now = LyricsService.FirstBackoffMs - 1000;
+        Assert.Equal("error", (await Ask(lyrics, Track("Other", "Artist"))).Status);
+        Assert.Equal(2, lrclib.Asked.Count);
+        // and it still counts as a failure in a row: the next refusal waits twice as long, not the first step again
+        var next = LyricsService.FirstBackoffMs + 1;
+        now = next;
+        Assert.Equal("error", (await Ask(lyrics, Track("Third", "Artist"))).Status);
+        Assert.Equal(3, lrclib.Asked.Count);
+        now = next + LyricsService.FirstBackoffMs + 1000;
+        Assert.Equal("error", (await Ask(lyrics, Track("Fourth", "Artist"))).Status);
+        Assert.Equal(3, lrclib.Asked.Count);
+    }
 }

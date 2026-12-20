@@ -69,7 +69,16 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     private readonly ConcurrentDictionary<string, (DateTime LastWrite, long Length, CodexDetails Details)> _codexDetails = new();
     // the rows and the extra Claude Code folder each was read from (session id -> folder), published together so a
     // conversation is read from the folder that produced its row
-    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs);
+    private sealed record Published(IReadOnlyList<AgentSession> Sessions, IReadOnlyDictionary<string, string> ExtraDirs,
+        IReadOnlyDictionary<string, OpenCodeApprovals.ServiceInfo>? OpenCodeSources = null, bool WatchWsl = false);
+
+    // Resolve against one poll. A database-only row has no service; never try its id against other services.
+    internal OpenCodeApprovals.ServiceInfo? OpenCodeSource(string id, bool watchWsl)
+    {
+        var p = _pub;
+        return p.WatchWsl == watchWsl && p.Sessions.Any(s => s.Tool == "opencode" && s.Id == id)
+            ? p.OpenCodeSources?.GetValueOrDefault(id) : null;
+    }
     private volatile Published _pub = new([], new Dictionary<string, string>());
     // per sessions root: ~/.codex's and each extra Codex home's
     private readonly ConcurrentDictionary<string, (long Next, string[] Files)> _codexDiscovery = new();
@@ -178,11 +187,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             }
             // OpenCode sessions are off until Settings › General › "Show OpenCode sessions" is enabled; while off,
             // the service is not read at all — not even the every-2-seconds GET.
+            var sources = new Dictionary<string, OpenCodeApprovals.ServiceInfo>();
+            var watchWsl = false;
             if (config?.Get().OpenCode.Sessions == true)
             {
                 var opencode = config!.Get().OpenCode;
                 var fromService = new List<AgentSession>();
-                try { fromService = await OpenCodeSessions.ReadAsync(log, ct, wslEnabled: opencode.WatchWsl, titles: opencode.ShareSessionTitles); }
+                watchWsl = opencode.WatchWsl;
+                try { fromService = await OpenCodeSessions.ReadAsync(log, ct, wslEnabled: watchWsl, titles: opencode.ShareSessionTitles, sources: sources); }
                 catch (Exception ex) { log.LogDebug("opencode sessions: {Msg}", ex.Message); }
                 list.AddRange(fromService);
                 // OpenCode run in a terminal has no service to ask: its sessions come from its own database instead.
@@ -312,7 +324,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             catch (Exception ex) { log.LogDebug("copilot sessions: {Kind}", ex.GetType().Name); }
             list.AddRange(copilotRows);
             list.AddRange(wslRows);
-            _pub = new(list, extraDirs);
+            _pub = new(list, extraDirs, sources, watchWsl);
             ClaudeTranscript.Trim(list.Where(s => s.Tool == "claude").Select(s => s.Id["claude:".Length..]), config?.Get().Claude.ShareConversation ?? false);
             KiroTranscript.Trim(list.Where(s => s.Tool == "kiro").Select(s => s.Id["kiro:".Length..]), config?.Get().Kiro.ShareConversation ?? false);
             await Task.Delay(2000, ct);

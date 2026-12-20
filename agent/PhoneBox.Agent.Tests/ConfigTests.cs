@@ -621,6 +621,17 @@ public class ConfigTests
         Assert.Equal(expected, Load($$"""{ "display": { "finishToastSec": {{value}} } }""").Display.FinishToastSec);
     }
 
+    // #2076: the finished message as a banner (the default) or a full-screen card; anything else is the banner
+    [Theory]
+    [InlineData("{}", "banner")]
+    [InlineData("""{"display":{"finishStyle":"card"}}""", "card")]
+    [InlineData("""{"display":{"finishStyle":"banner"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":"Card"}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":7}}""", "banner")]
+    [InlineData("""{"display":{"finishStyle":null}}""", "banner")]
+    public void FinishStyleIsBannerOrCard(string json, string expected) =>
+        Assert.Equal(expected, Load(json).Display.FinishStyle);
+
     // #1379: high-risk second tap stays on by default and reaches the phone through ToPublic
     [Fact]
     public void ConfirmHighRiskSecondTapDefaultsOnAndIsPublic()

@@ -848,6 +848,9 @@ section.
 
 Settings live in `%APPDATA%\PhoneBox\config.json` (Linux: `~/.config/PhoneBox`, macOS: `~/Library/Application Support/PhoneBox`);
 the phone picks up changes within a few seconds.
+Each save keeps the previous file as `config.json.bak` next to it. A key, token or password you remove or replace
+(write-only ones too, such as the AI quota keys) stays in that copy until the next successful save, or until you delete
+`config.json.bak`.
 Use UTF-8 when editing this file externally. Saved page and shortcut icons use JSON Unicode escapes to survive
 ANSI-based editors; the settings editor displays the actual symbols. On startup, known double-encoded forms of
 the four affected default icons are repaired, with the original file kept in `config.json.bak`.
@@ -1442,7 +1445,10 @@ sessions reach the phone like the native ones, and each answer goes back to the 
 
 OpenCode sessions (opt-in: **Show OpenCode sessions**, off by default) show OpenCode's own session title with the
 project folder underneath once **Show OpenCode session titles** is also on (off by default: OpenCode draws the titles
-from the conversation, so they stay off the phone until you share them, like Claude Code's).
+from the conversation, so they stay off the phone until you share them, like Claude Code's). **Show the OpenCode
+conversation on the phone** (also off by default) lets you open one session and read its recent messages and tool steps
+from OpenCode's local background service on this computer; prompts/replies may be sensitive, so it stays off until you
+turn it on. Sessions found only in the terminal database have no conversation view available.
 
 Antigravity sessions (opt-in: **Settings › General › Antigravity sessions**, off by default) show recent local
 Antigravity IDE and CLI chats with their model, tool and token metadata (prompts, replies and tool arguments are never
@@ -1850,8 +1856,8 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   folder, status, model, reasoning effort and token counters. The chat, its title and the cost stay on this computer.
   OpenCode sessions (opt-in, off by default) come from its background service's local HTTP API —
   the native one and each running WSL distro's — with the password OpenCode wrote to `~/.local/state/opencode/service.json`;
-  only the session's folder, title, model, token counters, times and outcome are read, never prompts, replies or tool
-  arguments. Cursor sessions (opt-in in **Settings › General › Cursor sessions**) come from recent agent transcripts
+  the list reads only the session's folder, title, model, token counters, times and outcome. Sharing recent prompts,
+  replies and step names requires the separate conversation switch. Cursor sessions (opt-in in **Settings › General › Cursor sessions**) come from recent agent transcripts
   under `~/.cursor/projects/*/agent-transcripts`. Only the last message's role is kept; chat text is never shown,
   stored or sent. Project names use the folder basename from Cursor's `workspaceStorage`. Pi sessions (opt-in in
   **Settings › General › Pi sessions**) come from recent `*.jsonl` files under `~/.pi/agent/sessions` (or
