@@ -3091,7 +3091,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "an AI session is working": "une session IA travaille",
       "an AI session needs me": "une session IA a besoin de moi",
       "an app is in front": "une application est au premier plan",
-      "an app is running": "une application est ouverte",
+      "an app is running": "une application est en cours d'exécution",
       "any (or: claude|codex)": "toutes (ou : claude|codex)",
       "any app (or: Spotify|Music)": "toutes les applications (ou : Spotify|Music)",
       "any app (or: Zoom|Teams)": "toutes les applications (ou : Zoom|Teams)",
