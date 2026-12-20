@@ -1,0 +1,64 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging;
+
+namespace PhoneBox.Agent;
+
+/// <summary>
+/// The parts of the phone's state that call into Windows, a sound server or a lock another thread holds (the volume, the
+/// mixer, the shortcut keys' lit state...), read so that one that never returns cannot stop the state (#2139). A part
+/// read by a build that has been inside it for longer than <see cref="StuckMs"/> is left out of every later build (its
+/// field is null, as when it has nothing to say) until that read returns: the rest of the panel stays live, and a second
+/// thread does not queue up behind the first on the same lock. The first build that finds it stuck says so in the log,
+/// with the part's name, so the next report shows what hung; its return is logged too.
+/// </summary>
+internal static class StateParts
+{
+    /// <summary>How long a part may take before later builds leave it out. Each one normally answers in milliseconds.</summary>
+    internal const long StuckMs = 5000;
+    private static long Now() => Environment.TickCount64;
+    internal static ILogger? Log;
+
+    private sealed class OpenRead(string part, long since)
+    {
+        public readonly string Part = part;
+        public readonly long Since = since;
+        public int Reported; // 1 once a later build has logged it as stuck
+    }
+
+    private static readonly ConcurrentDictionary<OpenRead, byte> Open = new();
+
+    /// <summary>The part's value, or default when an earlier read of the same part is stuck.</summary>
+    public static T? Read<T>(string part, Func<T?> read) => Read(part, read, StuckMs);
+
+    /// <summary><see cref="Read{T}(string, Func{T})"/> with its own limit, for tests.</summary>
+    internal static T? Read<T>(string part, Func<T?> read, long stuckMs)
+    {
+        if (StuckRead(part, stuckMs) is { } stuck)
+        {
+            if (Interlocked.Exchange(ref stuck.Reported, 1) == 0)
+                Log?.LogWarning("state: the {Part} read has not returned for {Seconds} s; the phone's state goes on without it until it does",
+                    part, (Now() - stuck.Since) / 1000);
+            return default;
+        }
+        var mine = new OpenRead(part, Now());
+        Open[mine] = 0;
+        try { return read(); }
+        finally
+        {
+            Open.TryRemove(mine, out _);
+            if (Volatile.Read(ref mine.Reported) == 1)
+                Log?.LogWarning("state: the {Part} read returned after {Seconds} s", part, (Now() - mine.Since) / 1000);
+        }
+    }
+
+    private static OpenRead? StuckRead(string part, long stuckMs)
+    {
+        var now = Now();
+        foreach (var r in Open.Keys)
+            if (r.Part == part && now - r.Since >= stuckMs) return r;
+        return null;
+    }
+
+    /// <summary>For tests: the parts being read right now.</summary>
+    internal static IReadOnlyList<string> Reading() => [.. Open.Keys.Select(r => r.Part)];
+}
