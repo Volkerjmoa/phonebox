@@ -251,7 +251,7 @@ public static partial class ClaudeHook
             var notBefore = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() + Math.Clamp(live.AlwaysCountdownSec, 0, 60) * 1000L;
             if (notBefore < a.ExpiresAt) a = a with { Always = true, AlwaysNotBefore = notBefore };
         }
-        var decision = await approvals.AskAsync(a, aborted);
+        var decision = await approvals.AskAsync(a, aborted, WaitsForPhone(cfg, source));
         // ApprovalStore.Decide takes "always" only on a card that offers it and only after its countdown
         if (decision == "always" && workBuddy is not null)
         {
@@ -271,6 +271,14 @@ public static partial class ClaudeHook
         return decision is "allow" or "always" or "deny" ? decision : null;
     }
 
+    /// <summary>
+    /// Whether a card waits for a phone that is away (<see cref="ClaudeConfig.WaitForPhone"/>): only Claude Code's
+    /// permission prompts and questions, because Claude Code asks in its terminal while the hook runs, so a card that
+    /// waits holds nothing up. Codex, Cursor, WorkBuddy and Pi share this code but may wait for the hook's answer, and
+    /// a reply card holds the end of the turn, so those still go without a card when no phone is connected.
+    /// </summary>
+    internal static bool WaitsForPhone(ConfigStore cfg, string source) => source == "Claude Code" && cfg.Get().Claude.WaitForPhone;
+
     /// <summary>The workspace's folder name for a log line (never the full path, which names the user's home).</summary>
     internal static string FolderName(string cwd) => Path.GetFileName(cwd.Trim().TrimEnd('\\', '/'));
 
@@ -285,7 +293,7 @@ public static partial class ClaudeHook
         ClaudeRemoteMachine? machine = null)
     {
         if (Card(input, cfg, sessions, source, sessionPrefix, allowQuestions: true, null, choices, typed, machine: machine) is not { } a) return null;
-        var answer = await approvals.AskAsync(a, aborted);
+        var answer = await approvals.AskAsync(a, aborted, WaitsForPhone(cfg, source));
         return answer is { Length: > 0 } ? answer : null;
     }
 

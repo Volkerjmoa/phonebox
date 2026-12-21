@@ -100,14 +100,16 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
     public void RememberedAlways(string source, string tool, string folder) =>
         log.LogInformation("{Source} Allow always remembered: {Tool} in {Folder}", source, tool, folder);
 
-    public async Task<string?> AskAsync(Approval a, CancellationToken aborted)
+    /// <param name="waitForPhone">Keep the card until its expiry even when no phone is connected, so a phone that
+    /// connects later still gets it (Claude Code's "Keep prompts waiting while the phone is away"). Only for a caller
+    /// whose agent keeps asking in its own window meanwhile: one that waits for the hook would stall.</param>
+    public async Task<string?> AskAsync(Approval a, CancellationToken aborted, bool waitForPhone = false)
     {
-        if (!PhoneConnected)
+        var away = !PhoneConnected;
+        if (away && !waitForPhone)
         {
             // said in the log: a prompt that never reaches the phone is otherwise invisible (#497)
-            var seen = Interlocked.Read(ref PhoneLastSeen);
-            Skipped(a.Source, seen == 0 ? "the phone has not been seen since the agent started"
-                : $"the phone was last seen {Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - seen) / 1000} s ago");
+            Skipped(a.Source, LastSeen());
             return null;
         }
         if (a.ExpiresAt <= _clock.GetUtcNow().ToUnixTimeMilliseconds()) return null;
@@ -132,7 +134,13 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
         // instead of the chat title, so logs people attach to bug reports keep prompt-derived text out
         var loggedProject = a.Source == "WorkBuddy" && a.UntitledProject is { } plain
             && !(config?.Get().WorkBuddy.ShareSessionTitles ?? false) ? plain : a.Project;
-        if (a.Machine is null) log.LogInformation("approval {Id}: {Tool} in {Project} sent to the phone", a.Id, a.Tool, loggedProject);
+        if (away)
+        {
+            // the card is in Snapshot() from now on, so the phone shows it at its next poll if it comes back in time
+            if (a.Machine is null) log.LogInformation("approval {Id}: {Tool} in {Project} waits for the phone ({Reason})", a.Id, a.Tool, loggedProject, LastSeen());
+            else log.LogInformation("approval {Id}: {Tool} in {Project} from remote machine {Machine} waits for the phone ({Reason})", a.Id, a.Tool, loggedProject, a.Machine, LastSeen());
+        }
+        else if (a.Machine is null) log.LogInformation("approval {Id}: {Tool} in {Project} sent to the phone", a.Id, a.Tool, loggedProject);
         else log.LogInformation("approval {Id}: {Tool} in {Project} from remote machine {Machine} sent to the phone", a.Id, a.Tool, loggedProject, a.Machine);
         try
         {
@@ -154,6 +162,13 @@ public sealed class ApprovalStore(PushStore events, ILogger<ApprovalStore> log, 
                 _pending.TryRemove(new KeyValuePair<string, Pending>(a.Id, current));
             events.Emit("approval-done", JsonSerializer.SerializeToElement(new { id = a.Id }));
         }
+    }
+
+    private static string LastSeen()
+    {
+        var seen = Interlocked.Read(ref PhoneLastSeen);
+        return seen == 0 ? "the phone has not been seen since the agent started"
+            : $"the phone was last seen {Math.Max(0, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - seen) / 1000} s ago";
     }
 
     public bool Decide(string id, string decision, string? value = null)

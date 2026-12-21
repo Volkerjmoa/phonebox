@@ -1302,6 +1302,16 @@ the phone gets the state on the session's row. Each hook gives up after a few se
 same row shows whether they are installed, so a hook from an older PhoneBox is easy to spot. Codex, Antigravity and
 the other tools need no hook: the Pet reads their last tool from the sessions the agent already watches.
 
+**Keep prompts waiting while the phone is away** (Settings › General, next to the Claude Code options; off by
+default): normally a Claude Code permission prompt or question made while no phone is connected (the panel asleep,
+reconnecting, or switched to another computer) is left to the terminal at once and never reaches the phone, even when
+the phone comes back a moment later. With this on, it stays a card until its time to answer runs out, and a phone that
+connects in time shows it, with the usual sound and vibration. Claude Code asks in the terminal meanwhile, as always:
+answer there and the card leaves the phone. It covers Claude Code's permission prompts and questions, here and on
+other machines (each machine keeps its limit of 20 waiting cards), but not the reply card at the end of a turn, which
+holds the turn while it waits, nor the other agents, whose hooks may wait for the answer. With a long time to answer
+(up to 3600 seconds, set for the hook too) a phone that was away for a while still gets the prompt.
+
 **Reply from the phone when Claude Code finishes a turn** (Settings › General, next to the Claude Code options; off by
 default) turns the end of a turn into a card with a text field. What you type and send becomes Claude Code's next
 instruction: *Install hook* also adds a `Stop` hook, which answers with `{"decision":"block","reason":"<your reply>"}`,
@@ -1364,7 +1374,7 @@ certificate key pinned (`--pinnedpubkey`), so no other machine can pose as this 
 computer off or out of reach, the hook gives up and Claude Code asks on that machine as usual. The machine needs
 `curl` 7.55 or newer (for `-H @file`).
 
-**Ask on the phone** and **Only when I am away** apply to the other machines too; *Only when I am away* looks at this
+**Ask on the phone**, **Keep prompts waiting while the phone is away** and **Only when I am away** apply to the other machines too; *Only when I am away* looks at this
 computer's keyboard and mouse, not the other machine's. A machine has at most 20 cards waiting at once; past that its
 requests get no decision and Claude Code asks on that machine.
 

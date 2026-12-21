@@ -857,6 +857,12 @@ public sealed class ClaudeConfig
     public bool ShareConversation { get; set; }
     /// <summary>Only use the phone when the PC has been idle for a minute (you are away from the keyboard).</summary>
     public bool OnlyWhenAway { get; set; }
+    /// <summary>Keep a Claude Code permission prompt or question waiting until its time runs out even while no phone is
+    /// connected (asleep, reconnecting, switched to another computer), so a phone that connects in time still gets it.
+    /// Claude Code asks in the terminal meanwhile, as always. Off by default: without it, a prompt made while the phone
+    /// is away is left to the terminal at once.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool WaitForPhone { get; set; }
     /// <summary>When a Claude Code turn ends, put a card with a text field on the phone; a typed reply becomes Claude's
     /// next instruction (through the Stop hook). It lets the phone tell Claude what to do, so it stays off until you
     /// turn it on, and the session waits for the card until it is answered or its time runs out.</summary>
