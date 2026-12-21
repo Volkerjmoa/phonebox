@@ -152,6 +152,27 @@ public sealed class ControlDeckUnmuteTests : IDisposable
     }
 
     [Fact]
+    public async Task AMicrophoneMissingFromAnIncompleteListingIsKept()
+    {
+        // Core Audio could not read one device: the listing leaves it out and says it is incomplete
+        var native = new MicsNative(("desk", false));
+        using var deck = Deck(native);
+        await Act(deck, "panic");
+        native.Unplug("desk");
+        native.Complete = false;
+        Assert.Equal(0, await ToUnmute(deck));
+        Assert.Equal("none", (await Act(deck, "mics-on")).Mics);
+
+        // read again: it was there all along, and is still this button's to open
+        native.Plug("desk", muted: true);
+        native.Complete = true;
+        var result = await Act(deck, "mics-on");
+        Assert.True(result.Ok);
+        Assert.Equal("unmuted", result.Mics);
+        Assert.False(native.Muted("desk"));
+    }
+
+    [Fact]
     public async Task AHoldThatEndsJustBeforeTheMuteDoesNotCountAsOpen()
     {
         // the first reading still shows the microphone open, but by the time the mute runs a hold that just expired has
@@ -215,6 +236,7 @@ public sealed class ControlDeckUnmuteTests : IDisposable
         private bool _speakerMuted;
         public volatile bool FailMute, FailUnmute;
         public volatile bool Available = true;
+        public volatile bool Complete = true;
         public Action? OnAudio;
         public System.Collections.Concurrent.ConcurrentQueue<(string Id, bool? Muted)> Calls { get; } = new();
 
@@ -233,7 +255,8 @@ public sealed class ControlDeckUnmuteTests : IDisposable
             lock (_gate)
                 return new(Available, null,
                     [new("spk", "Speakers", "output", true, 60, _speakerMuted, 0, 2, CanControl: true),
-                     .. _mics.Select(m => new DeckDevice(m.Key, m.Key, "input", false, 80, m.Value, 0, 1, CanControl: true))], []);
+                     .. _mics.Select(m => new DeckDevice(m.Key, m.Key, "input", false, 80, m.Value, 0, 1,
+                         CanControl: true))], []) { Complete = Complete };
         }
 
         public bool Device(string id, int? volume, bool? muted, int? channel = null)

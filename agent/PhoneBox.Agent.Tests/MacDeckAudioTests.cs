@@ -89,6 +89,23 @@ public sealed class MacDeckAudioTests
     }
 
     [Fact]
+    public void A_device_that_could_not_be_read_is_left_out_and_the_listing_is_incomplete()
+    {
+        var (audio, fake, advance) = Create();
+        Assert.True(audio.Read()!.Complete);
+        fake.Devices.RemoveAt(3); // the built-in microphone's UID or streams cannot be read now
+        fake.Devices.Add(new(48, "", "", "", false, 0, null, false, Unread: true));
+        advance(MacDeckAudio.CacheMs);
+        var listed = audio.Read()!;
+        Assert.True(listed.Available);
+        Assert.False(listed.Complete);
+        Assert.Equal(4, listed.Devices.Count);
+        Assert.DoesNotContain(listed.Devices, d => d.Name == "" || d.Name == "MacBook Pro Microphone");
+        Assert.Null(audio.MicrophoneMuted("input:BuiltInMicrophoneDevice"));
+        Assert.False(audio.Device("input:BuiltInMicrophoneDevice", null, true));
+    }
+
+    [Fact]
     public void Keeps_the_listing_for_a_moment_and_reads_again_after()
     {
         var (audio, fake, advance) = Create();

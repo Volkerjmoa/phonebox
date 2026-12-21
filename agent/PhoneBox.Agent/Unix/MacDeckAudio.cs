@@ -25,9 +25,11 @@ internal sealed class MacDeckAudio
     private (long At, DeckAudio Audio)? _cache;
 
     /// <summary>One device in one direction, as Core Audio reports it. Muted is null when the device has a mute that could
-    /// not be read (false when it has none: such a device is never muted).</summary>
+    /// not be read (false when it has none: such a device is never muted). Unread marks a device Core Audio lists
+    /// whose UID or streams could not be read: it is left out of the devices, and the listing is reported incomplete
+    /// (DeckAudio.Complete), so a microphone missing from it is not taken for one that has gone.</summary>
     internal sealed record Raw(uint Object, string Uid, string Name, string Direction, bool Default, int Volume, bool? Muted,
-        bool CanControl);
+        bool CanControl, bool Unread = false);
 
     /// <summary>True once Core Audio has listed the devices: from then on a failed listing is reported as unavailable, not
     /// replaced by the system output, so panic and "Mics off" never take a list without microphones for the full one.</summary>
@@ -90,13 +92,15 @@ internal sealed class MacDeckAudio
         // one channel each: per-channel volumes are not listed (see Device), so no balance is offered for them.
         // A mute that could not be read is listed as muted: panic and "Mics off" still mute the microphone (they mute
         // every controllable one), but it is never recorded as open, so "Unmute microphones" or a profile cannot open it
+        // a device that could not be read is left out, and the listing says it is incomplete
         var devices = raw
+            .Where(r => !r.Unread)
             .Select(r => new DeckDevice(IdOf(r.Direction, r.Uid), r.Name, r.Direction, r.Default, r.Volume, r.Muted ?? true, 0, 1, r.CanControl))
             .ToList();
         var defaults = new Dictionary<string, string>();
         foreach (var d in devices.Where(d => d.Default))
             for (var role = 0; role < 3; role++) defaults[$"{d.Direction}:{role}"] = d.Id;
-        return new(true, null, devices, [], defaults);
+        return new(true, null, devices, [], defaults) { Complete = !raw.Any(r => r.Unread) };
     }
 
     /// <summary>Makes the device the default of its direction; true once Core Audio reports it as the default.</summary>
@@ -163,11 +167,14 @@ internal sealed class MacDeckAudio
         foreach (var id in ids)
         {
             if (ReadUInt(id, Hidden, Global) is 1) continue;
-            if (ReadString(id, Uid) is not { Length: > 0 } uid) continue;
+            if (ReadString(id, Uid) is not { } uid) { list.Add(Unreadable(id)); continue; }
+            if (uid.Length == 0) continue;
             var name = ReadString(id, Name) ?? uid;
             foreach (var (direction, scope, isDefault) in new[] { ("output", Output, id == defaultOutput), ("input", Input, id == defaultInput) })
             {
-                if (Count(id, Streams, scope) == 0) continue;
+                var streams = Count(id, Streams, scope);
+                if (streams is null) { list.Add(Unreadable(id)); continue; }
+                if (streams == 0) continue;
                 var (volume, canControl) = Level(id, scope);
                 // a microphone with a mute but no volume is still one panic and "Mics off" must close
                 canControl = canControl || direction == "input" && Settable(id, Mute, scope, 0);
@@ -177,6 +184,10 @@ internal sealed class MacDeckAudio
         }
         return list;
     }
+
+    /// <summary>A device whose UID or streams could not be read (it may be going away): it marks the listing
+    /// incomplete.</summary>
+    private static Raw Unreadable(uint id) => new(id, "", "", "", false, 0, null, false, Unread: true);
 
     /// <summary>The volume in percent: the virtual main volume (what System Settings shows), the main element, or the
     /// average of the first two channels; 100 and not controllable for a device without a volume (most HDMI outputs).</summary>

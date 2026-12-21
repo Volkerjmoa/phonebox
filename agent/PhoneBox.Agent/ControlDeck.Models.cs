@@ -68,7 +68,12 @@ public sealed record DeckSession(string Id, string Name, int Pid, string DeviceI
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     IReadOnlyList<string>? OutputDeviceIds = null);
 public sealed record DeckAudio(bool Available, string? Error, IReadOnlyList<DeckDevice> Devices, IReadOnlyList<DeckSession> Sessions,
-    IReadOnlyDictionary<string, string>? Defaults = null);
+    IReadOnlyDictionary<string, string>? Defaults = null)
+{
+    /// <summary>False when the backend left out a device it could not read (Core Audio on macOS): a microphone missing
+    /// from such a listing may still be there, so "Unmute microphones" keeps it. Not sent to the phone.</summary>
+    [System.Text.Json.Serialization.JsonIgnore] public bool Complete { get; init; } = true;
+}
 public sealed record DeckMedia(string Id, string Name, string Title, bool Playing, long Position, long Duration,
     bool CanSeek, bool CanShuffle, bool CanRepeat, bool Shuffle, string Repeat);
 public sealed record DeckMonitor(string Id, string Name, int? Brightness, int Width, int Height, int Hz);

@@ -579,8 +579,9 @@ public sealed partial class ControlDeck : BackgroundService
         if (!audio.Available) return 0; // nothing can be opened now, but the list is kept for when the devices are back
         var present = audio.Devices.Where(d => d.CanControl && d.Direction == "input" && ids.Contains(d.Id)).Select(d => d.Id).ToHashSet();
         // a microphone that is gone is forgotten, so it is not opened if it comes back later
-        // (only if nothing was recorded since the copy: a microphone plugged back in and closed again meanwhile is newer)
-        if (present.Count < ids.Length)
+        // (only if nothing was recorded since the copy: a microphone plugged back in and closed again meanwhile is
+        // newer; and only from a complete listing: one Core Audio could not read is not gone)
+        if (present.Count < ids.Length && audio.Complete)
             lock (_pttGate) if (recorded == _micsRecorded) _micsToReopen.RemoveWhere(id => ids.Contains(id) && !present.Contains(id));
         return present.Count;
     }
@@ -600,7 +601,8 @@ public sealed partial class ControlDeck : BackgroundService
             if (!audio.Available) return new(false, "Audio is unavailable", Mics: "failed");
             var mics = audio.Devices.Where(d => d.CanControl && d.Direction == "input" && _micsToReopen.Contains(d.Id)).ToArray();
             // microphones that are gone are forgotten, so they are not opened if they come back later
-            _micsToReopen.IntersectWith(mics.Select(m => m.Id));
+            // (a listing that left out a device it could not read forgets none)
+            if (audio.Complete) _micsToReopen.IntersectWith(mics.Select(m => m.Id));
             if (mics.Length == 0) return new(false, "No microphone muted by PhoneBox to unmute", Mics: "none");
             var all = true;
             foreach (var mic in mics)
