@@ -304,5 +304,7 @@ internal static class ApprovalApi
     /// system), or null when the card has none (Vibe, the MCP question).</summary>
     internal static string? FolderName(string cwd) =>
         cwd.TrimEnd('\\', '/') is { Length: > 0 } trimmed && trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..] is { Length: > 0 } name
+            // a Windows drive root (C:\) names no folder, as / does not
+            && !(name.Length == 2 && name[1] == ':' && char.IsAsciiLetter(name[0]))
             ? name : null;
 }

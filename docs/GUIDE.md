@@ -1318,11 +1318,11 @@ in the background), the phone asks its other paired computers, one at a time and
 prompts wait there, and shows a banner over the top edge such as "Ubuntu PC is asking: Run a command in app", with
 **Switch**. Switch is the same as picking that computer in the overview: the panel reloads from it and its card rings
 as usual. The banner has no Allow or Deny, and it never shows a prompt's text: that stays on its computer until you
-switch. The other computer needs **Keep prompts waiting while the phone is away** turned on to hold the card until you
-switch: without it, a prompt made while the phone shows another computer goes to the terminal at once, and there is
-nothing to switch to. The phone reaches the other computers at the addresses stored when it was paired with them, and a
+switch. For Claude Code, the other computer needs **Keep prompts waiting while the phone is away** turned on to hold the card
+until you switch: without it, a prompt made while the phone shows another computer goes to the terminal at once, and
+there is nothing to switch to. The other tools keep their own rules for a phone that is away. The phone reaches the other computers at the addresses stored when it was paired with them, and a
 computer that does not answer is asked less often (up to every 5 minutes). Asking never counts as the phone being
-there, so the other computer sends it nothing more because of it. The switch is read from the computer the phone shows.
+there, so the other computer sends it nothing more because of it. No banner shows while the panel is served over the USB cable: picking another computer does not move a cabled panel off its computer. The switch is read from the computer the phone shows.
 
 **Reply from the phone when Claude Code finishes a turn** (Settings › General, next to the Claude Code options; off by
 default) turns the end of a turn into a card with a text field. What you type and send becomes Claude Code's next

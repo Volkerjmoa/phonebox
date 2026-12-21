@@ -133,8 +133,12 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
      * Asked over Wi-Fi only for the count of their waiting cards (#2169).
      */
     internal fun otherPcs(): List<Pc> {
-        val shown = setOfNotNull(activePc()?.id, UsbKey.pin(context)?.takeIf { route == Route.USB })
-        val list = pcs.filter { pc -> shown.none { it.equals(pc.id, ignoreCase = true) } }
+        // while the cable serves the panel, picking another computer does not move the panel off the cable (requests try
+        // USB first), so a banner's Switch could not keep its word: none is offered then
+        val list = if (route == Route.USB) emptyList() else {
+            val shown = setOfNotNull(activePc()?.id)
+            pcs.filter { pc -> shown.none { it.equals(pc.id, ignoreCase = true) } }
+        }
         otherFactories.keys.retainAll(list.map { it.id }.toSet())
         return list
     }
