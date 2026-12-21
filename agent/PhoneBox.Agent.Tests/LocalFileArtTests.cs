@@ -457,7 +457,12 @@ public sealed class LocalFileArtTests
             var until = DateTime.UtcNow.AddSeconds(5);
             while (DateTime.UtcNow < until && monitor.Snapshot() is not { Title: "505" }) await Task.Delay(10);
             await Task.Delay(200); // several polls
-            Assert.NotNull(monitor.Art);
+            // the AppleScript reading is published (its 1 s duration, not the system reading's 200 s), with the cover
+            var shown = monitor.Snapshot();
+            Assert.NotNull(shown);
+            Assert.Equal(("505", 1000L), (shown.Title, shown.DurMs));
+            Assert.NotEqual(0, shown.ArtId);
+            Assert.Equal(Jpeg, monitor.Art!.Bytes);
             Assert.Equal(1, Volatile.Read(ref asked));
         }
         finally { await monitor.StopAsync(CancellationToken.None); }
