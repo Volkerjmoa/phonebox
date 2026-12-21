@@ -42,14 +42,15 @@ public sealed class DiskVolumeTests
         Assert.Equal(system, SystemMonitor.IsSystemVolume(root, systemRoot));
 
     [Theory]
-    [InlineData("/mnt/a/data", "/mnt/a/data")]
-    [InlineData("/mnt/b/data/", "/mnt/b/data")]       // two mounts, one short label ("data"), two ids
-    [InlineData("/Volumes/External", "/Volumes/External")]
-    [InlineData("/", "/")]
-    [InlineData(@"C:\", "C:")]
-    [InlineData(@"D:\", "D:")]
-    public void TheIdIsTheFullPathWithoutATrailingSeparator(string path, string id) =>
-        Assert.Equal(id, SystemMonitor.DiskId(path));
+    [InlineData("/mnt/a/data", false, "/mnt/a/data")]
+    [InlineData("/mnt/b/data/", false, "/mnt/b/data")] // two mounts, one short label ("data"), two ids
+    [InlineData("/Volumes/External", false, "/Volumes/External")]
+    [InlineData(@"/Volumes/data\", false, @"/Volumes/data\")] // trailing backslash is a valid character on Unix
+    [InlineData("/", false, "/")]
+    [InlineData(@"C:\", true, "C:")]
+    [InlineData(@"D:\", true, "D:")]
+    public void TheIdIsTheFullPathWithoutATrailingSeparator(string path, bool isWindows, string id) =>
+        Assert.Equal(id, SystemMonitor.DiskId(path, isWindows));
 
     [Fact]
     public void OnlyTheSystemVolumeCarriesTheMark()

@@ -1005,9 +1005,11 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
 
     /// <summary>The volume's own path, without a trailing separator: "C:\", "/mnt/b/data/" — the id the panel
     /// selects and keeps history by, when two mounts share their short label. A root keeps its separator ("/").</summary>
-    internal static string DiskId(string name)
+    internal static string DiskId(string name) => DiskId(name, OperatingSystem.IsWindows());
+
+    internal static string DiskId(string name, bool isWindows)
     {
-        var id = name.TrimEnd('\\', '/');
+        var id = isWindows ? name.TrimEnd('\\', '/') : name.TrimEnd('/');
         return id.Length > 0 ? id : name;
     }
 
