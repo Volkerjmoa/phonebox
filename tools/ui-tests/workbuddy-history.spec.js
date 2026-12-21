@@ -162,10 +162,39 @@ test('an available:false first read is retried by a later poll while the fold st
     { available: false },
     { items: [{ id: 'u2', status: 'completed', title: 'Polled', agoMin: 2 }], next: null },
   ]);
+  // Control Date.now() so we can assert both the idle guard and the 5s retry throttle deterministically.
+  await page.evaluate(() => {
+    const realNow = Date.now;
+    window.__clockShift = 0;
+    Date.now = () => realNow() + window.__clockShift;
+  });
   await page.locator('.wb-history-toggle').click();
   await expect.poll(() => page.evaluate(() => window.__histUrls.length)).toBe(1);
-  // No close/reopen and no button: the next update() poll (the 1s tick, throttled to 5s) asks again (#1693).
-  await expect(page.locator('.wb-hist-row')).toHaveCount(1, { timeout: 15000 });
+  // While paused (idle() === true), polls must not retry even past the 5s window.
+  await page.evaluate(async () => {
+    const { emit } = await import('/panel/main.js');
+    window.__clockShift = 6000;
+    emit('tick');
+  });
+  expect(await page.evaluate(() => window.__histUrls.length)).toBe(1);
+  // Once active, ticks inside the 5s throttle window still must not retry.
+  await page.evaluate(async () => {
+    const { emit } = await import('/panel/main.js');
+    window.__clockShift = 4000;
+    window.onAppPause(false);
+    emit('tick');
+    window.onAppPause(true);
+  });
+  expect(await page.evaluate(() => window.__histUrls.length)).toBe(1);
+  // Past the 5s window while active, the next tick retries automatically without close/reopen (#1693).
+  await page.evaluate(async () => {
+    const { emit } = await import('/panel/main.js');
+    window.__clockShift = 5100;
+    window.onAppPause(false);
+    emit('tick');
+    window.onAppPause(true);
+  });
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
   await expect(page.locator('.wb-hist-row .nm')).toHaveText('Polled');
   const urls = await page.evaluate(() => window.__histUrls);
   expect(urls).toHaveLength(2);
