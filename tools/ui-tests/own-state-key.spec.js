@@ -99,3 +99,11 @@ test('a command of another kind pasted over an own-state one opens that kind\'s 
   await expect(page.locator('#editor select:has(option[value="cycle"])')).toHaveValue('cycle');
   await expect(page.locator('#keyCmd')).toHaveCount(0);
 });
+
+test('a cycle command pasted over an on / off key clears the switch, as picking the kind does', async ({ page }) => {
+  await editor(page);
+  await page.locator('#keyCmd').fill('builtin:cycle');
+  await expect(page.locator('#editor select:has(option[value="cycle"])')).toHaveValue('cycle');
+  expect(await page.evaluate(() => cfg.shortcuts[0].toggle)).toBe(false);
+  await expect(page.locator('#editor input[placeholder="e.g. teams-muted"]')).toHaveCount(0);
+});

@@ -7696,7 +7696,9 @@ function renderEditor() {
     const kind = kindOf(s);
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
-    if (kindOf(s) !== kind) renderEditor();
+    if (kindOf(s) === kind) return;
+    clearForKind(s, kindOf(s));
+    changed(); renderEditor();
   };
   const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
@@ -7826,6 +7828,14 @@ function customIconField(s) {
 // What a key does: run a program, press keys, type text or run a macro; plus the on / off (toggle) options.
 const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle') });
 const kindOf = (s) => (s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
+// what a key keeps when it becomes another kind, picked in the editor or typed as its command
+function clearForKind(s, k) {
+  if (k !== 'macro') delete s.steps;
+  if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
+  if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
+  if (k === 'cycle') s.toggle = false;
+  s.args = null; s.cwd = null;
+}
 function actionFields(s, upd, text, cmdIn, preset) {
   const kind = kindOf(s);
   const area = (value, ph, rows, oninput) => h('textarea', { rows, class: kind === 'macro' ? 'technical-input' : '', placeholder: ph, spellcheck: 'false', oninput }, value);
@@ -7833,11 +7843,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     h('select', { onchange: (e) => {
       const k = e.target.value;
       s.cmd = k === 'run' ? '' : 'builtin:' + k;
-      if (k !== 'macro') delete s.steps;
-      if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
-      if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
-      if (k === 'cycle') s.toggle = false;
-      s.args = null; s.cwd = null;
+      clearForKind(s, k);
       changed(); renderEditor();
     } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))))];
   if (kind === 'run') {
