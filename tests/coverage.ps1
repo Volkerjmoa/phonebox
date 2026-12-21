@@ -117,7 +117,7 @@ if (Want 'python') {
     $scripts = 'tools/test-winget-manifests.py', 'tools/test-agent-stream.py', 'tools/test-bridge-checks.py',
                'tools/test-copilot-bridge.py', 'tools/check-release.py'
     foreach ($script in $scripts) {
-      python -m coverage run $script
+      python -m coverage run --append $script
       if ($LASTEXITCODE -ne 0) { Write-Host "FAIL python: $script exited $LASTEXITCODE"; $scriptFailed = $true }
     }
     python -m coverage json --include="tools/*" --omit="tools/ui-tests/*" -o (Join-Path $dir 'coverage.json')
