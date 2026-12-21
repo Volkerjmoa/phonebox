@@ -3148,6 +3148,11 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
 .w-pet .pet-screen { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
 .w-pet .pet-screen:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
 .w-pet .ps-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the Pet's "Fill the screen" layer (pet-full.js): over the pages (and their chrome), under the overview (15), notices,
+   the night screen (30) and approval cards (90). top/right/bottom/left, not inset: Chromium 80. */
+#petFull { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 14; display: none; background: #000; }
+#petFull.on { display: flex; }
+#petFull > * { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
 /* a character from PNG frames instead of the slime (widgets/pet-sprites.js): it fills the card, a caption on top */
 .w-pet.pet-sprite { position: relative; }
 .w-pet .pet-canvas { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer;

@@ -9,6 +9,7 @@
 import { API, I18n, PANEL_HEADERS, curPage, eInk, haptic, idle, pages, playSound } from '../main.js';
 import { babbles, petMood, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
+import { fullScreen } from './pet-full.js';
 
 // the animations to try for each activity, reason and mood, in order
 const BY_ACT = {
@@ -45,12 +46,13 @@ async function getJson(path) {
   return r.json();
 }
 
-export function spritePet(box, { o, page, opts, rawSignals }) {
+export function spritePet(box, { o, page, w, opts, rawSignals }) {
   const name = o.sprites.trim();
   const caption = o.caption !== false;
   box.classList.add('pet-sprite');
   const cv = document.createElement('canvas');
   cv.className = 'pet-canvas';
+  const full = fullScreen(box, cv, `${page?.id}:${w?.id}`);
   cv.setAttribute('role', 'button');
   cv.tabIndex = 0;
   cv.setAttribute('aria-label', I18n?.tc?.('Pet') ?? 'Pet');
@@ -156,13 +158,15 @@ export function spritePet(box, { o, page, opts, rawSignals }) {
   };
 
   // ---- drawing: only when the frame changes, only while on screen
+  // full screen, it is on screen whichever page is current (pet-full.js)
   const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
-    && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    && (full.on() || (pages[curPage] === page && !box.closest('.stack-item:not(.active)')));
   const still = () => eInk || reducedMotion.matches;   // one frame per animation, no transitions
   let timer = 0, shown = null, target = '', trans = null, pend = null, lastKey = '';
   function schedule(ms) { clearTimeout(timer); if (box.isConnected) timer = setTimeout(() => requestAnimationFrame(draw), ms); }
   function draw(now) {
-    if (!box.isConnected || !pet) return;
+    if (!box.isConnected) { full.release(); return; }
+    if (!pet) return;
     if (!shows()) { lastKey = ''; schedule(1000); return; }
     schedule(250);   // at least four times a second, to see a change of mood
     const dpr = window.devicePixelRatio || 1;
@@ -212,9 +216,12 @@ export function spritePet(box, { o, page, opts, rawSignals }) {
     haptic(); touchAt = Date.now(); decide();
     if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan('love')); }   // one sound for a quick run of taps
   };
-  cv.addEventListener('pointerdown', poke);
-  cv.addEventListener('click', (e) => { if (e.detail === 0) poke(); });
-  cv.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); poke(); } });
+  // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
+  const tap = () => { poke(); if (opts.tap === 'fullscreen') { full.toggle(); schedule(0); } };
+  cv.addEventListener('pointerdown', tap);
+  cv.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
+  cv.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); tap(); } });
+  if (opts.tap === 'fullscreen') full.restore();
 
   const load = () => getJson(`/pets/${encodeURIComponent(name)}`).then((m) => {
     if (!m?.anims || !Object.keys(m.anims).length) throw new Error('empty');

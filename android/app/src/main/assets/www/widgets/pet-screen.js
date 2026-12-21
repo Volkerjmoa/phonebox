@@ -6,6 +6,7 @@
 import { I18n, curPage, eInk, haptic, idle, pages, playSound } from '../main.js';
 import { babbles, petMood, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
+import { fullScreen } from './pet-full.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const SCREEN_COLOR = '#f3e5b1';
@@ -75,12 +76,13 @@ const HEARD_MS = 1000;   // without a spectrum frame for this long, it sings on 
  * The screen face in [box]. [opts] are petOptions(o); [rawSignals] reads what the panel knows (pet.js). Returns what the
  * panel needs from a widget: { needs, update }.
  */
-export function screenPet(box, { o, page, opts, rawSignals }) {
+export function screenPet(box, { o, page, w, opts, rawSignals }) {
   const screen = HEX.test(o.screenColor || '') ? o.screenColor : SCREEN_COLOR;
   const ink = HEX.test(o.faceColor || '') ? o.faceColor : FACE_COLOR;
   box.classList.add('pet-screen-box');
   box.insertAdjacentHTML('beforeend', TEMPLATE);
   const svg = box.querySelector('.pet-screen');
+  const full = fullScreen(box, svg, `${page?.id}:${w?.id}`);
   svg.setAttribute('aria-label', I18n?.tc?.('Pet') ?? 'Pet');
   const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
   const bg = q('.ps-bg');
@@ -113,8 +115,9 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
   let memory = null, signals = {}, mood = 'idle', reason = 'free';
   let touchAt = 0, touchMood = 'happy', activeAt = born, freeMood = 'idle', freeUntil = born + 12_000;
   let babbledAt = 0, bloopedAt = 0, heard = 'free', due = null, seenAt = 0, wasOnScreen = null;
+  // full screen, it is on screen whichever page is current (pet-full.js)
   const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
-    && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    && (full.on() || (pages[curPage] === page && !box.closest('.stack-item:not(.active)')));
   const voice = (plan) => {
     if (opts.sound && box.isConnected) playSound((ctx, lead) => (box.isConnected && shows() ? playPlan(ctx, plan, opts.soundVolume, lead) : 0));
   };
@@ -282,6 +285,7 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
   const watch = setInterval(() => {
     if (box.isConnected) { kick(); return; }
     clearInterval(watch);
+    full.release();
     if (ro) ro.disconnect();
     window.removeEventListener('resize', resized);
     window.removeEventListener('phonebox-spectrum', onSpectrum);
@@ -305,15 +309,18 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
     kick(true);
     if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
   };
-  svg.addEventListener('pointerdown', (e) => { gazeAt(e); poke(); });
+  // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
+  const tap = () => { poke(); if (opts.tap === 'fullscreen') full.toggle(); };
+  svg.addEventListener('pointerdown', (e) => { gazeAt(e); tap(); });
   // a screen reader's "activate" is a click with no pointer behind it (detail 0); a real tap was handled on pointerdown
-  svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); });
+  svg.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
   svg.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    if (!e.repeat) poke();
+    if (!e.repeat) tap();
   });
 
+  if (opts.tap === 'fullscreen') full.restore();
   measure();
   draw(0, 0);
   read();

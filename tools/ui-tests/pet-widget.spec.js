@@ -235,3 +235,68 @@ test('without the spectrum the screen face still sings while something plays', a
   const h = await mouthHeights(page, null);
   expect(Math.max(...h) - Math.min(...h)).toBeGreaterThan(1);
 });
+
+const FULL = { ...QUIET, look: 'screen', tap: 'fullscreen' };
+const small = { x: 0, y: 0, w: 3, h: 3 };
+
+test('a tap fills the screen with it, and the next one shrinks it back', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', FULL, small)] }]);
+  await page.locator('.w-pet .pet-screen').click();
+  const layer = page.locator('#petFull .pet-screen');
+  await expect(layer).toHaveCount(1);
+  const vp = page.viewportSize();
+  await expect.poll(async () => Math.round((await layer.boundingBox()).width)).toBe(vp.width);
+  expect(Math.round((await layer.boundingBox()).height)).toBe(vp.height);
+  await layer.click();
+  await expect(page.locator('.w-pet .pet-screen')).toHaveCount(1);
+  await expect(layer).toHaveCount(0);
+  await expect(page.locator('#petFull')).toBeHidden();
+});
+
+test('it is still full screen after a reload', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', FULL, small)] }]);
+  await page.locator('.w-pet .pet-screen').click();
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+});
+
+test('full screen, it keeps moving whichever page is current', async ({ page }) => {
+  await layout(page, [
+    { id: 'one', title: 'One', enabled: true, widgets: [] },
+    { id: 'two', title: 'Two', enabled: true, widgets: [pet('a', FULL, small)] },
+  ]);
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(1, true));
+  await page.locator('.w-pet .pet-screen').click();
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(0, true));
+  await page.waitForTimeout(1500);
+  await expect(page.locator('.w-pet')).toHaveAttribute('data-running', '1');
+});
+
+test('two pets take turns at the full screen', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [
+    pet('a', FULL, small), pet('b', { ...QUIET, tap: 'fullscreen' }, { x: 3, y: 0, w: 3, h: 3 }),
+  ] }]);
+  await page.locator('.w-pet .pet-screen').click();
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await page.locator('#petFull .pet-screen').click();   // a back in its box
+  await page.locator('.w-pet .pet-svg').click();         // the slime fills the screen
+  await expect(page.locator('#petFull .pet-svg')).toHaveCount(1);
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(0);
+  // a tap on the other one while b is full screen is impossible (the layer covers it), so swap through the module
+  await page.evaluate(async () => {
+    const box = document.querySelectorAll('.w-pet')[0];
+    box.querySelector('.pet-screen').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+  });
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await expect(page.locator('#petFull .pet-svg')).toHaveCount(0);
+  await expect(page.locator('.w-pet .pet-svg')).toHaveCount(1);
+});
+
+test('a tap only pulls a face without the option', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' }, small)] }]);
+  await page.locator('.w-pet .pet-screen').click();
+  await expect(page.locator('.w-pet')).toHaveAttribute('data-reason', 'touch');
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(0);
+});

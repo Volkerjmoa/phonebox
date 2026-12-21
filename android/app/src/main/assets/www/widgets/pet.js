@@ -7,6 +7,7 @@ import { babbles, petMood, petOptions, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { spritePet } from './pet-sprites.js';
 import { screenPet } from './pet-screen.js';
+import { fullScreen } from './pet-full.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -110,7 +111,7 @@ W.pet = {
   create(box, { o, page, w, at }) {
     const opts = petOptions(o);
     // a character from PNG frames instead of the slime (pet-sprites.js)
-    if (typeof o.sprites === 'string' && o.sprites.trim()) return spritePet(box, { o, page, opts, rawSignals });
+    if (typeof o.sprites === 'string' && o.sprites.trim()) return spritePet(box, { o, page, w, opts, rawSignals });
     // a small screen with a face on it, filling the box (pet-screen.js)
     if (opts.look === 'screen') return screenPet(box, { o, page, w, opts, rawSignals });
     const body = HEX.test(o.color || '') ? o.color : '#4ade80';
@@ -119,6 +120,7 @@ W.pet = {
 
     box.insertAdjacentHTML('beforeend', TEMPLATE);
     const svg = box.querySelector('.pet-svg');
+    const full = fullScreen(box, svg, `${page?.id}:${w?.id}`);
     svg.setAttribute('aria-label', I18n?.tc?.('Pet') ?? 'Pet');
     const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
     const grad = q('radialGradient'), gid = `pet-g-${++seq}`;
@@ -315,8 +317,9 @@ W.pet = {
 
     // ---- the loop: only while the widget is really visible (as Spectrum bars: not on a neighbouring page, under the
     // night screen, in a hidden Smart Stack card, or on a panel nobody can see)
+    // full screen, it is on screen whichever page is current (pet-full.js)
     const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
-      && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+      && (full.on() || (pages[curPage] === page && !box.closest('.stack-item:not(.active)')));
     let raf = 0, last = 0, lastDrawn = 0, avg = 16;
     const step = (now) => {
       raf = 0;
@@ -335,7 +338,7 @@ W.pet = {
       if (still()) { if (changed || box.dataset.running !== 'still') { draw(0, 0); box.dataset.running = 'still'; } return; }
       if (!raf && shows()) { lastDrawn = 0; raf = requestAnimationFrame(step); }
     }
-    const watch = setInterval(() => { if (!box.isConnected) clearInterval(watch); else kick(); }, 1000);
+    const watch = setInterval(() => { if (box.isConnected) kick(); else { clearInterval(watch); full.release(); } }, 1000);
 
     // ---- touch: a squish, a face, and the eyes follow the finger while it is down
     const gazeAt = (e) => {
@@ -358,20 +361,23 @@ W.pet = {
       // a quick run of taps makes one sound at a time, not a buzz
       if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
     };
-    svg.addEventListener('pointerdown', (e) => { down = true; gazeAt(e); poke(); });
+    // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
+    const tap = () => { poke(); if (opts.tap === 'fullscreen') full.toggle(); };
+    svg.addEventListener('pointerdown', (e) => { down = true; gazeAt(e); tap(); });
     // a screen reader's "activate" arrives as a click with no pointer behind it (detail 0); a real tap's click
     // (detail 1 or more) was already handled on pointerdown
-    svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); });
+    svg.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
     svg.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault(); // Space would scroll
-      if (!e.repeat) poke();
+      if (!e.repeat) tap();
     });
     svg.addEventListener('pointermove', (e) => { if (down) gazeAt(e); });
     const up = () => { down = false; };
     svg.addEventListener('pointerup', up);
     svg.addEventListener('pointercancel', up);
 
+    if (opts.tap === 'fullscreen') full.restore();
     draw(0, 0);
     read();
     kick(true);
