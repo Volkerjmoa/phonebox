@@ -234,6 +234,38 @@ public sealed class LocalFileArtTests
     }
 
     [Fact]
+    public void ALegacyDropboxAndCloudFoldersReachedThroughALinkAreSkippedToo()
+    {
+        if (OperatingSystem.IsWindows()) return; // a symbolic link needs extra rights there; the lookup is macOS only
+        var home = Directory.CreateTempSubdirectory("pb-localart-").FullName;
+        var elsewhere = Directory.CreateTempSubdirectory("pb-localart-disk-").FullName;
+        try
+        {
+            Assert.True(LocalFileArt.InCloudFolder(Path.Combine(home, "Dropbox", "x.mp3"), home));
+            // a Dropbox folder moved to another disk, with a link left in the home: Spotlight gives the real path
+            Directory.CreateSymbolicLink(Path.Combine(home, "Dropbox"), elsewhere);
+            var moved = Path.Combine(elsewhere, "song.mp3");
+            File.WriteAllBytes(moved, Id3(3, Frame(3, "APIC", Apic(0, 3, Png))));
+            Assert.True(LocalFileArt.InCloudFolder(moved, home));
+            // a file in the home that is a link to one in a cloud folder
+            var cloud = Path.Combine(home, "Library", "CloudStorage", "GoogleDrive");
+            Directory.CreateDirectory(cloud);
+            var inCloud = Path.Combine(cloud, "c.mp3");
+            File.WriteAllBytes(inCloud, Id3(3, Frame(3, "APIC", Apic(0, 3, Png))));
+            Directory.CreateDirectory(Path.Combine(home, "Music"));
+            var link = Path.Combine(home, "Music", "c.mp3");
+            File.CreateSymbolicLink(link, inCloud);
+            Assert.True(LocalFileArt.InCloudFolder(link, home));
+            var with = Path.Combine(home, "Music", "b.mp3");
+            File.WriteAllBytes(with, Id3(3, Frame(3, "APIC", Apic(0, 3, Jpeg))));
+            Assert.False(LocalFileArt.InCloudFolder(with, home));
+            Assert.Equal(Jpeg, LocalFileArt.Find("505", "", "", CancellationToken.None,
+                (_, _) => [moved, link, with], home)!.Bytes);
+        }
+        finally { Directory.Delete(home, true); Directory.Delete(elsewhere, true); }
+    }
+
+    [Fact]
     public void ALookupPastItsDeadlineGivesUp()
     {
         using var cts = new CancellationTokenSource();
@@ -396,6 +428,39 @@ public sealed class LocalFileArtTests
         byte[] bad = Picture(3, junk), good = Picture(4, Png);
         byte[] flac = [.. "fLaC"u8, 0x06, .. Len(bad.Length), .. bad, 0x86, .. Len(good.Length), .. good];
         Assert.Equal(Png, LocalFileArt.Embedded(flac)!.Bytes);
+    }
+
+    [Fact]
+    public async Task TheSystemAndAppleScriptReadersShareOneLookupForTheSameSong()
+    {
+        if (!OperatingSystem.IsMacOS()) return; // the AppleScript reader is macOS only
+        var asked = 0;
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
+        {
+            ActivePollInterval = TimeSpan.FromMilliseconds(20),
+            IdlePollInterval = TimeSpan.FromMilliseconds(20),
+            AppPosition = _ => 0,
+            LocalArtWanted = () => true,
+            ReadPlatform = () =>
+                (new MediaSnapshot("Spotify", "505", "Arctic Monkeys", "Mix", true, 0, 1000, 0, true), ""),
+            FindLocalArt = (_, _, _, _) =>
+                { Interlocked.Increment(ref asked); return new AlbumArt(Jpeg, "image/jpeg"); },
+        };
+        var now = DateTimeOffset.UtcNow;
+        monitor.ReadMacSystemMedia(Local505, now);
+        await ReadSettled(monitor, Local505, now.AddSeconds(3));
+        Assert.Equal(1, Volatile.Read(ref asked));
+        // the AppleScript reader then reads the same song: it finds the same lookup, not a second search
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < until && monitor.Snapshot() is not { Title: "505" }) await Task.Delay(10);
+            await Task.Delay(200); // several polls
+            Assert.NotNull(monitor.Art);
+            Assert.Equal(1, Volatile.Read(ref asked));
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
     }
 
     [Fact]

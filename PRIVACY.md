@@ -174,10 +174,14 @@ Last updated: 2026-11-26 (PhoneBox 0.9.30).
   you picked (title, times, location); nothing in your calendars is changed. The events go to your paired phones like an
   iCal feed's; the list of your calendars is shown only on this computer's settings page.
 - **Cover from your music files** (macOS, off by default; the Now playing widget's *Mac: cover from your music files*
-  option): for a Spotify song whose artwork is still missing a few seconds after it starts (as for a song from
-  Spotify's Local Files, but also a streamed song whose cover does not come), the agent searches your home folder with
-  Spotlight (`mdfind`) for an audio file with the title, artist and album shown, skipping iCloud Drive and other cloud
-  folders, and reads the picture embedded in its tags. Nothing is written; only the picture goes to your paired phone,
+  option): for a Spotify song without artwork, the agent searches your home folder with Spotlight (`mdfind`) for an
+  audio file with the title, artist and album shown, and reads the picture embedded in its tags. When the song is read
+  from macOS's Now playing, the search starts once the artwork is still missing a few seconds after the song starts (as
+  for a song from Spotify's Local Files, but also a streamed song whose cover does not come). When it is read through
+  Spotify's AppleScript, which gives a streamed song's artwork at once, the search starts as soon as a song has none.
+  Files in iCloud Drive, in `~/Library/CloudStorage` (where Dropbox, Google Drive, OneDrive and other cloud apps keep
+  them), in `~/Dropbox` and in a folder one of these links to are skipped: opening a file kept only in the cloud would
+  download it. Nothing is written; only the picture goes to your paired phone,
   like any other cover. Turn the option off and nothing is searched. Reading a file in `~/Music` brought up
   no macOS question in testing; a file in Documents, Downloads or Desktop may make macOS ask once whether PhoneBox may
   read that folder.

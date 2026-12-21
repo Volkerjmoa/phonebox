@@ -8,9 +8,10 @@ namespace PhoneBox.Agent;
 /// macOS: the cover embedded in a local music file, for a player that publishes no artwork for it (Spotify playing a
 /// file from "Local Files": checked, neither its "artwork url" nor Now Playing has one). Only while a Now playing widget
 /// on an enabled page has its "Cover from your music files" option on. The file is found with Spotlight by the title,
-/// artist and album the player shows, in the user's home only (not in iCloud Drive or other cloud folders, where opening
-/// an evicted file downloads it), and its picture is read from the tags: ID3v2 in MP3, the covr atom in MP4/M4A, a
-/// PICTURE block in FLAC. Only the tag is read (the headers of the others), never the audio, and nothing is written.
+/// artist and album the player shows, in the user's home only (not in iCloud Drive, Library/CloudStorage, ~/Dropbox or a
+/// folder linked to them, where opening an evicted file downloads it), and its picture is read from the tags: ID3v2 in
+/// MP3, the covr atom in MP4/M4A, a PICTURE block in FLAC. Only the tag is read (the headers of the others), never the
+/// audio, and nothing is written.
 /// </summary>
 internal static class LocalFileArt
 {
@@ -23,8 +24,9 @@ internal static class LocalFileArt
     /// unsynchronised on its own may be up to twice this: unsynchronisation puts a zero after an FF.</summary>
     internal const int MaxPictureBlock = MediaMonitor.MaxArtBytes + MediaMonitor.MaxArtBytes / 4 + 64 * 1024;
 
-    /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it.</summary>
-    internal static readonly string[] CloudFolders = ["Library/Mobile Documents", "Library/CloudStorage"];
+    /// <summary>Folders under the home whose files may be cloud placeholders: opening one downloads it. Dropbox is the
+    /// older Dropbox app's own folder (the newer one keeps its files in Library/CloudStorage).</summary>
+    internal static readonly string[] CloudFolders = ["Library/Mobile Documents", "Library/CloudStorage", "Dropbox"];
 
     /// <summary>The cover of the first audio file in the home folder with these tags, or null; gives up when <paramref name="ct"/> ends.</summary>
     internal static AlbumArt? Find(string title, string artist, string album, CancellationToken ct,
@@ -45,12 +47,25 @@ internal static class LocalFileArt
         return null;
     }
 
+    /// <summary>Whether a file is in a cloud folder (<see cref="CloudFolders"/>), by its path or by where a link leads: the
+    /// file itself may be a link into one, and a cloud folder moved to another disk may have left a link in the home
+    /// (Spotlight gives the real path). Reading a link does not open what it points to.</summary>
     internal static bool InCloudFolder(string path, string home)
     {
         // one separator on both sides: Path.GetFullPath gives backslashes on Windows
         static string Norm(string p) => Path.GetFullPath(p).Replace('\\', '/');
-        var full = Norm(path);
-        return CloudFolders.Any(f => full.StartsWith(Norm(Path.Combine(home, f)).TrimEnd('/') + "/", StringComparison.OrdinalIgnoreCase));
+        var roots = CloudFolders.Select(f => Path.Combine(home, f))
+            .SelectMany(f => new[] { f, LinkTarget(f, directory: true) })
+            .OfType<string>().Select(r => Norm(r).TrimEnd('/') + "/").ToArray();
+        return new[] { path, LinkTarget(path, directory: false) }.OfType<string>().Select(Norm)
+            .Any(full => roots.Any(r => full.StartsWith(r, StringComparison.OrdinalIgnoreCase)));
+    }
+
+    /// <summary>Where a link leads, or null when the path is no link or cannot be read.</summary>
+    private static string? LinkTarget(string path, bool directory)
+    {
+        try { return (directory ? Directory.ResolveLinkTarget(path, true) : File.ResolveLinkTarget(path, true))?.FullName; }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
     }
 
     /// <summary>A Spotlight query for audio with exactly these tags (case-insensitive); an empty tag is not asked for.</summary>
