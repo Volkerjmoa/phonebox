@@ -37,7 +37,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Bu cihazdaki başlatılabilir uygulamalar; açmak için dokunun. Panel ana ekran olduğunda iyi bir ilk sayfa."
     },
     "panel": {
-      "Turn on badges on this phone": "Bu telefonda rozetleri aç"
+      "Turn on badges on this phone": "Bu telefonda rozetleri aç",
+      "New notifications": "Yeni bildirimler",
+      "New notifications: {n}": "Yeni bildirimler: {n}"
     }
   },
   "de": {
@@ -57,7 +59,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Startbare Apps auf diesem Gerät, zum Öffnen antippen. Eine gute erste Seite, wenn das Panel der Startbildschirm ist."
     },
     "panel": {
-      "Turn on badges on this phone": "Abzeichen auf diesem Telefon einschalten"
+      "Turn on badges on this phone": "Abzeichen auf diesem Telefon einschalten",
+      "New notifications": "Neue Benachrichtigungen",
+      "New notifications: {n}": "Neue Benachrichtigungen: {n}"
     }
   },
   "fr": {
@@ -77,7 +81,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Les applications lançables de cet appareil, touchez pour ouvrir. Une bonne première page quand le panneau est l’écran d’accueil."
     },
     "panel": {
-      "Turn on badges on this phone": "Activer les pastilles sur ce téléphone"
+      "Turn on badges on this phone": "Activer les pastilles sur ce téléphone",
+      "New notifications": "Nouvelles notifications",
+      "New notifications: {n}": "Nouvelles notifications : {n}"
     }
   },
   "es": {
@@ -97,7 +103,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Las aplicaciones de este dispositivo, toca para abrir. Una buena primera página cuando el panel es la pantalla de inicio."
     },
     "panel": {
-      "Turn on badges on this phone": "Activar los distintivos en este teléfono"
+      "Turn on badges on this phone": "Activar los distintivos en este teléfono",
+      "New notifications": "Notificaciones nuevas",
+      "New notifications: {n}": "Notificaciones nuevas: {n}"
     }
   },
   "it": {
@@ -117,7 +125,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Le app avviabili di questo dispositivo, tocca per aprire. Una buona prima pagina quando il pannello è la schermata Home."
     },
     "panel": {
-      "Turn on badges on this phone": "Attiva i badge su questo telefono"
+      "Turn on badges on this phone": "Attiva i badge su questo telefono",
+      "New notifications": "Nuove notifiche",
+      "New notifications: {n}": "Nuove notifiche: {n}"
     }
   },
   "pt": {
@@ -137,7 +147,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "As aplicações deste dispositivo, toque para abrir. Uma boa primeira página quando o painel é o ecrã principal."
     },
     "panel": {
-      "Turn on badges on this phone": "Ativar os indicadores neste telemóvel"
+      "Turn on badges on this phone": "Ativar os indicadores neste telemóvel",
+      "New notifications": "Novas notificações",
+      "New notifications: {n}": "Novas notificações: {n}"
     }
   },
   "pt-BR": {
@@ -157,7 +169,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Os apps deste dispositivo, toque para abrir. Uma boa primeira página quando o painel é a tela inicial."
     },
     "panel": {
-      "Turn on badges on this phone": "Ativar os selos neste celular"
+      "Turn on badges on this phone": "Ativar os selos neste celular",
+      "New notifications": "Novas notificações",
+      "New notifications: {n}": "Novas notificações: {n}"
     }
   },
   "ro": {
@@ -177,7 +191,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Aplicațiile acestui dispozitiv, atinge pentru a deschide. O primă pagină bună când panoul este ecranul de pornire."
     },
     "panel": {
-      "Turn on badges on this phone": "Activează insignele pe acest telefon"
+      "Turn on badges on this phone": "Activează insignele pe acest telefon",
+      "New notifications": "Notificări noi",
+      "New notifications: {n}": "Notificări noi: {n}"
     }
   },
   "nl": {
@@ -197,7 +213,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "De apps op dit apparaat, tik om te openen. Een goede eerste pagina als het paneel het startscherm is."
     },
     "panel": {
-      "Turn on badges on this phone": "Badges op deze telefoon inschakelen"
+      "Turn on badges on this phone": "Badges op deze telefoon inschakelen",
+      "New notifications": "Nieuwe meldingen",
+      "New notifications: {n}": "Nieuwe meldingen: {n}"
     }
   },
   "pl": {
@@ -217,7 +235,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Aplikacje tego urządzenia, dotknij, aby otworzyć. Dobra pierwsza strona, gdy panel jest ekranem głównym."
     },
     "panel": {
-      "Turn on badges on this phone": "Włącz plakietki na tym telefonie"
+      "Turn on badges on this phone": "Włącz plakietki na tym telefonie",
+      "New notifications": "Nowe powiadomienia",
+      "New notifications: {n}": "Nowe powiadomienia: {n}"
     }
   },
   "ru": {
@@ -237,7 +257,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Приложения этого устройства, нажмите, чтобы открыть. Хорошая первая страница, когда панель служит главным экраном."
     },
     "panel": {
-      "Turn on badges on this phone": "Включить значки на этом телефоне"
+      "Turn on badges on this phone": "Включить значки на этом телефоне",
+      "New notifications": "Новые уведомления",
+      "New notifications: {n}": "Новые уведомления: {n}"
     }
   },
   "el": {
@@ -257,7 +279,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Οι εφαρμογές αυτής της συσκευής, πάτα για να ανοίξει. Καλή πρώτη σελίδα όταν το πάνελ είναι η αρχική οθόνη."
     },
     "panel": {
-      "Turn on badges on this phone": "Ενεργοποίηση σημάτων σε αυτό το τηλέφωνο"
+      "Turn on badges on this phone": "Ενεργοποίηση σημάτων σε αυτό το τηλέφωνο",
+      "New notifications": "Νέες ειδοποιήσεις",
+      "New notifications: {n}": "Νέες ειδοποιήσεις: {n}"
     }
   },
   "vi": {
@@ -277,7 +301,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Các ứng dụng trên thiết bị này, chạm để mở. Một trang đầu tiên tốt khi bảng điều khiển là màn hình chính."
     },
     "panel": {
-      "Turn on badges on this phone": "Bật huy hiệu trên điện thoại này"
+      "Turn on badges on this phone": "Bật huy hiệu trên điện thoại này",
+      "New notifications": "Thông báo mới",
+      "New notifications: {n}": "Thông báo mới: {n}"
     }
   },
   "zh": {
@@ -297,7 +323,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "此设备上的应用，点按即可打开。当面板作为主屏幕时，适合作为第一页。"
     },
     "panel": {
-      "Turn on badges on this phone": "在此手机上开启角标"
+      "Turn on badges on this phone": "在此手机上开启角标",
+      "New notifications": "新通知",
+      "New notifications: {n}": "新通知：{n}"
     }
   },
   "ja": {
@@ -317,7 +345,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "このデバイスのアプリ。タップで開きます。パネルをホーム画面にしているときの最初のページに最適です。"
     },
     "panel": {
-      "Turn on badges on this phone": "このスマホでバッジをオンにする"
+      "Turn on badges on this phone": "このスマホでバッジをオンにする",
+      "New notifications": "新しい通知",
+      "New notifications: {n}": "新しい通知: {n}"
     }
   },
   "ko": {
@@ -337,7 +367,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "이 기기의 앱, 탭하면 열립니다. 패널이 홈 화면일 때 첫 페이지로 좋습니다."
     },
     "panel": {
-      "Turn on badges on this phone": "이 휴대전화에서 배지 켜기"
+      "Turn on badges on this phone": "이 휴대전화에서 배지 켜기",
+      "New notifications": "새 알림",
+      "New notifications: {n}": "새 알림: {n}"
     }
   },
   "id": {
@@ -357,7 +389,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Aplikasi di perangkat ini, ketuk untuk membuka. Halaman pertama yang bagus saat panel menjadi layar utama."
     },
     "panel": {
-      "Turn on badges on this phone": "Aktifkan lencana di ponsel ini"
+      "Turn on badges on this phone": "Aktifkan lencana di ponsel ini",
+      "New notifications": "Notifikasi baru",
+      "New notifications: {n}": "Notifikasi baru: {n}"
     }
   },
   "th": {
@@ -377,7 +411,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "แอปบนอุปกรณ์นี้ แตะเพื่อเปิด เหมาะเป็นหน้าแรกเมื่อแผงเป็นหน้าจอหลัก"
     },
     "panel": {
-      "Turn on badges on this phone": "เปิดป้ายบนโทรศัพท์เครื่องนี้"
+      "Turn on badges on this phone": "เปิดป้ายบนโทรศัพท์เครื่องนี้",
+      "New notifications": "การแจ้งเตือนใหม่",
+      "New notifications: {n}": "การแจ้งเตือนใหม่: {n}"
     }
   },
   "uk": {
@@ -397,7 +433,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Застосунки цього пристрою, торкніться, щоб відкрити. Гарна перша сторінка, коли панель є головним екраном."
     },
     "panel": {
-      "Turn on badges on this phone": "Увімкнути значки на цьому телефоні"
+      "Turn on badges on this phone": "Увімкнути значки на цьому телефоні",
+      "New notifications": "Нові сповіщення",
+      "New notifications: {n}": "Нові сповіщення: {n}"
     }
   },
   "hi": {
@@ -417,7 +455,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "इस डिवाइस के ऐप, खोलने के लिए टैप करें। जब पैनल होम स्क्रीन हो, तब यह एक अच्छा पहला पेज है।"
     },
     "panel": {
-      "Turn on badges on this phone": "इस फ़ोन पर बैज चालू करें"
+      "Turn on badges on this phone": "इस फ़ोन पर बैज चालू करें",
+      "New notifications": "नई सूचनाएँ",
+      "New notifications: {n}": "नई सूचनाएँ: {n}"
     }
   },
   "cs": {
@@ -437,7 +477,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "Aplikace tohoto zařízení, klepnutím otevřete. Dobrá první stránka, když je panel domovskou obrazovkou."
     },
     "panel": {
-      "Turn on badges on this phone": "Zapnout odznaky v tomto telefonu"
+      "Turn on badges on this phone": "Zapnout odznaky v tomto telefonu",
+      "New notifications": "Nová oznámení",
+      "New notifications: {n}": "Nová oznámení: {n}"
     }
   },
   "ar": {
@@ -457,7 +499,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "تطبيقات هذا الجهاز، المس للفتح. صفحة أولى جيدة عندما تكون اللوحة هي الشاشة الرئيسية."
     },
     "panel": {
-      "Turn on badges on this phone": "تفعيل الشارات على هذا الهاتف"
+      "Turn on badges on this phone": "تفعيل الشارات على هذا الهاتف",
+      "New notifications": "إشعارات جديدة",
+      "New notifications: {n}": "إشعارات جديدة: {n}"
     }
   },
   "zh-Hant": {
@@ -477,7 +521,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "此裝置上的應用程式，輕觸即可開啟。面板作為主畫面時，適合當作第一頁。"
     },
     "panel": {
-      "Turn on badges on this phone": "在此手機上開啟標記"
+      "Turn on badges on this phone": "在此手機上開啟標記",
+      "New notifications": "新通知",
+      "New notifications: {n}": "新通知：{n}"
     }
   },
   "fa": {
@@ -497,7 +543,9 @@ window.PhoneBoxLocaleData = Object.assign(pbPhoneAppsMerge(window.PhoneBoxLocale
       "Launchable apps on this device, tap to open. A good first page when the panel is the home screen.": "برنامه‌های این دستگاه، برای باز کردن بزنید. صفحه اول مناسبی وقتی پنل صفحه خانه است."
     },
     "panel": {
-      "Turn on badges on this phone": "روشن کردن نشان‌ها در این تلفن"
+      "Turn on badges on this phone": "روشن کردن نشان‌ها در این تلفن",
+      "New notifications": "اعلان‌های جدید",
+      "New notifications: {n}": "اعلان‌های جدید: {n}"
     }
   }
 }));

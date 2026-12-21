@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **Claude Code: keep prompts waiting while the phone is away** ([#2167](https://github.com/ersinkoc/phonebox/pull/2167), thanks @rachitst): with the new switch in Settings › General (off by default), a Claude Code permission prompt or question asked while the phone is asleep, reconnecting or switched to another computer stays a card until its time runs out, so the phone still gets it when it is back. The terminal asks as usual meanwhile, and answering there takes the card away.
+- **Local-file covers on the Mac** ([#2166](https://github.com/ersinkoc/phonebox/pull/2166), thanks @mehmetnadir): a song is looked up once whichever reader asks, so its cover no longer goes blank when the agent moves between Now playing and Spotify; files in the older Dropbox app's folder, and cloud folders reached through a link, are skipped like iCloud Drive. PRIVACY.md names those folders.
+- **Notification badges tell a screen reader what they mean** ([#2164](https://github.com/ersinkoc/phonebox/pull/2164) follow-up): a dot reads *New notifications*, a count *New notifications: 3*, in every interface language.
+
 ## 0.12.0 — 2026-12-21
 
 - **Notification badges on Apps (this device)** ([#1541](https://github.com/ersinkoc/phonebox/issues/1541), [#2115](https://github.com/ersinkoc/phonebox/pull/2115), finished in [#2164](https://github.com/ersinkoc/phonebox/pull/2164), thanks @nonchita100): the widget's *Notification badges* option shows a dot or the number of an app's waiting notifications, once *Show notification badges in the Apps widget* is on in the phone app's settings and notification access is given. Off by default. Only the counts are kept, in the phone's memory: the notifications' text is not kept, and nothing of it reaches the computer.

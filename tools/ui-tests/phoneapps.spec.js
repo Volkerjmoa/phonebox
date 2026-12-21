@@ -177,6 +177,7 @@ test('the count follows the notifications and goes away when they are read', asy
   const widget = await openWidget(page, { options: { badges: 'count' }, badges: { 'org.mozilla.firefox': 3, 'not.in.the.list': 9 } });
   const badge = widget.locator('[title="Firefox"] .ap-badge');
   await expect(badge).toHaveText('3');
+  await expect(badge).toHaveAttribute('aria-label', 'New notifications: 3');
   await expect(widget.locator('.ap-badge:visible')).toHaveCount(1);
   await expect(widget.locator('.ap-hint')).toBeHidden();
   await saveScreenshot(page, 'phoneapps-badges.png');
@@ -185,6 +186,7 @@ test('the count follows the notifications and goes away when they are read', asy
   await expect(widget.locator('[title="Calendar"] .ap-badge')).toHaveText('1');
   await setBadges(page, { 'org.example.calendar': 1 });
   await expect(badge).toBeHidden();
+  await expect(badge).not.toHaveAttribute('aria-label', /./);
   await setBadges(page, {});
   await expect(widget.locator('.ap-badge:visible')).toHaveCount(0);
   // the badge must stay inside the tile, where the grid cannot cut it
@@ -195,11 +197,17 @@ test('the count follows the notifications and goes away when they are read', asy
   })).toBe(true);
 });
 
-test('a dot shows no number', async ({ page }) => {
+test('a dot shows no number, and tells a screen reader what it means', async ({ page }) => {
   const widget = await openWidget(page, { options: { badges: 'dot' }, badges: { 'org.mozilla.firefox': 3 } });
   const badge = widget.locator('[title="Firefox"] .ap-badge');
   await expect(badge).toBeVisible();
   await expect(badge).toHaveText('');
+  await expect(widget.getByRole('img', { name: 'New notifications' })).toHaveCount(1);
+});
+
+test('the badge label is in the panel language', async ({ page }) => {
+  const widget = await openWidget(page, { options: { badges: 'count' }, display: { language: 'de' }, badges: { 'org.mozilla.firefox': 4 } });
+  await expect(widget.locator('.ap-badge').first()).toHaveAttribute('aria-label', 'Neue Benachrichtigungen: 4');
 });
 
 test('with the phone\'s switch off the widget says so and opens its screen', async ({ page }) => {

@@ -154,6 +154,11 @@ W.phoneapps = {
         if (!e.badge) continue;
         e.badge.hidden = n <= 0;
         e.badge.textContent = badges === 'count' && n > 0 ? (n > 99 ? '99+' : String(n)) : '';
+        // a dot says nothing to a screen reader, and a bare number only half: the badge carries its own label
+        if (n > 0) {
+          e.badge.setAttribute('role', 'img');
+          e.badge.setAttribute('aria-label', badges === 'count' ? tpv('New notifications: {n}', { n: e.badge.textContent }) : tp('New notifications'));
+        } else e.badge.removeAttribute('aria-label');
       }
     };
 
