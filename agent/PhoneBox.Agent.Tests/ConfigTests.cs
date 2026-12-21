@@ -115,6 +115,62 @@ public class ConfigTests
     }
 
     [Fact]
+    public void AnExtraClaudeFolderCanBeKeptOutOfTheQuotaCardsAndNormalizingKeepsThat()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "remote", dir = Dir("remote"), noQuota = true },
+            new { label = "work", dir = Dir("work") },
+            new { label = "home", dir = Dir("home"), noQuota = false },
+        } } }));
+        Assert.True(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "remote").NoQuota);
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "work").NoQuota); // a missing value is off
+        Assert.False(c.Claude.ExtraCredentialDirs.Single(d => d.Label == "home").NoQuota); // so is an explicit false
+    }
+
+    [Fact]
+    public void AMalformedNoQuotaValueStaysOffAndDoesNotDiscardTheOtherSettings()
+    {
+        string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
+        var c = Load(JsonSerializer.Serialize(new { claude = new { replyOnStop = true, extraCredentialDirs = new object[]
+        {
+            new { label = "text", dir = Dir("a"), noQuota = "true" },
+            new { label = "nothing", dir = Dir("b"), noQuota = (string?)null },
+            new { label = "number", dir = Dir("c"), noQuota = 1 },
+            new { label = "on", dir = Dir("d"), noQuota = true },
+        } } }));
+        Assert.True(c.Claude.ReplyOnStop); // the rest of the file is still read
+        Assert.Equal(["text", "nothing", "number", "on"], c.Claude.ExtraCredentialDirs.Select(d => d.Label));
+        Assert.Equal([false, false, false, true], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
+    public void NoQuotaIsOnlyWrittenWhenItIsOnSoSavedRowsKeepTheirShape()
+    {
+        var off = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x" }, ConfigStore.WriteOpts);
+        var on = JsonSerializer.Serialize(new ClaudeCredentialDir { Label = "work", Dir = "/x", NoQuota = true }, ConfigStore.WriteOpts);
+        Assert.DoesNotContain("noQuota", off);
+        Assert.Contains("\"noQuota\": true", on);
+    }
+
+    [Fact]
+    public void WhenTwoRowsNameTheSameFolderNoQuotaFromEitherOneIsKept()
+    {
+        var folder = Path.Combine(Path.GetTempPath(), "claude-remote");
+        var other = Path.Combine(Path.GetTempPath(), "claude-other");
+        var c = Load(JsonSerializer.Serialize(new { claude = new { extraCredentialDirs = new object[]
+        {
+            new { label = "first", dir = folder },
+            new { label = "second", dir = folder + Path.DirectorySeparatorChar, noQuota = true }, // the same folder, spelled differently
+            new { label = "plain", dir = other },
+            new { label = "plain-again", dir = other },
+        } } }));
+        Assert.Equal(["first", "plain"], c.Claude.ExtraCredentialDirs.Select(d => d.Label)); // the first row's label and folder stay
+        Assert.Equal([true, false], c.Claude.ExtraCredentialDirs.Select(d => d.NoQuota));
+    }
+
+    [Fact]
     public void ExtraClaudeLabelsAreUniqueAndShortBecauseTheyMakeTheCardId()
     {
         string Dir(string name) => Path.Combine(Path.GetTempPath(), name); // fully qualified on every platform
@@ -488,6 +544,14 @@ public class ConfigTests
     }
 
     [Fact]
+    public void DisplayMinimizeButtonIsOffUntilTurnedOn()
+    {
+        Assert.False(Load("{}").Display.MinimizeButton);
+        Assert.True(Load("""{ "display": { "minimizeButton": true } }""").Display.MinimizeButton);
+        Assert.False(Load("""{ "display": { "minimizeButton": "true" } }""").Display.MinimizeButton);
+    }
+
+    [Fact]
     public void DisplayTapSoundIsOffUntilTurnedOn()
     {
         Assert.False(Load("{}").Display.TapSound);
@@ -706,6 +770,24 @@ public class ConfigTests
         var on = Load("""{ "display": { "approvalTextSize": 150 } }""");
         var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.Equal(150, display.GetProperty("approvalTextSize").GetInt32());
+    }
+
+    // #1924 follow-up: the value is kept on the Settings slider's 10 % steps, so the slider, its label and the panel agree
+    [Theory]
+    [InlineData(155, 160)]
+    [InlineData(154, 150)]
+    [InlineData(105, 110)]
+    [InlineData(104, 100)]
+    [InlineData(199, 200)]
+    [InlineData(130, 130)]
+    public void ApprovalTextSizeIsKeptOnTheSlidersSteps(int stored, int read)
+    {
+        var c = Load($$"""{ "display": { "approvalTextSize": {{stored}} } }""");
+        Assert.Equal(read, c.Display.ApprovalTextSize);
+        // a value set in code is written on the steps too
+        c.Display.ApprovalTextSize = stored;
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("approvalTextSize").GetInt32());
     }
 
     [Fact]

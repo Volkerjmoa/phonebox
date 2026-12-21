@@ -153,10 +153,11 @@
   // Each printer: "name", "host" (its IP address), "port" (80 on OctoPi, 5000 for a hand install) and "apiKey" (an
   // application key; write-only in Settings). The agent only reads the job and the temperatures and never sends a command.
   "octoPrint": { "enabled": false, "printers": [] },
-  // TrueNAS servers (off by default; Settings › Connections › TrueNAS, see docs/TRUENAS.md). Each server: "name", "host"
-  // (a local address), "port" (the web interface's HTTPS port, 443 by default), "username" and "apiKey" (a key of a
-  // read-only user; write-only in Settings) and "fingerprint" (the pinned certificate, filled in by Test). The agent only
-  // calls methods that read, over TLS to the pinned certificate, and never one that touches a disk.
+  // NAS servers (off by default; Settings › Connections › NAS servers, see docs/TRUENAS.md). Each server: "name", "type"
+  // ("truenas", the default, or "unraid"), "host" (a local address), "port" (the web interface's HTTPS port, 443 by
+  // default), "username" (TrueNAS only: a read-only user), "apiKey" (that user's key, or for Unraid a key with the Viewer
+  // role; write-only in Settings) and "fingerprint" (the pinned certificate, filled in by Test). The agent only reads,
+  // over TLS to the pinned certificate, and never asks for anything that touches a disk.
   "trueNas": { "enabled": false, "servers": [] },
   // Website status (off by default; Settings › General › Website status, see docs/WEBSITES.md). Each site: "name", "url"
   // (http or https; it never reaches the phone), "expectStatus" (null = any 2xx or 3xx), "contains" (a word the page must
@@ -194,7 +195,7 @@
 
   // Clock seconds, return to the first page after N idle seconds (0 = never), vibrate on session events, a message when a session finishes,
   // switch pages with the phone's volume keys
-  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "showSeconds": true, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null },
+  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "showSeconds": true, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "minimizeButton": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null },
 
   // Plex music control (Caldera Amp or another Plex Companion player): the server address and token, and the player address.
   // None of these go to the phone; the token is sent only to the server, never to the player.

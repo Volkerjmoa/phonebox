@@ -62,7 +62,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     "strings": {
       "s.quotas.copilotHint": "Copilot est désactivé par défaut. Connectez-vous avec gh auth login. PhoneBox envoie ce jeton uniquement à api.github.com, au plus toutes les 5 minutes, et seulement si Copilot est coché ici et qu’une page active affiche ses quotas.",
       "s.copilot.title": "Sessions GitHub Copilot",
-      "s.copilot.hint": "Afficher les sessions GitHub Copilot de l'app et de la CLI sur le widget de sessions IA (désactivé par défaut). PhoneBox lit uniquement les métadonnées des sessions, jamais les prompts ni les réponses. Sous Windows, la surveillance WSL lit uniquement les distributions en cours d'exécution. Les quotas Copilot se configurent avec les autres fournisseurs de quotas IA.",
+      "s.copilot.hint": "Afficher les sessions GitHub Copilot de l'app et de la CLI dans le widget Sessions IA (désactivé par défaut). PhoneBox lit uniquement les métadonnées des sessions, jamais les prompts ni les réponses. Sous Windows, la surveillance WSL lit uniquement les distributions en cours d'exécution. Les quotas Copilot se configurent avec les autres fournisseurs de quotas IA.",
       "s.copilot.sessions": "Afficher les sessions GitHub Copilot sur cet ordinateur",
       "s.copilot.watchWsl": "Surveiller les sessions GitHub Copilot dans les distributions WSL en cours d'exécution (Windows uniquement ; fonctionne sans l'interrupteur de l'hôte ; une distribution arrêtée n'est jamais démarrée)",
       "s.copilot.shareSessionTitles": "Afficher les titres des sessions GitHub Copilot sur le téléphone (désactivé par défaut)"

@@ -206,6 +206,8 @@ public sealed class FeedParserTests
     [Theory]
     [InlineData("Mon, 16 Nov 2026 09:30:\u0660\u0660 +05:30")]
     [InlineData("Mon, 16 Nov 2026 09:30:00 +\u0660\u0665:30")]
+    [InlineData("Mon, 16 Nov 2026 09:30:\U0001D7CE\U0001D7CE +05:30")]
+    [InlineData("Mon, 16 Nov 2026 09:30:00 +\U0001D7CE\U0001D7D3:30")]
     public void NonAsciiDigitsAnywhereGiveNoDate(string raw) => Assert.Equal(0, FeedParser.ParseDate(raw));
 
     [Theory]

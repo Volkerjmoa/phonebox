@@ -178,6 +178,22 @@ test('a change of the system theme reaches the frame over its port, in the same 
   expect(await page.locator('.w-plugin iframe.plugin-frame').count()).toBe(1);
 });
 
+// #2129: a frame whose document has another colour scheme than the frame element paints an opaque canvas behind it, so the
+// wrapper must have the plugin document's scheme (dark, light in the White theme) for the card to stay see-through.
+test('the wrapper frame has the plugin document\'s colour scheme, and follows a theme change', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, { display: { theme: 'system' } });
+  const frame = await pluginFrame(page);
+  const wrapper = frame.parentFrame();
+  const scheme = (f) => f.evaluate(() => getComputedStyle(document.documentElement).colorScheme);
+  expect(await scheme(wrapper)).toBe('dark');
+  expect(await scheme(frame)).toBe('dark');
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect.poll(() => scheme(wrapper)).toBe('light');
+  expect(await scheme(frame)).toBe('light');
+  expect(await page.locator('.w-plugin iframe.plugin-frame').count()).toBe(1);
+});
+
 test('the placeholder says the plugin is off or not installed, never "Unknown widget"', async ({ page }) => {
   await open(page, { plugins: [] });
   await expect(note(page)).toHaveText('Plugin weather-station is off or not installed');

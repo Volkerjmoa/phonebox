@@ -64,17 +64,35 @@ public static class Shortcuts
     }
 
     /// <summary>On / off state of the toggle keys, for the phone.</summary>
-    public static Dictionary<string, bool>? States(AgentConfig cfg, PushStore push, AudioControl audio)
+    /// <param name="audioNow">The volume as already read for this state, so the mute key does not read it a second time
+    /// (the phone's state reads it once, through <see cref="StateParts"/>, #2139); null: read it from <paramref name="audio"/>.</param>
+    public static Dictionary<string, bool>? States(AgentConfig cfg, PushStore push, AudioControl audio, Func<AudioSnapshot?>? audioNow = null)
     {
         Dictionary<string, bool>? map = null;
-        foreach (var sc in cfg.Shortcuts.Where(s => s.Toggle || s.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd))
-            if (State(sc, push, audio) is { } on) (map ??= [])[sc.Id] = on;
+        // one reading of each source for the whole frame: a key with a state key used to copy every pushed value
+        // (and a mute key to ask Core Audio) again for each key
+        IReadOnlyDictionary<string, PushItem>? items = null;
+        bool? muted = null;
+        var mutedRead = false;
+        foreach (var sc in cfg.Shortcuts)
+        {
+            if (!(sc.Toggle || sc.Cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd)) continue;
+            bool? on;
+            if (sc.StateKey is not null) on = PushIsOn(push, sc.StateKey, items ??= push.Snapshot());
+            else if (sc.Cmd == "builtin:mute")
+            {
+                if (!mutedRead) { muted = State(sc, push, audio, audioNow); mutedRead = true; }
+                on = muted;
+            }
+            else on = State(sc, push, audio, audioNow);
+            if (on is { } value) (map ??= [])[sc.Id] = value;
+        }
         return map;
     }
 
-    public static bool? State(Shortcut sc, PushStore? push, AudioControl? audio)
+    public static bool? State(Shortcut sc, PushStore? push, AudioControl? audio, Func<AudioSnapshot?>? audioNow = null)
     {
-        if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return audio?.Snapshot()?.Muted;
+        if (sc.Cmd == "builtin:mute" && sc.StateKey is null) return (audioNow is not null ? audioNow() : audio?.Snapshot())?.Muted;
         // the phone mic key is lit while the mic is live and not muted
         if (sc.Cmd == PhoneDevices.MicCmd && sc.StateKey is null) return PhoneDevices.MicOn;
         // lit while the screens are on
@@ -104,10 +122,15 @@ public static class Shortcuts
     public static Dictionary<string, string>? CycleStates(AgentConfig cfg)
     {
         Dictionary<string, string>? map = null;
-        lock (CycleLock)
-            foreach (var sc in cfg.Shortcuts.Where(s => s.Cmd == "builtin:cycle"))
-                if (Cycles.TryGetValue(sc.Id, out var st) && st.List == ListOf(sc) && st.Shown is { } at && at < (sc.Cycle?.Count ?? 0)) (map ??= [])[sc.Id] = sc.Cycle![at];
-        return map;
+                lock (CycleLock)
+                    foreach (var sc in cfg.Shortcuts)
+                    {
+                        if (sc.Cmd != "builtin:cycle") continue;
+                        // the list is only joined for a key that has a state, and only once
+                        if (Cycles.TryGetValue(sc.Id, out var st) && st.Shown is { } at && at < (sc.Cycle?.Count ?? 0) && st.List == ListOf(sc))
+                            (map ??= [])[sc.Id] = sc.Cycle![at];
+                    }
+                return map;
     }
 
     /// <summary>
@@ -151,11 +174,13 @@ public static class Shortcuts
     /// value, such as a keyboard layout, can light one of several keys. Push keys cannot contain "=", so a plain key keeps
     /// its meaning.
     /// </summary>
-    internal static bool PushIsOn(PushStore? push, string key)
+    internal static bool PushIsOn(PushStore? push, string key, IReadOnlyDictionary<string, PushItem>? items = null)
     {
         string? want = null;
         if (key.IndexOf('=') is var eq and >= 0) { want = key[(eq + 1)..].Trim(); key = key[..eq]; }
-        if (push?.Snapshot().TryGetValue(key.Trim(), out var item) != true) return false;
+        // a caller that asks for several keys in one go (the phone's state frame) hands its own reading over
+        var values = items ?? push?.Snapshot();
+        if (values?.TryGetValue(key.Trim(), out var item) != true) return false;
         var d = item!.Data;
         if (want is not null)
         {

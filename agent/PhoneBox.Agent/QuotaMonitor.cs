@@ -880,6 +880,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         var clock = System.Diagnostics.Stopwatch.StartNew(); // accounts are read one after another: each gets its own start time
         foreach (var d in dirs)
         {
+            // a folder kept out of the cards has no reader, so nothing is asked for it, and one it had before is dropped below
+            if (d.NoQuota) continue;
             var at = nowMs + clock.ElapsedMilliseconds;
             // one reader, schedule and cache per folder however it is spelled, so an equivalent edit keeps a Retry-After
             var key = d.Key();

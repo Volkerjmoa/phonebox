@@ -33,7 +33,7 @@ window.PhoneBoxLocaleData = Object.assign(pbSpectrumSourceMerge(window.PhoneBoxL
     "catalog": {
       "Sound": "Son",
       "Everything the computer plays": "Tout ce que l’ordinateur joue",
-      "Only the app in Now playing (not Discord, games or system sounds)": "Seulement l’app de En cours de lecture (ni Discord, ni les jeux, ni les sons système)"
+      "Only the app in Now playing (not Discord, games or system sounds)": "Seulement l’app affichée dans « Lecture en cours » (ni Discord, ni les jeux, ni les sons système)"
     }
   },
   "es": {

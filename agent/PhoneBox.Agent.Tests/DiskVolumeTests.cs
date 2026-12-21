@@ -22,6 +22,9 @@ public sealed class DiskVolumeTests
     [InlineData("/var", false)]
     [InlineData("/run/user/1000", false)]
     [InlineData("/mnt/c", false)]                    // WSL's Windows drive
+    [InlineData("/mnt/c/Users", false)]
+    [InlineData("/mnt/cache", true)]
+    [InlineData("/mnt/c2", true)]
     [InlineData("/mnt/wslg/distro", false)]
     [InlineData("/var/homework", false)]
     [InlineData("", false)]

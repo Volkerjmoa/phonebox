@@ -557,6 +557,7 @@ class MainActivity : Activity(), SensorEventListener {
         setContentView(web)
         updateStandbyMode()
 
+        clearStalePanelCache()
         if (panelPreferences.getBoolean(STORAGE_MOVED, false)) loadPanel() else moveStorage()
         hideSystemUi()
         if (savedInstanceState == null) standbyNoteAgentWake(intent)   // not again after a configuration change
@@ -578,7 +579,10 @@ class MainActivity : Activity(), SensorEventListener {
             javaScriptEnabled = true
             domStorageEnabled = true
             mediaPlaybackRequiresUserGesture = false
-            cacheMode = WebSettings.LOAD_NO_CACHE
+            // LOAD_DEFAULT: the WebView may keep the panel's files in its cache, which is what lets V8 reuse its
+            // compiled code cache instead of recompiling ~8 MB of script at every launch (#1652). A stale file can
+            // never answer for a new APK: clearStalePanelCache() drops the cache whenever the app version changes.
+            cacheMode = WebSettings.LOAD_DEFAULT
             textZoom = 100
             // the panel is http, so a plain http page in a frame is not mixed content; this only matters for an
             // https page that loads http parts
@@ -1145,7 +1149,7 @@ class MainActivity : Activity(), SensorEventListener {
         try {
             if (Build.VERSION.SDK_INT >= 30) {
                 val am = getSystemService(ActivityManager::class.java)
-                am?.getHistoricalProcessExitReasons(packageName, 0, 1)?.firstOrNull()?.let {
+                am?.getHistoricalProcessExitReasons(packageName, 0, 0)?.firstOrNull { it.processName == packageName }?.let {
                     Log.i("PhoneBox", "previous run ended: reason ${it.reason}, ${it.description ?: "no description"}")
                 }
             }
@@ -1486,6 +1490,17 @@ class MainActivity : Activity(), SensorEventListener {
     // MOVED_KEYS in the new origin and are never written again, so a change made since is kept.
     private var storageMove = 0 // 1: reading the old origin, 2: writing to the new one, 0: done
     private var movedStorage = "null"
+
+    /** Clears the WebView cache after an app update: the panel's files ship with the APK, and a cached old script
+     *  must never answer for the new one. Keeping the cache otherwise (LOAD_DEFAULT above) lets V8 reuse its compiled
+     *  code cache, so a launch after the first skips recompiling the panel's ~8 MB of script (#1652). */
+    private fun clearStalePanelCache() {
+        val code = BuildConfig.VERSION_CODE.toLong()
+        val last = panelPreferences.getLong("panel-cache-version", 0L)
+        if (last == code) return
+        panelPreferences.edit().putLong("panel-cache-version", code).apply()
+        if (last != 0L) web.clearCache(true) // nothing to keep on the very first launch
+    }
 
     private fun moveStorage() {
         storageMove = 1
@@ -2009,6 +2024,31 @@ class MainActivity : Activity(), SensorEventListener {
             val want = if (on) PackageManager.COMPONENT_ENABLED_STATE_ENABLED else PackageManager.COMPONENT_ENABLED_STATE_DISABLED
             if (packageManager.getComponentEnabledSetting(alias) != want)
                 packageManager.setComponentEnabledSetting(alias, want, PackageManager.DONT_KILL_APP)
+        }
+
+        /**
+         * Whether sending the panel to the background would do anything: not while screen pinning holds it, and not when
+         * PhoneBox is the phone's home app (the system would bring it straight back). The panel hides its Minimize
+         * entries then, instead of showing a button that does nothing.
+         */
+        @JavascriptInterface
+        fun canMinimize(key: String): Boolean {
+            if (!ok(key)) return false
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val pinned = if (am == null) false
+                else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) am.lockTaskModeState != ActivityManager.LOCK_TASK_MODE_NONE
+                else @Suppress("DEPRECATION") am.isInLockTaskMode
+            if (pinned) return false
+            val home = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+            val defaultHome = packageManager.resolveActivity(home, PackageManager.MATCH_DEFAULT_ONLY)?.activityInfo?.packageName
+            return defaultHome != packageName
+        }
+
+        /** Sends the panel to the background (the phone's Home screen or the last app shows); Recents brings it back. */
+        @JavascriptInterface
+        fun minimizePanel(key: String) {
+            if (!ok(key)) return
+            runOnUiThread { moveTaskToBack(true) }
         }
 
         /**

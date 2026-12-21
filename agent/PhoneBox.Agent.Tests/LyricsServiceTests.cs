@@ -541,6 +541,36 @@ public sealed class LyricsServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task AnUnreachableLrclibIsLeftAloneForAShorterWhileThanARefusal()
+    {
+        // a timeout or a lost connection is not a request to slow down: a slow route often works on the next try (#2111)
+        long now = 0;
+        var lrclib = new Lrclib(_ => throw new HttpRequestException("connection reset"));
+        using var lyrics = new LyricsService(Config("lyrics"), NullLogger<LyricsService>.Instance, lrclib, () => now);
+
+        Assert.Equal("error", (await Ask(lyrics, Track("A", "Artist"))).Status);
+        Assert.Single(lrclib.Asked);
+        now = LyricsService.FirstNetworkBackoffMs - 1;
+        await Ask(lyrics, Track("B", "Artist"));
+        Assert.Single(lrclib.Asked);
+        now = LyricsService.FirstNetworkBackoffMs + 1;
+        await Ask(lyrics, Track("B", "Artist"));
+        Assert.Equal(2, lrclib.Asked.Count);
+        // failures in a row still wait longer each time, up to a few minutes rather than half an hour
+        Assert.True(LyricsService.FirstNetworkBackoffMs < LyricsService.FirstBackoffMs);
+        Assert.True(LyricsService.MaxNetworkBackoffMs < LyricsService.MaxBackoffMs);
+        now += 2 * LyricsService.FirstNetworkBackoffMs - 1;
+        await Ask(lyrics, Track("C", "Artist"));
+        Assert.Equal(2, lrclib.Asked.Count);
+        now += 2;
+        await Ask(lyrics, Track("C", "Artist"));
+        Assert.Equal(3, lrclib.Asked.Count);
+    }
+
+    [Fact]
+    public void ASlowAnswerHasTwentySecondsToArrive() => Assert.Equal(TimeSpan.FromSeconds(20), LyricsService.RequestTimeout);
+
+    [Fact]
     public async Task RetryAfterFromLrclibIsHonoured()
     {
         long now = 0;

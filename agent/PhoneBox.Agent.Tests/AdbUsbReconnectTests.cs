@@ -306,11 +306,14 @@ public sealed class AdbUsbReconnectTests : IDisposable
     /// the app's wake lock off (an app idle in the background). CMDLOCK=0: an Android without "cmd power set-wakelock".
     /// REMOVED: the agent deletes the script's file then. KILLED: the script is stopped then. END: the test is over.
     /// ROLE0=source: the phone powers the other side from the start. SHARED=1: another adb shell already holds Android's
-    /// own wake lock.
+    /// own wake lock. TYPEC=0: the kernel has no USB-C class; DUALROLE=1: it has the older dual_role_usb one instead.
     /// </summary>
     private const string Phone = """
         T=0; AT=$ON; LEFT=-1; ROLE=$ROLE0; APPHELD=0; CMDN=$SHARED
         echo "0.00 0" > "$PHONEBOX_UPTIME"
+        rm -rf "$PHONEBOX_SYS"; mkdir -p "$PHONEBOX_SYS"
+        if [ $TYPEC = 1 ]; then mkdir -p "$PHONEBOX_SYS/typec"; fi
+        if [ $DUALROLE = 1 ]; then mkdir -p "$PHONEBOX_SYS/dual_role_usb"; fi
         plug() {
           if [ $T -lt $ASLEEP ]; then echo usb
           elif [ $T -lt $ON ] || [ $T -ge $OFF ] || [ $T -lt $LEFT ] || [ $ROLE = source ]; then echo none
@@ -328,7 +331,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
               elif [ $LAPTOP = 1 ]; then ROLE=source
               else LEFT=$((T + 9)); AT=$LEFT; fi ;;
             "power ") if [ $APP = 1 ]; then echo "  PARTIAL_WAKE_LOCK 'PhoneBox:usb-reconnect'$([ $IDLE = 1 ] && echo ' DISABLED') ACQ=-1s (uid=10234 pid=1)"; fi ;;
-            "usb ") if [ $PORT = 1 ]; then printf 'port_manager={\n    usb_ports={\n        id=port0\n        power_role=%s\n            power_role=source\n' $ROLE; fi ;;
+            "usb ") : > "$PHONEBOX_DIR/usb-read"; if [ $PORT = 1 ]; then printf 'port_manager={\n    usb_ports={\n        id=port0\n        power_role=%s\n            power_role=source\n' $ROLE; fi ;;
           esac
         }
         am() {
@@ -381,7 +384,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
         start.Environment["TEST_DIR"] = _dir.Replace('\\', '/');
         File.WriteAllText(Path.Combine(_dir, "boot"), "boot1\n");
         foreach (var pair in ("HOST=9999 GONE=9999 OFF=9999 WALL=0 LAPTOP=0 REFUSE=0 ROLE0=sink SHARED=0 ASLEEP=0 PORT=1 APP=1 IDLE=0 CMDLOCK=1 REMOVED=99999 KILLED=99999 END=110 "
-            + "PHONEBOX_DIR=. PHONEBOX_UPTIME=./uptime PHONEBOX_BOOT=./boot " + phone).Split(' '))
+            + "TYPEC=1 DUALROLE=0 PHONEBOX_DIR=. PHONEBOX_UPTIME=./uptime PHONEBOX_BOOT=./boot PHONEBOX_SYS=./sys " + phone).Split(' '))
             start.Environment[pair.Split('=')[0]] = pair.Split('=')[1];
         var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(100), CancellationToken.None);
         Assert.Equal((0, ""), (result.ExitCode, result.Error));
@@ -426,6 +429,7 @@ public sealed class AdbUsbReconnectTests : IDisposable
     [InlineData("ON=10 END=290", 15, "no computer answered: waiting for the next plug")]
     [InlineData("ON=10 LAPTOP=1", 1, "the other side took the role: giving it back, not trying again")]
     [InlineData("ON=10 PORT=0", 0, "no USB-C port that can change its role")]
+    [InlineData("ON=10 HOST=27 TYPEC=0 DUALROLE=1", 1, "computer found after 1 replug(s)")] // an Android 9 kernel's older class
     [InlineData("ON=10 HOST=27 APP=0", 1, "computer found after 1 replug(s)")]  // an app from before its wake receiver
     [InlineData("ON=11 HOST=81 APP=0 CMDLOCK=0", 4, "no wake lock")]           // and an Android without its own: it still works
     [InlineData("ON=10 HOST=27 IDLE=1", 1, "computer found after 1 replug(s)")] // the app's lock turned off: Android's own
@@ -436,6 +440,19 @@ public sealed class AdbUsbReconnectTests : IDisposable
         if (says is not null) Assert.Contains(says, ScriptLog);
         if (phone.Contains("CMDLOCK=0")) Assert.Contains("computer found after 4 replug(s)", ScriptLog);
         Assert.Equal(calls.Contains("role sink"), phone.Contains("LAPTOP")); // a role the other side took is given back
+    }
+
+    [Fact]
+    public async Task APhoneWithoutAUsbCClassIsNotAskedAboutItsPorts()
+    {
+        // #2097: a micro-USB tablet on a custom ROM restarted a second after the script started, at every connection.
+        // Without the kernel's USB-C class the script ends before "dumpsys usb" is asked anything, and swaps nothing.
+        if (await RunScript("ON=10 HOST=27 TYPEC=0") is not { } calls) return;
+        Assert.DoesNotContain(calls, c => c.StartsWith("role", StringComparison.Ordinal));
+        Assert.False(File.Exists(Path.Combine(_dir, "usb-read")));
+        Assert.Contains("no USB-C port class", ScriptLog);
+        Assert.DoesNotContain("started on", ScriptLog);
+        Assert.False(File.Exists(Path.Combine(_dir, "phonebox-usb.pid")));
     }
 
     [Fact]

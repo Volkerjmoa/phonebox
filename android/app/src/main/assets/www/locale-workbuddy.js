@@ -105,7 +105,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.": "L'historique WorkBuddy est désactivé. Activez les sessions WorkBuddy dans les paramètres.",
       "WorkBuddy history is not available on this computer.": "L'historique WorkBuddy n'est pas disponible sur cet ordinateur.",
       "Load more": "Charger plus",
-      "Not marked ended": "Non terminé",
+      "Not marked ended": "Fin non signalée",
       "Retry": "Réessayer",
       "No history yet": "Aucun historique",
       "Untitled session": "Session sans titre",
@@ -125,7 +125,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "{n} calls": "{n} appels"
     },
     "strings": {
-      "s.workbuddy.alwaysAllow": "Proposer « Toujours autoriser » sur le téléphone pour les requêtes qui ne font que lire des fichiers de cet ordinateur (les lire, les lister, y chercher). L'espace de travail et l'outil sont mémorisés sur cet ordinateur, et les requêtes suivantes qui correspondent sont autorisées sans carte.",
+      "s.workbuddy.alwaysAllow": "Proposer « Toujours autoriser » sur le téléphone pour les demandes qui ne font que lire des fichiers de cet ordinateur (les lire, les lister, y chercher). L'espace de travail et l'outil sont mémorisés sur cet ordinateur, et les demandes suivantes qui correspondent sont autorisées sans carte.",
       "s.workbuddy.alwaysList": "Toujours autorisés (espace de travail et outil)",
       "s.workbuddy.alwaysNone": "Rien n'est mémorisé.",
       "s.workbuddy.alwaysForget": "Oublier",

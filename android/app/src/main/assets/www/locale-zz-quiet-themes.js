@@ -32,7 +32,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
           "s.display.font.mono": "Monospace"
     } },
   "fr": { "strings": {
-          "s.display.theme.umber": "Ombre",
+          "s.display.theme.umber": "Terre d'ombre",
           "s.display.theme.slate": "Ardoise",
           "s.display.theme.paper": "Papier",
           "s.display.font": "Police",

@@ -900,10 +900,11 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-ov-val { font-size: clamp(18px, 8cqh, 26px); font-weight: 600; color: var(--text); white-space: nowrap; }
 /* A short card keeps the rings and drops the extras, least useful first. A tall, narrow card stacks its rings.
    The Overview card has no rings to make room for: it keeps its details and footer down to a 200px card, as when the
-   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side). */
+   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side,
+   so the query drops them below 178px, not at it: the List layout gives a card 200px, #1716). */
 @container (max-height: 300px) { .q-card:not(.q-overview-card) .q-details { display: none; } }
 @container (max-height: 230px) { .q-pace { display: none; } }
-@container (max-height: 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
+@container (height < 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
 @container (max-height: 175px) { .q-reset, .q-left, .q-card:not(.q-overview-card) .q-foot { display: none; } }
 @container (max-height: 120px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
 @container (max-aspect-ratio: 3 / 4) {
@@ -2175,6 +2176,12 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-meter.cpu .tn-k { color: var(--cpu); }
 .tn-meter.ram .tn-k { color: var(--ram); }
 .tn-meter.net .tn-k { color: var(--net); }
+/* an Unraid server's meters: its space, its unread warnings and alerts (coloured when there are some), its disks */
+.tn-meter.space .tn-k { color: var(--ram); }
+.tn-meter.alerts .tn-k { color: var(--cpu); }
+.tn-meter.disks .tn-k { color: var(--net); }
+.tn-meter.warn .tn-v { color: var(--warn); }
+.tn-meter.err .tn-v { color: var(--err); }
 .tn-v { font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tn-s { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tn-pools { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden auto; }
@@ -2210,6 +2217,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-alert .mq-dot { width: 7px; height: 7px; margin-top: 5px; flex: none; background: var(--muted); }
 .tn-alert.warn .mq-dot { background: var(--warn); }
 .tn-alert.err .mq-dot { background: var(--err); }
+.tn-alert.ok .mq-dot { background: var(--ok); } /* a running container */
 .tn-alert-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tn-msg { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .tn-disk { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -2686,6 +2694,7 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 .ap-btn.deny { background: rgba(239, 68, 68, .16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, .4); }
 .ap-btn.always { background: rgba(34, 197, 94, .13); color: #86efac; border: 1px solid rgba(34, 197, 94, .4); }
 .ap-btn.allow { background: #22c55e; color: #052e14; }
+#approval.with-choices #apSkip { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .ap-btn:active { transform: scale(.96); }
 .ap-btn:disabled { opacity: .4; }
 /* OpenCode's third button (Allow always): three buttons share the row, so they give up
@@ -3473,8 +3482,8 @@ body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: t
   .w-games .gm-tabs { display: flex; }
   .w-games .gm-body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   .w-games .gm-col { width: auto; flex: none; }
-  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys { display: none; }
-  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol { display: flex; }
+  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys, .w-games .gm-col.gm-idle { display: none; }
+  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol, .w-games .gm-root[data-tab="session"] .gm-col.gm-idle { display: flex; }
   .w-games .gm-root[data-tab="totals"] .gm-totals { display: flex; flex: 1; }
   .w-games .gm-root[data-tab="pc"] .gm-sys { display: flex; flex: 1; }
   .w-games .gm-cover { width: 132px; }
@@ -3889,3 +3898,17 @@ body.card-edit .grid > .w { overflow: visible; }
 }
 #cardEditBar .ce-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cardEditBar .ce-done { pointer-events: auto; flex: none; border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 700; color: #04121a; background: rgb(var(--ambient)); }
+
+/* The optional Minimize button (Settings › Display): a small pill in the bottom-right corner, at the top with the controls
+   there. Kept off the night screen and the always-on display, like the page dots. */
+#minBtn {
+  position: fixed; right: max(26px, calc(env(safe-area-inset-right, 0px) + 18px)); bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 26px));
+  z-index: 7; width: 32px; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: .38; transition: opacity .15s, transform .12s;
+}
+#minBtn[hidden], body.night #minBtn, body.aod #minBtn { display: none; }
+#minBtn:active { opacity: .95; transform: scale(.92); }
+#minBtn .ico { width: 14px; height: 14px; }
+body.controls-top #minBtn { bottom: auto; top: max(28px, calc(env(safe-area-inset-top, 0px) + 26px)); }

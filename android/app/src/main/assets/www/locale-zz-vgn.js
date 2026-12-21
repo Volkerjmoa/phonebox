@@ -24,7 +24,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fr": {
     "strings": {
       "s.devBatteries.vgn": "Lire les batteries des appareils VGN",
-      "s.devBatteries.vgnHint": "Affiche les souris sans fil VGN dans le widget « Batteries pour appareils » (désactivé par défaut). PhoneBox demande alors le niveau de batterie à leur récepteur 2,4 GHz. Rien n’est modifié sur la souris, et elle ne répond que lorsqu’elle est allumée."
+      "s.devBatteries.vgnHint": "Affiche les souris sans fil VGN dans le widget « Batteries des appareils » (désactivé par défaut). PhoneBox demande alors le niveau de batterie à leur récepteur 2,4 GHz. Rien n’est modifié sur la souris, et elle ne répond que lorsqu’elle est allumée."
     }
   },
   "es": {

@@ -430,7 +430,10 @@ const dcShareAct = async (action, pid) => {
 const dcLive = () => h('span', 'dcf-badge', t('w.discord.live'));
 // what the agent's soundboard codes mean (PlaySoundAsync); 'refused' shows Discord's own words instead
 const DC_SOUND_ERRORS = { off: 'w.discord.soundsControl', noCall: 'w.discord.soundsJoin', unknown: 'w.discord.failed', notConnected: 'panel.connecting' };
-const dcVisible = (box, page) => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+// Asked on every 250 ms tick for every Discord widget, so only a box on the current page (and not in an inactive stack card) is measured;
+// getBoundingClientRect forces layout otherwise, and a hidden page's widget is never seen anyway.
+const dcVisible = (box, page) => box.isConnected && !document.hidden && pages[curPage] === page && !box.closest('.stack-item:not(.active)')
+  && box.getBoundingClientRect().width > 0;
 // Tells the agent which servers' voice channels a widget shows (ids it listed), so it reads who is in them too
 // (DiscordMonitor.Watch). Called only while the widget is on screen: sent on a change and renewed every 10 s, well
 // within the 30 s the agent keeps a server, so a closed one (or a widget off screen) stops being read soon after.
