@@ -6,8 +6,9 @@ using Xunit;
 
 public sealed class MacMediaStreamTests
 {
-    // How long a test waits in real time for the reader task to catch up. Every wait ends as soon as it has, so this only
-    // matters on a busy machine: one second was too short on a loaded macOS runner. The stream itself runs on a fake clock.
+    // How long a test, or the stream waiting for its reply, waits in real time for the other side to catch up. Every wait
+    // ends as soon as it has, so this only matters on a busy machine: one second was too short on a loaded macOS runner.
+    // The stream's cache and backoff run on a fake clock.
     private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
 
     private sealed class FakeSession
@@ -101,6 +102,7 @@ public sealed class MacMediaStreamTests
             () => { starts++; return fake.Session; },
             () => now,
             body => { readers++; return Task.Run(body); },
+            replyTimeout: Patience,
             cacheTtlMs: 10_000);
         using var updated = new SemaphoreSlim(0);
         stream.Updated += () => updated.Release();
@@ -170,7 +172,7 @@ public sealed class MacMediaStreamTests
     public async Task SequenceRefreshesAndControlsAreSerialized()
     {
         var fake = new FakeSession();
-        await using var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session);
+        await using var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience);
 
         var get = stream.GetAsync();
         var getRequest = await fake.Writes.Reader.ReadAsync();
@@ -226,7 +228,7 @@ public sealed class MacMediaStreamTests
     public async Task ReadMacSkipsLegacyHelperWhenStreamAnswersAndPreservesFallbacks()
     {
         var fake = new FakeSession();
-        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, cacheTtlMs: 0);
+        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience, cacheTtlMs: 0);
         using var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, stream) { AppPosition = _ => null };
 
         var legacyCalls = 0;
@@ -269,7 +271,7 @@ public sealed class MacMediaStreamTests
     public async Task StreamUpdatesWakeMediaMonitorWithoutMakingASnapshotRequest()
     {
         var fake = new FakeSession();
-        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session);
+        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience);
         using var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, stream);
 
         var get = stream.GetAsync();
@@ -287,7 +289,7 @@ public sealed class MacMediaStreamTests
     public async Task ShutdownStopsTheOwnedSessionCancelsWaitersAndReturnsUnavailableAfterwards()
     {
         var fake = new FakeSession();
-        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session);
+        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience);
         var pending = stream.GetAsync();
         await fake.Writes.Reader.ReadAsync();
 
@@ -341,7 +343,7 @@ public sealed class MacMediaStreamTests
             3 => second.Session,
             _ => null,
         };
-        await using var stream = new MacMediaStream(NullLogger.Instance, NextSession, () => now);
+        await using var stream = new MacMediaStream(NullLogger.Instance, NextSession, () => now, replyTimeout: Patience);
 
         var initial = stream.GetAsync();
         first.Reply(Sequence(await first.Writes.Reader.ReadAsync()), "{\"title\":\"One\"}");
@@ -394,7 +396,7 @@ public sealed class MacMediaStreamTests
     public async Task ControlMacSystemMediaUsesStreamWhenAvailableAndFallsBackToNowPlayingCliOnFailure()
     {
         var fake = new FakeSession();
-        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, cacheTtlMs: 0);
+        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience, cacheTtlMs: 0);
         using var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, stream) { AppPosition = _ => null };
 
         var seed = monitor.ReadMac(CancellationToken.None);
@@ -449,7 +451,7 @@ public sealed class MacMediaStreamTests
 
         // Unknown actions and null seek return false without touching the stream, and dispatched controls never replay.
         var fake = new FakeSession();
-        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, cacheTtlMs: 0);
+        var stream = new MacMediaStream(NullLogger.Instance, () => fake.Session, replyTimeout: Patience, cacheTtlMs: 0);
         using (var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, stream) { AppPosition = _ => null })
         {
             var seed = monitor.ReadMac(CancellationToken.None);
@@ -473,7 +475,7 @@ public sealed class MacMediaStreamTests
 
         // Mid-flight EOF after write must not replay the control via nowplaying-cli.
         var dropFake = new FakeSession();
-        var dropStream = new MacMediaStream(NullLogger.Instance, () => dropFake.Session, cacheTtlMs: 0);
+        var dropStream = new MacMediaStream(NullLogger.Instance, () => dropFake.Session, replyTimeout: Patience, cacheTtlMs: 0);
         using (var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, dropStream) { AppPosition = _ => null })
         {
             var seed = monitor.ReadMac(CancellationToken.None);
@@ -524,7 +526,7 @@ public sealed class MacMediaStreamTests
             },
             _ => { readLines.Writer.TryWrite((true, null)); return Task.CompletedTask; });
 
-        var failStream = new MacMediaStream(NullLogger.Instance, () => writeFailSession, cacheTtlMs: 0);
+        var failStream = new MacMediaStream(NullLogger.Instance, () => writeFailSession, replyTimeout: Patience, cacheTtlMs: 0);
         using (var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance, failStream) { AppPosition = _ => null })
         {
             Assert.NotNull((await monitor.ReadMac(CancellationToken.None)).Item1);
