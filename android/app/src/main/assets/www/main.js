@@ -3229,6 +3229,8 @@ export function buildLayout() {
       const shade = h('div', 'page-bg-dim');
       shade.style.setProperty('--pb-dim', String(dim / 100));
       bg.style.setProperty('--pb-blur', `${pageBgBlur(p.photoBg)}px`);
+      bg.style.setProperty('--pb-fit', pageBgFit(p.photoBg));
+      bg.style.setProperty('--pb-crop', pageBgPos(p.photoBg));
       bg.append(...imgs, shade);
       sec.prepend(bg);
       // the tick drives the slideshow: fetch the list, then a new picture every minute on this page only
@@ -3361,6 +3363,13 @@ const photoBg = new Map(); // page id -> { layer, front, inflight, nextAt, urls,
 function pageBgDim(pb) { return pb?.dim != null && Number.isFinite(+pb.dim) ? Math.max(0, Math.min(90, +pb.dim)) : 45; }
 // A photo background's blur, 0-20 px like the wallpaper's; anything else reads as none.
 function pageBgBlur(pb) { return Number.isFinite(+pb?.blur) ? Math.max(0, Math.min(20, +pb.blur)) : 0; }
+// A photo background's fit ("cover" by default, or "contain"); anything else reads as "cover".
+function pageBgFit(pb) { return typeof pb?.fit === 'string' && pb.fit.trim().toLowerCase() === 'contain' ? 'contain' : 'cover'; }
+// A photo background's vertical position ("top", "center" by default, or "bottom") as CSS object-position.
+function pageBgPos(pb) {
+  const v = typeof pb?.position === 'string' ? pb.position.trim().toLowerCase() : '';
+  return v === 'top' ? '50% 0%' : v === 'bottom' ? '50% 100%' : '50% 50%';
+}
 // The crop of a page's own picture or of the wallpaper: its place in percent (the middle when unset) and its zoom, 1-4. The picture grows
 // from that same place, so 0 and 100 stay the picture's edges at any zoom.
 function pictureCrop(pb) {

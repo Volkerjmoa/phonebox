@@ -1344,6 +1344,11 @@ public sealed class PhotoBgConfig
 {
     public const string PhotosSource = "photos";
     public const string ImageSource = "image";
+    public const string CoverFit = "cover";
+    public const string ContainFit = "contain";
+    public const string TopPosition = "top";
+    public const string CenterPosition = "center";
+    public const string BottomPosition = "bottom";
 
     public bool Enabled { get; set; }
     /// <summary>How dark the photo is, 0–90 % (45 when unset), like the wallpaper's dim.</summary>
@@ -1352,6 +1357,12 @@ public sealed class PhotoBgConfig
     public int Blur { get; set; }
     /// <summary>"photos" (the Photo frame's pictures, the default) or "image" (this page's own uploaded picture).</summary>
     public string Source { get; set; } = PhotosSource;
+    /// <summary>"cover" (fill the page, cropping if needed; the default) or "contain" (show the whole picture over the page background).</summary>
+    [JsonConverter(typeof(PhotoBgFitJsonConverter))]
+    public string Fit { get; set; } = CoverFit;
+    /// <summary>Where the photo sits: "top", "center" (the default) or "bottom". Applies to "cover" and to "contain" along the axis with spare room.</summary>
+    [JsonConverter(typeof(PhotoBgPositionJsonConverter))]
+    public string Position { get; set; } = CenterPosition;
     /// <summary>Which part of the page's own picture is shown: from its left (0) to its right edge (100), in percent of
     /// what doesn't fit on the page. The uploaded picture itself is never cut.</summary>
     [JsonConverter(typeof(CropPlaceJsonConverter))]
@@ -2928,6 +2939,8 @@ public sealed partial class ConfigStore(string path)
                 photoBg.CropY = Math.Clamp(photoBg.CropY, 0, 100);
                 photoBg.CropZoom = Math.Clamp(photoBg.CropZoom, 100, 400);
                 photoBg.Source = photoBg.Source == PhotoBgConfig.ImageSource ? PhotoBgConfig.ImageSource : PhotoBgConfig.PhotosSource;
+                photoBg.Fit = PhotoBgFitJsonConverter.Normalize(photoBg.Fit);
+                photoBg.Position = PhotoBgPositionJsonConverter.Normalize(photoBg.Position);
                 // turned off, a page's own picture keeps its choice (its picture stays on disk), so turning it on brings it back
                 if (!photoBg.Enabled && photoBg.Source != PhotoBgConfig.ImageSource) p.PhotoBg = null;
             }
@@ -3677,6 +3690,45 @@ internal sealed class Hour12JsonConverter : JsonConverter<string>
         else if (value == "auto") writer.WriteStringValue("auto");
         else writer.WriteBooleanValue(false);
     }
+}
+
+/// <summary>photoBg.fit: "cover" (the default) or "contain"; a hand-edited null, non-string or unknown value reads as "cover".</summary>
+internal sealed class PhotoBgFitJsonConverter : JsonConverter<string>
+{
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), PhotoBgConfig.ContainFit, StringComparison.OrdinalIgnoreCase)
+            ? PhotoBgConfig.ContainFit : PhotoBgConfig.CoverFit;
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return Normalize(reader.GetString());
+        reader.Skip();
+        return PhotoBgConfig.CoverFit;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(Normalize(value));
+}
+
+/// <summary>photoBg.position: "top", "center" (the default) or "bottom"; a hand-edited null, non-string or unknown value reads as "center".</summary>
+internal sealed class PhotoBgPositionJsonConverter : JsonConverter<string>
+{
+    public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        PhotoBgConfig.TopPosition => PhotoBgConfig.TopPosition,
+        PhotoBgConfig.BottomPosition => PhotoBgConfig.BottomPosition,
+        _ => PhotoBgConfig.CenterPosition,
+    };
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return Normalize(reader.GetString());
+        reader.Skip();
+        return PhotoBgConfig.CenterPosition;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(Normalize(value));
 }
 
 /// <summary>A picture's crop: a hand-edited null, string or object reads as the default, so the rest of the file still

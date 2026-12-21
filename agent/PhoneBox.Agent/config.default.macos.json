@@ -214,6 +214,7 @@
   // visual editor. { "template": "<id>" } creates a page from templates.json (home, ai, work, system, procs, deck,
   // music, clock, focus, world, dashboard, devops, feeds, ambient, markets, daily, status, calm) and is replaced by
   // its widgets on the first save.
+  // A page's optional photoBg defaults to: { "enabled": false, "dim": 45, "blur": 0, "source": "photos", "fit": "cover", "position": "center" }.
   "pages": [
     { "template": "home" },
     { "template": "ai" },

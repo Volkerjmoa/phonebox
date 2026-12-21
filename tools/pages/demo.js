@@ -138,8 +138,11 @@
   // off is dropped unless the source is the page's own picture (kept, so turning it on again brings it back)
   const clampInt = (v, def, max) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(max, Math.max(0, Math.trunc(+v))) : def;
   const cropNum = (v, def, min, max) => Number.isFinite(+v) && v !== null && v !== '' ? Math.min(max, Math.max(min, +v)) : def;
+  const pbFit = (v) => typeof v === 'string' && v.trim().toLowerCase() === 'contain' ? 'contain' : 'cover';
+  const pbPos = (v) => { const s = typeof v === 'string' ? v.trim().toLowerCase() : ''; return s === 'top' || s === 'bottom' ? s : 'center'; };
   const photoBgFor = (pb) => pb && (pb.enabled || pb.source === 'image') ? { enabled: !!pb.enabled, dim: clampInt(pb.dim, 45, 90),
     blur: clampInt(pb.blur, 0, 20), source: pb.source === 'image' ? 'image' : 'photos',
+    fit: pbFit(pb.fit), position: pbPos(pb.position),
     cropX: cropNum(pb.cropX, 50, 0, 100), cropY: cropNum(pb.cropY, 50, 0, 100), cropZoom: cropNum(pb.cropZoom, 100, 100, 400) } : null;
   // a saved config without a Discord section keeps the simulated connection; an explicit enabled: false turns it off
   const dcOn = (c) => c.discord?.enabled !== false;

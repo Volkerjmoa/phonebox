@@ -116,7 +116,7 @@ body.e-ink .album-tint .at-layer, body.night .album-tint .at-layer, body.e-ink::
    so the blurred edges stay out of sight (.page-bg clips them). --pb-crop and --pb-zoom are the crop of a page's own
    picture; the zoom would enlarge the blur too, so the blur is divided by it */
 .page-bg-img { position: absolute; top: calc(-2 * var(--pb-blur, 0px)); right: calc(-2 * var(--pb-blur, 0px)); bottom: calc(-2 * var(--pb-blur, 0px)); left: calc(-2 * var(--pb-blur, 0px)); width: calc(100% + 4 * var(--pb-blur, 0px)); height: calc(100% + 4 * var(--pb-blur, 0px));
-  object-fit: cover; object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
+  object-fit: var(--pb-fit, cover); object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
   opacity: 0; transition: opacity 1s ease; filter: blur(calc(var(--pb-blur, 0px) / var(--pb-zoom, 1))); }
 .page-bg-img.on { opacity: 1; }
 .page-bg-dim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
