@@ -40,8 +40,12 @@ public sealed class FaviconTests
     {
         using var page = AppPaths.Resource("settings.html");
         var html = new StreamReader(page!).ReadToEnd();
-        var png = html.IndexOf("href=\"/favicon-32.png\"", StringComparison.Ordinal);
-        var ico = html.IndexOf("href=\"/favicon.ico\"", StringComparison.Ordinal);
+        // the whole tags, so a commented-out or re-purposed link (rel="preload") does not pass
+        const string pngTag = "<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/favicon-32.png\">";
+        const string icoTag = "<link rel=\"icon\" href=\"/favicon.ico\">";
+        var png = html.IndexOf(pngTag, StringComparison.Ordinal);
+        var ico = html.IndexOf(icoTag, StringComparison.Ordinal);
         Assert.True(png >= 0 && ico > png);
+        Assert.DoesNotContain("<!-- " + pngTag, html);
     }
 }
