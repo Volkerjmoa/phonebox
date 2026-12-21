@@ -605,6 +605,7 @@ public sealed partial class ControlDeck : BackgroundService
             if (audio.Complete) _micsToReopen.IntersectWith(mics.Select(m => m.Id));
             if (mics.Length == 0) return new(false, "No microphone muted by PhoneBox to unmute", Mics: "none");
             var all = true;
+            var reopened = 0; // counted here: an incomplete listing keeps the records of the ones it left out
             foreach (var mic in mics)
             {
                 _panicPending.Remove(mic.Id);
@@ -612,11 +613,11 @@ public sealed partial class ControlDeck : BackgroundService
                 try { opened = _native.Device(mic.Id, null, false); }
                 catch (Exception ex) { _log.LogDebug(ex, "Unmuting {Id} failed", mic.Id); opened = false; }
                 // a talk key held right now would otherwise close it again when released
-                if (opened) { _micsToReopen.Remove(mic.Id); _ptt.Reopened(mic.Id); }
+                if (opened) { _micsToReopen.Remove(mic.Id); _ptt.Reopened(mic.Id); reopened++; }
                 all &= opened;
             }
             Invalidate();
-            _log.LogInformation("Unmute microphones: {Count} opened again{Failed}", mics.Length - _micsToReopen.Count, all ? "" : ", some failed");
+            _log.LogInformation("Unmute microphones: {Count} opened again{Failed}", reopened, all ? "" : ", some failed");
             return new(all, all ? null : "A microphone could not be unmuted", Mics: all ? "unmuted" : "failed");
         }
     }

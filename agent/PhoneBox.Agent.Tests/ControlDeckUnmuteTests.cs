@@ -173,6 +173,21 @@ public sealed class ControlDeckUnmuteTests : IDisposable
     }
 
     [Fact]
+    public async Task TheLogCountsTheMicrophonesOpenedNotTheRecordsKept()
+    {
+        var native = new MicsNative(("desk", false), ("headset", false));
+        var log = new ListLogger<ControlDeck>();
+        using var deck = new ControlDeck(new ConfigStore(_cfg), native, log, camera: new StoppedCamera());
+        await Act(deck, "panic");
+        // the headset is left out of an incomplete listing: its record stays, and only the desk microphone opens
+        native.Unplug("headset");
+        native.Complete = false;
+        Assert.True((await Act(deck, "mics-on")).Ok);
+        Assert.False(native.Muted("desk"));
+        Assert.Contains("Unmute microphones: 1 opened again", log.Lines);
+    }
+
+    [Fact]
     public async Task AHoldThatEndsJustBeforeTheMuteDoesNotCountAsOpen()
     {
         // the first reading still shows the microphone open, but by the time the mute runs a hold that just expired has
