@@ -57,6 +57,7 @@
     <string name="bridge_access_idle">O acesso às notificações está permitido, mas o Android ainda não iniciou o recetor. Abra este ecrã novamente ou verifique a definição de bateria do PhoneBox.</string>
     <string name="no_clock_app">Nenhuma app de relógio encontrada</string>
     <string name="safe_graphics_on">O PhoneBox falhou duas vezes em 15 minutos, provavelmente por causa do controlador gráfico deste telemóvel. Agora usa gráficos seguros (sem desfoque nem efeitos de vidro). Pode alterar isto em Gráficos, na vista geral das páginas.</string>
+    <string name="safe_graphics_software">O PhoneBox voltou a falhar com os efeitos desativados, provavelmente por causa do controlador gráfico deste telemóvel. Agora desenha o painel por software, o que pode ser mais lento. Pode alterar isto em Gráficos, na vista geral das páginas.</string>
     <string name="conn_direct_wifi_standby">Permitir que o ecrã se desligue quando o agente deixar de responder por Wi-Fi</string>
     <string name="bridge_players_title">Ordem dos leitores</string>
     <string name="bridge_players_help">Escolha a ordem dos ícones dos leitores apresentados em A reproduzir. Também pode manter premido e arrastar um ícone no painel.</string>

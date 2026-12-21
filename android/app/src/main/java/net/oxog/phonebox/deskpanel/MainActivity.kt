@@ -695,8 +695,11 @@ class MainActivity : Activity(), SensorEventListener {
             softwareGraphics = decision.software
             if (decision.state != saved) SafeGraphics.save(panelPreferences, decision.state)
             if (decision.safe) Log.w("PhoneBox", "safe graphics on (mode ${decision.state.mode.value}, software ${decision.software}, native crashes: " +
-                "${SafeGraphics.nativeCrashes(exits, now, packageName, saved.modeSetAtMs)})")
-            if (decision.tellUser) Toast.makeText(this, pairingContext().getString(R.string.safe_graphics_on), Toast.LENGTH_LONG).show()
+                "${SafeGraphics.nativeCrashes(exits, now, packageName, SafeGraphics.since(saved))})")
+            decision.notice?.let { notice ->
+                val text = if (notice == SafeGraphics.Notice.SOFTWARE) R.string.safe_graphics_software else R.string.safe_graphics_on
+                Toast.makeText(this, pairingContext().getString(text), Toast.LENGTH_LONG).show()
+            }
         } catch (e: Throwable) {
             Log.w("PhoneBox", "safe graphics: could not decide", e)
         }

@@ -207,4 +207,42 @@ class SafeGraphicsTest {
         assertEquals("""{"mode":"auto","safe":true,"software":true,"tripped":true}""", SafeGraphics.json(State(Mode.AUTO, true, software = true), true, true))
         assertEquals("""{"mode":"hardware","safe":false,"software":false,"tripped":false}""", SafeGraphics.json(State(Mode.HARDWARE), false))
     }
+
+    @Test
+    fun theSoftwareStepHasAMessageOfItsOwn() {
+        val first = SafeGraphics.decide(State(), listOf(nativeCrash(3), nativeCrash(4)), now, app)
+        assertEquals(SafeGraphics.Notice.EFFECTS_OFF, first.notice)
+        val later = now + 10 * minute
+        val newer = listOf(ExitRecord(later - minute, SafeGraphics.REASON_CRASH_NATIVE, app),
+            ExitRecord(later - 2 * minute, SafeGraphics.REASON_CRASH_NATIVE, app))
+        val software = SafeGraphics.decide(first.state, newer, later, app)
+        assertEquals(SafeGraphics.Notice.SOFTWARE, software.notice)
+        // no step, no message
+        assertEquals(null, SafeGraphics.decide(software.state, emptyList(), later + minute, app).notice)
+        assertEquals(null, SafeGraphics.decide(State(Mode.SAFE), emptyList(), now, app).notice)
+    }
+
+    @Test
+    fun aSwitchKeptWithoutItsTimeCountsOnlyTheCrashesAfterTheUpdate() {
+        // switched by 0.11.7 or older, which kept no trippedAtMs, minutes before the update
+        val kept = State(Mode.AUTO, tripped = true)
+        val d = SafeGraphics.decide(kept, listOf(nativeCrash(1), nativeCrash(2)), now, app)
+        assertTrue(d.safe)
+        assertFalse(d.software)
+        assertFalse(d.tellUser)
+        assertEquals(now, d.state.trippedAtMs)
+        // two crashes after that launch, with the effects off, do take the software step
+        val later = now + 5 * minute
+        val newer = listOf(ExitRecord(now + minute, SafeGraphics.REASON_CRASH_NATIVE, app),
+            ExitRecord(now + 2 * minute, SafeGraphics.REASON_CRASH_NATIVE, app), nativeCrash(1), nativeCrash(2))
+        assertTrue(SafeGraphics.decide(d.state, newer, later, app).software)
+    }
+
+    @Test
+    fun crashesCountFromTheSwitchOrTheLaterChoice() {
+        assertEquals(0L, SafeGraphics.since(State()))
+        assertEquals(now, SafeGraphics.since(SafeGraphics.choose(Mode.SAFE, now)))
+        assertEquals(now, SafeGraphics.since(State(Mode.AUTO, tripped = true, modeSetAtMs = now - minute, trippedAtMs = now)))
+        assertEquals(now, SafeGraphics.since(State(Mode.AUTO, tripped = true, modeSetAtMs = now)))
+    }
 }
