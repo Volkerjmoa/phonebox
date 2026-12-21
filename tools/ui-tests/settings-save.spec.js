@@ -283,3 +283,110 @@ test('an Apply JSON copilot array becomes the default Copilot section', async ({
   });
   expect(copilot).toEqual({ isArray: false, value: { sessions: false, watchWsl: false, shareSessionTitles: false } });
 });
+
+test('reordering two newly added blank-id pages during a save keeps each server-assigned id on the right page (#1646)', async ({ page }) => {
+  await page.goto('/settings/#pages');
+  await page.waitForFunction(() => cfg && Array.isArray(cfg.pages) && cfg.pages.length > 0);
+  await page.evaluate(() => {
+    cfg.pages.push(
+      { id: '', title: 'Alpha page', icon: 'A', enabled: true, widgets: [] },
+      { id: '', title: 'Beta page', icon: 'B', enabled: true, widgets: [] },
+    );
+    renderPages();
+    changed();
+    const original = window.fetch;
+    const fx = window.pageOrderSaveFixture = { puts: 0 };
+    const putGate = new Promise(resolve => { fx.releasePut = resolve; });
+    window.fetch = async (url, options) => {
+      if (String(url) !== '/api/settings') return original(url, options);
+      if (options?.method === 'PUT') {
+        fx.puts++;
+        await putGate;
+        return original(url, options);
+      }
+      const response = await original(url, options);
+      const server = await response.json();
+      // Record the ids the server assigned to the two new pages in submitted order (Alpha first, Beta second).
+      const alpha = server.pages.find(p => p.title === 'Alpha page');
+      const beta = server.pages.find(p => p.title === 'Beta page');
+      fx.assigned = { alpha: alpha?.id, beta: beta?.id };
+      return Response.json(server, { headers: response.headers });
+    };
+    fx.saving = save();
+  });
+  await page.waitForFunction(() => window.pageOrderSaveFixture.puts === 1);
+  // Swap the two new blank-id pages and rename the moved one while the PUT is in flight.
+  await page.evaluate(() => {
+    const n = cfg.pages.length;
+    [cfg.pages[n - 2], cfg.pages[n - 1]] = [cfg.pages[n - 1], cfg.pages[n - 2]];
+    cfg.pages[n - 2].title = 'Beta renamed';
+    renderPages();
+    changed();
+    window.pageOrderSaveFixture.releasePut();
+  });
+  expect(await page.evaluate(() => window.pageOrderSaveFixture.saving)).toBe(true);
+  const assigned = await page.evaluate(() => window.pageOrderSaveFixture.assigned);
+  expect(assigned.alpha).toBeTruthy();
+  expect(assigned.beta).toBeTruthy();
+  expect(assigned.alpha).not.toBe(assigned.beta);
+  const lastTwo = await page.evaluate(() => cfg.pages.slice(-2).map(p => ({ id: p.id, title: p.title })));
+  expect(lastTwo).toEqual([
+    { id: assigned.beta, title: 'Beta renamed' },
+    { id: assigned.alpha, title: 'Alpha page' },
+  ]);
+  await expect(page.locator('#save')).toBeEnabled();
+});
+
+test('editing mail accounts during a save preserves the server passwordSet flag (#1646)', async ({ page }) => {
+  await page.goto('/settings/#connections');
+  await page.waitForFunction(() => cfg && cfg.mail && Array.isArray(cfg.mail.accounts));
+  await page.evaluate(() => {
+    cfg.mail.enabled = true;
+    cfg.mail.accounts = [{
+      name: 'Work', host: 'imap.example.com', port: 993, startTls: false,
+      username: 'alice@example.com', password: 'secret-password', folders: 'INBOX',
+    }];
+    renderMail();
+    changed();
+    const original = window.fetch;
+    const fx = window.mailSaveFixture = { puts: 0 };
+    const putGate = new Promise(resolve => { fx.releasePut = resolve; });
+    window.fetch = async (url, options) => {
+      if (String(url) !== '/api/settings') return original(url, options);
+      if (options?.method === 'PUT') {
+        fx.puts++;
+        await putGate;
+        return original(url, options);
+      }
+      const response = await original(url, options);
+      const server = await response.json();
+      // Simulate the agent storing the write-only password and returning passwordSet: true instead.
+      server.mail.accounts = server.mail.accounts.map(({ password, ...rest }) => ({
+        ...rest, passwordSet: !!(password || rest.passwordSet),
+      }));
+      return Response.json(server, { headers: response.headers });
+    };
+    fx.saving = save();
+  });
+  await page.waitForFunction(() => window.mailSaveFixture.puts === 1);
+  // While the save is in flight, edit the existing account and add a second one.
+  await page.evaluate(() => {
+    cfg.mail.accounts[0].folders = 'INBOX, Alerts';
+    cfg.mail.accounts.push({
+      name: 'Personal', host: 'imap.personal.example', port: 993, startTls: false,
+      username: 'bob@personal.example', folders: 'INBOX',
+    });
+    renderMail();
+    changed();
+    window.mailSaveFixture.releasePut();
+  });
+  expect(await page.evaluate(() => window.mailSaveFixture.saving)).toBe(true);
+  const accounts = await page.evaluate(() => cfg.mail.accounts.map(a => ({
+    name: a.name, folders: a.folders, passwordSet: !!a.passwordSet, hasPlainPassword: Object.prototype.hasOwnProperty.call(a, 'password'),
+  })));
+  expect(accounts).toEqual([
+    { name: 'Work', folders: 'INBOX, Alerts', passwordSet: true, hasPlainPassword: false },
+    { name: 'Personal', folders: 'INBOX', passwordSet: false, hasPlainPassword: false },
+  ]);
+  await expect(page.locator('#save')).toBeEnabled();
+});
