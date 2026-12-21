@@ -1073,7 +1073,7 @@ const COPILOT_ERRORS = new Set([
 
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
-function quotaCard(p, { flex, sessionDetails }) {
+function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
   const limits = Array.isArray(p.limits) ? p.limits : [];
   const st = Q_STYLE[String(p.id || '').split('@')[0]] || { color: '#94a3b8', logo: '●' };
   const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));
@@ -1086,12 +1086,15 @@ function quotaCard(p, { flex, sessionDetails }) {
   rings.style.setProperty('--n', String(Math.max(1, limits.length)));
   for (const l of limits) {
     const pace = paceInfo(l);
+    const remPct = Math.max(0, Math.min(100, 100 - l.percent));
+    const shownPct = showRemaining ? remPct : l.percent;
+    const pacePos = pace?.elapsed != null ? (showRemaining ? 1 - pace.elapsed : pace.elapsed) : undefined;
     const dial = h('div', 'q-dial');
     if (l.percent >= 95 || l.severity === 'critical') dial.style.setProperty('--qc', 'var(--err)');
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
-    dial.innerHTML = ringSvg(l.percent, pace?.elapsed); // numbers only
-    dial.appendChild(h('div', 'q-pct', String(Math.round(l.percent)), h('small', null, '%')));
-    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' ? h('div', 'q-left', tpv('{n}% left', { n: Math.max(0, Math.round(100 - l.percent)) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
+    dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only
+    dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
+    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
   if (!limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
@@ -1152,6 +1155,7 @@ W.quotas = {
 
     // on unless the widget turns it off: older layouts have no such option
     const isSessionDetailsEnabled = () => o.sessionDetails !== false;
+    const isShowRemaining = () => o.showRemaining === true;
 
     const getItems = () => {
       const want = getProviders();
@@ -1230,7 +1234,7 @@ W.quotas = {
         // the list never rotates and never pages: every card is in it, in the providers' order
         for (const p of list) {
           if (p.isOverview) grid.appendChild(renderOverviewCard(p.overview, '0 0 auto'));
-          else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled() }));
+          else grid.appendChild(quotaCard(p, { sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining() }));
         }
         return;
       }
@@ -1252,7 +1256,7 @@ W.quotas = {
           grid.appendChild(renderOverviewCard(p.overview, needsPaging && ps === 2 ? '1 1 0' : '1.5'));
           continue;
         }
-        grid.appendChild(quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled() }));
+        grid.appendChild(quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining() }));
       }
 
       if (needsPaging) {
