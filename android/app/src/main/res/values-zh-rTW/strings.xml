@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">來電、訊息和應用程式通知會連同文字一起顯示在 Mac 上。逐一選擇應用程式，或開啟「所有應用程式」。也要在 Mac 的手機橋接設定中開啟手機通知。</string>
     <string name="bridge_media_switch">在「正在播放」中顯示手機的音樂</string>
     <string name="bridge_media_help">當電腦沒有播放任何內容時，這支手機正在播放的歌曲會顯示在「正在播放」小工具中，小工具的按鈕可控制它。它不會離開手機。需要通知存取權限。</string>
+    <string name="bridge_badges_switch">在「應用程式」小工具中顯示通知標記</string>
+    <string name="bridge_badges_help">「應用程式」小工具中的每個應用程式會以圓點或數字顯示待處理的通知，閱讀或清除後即消失。僅計算數量：不儲存通知內容，數字也不會離開手機。需要通知存取權。 然後在小工具的「通知標記」選項中選擇「圓點」或「數量」。</string>
     <string name="bridge_access_missing">尚未允許通知存取權。PhoneBox 需要它才能看到你的通知。</string>
     <string name="bridge_access_granted">已允許通知存取權。</string>
     <string name="bridge_access_button">允許通知存取權</string>

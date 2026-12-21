@@ -11,7 +11,7 @@ const APPS = [
 
 // app: true for the PhoneBox app, 'old' for an app from before this widget (a bridge without its calls), false for a
 // browser. ready: false answers "null" (the phone is still reading the list) until window.__ready is set.
-async function openWidget(page, { app = true, apps = APPS, options = {}, display = {}, w = 6, h = 4, ready = true } = {}) {
+async function openWidget(page, { app = true, apps = APPS, options = {}, display = {}, w = 6, h = 4, ready = true, badges } = {}) {
   await page.clock.install({ time: NOW });
   const requests = [];
   ICON_REQUESTS.set(page, requests);
@@ -31,7 +31,7 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><rect width="44" height="44" fill="purple"/></svg>',
     });
   });
-  await page.addInitScript(({ app, apps, options, display, w, h, ready }) => {
+  await page.addInitScript(({ app, apps, options, display, w, h, ready, badges }) => {
     const config = JSON.stringify({
       display: { language: 'en', ...display }, night: { enabled: false }, rules: [], shortcuts: [],
       pages: [{ id: 'apps', title: 'Apps', widgets: [
@@ -53,7 +53,14 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
       appInfo: (key, id) => { window.__info.push(id); return true; },
       haptic() {},
     };
-  }, { app, apps, options, display, w, h, ready });
+    // undefined: an app from before the badges; null: the phone's badge switch is off
+    if (badges !== undefined) {
+      window.__badges = badges;
+      window.__badgeReads = 0;
+      window.Android.appBadges = () => { window.__badgeReads++; return JSON.stringify(window.__badges); };
+      window.Android.openPhoneMedia = () => { window.__opened = true; };
+    }
+  }, { app, apps, options, display, w, h, ready, badges });
   await page.goto('/panel/');
   const widget = page.locator('.w-phoneapps');
   await expect(widget).toBeVisible();
@@ -151,6 +158,77 @@ test('while the phone reads the list it says so, and the list appears on the pho
   await page.evaluate(() => { window.__ready = true; window.dispatchEvent(new Event('phoneapps')); });
   await expect(widget.locator('.ap-name')).toHaveText(['Calendar', 'Firefox']);
   await expect(widget.locator('.empty')).toBeHidden();
+});
+
+async function setBadges(page, badges) {
+  await page.evaluate((b) => { window.__badges = b; window.dispatchEvent(new Event('phonebadges')); }, badges);
+}
+
+test('badges are off by default: the counts are not even asked for', async ({ page }) => {
+  const widget = await openWidget(page, { badges: { 'org.mozilla.firefox': 3 } });
+  await expect(widget.locator('.ap-tile')).toHaveCount(2);
+  await setBadges(page, { 'org.mozilla.firefox': 4 });
+  await expect(widget.locator('.ap-badge')).toHaveCount(0);
+  await expect(widget.locator('.ap-hint')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__badgeReads)).toBe(0);
+});
+
+test('the count follows the notifications and goes away when they are read', async ({ page }) => {
+  const widget = await openWidget(page, { options: { badges: 'count' }, badges: { 'org.mozilla.firefox': 3, 'not.in.the.list': 9 } });
+  const badge = widget.locator('[title="Firefox"] .ap-badge');
+  await expect(badge).toHaveText('3');
+  await expect(widget.locator('.ap-badge:visible')).toHaveCount(1);
+  await expect(widget.locator('.ap-hint')).toBeHidden();
+  await saveScreenshot(page, 'phoneapps-badges.png');
+  await setBadges(page, { 'org.mozilla.firefox': 120, 'org.example.calendar': 1 });
+  await expect(badge).toHaveText('99+');
+  await expect(widget.locator('[title="Calendar"] .ap-badge')).toHaveText('1');
+  await setBadges(page, { 'org.example.calendar': 1 });
+  await expect(badge).toBeHidden();
+  await setBadges(page, {});
+  await expect(widget.locator('.ap-badge:visible')).toHaveCount(0);
+  // the badge must stay inside the tile, where the grid cannot cut it
+  await setBadges(page, { 'org.mozilla.firefox': 120 });
+  expect(await badge.evaluate((el) => {
+    const b = el.getBoundingClientRect(), tile = el.closest('.ap-tile').getBoundingClientRect();
+    return b.left >= tile.left && b.right <= tile.right + 1 && b.top >= tile.top && b.width > 0;
+  })).toBe(true);
+});
+
+test('a dot shows no number', async ({ page }) => {
+  const widget = await openWidget(page, { options: { badges: 'dot' }, badges: { 'org.mozilla.firefox': 3 } });
+  const badge = widget.locator('[title="Firefox"] .ap-badge');
+  await expect(badge).toBeVisible();
+  await expect(badge).toHaveText('');
+});
+
+test('with the phone\'s switch off the widget says so and opens its screen', async ({ page }) => {
+  const widget = await openWidget(page, { options: { badges: 'count' }, badges: null });
+  const hint = widget.getByRole('button', { name: 'Turn on badges on this phone' });
+  await hint.click();
+  expect(await page.evaluate(() => window.__opened)).toBe(true);
+  await setBadges(page, { 'org.mozilla.firefox': 2 });
+  await expect(hint).toBeHidden();
+  await expect(widget.locator('[title="Firefox"] .ap-badge')).toHaveText('2');
+  await setBadges(page, null);
+  await expect(widget.locator('.ap-badge:visible')).toHaveCount(0);
+  await expect(hint).toBeVisible();
+});
+
+test('with the switch on but no notification access yet (the phone answers null) the hint stays', async ({ page }) => {
+  // MainActivity.appBadges answers "null" until the listener is connected, as with the switch off
+  const widget = await openWidget(page, { options: { badges: 'dot' }, badges: null });
+  await expect(widget.getByRole('button', { name: 'Turn on badges on this phone' })).toBeVisible();
+  await expect(widget.locator('.ap-badge')).toHaveCount(0);
+  await setBadges(page, {});
+  await expect(widget.locator('.ap-hint')).toBeHidden();
+});
+
+test('an app from before the badges shows the apps without them', async ({ page }) => {
+  const widget = await openWidget(page, { options: { badges: 'count' } });
+  await expect(widget.locator('.ap-tile')).toHaveCount(2);
+  await expect(widget.locator('.ap-badge')).toHaveCount(0);
+  await expect(widget.locator('.ap-hint')).toBeHidden();
 });
 
 test('an icon the phone no longer has shows the initial', async ({ page }) => {

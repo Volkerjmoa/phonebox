@@ -1192,6 +1192,9 @@ class MainActivity : Activity(), SensorEventListener {
         // always, whatever the switch says: turning it off on the Phone bridge screen (this activity paused, so no onChange) published
         // "null" to nobody, and the panel would keep showing the song. The page ignores a null after a null, so it costs no redraw.
         pushPhoneMedia(if (BridgePrefs.phoneMediaEnabled(applicationContext)) PhoneMediaMonitor.current() else "null")
+        // the badges of the Apps widget: every change while the panel is on screen, and what changed (or was switched) while it was not
+        AppBadges.onChange = { runOnUiThread { tellAppBadges() } }
+        tellAppBadges()
         hideSystemUi()
         sensors?.getDefaultSensor(Sensor.TYPE_LIGHT)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
         sensors?.getDefaultSensor(Sensor.TYPE_PROXIMITY)?.let { sensors?.registerListener(this, it, SensorManager.SENSOR_DELAY_NORMAL) }
@@ -1201,6 +1204,10 @@ class MainActivity : Activity(), SensorEventListener {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (requestCode == Dictation.PERMISSION_REQUEST)
             dictation.onPermission(grantResults.firstOrNull() == PackageManager.PERMISSION_GRANTED)
+    }
+
+    private fun tellAppBadges() {
+        if (!destroyed && hasWeb) web.evaluateJavascript("window.dispatchEvent(new Event('phonebadges'))", null)
     }
 
     private fun pushPhoneMedia(json: String) {
@@ -1219,6 +1226,7 @@ class MainActivity : Activity(), SensorEventListener {
         cancelHaVoiceRequests()
         link.searchesAutomatically = false
         PhoneMediaMonitor.onChange = null
+        AppBadges.onChange = null
         dictation.cancel(0) // the microphone is never left open behind another app or a dark screen
         if (haVoiceTtsLazy.isInitialized()) haVoiceTts.stop()
         sensors?.unregisterListener(this)
@@ -1239,6 +1247,7 @@ class MainActivity : Activity(), SensorEventListener {
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
         PhoneMediaMonitor.onChange = null
+        AppBadges.onChange = null
         standbyDestroyed = true
         standbyHandler.removeCallbacks(standbyTick)
         standbyPowerReceiver?.let { runCatching { unregisterReceiver(it) } }
@@ -2176,6 +2185,15 @@ class MainActivity : Activity(), SensorEventListener {
         /** Android's App info for a launcher app, by its package name only; [PhoneApps.openInfo] checks it the same way. */
         @JavascriptInterface
         fun appInfo(key: String, pkg: String): Boolean = ok(key) && livePhoneApps()?.openInfo(pkg) == true
+
+        /**
+         * The notification count of each app as {package: count}, or "null" while the badge switch is off or the listener is not
+         * connected (no notification access yet), so the widget can say what is missing (see [AppBadges]); a
+         * "phonebadges" event tells the page to ask again. The counts never leave the phone.
+         */
+        @JavascriptInterface
+        fun appBadges(key: String): String =
+            if (ok(key) && BridgePrefs.badgesEnabled(applicationContext) && PhoneNotificationListener.connected) JSONObject(AppBadges.current()).toString() else "null"
 
         /** Start a launcher app by its package name only; [PhoneApps.launch] checks it against a fresh launcher query. */
         @JavascriptInterface

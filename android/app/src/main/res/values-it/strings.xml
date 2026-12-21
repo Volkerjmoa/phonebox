@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">Chiamate, messaggi e notifiche delle app appaiono sul Mac con il loro testo. Scegli singole app o attiva Tutte le app. Attiva anche le notifiche del telefono nelle impostazioni del collegamento sul Mac.</string>
     <string name="bridge_media_switch">Mostra la musica del telefono in In riproduzione</string>
     <string name="bridge_media_help">Il brano in riproduzione su questo telefono appare nel widget In riproduzione quando il computer non riproduce nulla, e i pulsanti del widget lo controllano. Non lascia mai il telefono. Richiede l’accesso alle notifiche.</string>
+    <string name="bridge_badges_switch">Mostra i badge di notifica nel widget App</string>
+    <string name="bridge_badges_help">Ogni app del widget App mostra le notifiche in attesa con un punto o un numero, che scompare quando le leggi o le cancelli. Vengono solo contate: il testo non viene conservato e i numeri non lasciano mai il telefono. Richiede l’accesso alle notifiche. Poi scegli Punto o Numero nell’opzione Badge di notifica del widget.</string>
     <string name="bridge_access_missing">L\'accesso alle notifiche non è ancora consentito. PhoneBox ne ha bisogno per vedere le tue notifiche.</string>
     <string name="bridge_access_granted">L\'accesso alle notifiche è consentito.</string>
     <string name="bridge_access_button">Consenti l\'accesso alle notifiche</string>

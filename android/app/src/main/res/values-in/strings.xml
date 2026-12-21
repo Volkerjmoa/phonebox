@@ -41,6 +41,8 @@
     <string name="bridge_notifications_help">Panggilan, pesan, dan notifikasi aplikasi muncul di Mac beserta teksnya. Pilih aplikasi satu per satu atau aktifkan Semua aplikasi. Aktifkan juga notifikasi ponsel di pengaturan Jembatan ponsel pada Mac.</string>
     <string name="bridge_media_switch">Tampilkan musik ponsel di Sedang diputar</string>
     <string name="bridge_media_help">Lagu yang diputar di ponsel ini muncul di widget Sedang diputar saat komputer tidak memutar apa pun, dan tombol widget mengendalikannya. Tidak pernah keluar dari ponsel. Memerlukan akses notifikasi.</string>
+    <string name="bridge_badges_switch">Tampilkan lencana notifikasi di widget Aplikasi</string>
+    <string name="bridge_badges_help">Setiap aplikasi di widget Aplikasi menampilkan notifikasi yang menunggu sebagai titik atau angka, yang hilang saat Anda membaca atau menghapusnya. Notifikasi hanya dihitung: teksnya tidak disimpan dan angkanya tidak pernah keluar dari ponsel. Memerlukan akses notifikasi. Lalu pilih Titik atau Jumlah di opsi Lencana notifikasi pada widget.</string>
     <string name="bridge_access_missing">Akses notifikasi belum diizinkan. PhoneBox membutuhkannya untuk melihat notifikasi Anda.</string>
     <string name="bridge_access_granted">Akses notifikasi diizinkan.</string>
     <string name="bridge_access_button">Izinkan akses notifikasi</string>
