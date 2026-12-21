@@ -1431,7 +1431,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
             <span class="hint" data-i18n="s.pageSwitch.holdMaxHint">After that the panel goes home when nobody touches it.</span></div>
           <div class="field"><label class="check"><input type="checkbox" id="rotationEnabledChk" onchange="setRotationEnabled(this.checked)"> <span data-i18n="s.pageSwitch.rotation">Rotate through the pages automatically</span></label>
             <span class="hint" data-i18n="s.pageSwitch.rotationHint">Steps through the enabled pages every few seconds. A rule holding its page still wins while it lasts, and the phone still waits until you stop touching it. While it rotates, the panel stays on its pages instead of going home.</span></div>
-          <div class="field"><label data-i18n="s.pageSwitch.rotationSec">Rotate every (seconds, minimum 5)</label><input type="number" min="5" max="3600" data-bind="display.rotationSec" data-type="int" oninput="for (const i of document.querySelectorAll('.rotation-page-sec')) i.placeholder = this.value || 15">
+          <div class="field"><label data-i18n="s.pageSwitch.rotationSec">Rotate every (seconds, minimum 5)</label><input type="number" min="5" max="3600" data-bind="display.rotationSec" data-type="int">
             <span class="hint" data-i18n="s.pageSwitch.rotationSecHint">Below “At least (seconds between two automatic switches)” the phone paces the steps itself.</span></div>
           <div class="field"><label data-i18n="s.pageSwitch.rotationPages">Pages in the rotation</label>
             <div id="rotationPages" class="row" style="flex-wrap:wrap;gap:4px 14px"></div>
@@ -2831,15 +2831,22 @@ function fillRotationPages() {
       // this page's own time; empty = the global "Rotate every" value, shown as the placeholder
       inRotation ? h('input', { type: 'number', class: 'rotation-page-sec', min: 5, max: 3600, style: 'width:5.5em', value: own[p.id] ?? '',
         placeholder: String(cfg.display.rotationSec || 15), title: t('s.pageSwitch.rotationSec'), 'aria-label': t('s.pageSwitch.rotationSec'),
-        onchange: (e) => setRotationPageSec(p.id, e.target.value) }) : null);
+        oninput: (e) => setRotationPageSec(p.id, e.target.value, false), onchange: (e) => setRotationPageSec(p.id, e.target.value) }) : null);
   }));
 }
-function setRotationPageSec(id, raw) {
+// the global value is the placeholder of every page that has no time of its own
+function rotationPlaceholders() {
+  for (const i of document.querySelectorAll('.rotation-page-sec')) i.placeholder = String(cfg.display.rotationSec || 15);
+}
+// While typing (input) only cfg and the dirty state change, so a keyboard save sees the value and the focused field
+// is not replaced; leaving the field (change) also redraws the picker with the clamped value.
+function setRotationPageSec(id, raw, redraw = true) {
   const sec = Math.round(Number(raw));
   const map = { ...(cfg.display.rotationPageSec || {}) };
   if (raw === '' || !Number.isFinite(sec)) delete map[id]; else map[id] = Math.min(3600, Math.max(5, sec));
   cfg.display.rotationPageSec = Object.keys(map).length ? map : null;
-  changed(); fillRotationPages();
+  changed();
+  if (redraw) fillRotationPages();
 }
 function setRotationPage(id, on) {
   // free editing while rotation is off; while it is on, only an uncheck that would leave fewer than two runnable
@@ -8682,6 +8689,7 @@ function bindForm() {
       if (p === 'display.widgetFill') $('widgetFillValue').textContent = val + '%';
       if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = val + '%';
       if (p === 'libreHardwareMonitorPort') renderLhmSetup();
+      if (p === 'display.rotationSec') rotationPlaceholders();
       $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
       if (p === 'charge.method') renderCharge();
       if (p === 'computerTime.ignore') renderComputerTimeApps();

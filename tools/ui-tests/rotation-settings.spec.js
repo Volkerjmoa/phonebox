@@ -96,3 +96,17 @@ test('a page in the rotation has its own time field, cleared when empty or unche
   await expect.poll(() => page.evaluate(() => cfg.display.rotationPageSec ?? null), { timeout: 5000 }).toBeNull();
   await expect(page.locator('#rotationPages .rotation-page-sec')).toHaveCount(ids.length - 1);
 });
+
+test('a typed page time counts before the field is left, and the global value refreshes the placeholders', async ({ page }) => {
+  await general(page);
+  const ids = await page.evaluate(() => cfg.pages.filter((p) => p.id && !p.subPage).map((p) => p.id));
+  const fields = page.locator('#rotationPages .rotation-page-sec');
+  // typing alone (no change event) is enough for a keyboard save to see it
+  await fields.nth(0).fill('30');
+  await expect.poll(() => page.evaluate(() => cfg.display.rotationPageSec), { timeout: 5000 }).toEqual({ [ids[0]]: 30 });
+  expect(await page.evaluate(() => !$('save').disabled)).toBe(true);
+  // the bound "Rotate every" input updates the placeholders of the pages without their own time
+  await page.locator('[data-bind="display.rotationSec"]').fill('60');
+  await expect(fields.nth(1)).toHaveAttribute('placeholder', '60');
+  await expect(fields.nth(0)).toHaveValue('30');
+});
