@@ -222,7 +222,7 @@ export function createLyricFetcher(wq, lookupOn) {
     if (key === track && (done || Date.now() < retryAt)) return snapshot(false);
     track = key; lines = []; plain = ''; instrumental = false; done = false;
     if (!key) {   // no (computer) track any more: supersede a pending answer, it must not paint on the next track
-      gen++; loading = false; inflight = null; status = 'idle';
+      gen++; loading = false; retryAt = 0; inflight = null; status = 'idle';
       return snapshot(false);
     }
     if (!lookupOn) { status = 'off'; done = true; return snapshot(false); }
@@ -249,6 +249,10 @@ export function createLyricFetcher(wq, lookupOn) {
   return {
     load,
     invalidate: () => { gen++; loading = false; inflight = null; },
+    reset: () => {
+      gen++; track = ''; loading = false; done = false; retryAt = 0; inflight = null;
+      status = 'idle'; lines = []; plain = ''; instrumental = false;
+    },
   };
 }
 
@@ -559,7 +563,12 @@ W.lyrics = {
           track = key; songNow = songKey(media); songAlbum = media?.album || ''; songDur = Number(media?.durMs) || 0;
           resetCover();
           loadCover();
-          if (key) fetchFor(key); else { result = null; lines = []; paint(); }
+          if (key) fetchFor(key);
+          else {
+            // reset the fetcher on idle so the same track coming back later (e.g. after the miss window) is looked up again
+            requestGen++; loading = false; retryAt = 0; fetcher.reset();
+            result = null; lines = []; paint();
+          }
           return;
         }
         loadCover();
