@@ -201,6 +201,7 @@ public sealed class ApprovalWaitingListTests : IAsyncLifetime
             Card("c4", project: "Draft the release notes") with { Cwd = "" },
             Card("m1", source: "Codex", project: "api") with { Cwd = "" }, // another source keeps the project it gave
             Card("c5", project: "Sort the photos") with { Cwd = @"C:\" }, // a Windows drive root: no folder either
+            Card("c6", project: "Plan the move") with { Cwd = "/work/C:" }, // a folder named C: is a folder
         };
         var body = JsonSerializer.Serialize(ApprovalApi.Waiting(cards));
         Assert.DoesNotContain("Rome", body);
@@ -220,7 +221,7 @@ public sealed class ApprovalWaitingListTests : IAsyncLifetime
         Assert.Equal("api", items[8].GetProperty("project").GetString());
         Assert.Equal("", items[9].GetProperty("project").GetString());
         Assert.DoesNotContain("photos", body);
-        Assert.DoesNotContain("C:", body);
+        Assert.Equal("C:", items[10].GetProperty("project").GetString());
     }
 
     [Theory]

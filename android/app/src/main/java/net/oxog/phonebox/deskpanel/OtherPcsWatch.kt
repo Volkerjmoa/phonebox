@@ -141,6 +141,9 @@ internal class OtherPcsWatch(
     // Each start gets a new generation: a poll from a stopped run sees it changed and tries no further address
     @Volatile private var generation = 0
     @Volatile private var lastStart: Long? = null
+    // the computers whose answer reached the panel, by id with their name: one that leaves the list (unpaired, or the
+    // panel now on the cable) is cleared there instead of keeping its banner
+    private val delivered = java.util.concurrent.ConcurrentHashMap<String, String>()
 
     /** The panel's half: on while its switch is on and the night screen is off. */
     @Synchronized
@@ -180,6 +183,12 @@ internal class OtherPcsWatch(
             if (!live(mine)) return
             lastStart = now()
             val others = link.otherPcs()
+            for ((goneId, goneName) in delivered.entries.toList()) {
+                if (others.none { it.id == goneId }) {
+                    delivered.remove(goneId)
+                    deliver(JSONObject().put("pc", goneId).put("name", goneName).put("count", 0).put("items", JSONArray()))
+                }
+            }
             val id = schedule.pick(others.map { it.id }, System.currentTimeMillis()) ?: return
             val pc = others.first { it.id == id }
             val json = try {
@@ -202,6 +211,7 @@ internal class OtherPcsWatch(
                 deliver(JSONObject().put("pc", pc.id).put("name", pc.name).put("count", 0).put("items", JSONArray()))
             } else {
                 schedule.answered(id)
+                delivered[pc.id] = pc.name
                 deliver(json)
             }
         } catch (_: Exception) {
