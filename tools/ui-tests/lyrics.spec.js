@@ -269,6 +269,9 @@ test('going idle resets the fetcher so the same track coming back is looked up a
           : { status: 'ok', synced: '[00:05.00] Found after idle\n[00:15.00] Second line', plain: null, instrumental: false };
         return new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
       }
+      if (s.includes('/api/media') && window.__testMedia !== null) {
+        return new Response(JSON.stringify({ media: window.__testMedia }), { headers: { 'content-type': 'application/json' } });
+      }
       if (s.includes('/api/state') && window.__testMedia !== null) {
         const resp = await real(url, ...rest);
         const data = await resp.json();
