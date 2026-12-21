@@ -390,3 +390,82 @@ test('editing mail accounts during a save preserves the server passwordSet flag 
   ]);
   await expect(page.locator('#save')).toBeEnabled();
 });
+
+test('concurrently replaced or prepended mail accounts never rebase onto a different account (#1646)', async ({ page }) => {
+  await page.goto('/settings/#connections');
+  await page.waitForFunction(() => cfg && cfg.mail && Array.isArray(cfg.mail.accounts));
+  const result = await page.evaluate(() => {
+    const a = { name: 'Alpha', host: 'imap.alpha.example', port: 993, startTls: false, username: 'a@example.com', folders: 'INBOX' };
+    const b = { name: 'Beta', host: 'imap.beta.example', port: 993, startTls: false, username: 'b@example.com', folders: 'INBOX' };
+    const c = { name: 'Gamma', host: 'imap.gamma.example', port: 993, startTls: false, username: 'c@example.com', folders: 'INBOX', passwordSet: true };
+    const x = { name: 'Extra', host: 'imap.extra.example', port: 993, startTls: false, username: 'x@example.com', folders: 'INBOX', passwordSet: true };
+
+    // Case 1: equal lengths [A, B] -> [B, C]; editing A must not overwrite B.
+    const root1 = { mail: { accounts: [a, b] } };
+    const submitted1 = JSON.parse(JSON.stringify(root1));
+    const rows1 = captureSettingsRows(root1);
+    a.password = 'new-alpha-secret';
+    const server1 = { mail: { accounts: [{ ...b, passwordSet: true }, c] } };
+    const rebased1 = rebaseSettings(submitted1, root1, server1, rows1);
+
+    // Case 2: prepended extra server row [A, B] -> [X, A, B]; editing A must rebase onto A, not X.
+    const a2 = { name: 'Alpha', host: 'imap.alpha.example', port: 993, startTls: false, username: 'a@example.com', folders: 'INBOX' };
+    const b2 = { name: 'Beta', host: 'imap.beta.example', port: 993, startTls: false, username: 'b@example.com', folders: 'INBOX' };
+    const root2 = { mail: { accounts: [a2, b2] } };
+    const submitted2 = JSON.parse(JSON.stringify(root2));
+    const rows2 = captureSettingsRows(root2);
+    a2.folders = 'INBOX, Work';
+    const server2 = { mail: { accounts: [x, { ...a2, folders: 'INBOX', passwordSet: true }, { ...b2, passwordSet: true }] } };
+    const rebased2 = rebaseSettings(submitted2, root2, server2, rows2);
+
+    return { r1: rebased1.mail.accounts, r2: rebased2.mail.accounts };
+  });
+
+  expect(result.r1.map(r => ({ host: r.host, password: r.password ?? null, passwordSet: !!r.passwordSet }))).toEqual([
+    { host: 'imap.alpha.example', password: 'new-alpha-secret', passwordSet: false },
+    { host: 'imap.beta.example', password: null, passwordSet: true },
+    { host: 'imap.gamma.example', password: null, passwordSet: true },
+  ]);
+  expect(result.r2.map(r => ({ host: r.host, folders: r.folders, passwordSet: !!r.passwordSet }))).toEqual([
+    { host: 'imap.alpha.example', folders: 'INBOX, Work', passwordSet: true },
+    { host: 'imap.beta.example', folders: 'INBOX', passwordSet: true },
+    { host: 'imap.extra.example', folders: 'INBOX', passwordSet: true },
+  ]);
+});
+
+test('renaming a printer while normalization drops an incomplete row does not duplicate it (#1646)', async ({ page }) => {
+  await page.goto('/settings/#connections');
+  await page.waitForFunction(() => typeof rebaseSettings === 'function');
+  const printers = await page.evaluate(() => {
+    const valid = { name: 'Voron', host: '192.168.1.10', port: 7125 };
+    const incomplete = { name: 'Draft', host: '', port: 7125 };
+    const root = { klipper: { printers: [valid, incomplete] } };
+    const submitted = JSON.parse(JSON.stringify(root));
+    const rows = captureSettingsRows(root);
+    valid.name = 'Voron 2.4';
+    const server = { klipper: { printers: [{ name: 'Voron', host: '192.168.1.10', port: 7125, apiKeySet: true }] } };
+    return rebaseSettings(submitted, root, server, rows).klipper.printers;
+  });
+  expect(printers).toEqual([{ name: 'Voron 2.4', host: '192.168.1.10', port: 7125, apiKeySet: true }]);
+});
+
+test('Apply JSON recreating blank-id pages in unchanged order during a save retains server-assigned ids (#1646)', async ({ page }) => {
+  await page.goto('/settings/#pages');
+  await page.waitForFunction(() => typeof rebaseSettings === 'function');
+  const pages = await page.evaluate(() => {
+    const p1 = { id: 'home', title: 'Home', widgets: [] };
+    const p2 = { id: '', title: 'New page', widgets: [] };
+    const root = { pages: [p1, p2] };
+    const submitted = JSON.parse(JSON.stringify(root));
+    const rows = captureSettingsRows(root);
+    // Simulate Apply JSON replacing cfg with brand-new row objects in the same order while editing the new page.
+    const draft = JSON.parse(JSON.stringify(root));
+    draft.pages[1].title = 'Edited via JSON';
+    const server = { pages: [{ id: 'home', title: 'Home', widgets: [] }, { id: 'page-2', title: 'New page', widgets: [] }] };
+    return rebaseSettings(submitted, draft, server, rows).pages;
+  });
+  expect(pages.map(p => ({ id: p.id, title: p.title }))).toEqual([
+    { id: 'home', title: 'Home' },
+    { id: 'page-2', title: 'Edited via JSON' },
+  ]);
+});

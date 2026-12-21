@@ -9079,6 +9079,42 @@ const settingsRecord = value => value !== null && typeof value === 'object' && !
 const settingsIdList = rows => rows.every(row => typeof row?.id === 'string' && row.id)
   && new Set(rows.map(row => row.id)).size === rows.length;
 
+// Connection identity for id-less lists whose rows have no id field: matches server rows by their connection tuple
+// rather than array position, so concurrent adds/removals or normalization cannot rebase one row onto another (#1646).
+const KEYED_SETTINGS_LISTS = new Set([
+  '.mail.accounts',
+  '.klipper.printers',
+  '.octoPrint.printers',
+  '.bambu.printers',
+  '.trueNas.servers',
+]);
+function settingsRowKey(path, row) {
+  if (!settingsRecord(row)) return null;
+  if (path === '.mail.accounts') return mailHost(row) ? mailId(row) : null;
+  if (path === '.klipper.printers' || path === '.octoPrint.printers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const def = path === '.klipper.printers' ? 7125 : 80;
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : def;
+    return JSON.stringify([host, port]);
+  }
+  if (path === '.bambu.printers') {
+    const serial = String(row.serial ?? '').trim().toUpperCase();
+    return serial || null;
+  }
+  if (path === '.trueNas.servers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const type = String(row.type ?? '').trim().toLowerCase() === 'unraid' ? 'unraid' : 'truenas';
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 443;
+    const user = type === 'unraid' ? '' : String(row.username ?? '').trim();
+    return JSON.stringify([type, host, port, user]);
+  }
+  return null;
+}
+
 // Remember each row object's index at save time so rebaseSettings can follow rows without ids (new pages reordered
 // during save, or id-less lists such as mail accounts) by object identity instead of position (#1646).
 function captureSettingsRows(value, path = '', rows = new WeakMap()) {
@@ -9147,36 +9183,53 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
       for (let i = 0; i < submitted.length; i++) if (!srvForSub.has(i)) unmatchedSub.push(i);
       const unmatchedSrv = [];
       for (let j = 0; j < server.length; j++) if (!usedSrv.has(j)) unmatchedSrv.push(j);
-      if (unmatchedSub.length === unmatchedSrv.length) {
-        unmatchedSub.forEach((si, k) => { srvForSub.set(si, unmatchedSrv[k]); usedSrv.add(unmatchedSrv[k]); });
-      } else if (path === '.mail.accounts') {
-        // Match mail accounts by their connection tuple when lengths differ (e.g. another tab added an account).
-        const srvByMail = new Map();
+      const keyed = KEYED_SETTINGS_LISTS.has(path);
+      const subByKey = new Map();
+      if (keyed) {
+        // Match connection-keyed lists by their connection tuple regardless of list length, never by index:
+        // two different accounts or printers at the same position must not rebase onto each other.
+        const srvByKey = new Map();
         for (const j of unmatchedSrv) {
-          const mid = mailId(server[j]);
-          srvByMail.set(mid, srvByMail.has(mid) ? -1 : j);
+          const key = settingsRowKey(path, server[j]);
+          if (key !== null) srvByKey.set(key, srvByKey.has(key) ? -1 : j);
         }
         for (const si of unmatchedSub) {
-          const j = srvByMail.get(mailId(submitted[si]));
+          const key = settingsRowKey(path, submitted[si]);
+          if (key !== null) subByKey.set(key, subByKey.has(key) ? -1 : si);
+        }
+        for (const si of unmatchedSub) {
+          const key = settingsRowKey(path, submitted[si]);
+          if (key === null || subByKey.get(key) !== si) continue;
+          const j = srvByKey.get(key);
           if (j !== undefined && j >= 0 && !usedSrv.has(j)) { srvForSub.set(si, j); usedSrv.add(j); }
         }
-      } else if (unmatchedSub.length < unmatchedSrv.length) {
-        unmatchedSub.forEach((si, k) => {
-          const j = !usedSrv.has(si) && si < server.length ? si : unmatchedSrv[k];
-          if (j !== undefined && !usedSrv.has(j)) { srvForSub.set(si, j); usedSrv.add(j); }
-        });
+      } else if (unmatchedSub.length === unmatchedSrv.length) {
+        // Positional pairing only when counts match (e.g. blank-id pages receiving server-assigned ids in submitted order).
+        unmatchedSub.forEach((si, k) => { srvForSub.set(si, unmatchedSrv[k]); usedSrv.add(unmatchedSrv[k]); });
       }
 
       if (submittedRows) {
+        // If Apply JSON recreated every row object in unchanged order during save, fall back to index matching
+        // for blank-id rows so they still receive their server-assigned ids.
+        const allRecreated = draft.length > 0 && draft.every(row => !submittedRows.has(row));
+        const sameOrderFallback = !keyed && allRecreated && submitted.length === draft.length
+          && submitted.every((s, i) => (s.id ?? '') === (draft[i].id ?? ''));
         const claimedSub = new Set();
         const out = [];
-        for (const row of draft) {
+        for (let i = 0; i < draft.length; i++) {
+          const row = draft[i];
           const tracked = submittedRows.get(row);
           let origIdx;
           if (tracked && tracked.path === path && !claimedSub.has(tracked.index)) {
             origIdx = tracked.index;
           } else if (typeof row.id === 'string' && row.id && subById.has(row.id) && !claimedSub.has(subById.get(row.id))) {
             origIdx = subById.get(row.id);
+          } else if (keyed) {
+            const key = settingsRowKey(path, row);
+            const idx = key !== null ? subByKey.get(key) : undefined;
+            if (idx !== undefined && idx >= 0 && !claimedSub.has(idx)) origIdx = idx;
+          } else if (sameOrderFallback && !claimedSub.has(i)) {
+            origIdx = i;
           }
           if (origIdx !== undefined) {
             claimedSub.add(origIdx);
