@@ -2,7 +2,8 @@
 // phone's video hardware decodes it. WebCodecs would need https, and the app's panel is served over http.
 import { bridge } from '../main.js';
 
-export const canPlayVideo = () => typeof MediaSource === 'function';
+// Not in the iOS app, although an iPad has MediaSource: its bridge hands over whole answers only, and this one never ends
+export const canPlayVideo = () => window.__phoneboxIOS !== true && typeof MediaSource === 'function';
 export const canPlayNative = () => !!(bridge && bridge.screenVideo && bridge.screenVideoStop);
 
 // In the Android app the app itself decodes the stream onto a layer under the panel, inside box's spot: no player in
