@@ -166,10 +166,13 @@ internal sealed class MacDeckAudio
         Parse(id) is { } key ? List()?.FirstOrDefault(r => r.Direction == key.Direction && r.Uid == key.Uid) : null;
 
     /// <summary>
-    /// Whether a mute request ends as asked: written, or unmute on a device that has no mute at all (most HDMI and
-    /// DisplayPort outputs), which is never muted. Muting such a device fails: nothing would go quiet.
+    /// Whether a mute request ends as asked: already so (<paramref name="current"/>, read just before; nothing is
+    /// written, so a fixed mute that matches does not fail the request), written, or unmute on a device that has no
+    /// mute at all (most HDMI and DisplayPort outputs), which is never muted. Muting such a device fails: nothing would
+    /// go quiet.
     /// </summary>
-    internal static bool MuteDone(bool muted, bool exists, Func<bool> write) => exists ? write() : !muted;
+    internal static bool MuteDone(bool muted, bool exists, Func<bool> write, bool? current = null) =>
+        exists ? current == muted || write() : !muted;
 
     // ---- Core Audio ----------------------------------------------------------------------------------------------
 
@@ -191,8 +194,9 @@ internal sealed class MacDeckAudio
                 if (streams is null) { list.Add(Unreadable(id)); continue; }
                 if (streams == 0) continue;
                 var (volume, hasVolume) = Level(id, scope);
-                // a microphone with a mute but no volume is still one panic and "Mics off" must close
-                var canControl = hasVolume || direction == "input" && Settable(id, Mute, scope, 0);
+                // a device with a mute but no volume can still be muted: panic must close it, and "Mics off" a
+                // microphone. It is listed with HasVolume false, so nothing writes it a volume
+                var canControl = hasVolume || Settable(id, Mute, scope, 0);
                 bool? muted = !Exists(id, Mute, scope, 0) ? false : ReadUInt(id, Mute, scope) is { } m ? m == 1 : null;
                 list.Add(new(id, uid, name, direction, isDefault, volume, muted, canControl, hasVolume));
             }
@@ -253,7 +257,11 @@ internal sealed class MacDeckAudio
             }
         }
         if (muted is { } m)
-            ok = MuteDone(m, Exists(device, Mute, scope, 0), () => WriteUInt(device, Mute, scope, 0, m ? 1u : 0u)) && ok;
+        {
+            var exists = Exists(device, Mute, scope, 0);
+            bool? current = exists && ReadUInt(device, Mute, scope) is { } now ? now == 1 : null;
+            ok = MuteDone(m, exists, () => WriteUInt(device, Mute, scope, 0, m ? 1u : 0u), current) && ok;
+        }
         return ok;
     }
 }

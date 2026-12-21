@@ -279,6 +279,26 @@ public sealed class MacDeckAudioTests
         Assert.Equal(exists ? 1 : 0, writes);
     }
 
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    public void A_mute_already_as_asked_is_done_without_a_write(bool muted, bool current)
+    {
+        var writes = 0;
+        // the write would fail, as on a fixed mute: one that already matches must not fail the request
+        Assert.True(MacDeckAudio.MuteDone(muted, true, () => { writes++; return false; }, current));
+        Assert.Equal(0, writes);
+    }
+
+    [Fact]
+    public void A_mute_that_differs_or_could_not_be_read_is_written()
+    {
+        var writes = 0;
+        Assert.False(MacDeckAudio.MuteDone(true, true, () => { writes++; return false; }, current: false));
+        Assert.True(MacDeckAudio.MuteDone(true, true, () => { writes++; return true; }, current: null));
+        Assert.Equal(2, writes);
+    }
+
     [Fact]
     public void The_portable_deck_lists_and_switches_through_core_audio()
     {

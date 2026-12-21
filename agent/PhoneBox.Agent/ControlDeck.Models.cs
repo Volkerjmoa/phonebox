@@ -62,7 +62,7 @@ public sealed class DeckProfile
 public sealed record DeckLevel(string Kind, string Id, int Volume, bool Muted);
 public sealed record DeckItem(string Id, string Name, string Kind, string? State = null, bool Available = true, string? Rev = null);
 /// <summary>An audio device. HasVolume is false for a device whose volume the computer cannot set: a monitor's
-/// speakers, or a microphone with only a mute (CanControl stays true for that one, so its mute works).</summary>
+/// speakers, or a device with only a mute (CanControl stays true for that one, so its mute works).</summary>
 public sealed record DeckDevice(string Id, string Name, string Direction, bool Default, int Volume, bool Muted,
     double Peak, int Channels, bool CanControl = true, IReadOnlyList<int>? ChannelVolumes = null,
     bool HasVolume = true);
