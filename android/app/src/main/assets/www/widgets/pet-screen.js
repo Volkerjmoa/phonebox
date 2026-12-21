@@ -1,0 +1,294 @@
+// The Pet widget's screen face (the "look" option set to "screen"): the whole box is a small screen with a face on it,
+// for a panel that is the face of a robot or a desk toy. It fills its box edge to edge, so on a full page (or with "Fill
+// the screen") the device itself becomes the face. The mood comes from pet-mood.js like the slime's, the voice from
+// pet-voice.js; only the drawing is its own. Drawn as one SVG whose attributes change every frame, and only while the
+// widget is really on screen.
+import { I18n, curPage, eInk, haptic, idle, pages, playSound } from '../main.js';
+import { babbles, petMood, readSignals } from './pet-mood.js';
+import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
+
+const HEX = /^#[0-9a-f]{6}$/i;
+export const SCREEN_COLOR = '#f3e5b1';
+export const FACE_COLOR = '#2b2a33';
+const WARM = '#ff8a5c';   // what the screen leans towards when the computer is uncomfortable
+const BLUSH = '#ff8fa3';
+const DROP = '#4a90c8';
+const reducedMotion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : { matches: false };
+
+// Each face as numbers the drawing eases towards, so one face melts into the next. arc: 0 open capsule eyes, +1 happy
+// arcs, -1 closed (asleep). browTilt: + = cross (inner ends down), - = worried. The fades (sweat, tear, zzz, blush) are 0–1.
+const BASE = { eyeH: 1, arc: 0, mouthW: 1, open: 0.12, smile: 0.6, brow: 0, browTilt: 0, browLift: 0,
+  sweat: 0, tear: 0, zzz: 0, blush: 0, jitter: 0, bob: 0, warm: 0, sing: 0, lookY: 0 };
+export const SCREEN_FACES = {
+  idle: {},
+  happy: { arc: 1, smile: 1, open: 0.5, mouthW: 1.25, blush: 0.6 },
+  love: { arc: 1, smile: 0.9, open: 0.3, blush: 1 },
+  surprised: { eyeH: 1.25, open: 1, mouthW: 0.55, smile: 0, brow: 1, browLift: 1 },
+  sad: { eyeH: 0.85, smile: -0.7, brow: 1, browTilt: -1, tear: 1, lookY: 0.4 },
+  angry: { eyeH: 0.7, smile: -0.5, open: 0.2, brow: 1, browTilt: 1, jitter: 0.6 },
+  sleepy: { arc: -1, open: 0.15, mouthW: 0.4, smile: 0, zzz: 1, lookY: 0.3 },
+  focused: { eyeH: 0.55, smile: 0, mouthW: 0.6, brow: 1, browTilt: 0.4, lookY: 0.4 },
+  hot: { eyeH: 0.85, smile: -0.35, open: 0.3, brow: 1, browTilt: -0.8, sweat: 1, jitter: 0.35, warm: 1 },
+  // something plays: happy eyes, a little bob, and the mouth sings along
+  headphones: { arc: 1, smile: 0.3, open: 0.25, mouthW: 0.7, bob: 1, sing: 1 },
+};
+const face = (mood) => ({ ...BASE, ...(SCREEN_FACES[mood] || {}) });
+
+// a fixed template: nothing from settings, the agent or the network is put in as markup, only through setAttribute
+const TEMPLATE = `<svg class="pet-screen" role="button" tabindex="0" preserveAspectRatio="none">
+<rect class="ps-bg" x="0" y="0"/>
+<ellipse class="ps-blush" opacity="0"/><ellipse class="ps-blush" opacity="0"/>
+<g class="ps-eye"><ellipse class="ps-eyeball"/><circle class="ps-glint" fill="#fff"/><path class="ps-arc" fill="none" stroke-linecap="round"/></g>
+<g class="ps-eye"><ellipse class="ps-eyeball"/><circle class="ps-glint" fill="#fff"/><path class="ps-arc" fill="none" stroke-linecap="round"/></g>
+<path class="ps-brow" stroke-linecap="round" fill="none"/><path class="ps-brow" stroke-linecap="round" fill="none"/>
+<path class="ps-mouth" stroke-linejoin="round"/>
+<path class="ps-tear" opacity="0"/><path class="ps-sweat" opacity="0"/>
+<text class="ps-zzz" opacity="0">z</text></svg>`;
+
+/** '#rrggbb' mixed towards '#rrggbb' by f (0–1), as 'rgb(…)'. */
+function mix(a, b, f) {
+  const x = parseInt(a.slice(1), 16), y = parseInt(b.slice(1), 16);
+  const c = (s) => Math.round(((x >> s) & 255) + ((((y >> s) & 255) - ((x >> s) & 255)) * f));
+  return `rgb(${c(16)},${c(8)},${c(0)})`;
+}
+
+const f1 = (v) => v.toFixed(1);
+
+/**
+ * The screen face in [box]. [opts] are petOptions(o); [rawSignals] reads what the panel knows (pet.js). Returns what the
+ * panel needs from a widget: { needs, update }.
+ */
+export function screenPet(box, { o, page, opts, rawSignals }) {
+  const screen = HEX.test(o.screenColor || '') ? o.screenColor : SCREEN_COLOR;
+  const ink = HEX.test(o.faceColor || '') ? o.faceColor : FACE_COLOR;
+  box.classList.add('pet-screen-box');
+  box.insertAdjacentHTML('beforeend', TEMPLATE);
+  const svg = box.querySelector('.pet-screen');
+  svg.setAttribute('aria-label', I18n?.tc?.('Pet') ?? 'Pet');
+  const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
+  const bg = q('.ps-bg');
+  bg.setAttribute('fill', screen);
+  const eyes = qa('.ps-eye').map((g) => ({ ball: g.querySelector('.ps-eyeball'), glint: g.querySelector('.ps-glint'), arc: g.querySelector('.ps-arc') }));
+  for (const e of eyes) { e.ball.setAttribute('fill', ink); e.arc.setAttribute('stroke', ink); }
+  const brows = qa('.ps-brow'), blush = qa('.ps-blush');
+  for (const b of brows) b.setAttribute('stroke', ink);
+  for (const b of blush) b.setAttribute('fill', BLUSH);
+  const mouth = q('.ps-mouth'), tear = q('.ps-tear'), sweat = q('.ps-sweat'), zzz = q('.ps-zzz');
+  mouth.setAttribute('fill', ink);
+  mouth.setAttribute('stroke', ink);
+  tear.setAttribute('fill', DROP);
+  sweat.setAttribute('fill', DROP);
+  zzz.setAttribute('fill', ink);
+
+  // ---- the box's size: the face is laid out in its own pixels, so it is never letterboxed
+  let W = 100, H = 100;
+  const measure = () => {
+    const w = Math.round(svg.clientWidth || box.clientWidth), h = Math.round(svg.clientHeight || box.clientHeight);
+    if (!(w > 0 && h > 0) || (w === W && h === H)) return false;
+    W = w; H = h;
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    bg.setAttribute('width', W); bg.setAttribute('height', H);
+    return true;
+  };
+
+  // ---- mood (as the slime: pet.js)
+  const born = Date.now();
+  let memory = null, signals = {}, mood = 'idle', reason = 'free';
+  let touchAt = 0, touchMood = 'happy', activeAt = born, freeMood = 'idle', freeUntil = born + 12_000;
+  let babbledAt = 0, bloopedAt = 0, heard = 'free', due = null, seenAt = 0, wasOnScreen = null;
+  const shows = () => !idle() && !document.body.classList.contains('night') && box.isConnected
+    && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+  const voice = (plan) => {
+    if (opts.sound && box.isConnected) playSound((ctx, lead) => (box.isConnected && shows() ? playPlan(ctx, plan, opts.soundVolume, lead) : 0));
+  };
+  const decide = () => {
+    const now = Date.now();
+    if (now >= freeUntil) {
+      const pool = ['idle', 'idle', 'idle', 'happy', 'love'];
+      freeMood = pool[Math.floor(Math.random() * pool.length)];
+      freeUntil = now + 10_000 + Math.random() * 20_000;
+    }
+    const r = petMood({ ...signals, touchAt, touchMood, activeAt, freeMood }, opts, now);
+    if (r.reason !== 'free' && r.reason !== 'sleep' && r.reason !== 'touch') activeAt = now;
+    const changed = r.mood !== mood || r.reason !== reason;
+    const under = r.reason === 'touch' ? petMood({ ...signals, touchAt: 0, activeAt, freeMood }, opts, now).reason : r.reason;
+    const onScreen = shows();
+    if (onScreen && wasOnScreen === false) seenAt = now;
+    wasOnScreen = onScreen;
+    const followed = onScreen && now - seenAt < 2500;
+    if (onScreen) seenAt = now;
+    if (under !== heard) {
+      due = now - born > 3000 && followed && babbles(heard, under, opts, babbledAt, now) ? under : null;
+      heard = under;
+    }
+    if (due && r.reason !== 'touch') {
+      if (due === r.reason && shows()) { babbledAt = now; voice(babblePlan(r.mood, now)); }
+      due = null;
+    }
+    mood = r.mood;
+    reason = r.reason;
+    box.dataset.mood = mood;
+    box.dataset.reason = reason;
+    if (changed) kick(true);
+  };
+  const read = () => {
+    const r = readSignals(rawSignals(opts), memory);
+    memory = r.memory;
+    signals = r.signals;
+    decide();
+  };
+
+  // ---- motion: blinks, slow glances when nothing else holds the eyes, a bounce on a tap
+  let blink = 0, nextBlink = 1.5, lookX = 0, lookY = 0, gazeX = 0, gazeY = 0, gazeUntil = 0, glanceAt = 0, bounce = 0;
+  const cur = face('idle');
+  let warmShown = -1;
+  const still = () => eInk || reducedMotion.matches;
+  box.dataset.still = still() ? '1' : '0';
+
+  const draw = (t, dt) => {
+    const moving = !still();
+    const target = face(mood);
+    const k = moving ? Math.min(1, dt * 7) : 1;
+    for (const key in cur) cur[key] += (target[key] - cur[key]) * k;
+    const now = Date.now();
+
+    if (moving) {
+      nextBlink -= dt;
+      if (nextBlink < 0) { blink = 1; nextBlink = 2 + Math.random() * 3; }
+      blink = Math.max(0, blink - dt * 7);
+      bounce = Math.max(0, bounce - dt * 3);
+      // idle glances: a new spot every 6–20 s, eased slowly so it reads as a look, not a twitch
+      if (now >= glanceAt) {
+        const resting = Math.random() < 0.35;
+        gazeX = resting ? 0 : (Math.random() * 2 - 1) * 0.9;
+        gazeY = resting ? 0 : (Math.random() * 2 - 1) * 0.5;
+        glanceAt = now + 6000 + Math.random() * 14_000;
+      }
+    } else { blink = 0; bounce = 0; }
+
+    const free = reason === 'free' || reason === 'touch';
+    const gx = now < gazeUntil || free ? gazeX : 0, gy = now < gazeUntil || free ? gazeY : cur.lookY;
+    const lk = moving ? Math.min(1, dt * (now < gazeUntil ? 6 : 1.6)) : 1;
+    lookX += (gx - lookX) * lk; lookY += (gy - lookY) * lk;
+
+    // the face scales with the shorter side, so it fits the square and stays centred on a wide screen
+    const u = Math.min(W, H) / 100;
+    const jit = moving ? Math.sin(t * 40) * 0.7 * u * cur.jitter : 0;
+    const bob = moving ? Math.sin(t * 5.2) * 2 * u * cur.bob : 0;
+    const cx = W / 2 + jit, cy = H / 2 + bob - bounce * 4 * u;
+
+    if (Math.abs(cur.warm - warmShown) > 0.01) { warmShown = cur.warm; bg.setAttribute('fill', cur.warm > 0.01 ? mix(screen, WARM, 0.12 * cur.warm) : screen); }
+
+    const shut = 1 - Math.sin(blink * Math.PI);
+    const arc = cur.arc, open = 1 - Math.min(1, Math.abs(arc));
+    eyes.forEach((e, i) => {
+      const side = i ? 1 : -1, ex = cx + side * 26 * u + lookX * 6 * u, ey = cy - 8 * u + lookY * 4 * u;
+      const ry = Math.max(0.3, 11.5 * u * cur.eyeH * shut * open);
+      e.ball.setAttribute('cx', f1(ex)); e.ball.setAttribute('cy', f1(ey));
+      e.ball.setAttribute('rx', f1(7.5 * u)); e.ball.setAttribute('ry', f1(ry));
+      e.glint.setAttribute('cx', f1(ex + 2.6 * u)); e.glint.setAttribute('cy', f1(ey - ry * 0.45));
+      e.glint.setAttribute('r', ry > 4 * u ? f1(2.4 * u) : '0');
+      const up = Math.max(0, arc), down = Math.max(0, -arc);
+      const y0 = ey + 3 * u * up, cyArc = ey - 12 * u * up + 8 * u * down;
+      e.arc.setAttribute('d', `M${f1(ex - 8 * u)},${f1(y0)} Q${f1(ex)},${f1(cyArc)} ${f1(ex + 8 * u)},${f1(y0)}`);
+      e.arc.setAttribute('stroke-width', f1(3.4 * u));
+      e.arc.setAttribute('opacity', Math.min(1, Math.abs(arc) * 1.4).toFixed(2));
+      const by = ey - 17 * u - cur.browLift * 5 * u, tilt = cur.browTilt * 4 * u * -side;
+      brows[i].setAttribute('d', `M${f1(ex - 7 * u)},${f1(by - tilt / 2)} L${f1(ex + 7 * u)},${f1(by + tilt / 2)}`);
+      brows[i].setAttribute('stroke-width', f1(3 * u));
+      brows[i].setAttribute('opacity', cur.brow.toFixed(2));
+      blush[i].setAttribute('cx', f1(ex + side * 4 * u)); blush[i].setAttribute('cy', f1(ey + 13 * u));
+      blush[i].setAttribute('rx', f1(6 * u)); blush[i].setAttribute('ry', f1(3 * u));
+      blush[i].setAttribute('opacity', (cur.blush * 0.55).toFixed(2));
+    });
+
+    const mx = cx + lookX * 3 * u, my = cy + 20 * u, w = 10 * u * cur.mouthW, s = cur.smile * 5 * u;
+    const o = mouthOpen(cur, t, moving) * 9 * u;
+    mouth.setAttribute('stroke-width', f1(3 * u));
+    mouth.setAttribute('d', `M${f1(mx - w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6)} ${f1(mx + w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6 + o * 1.6)} ${f1(mx - w)},${f1(my - s * 0.4)}Z`);
+
+    const drop = (el, x, y, fade, p) => {
+      el.setAttribute('opacity', (fade * (1 - p)).toFixed(2));
+      el.setAttribute('d', fade < 0.05 ? '' : `M${f1(x)},${f1(y - 4 * u)} Q${f1(x + 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y + 4 * u)} Q${f1(x - 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y - 4 * u)}Z`);
+    };
+    const tp = moving ? (t * 0.7) % 1 : 0.3, sp = moving ? (t * 0.9) % 1 : 0.3;
+    drop(tear, cx - 30 * u, cy + 2 * u + tp * 18 * u, cur.tear, tp);
+    drop(sweat, cx + 42 * u, cy - 30 * u + sp * 18 * u, cur.sweat, sp);
+    const zp = moving ? (t * 0.5) % 1 : 0.3;
+    zzz.setAttribute('x', f1(cx + 34 * u + zp * 8 * u));
+    zzz.setAttribute('y', f1(cy - 24 * u - zp * 14 * u));
+    zzz.setAttribute('font-size', f1((7 + zp * 6) * u));
+    zzz.setAttribute('opacity', (cur.zzz * (1 - zp)).toFixed(2));
+  };
+
+  // how far the mouth is open (0–1): the face's own opening, and more while it sings
+  const mouthOpen = (c) => c.open;
+
+  // ---- the loop (as the slime's): only while the widget is really visible
+  let raf = 0, last = 0, lastDrawn = 0, avg = 16;
+  const step = (now) => {
+    raf = 0;
+    if (!shows() || still()) { last = 0; box.dataset.running = '0'; return; }
+    const dt = last ? Math.min(0.05, (now - last) / 1000) : 0;
+    last = now;
+    if (dt) avg = avg * 0.9 + dt * 1000 * 0.1;
+    if (avg <= 25 || now - lastDrawn >= 33) { draw(now / 1000, lastDrawn ? Math.min(0.05, (now - lastDrawn) / 1000) : dt); lastDrawn = now; }
+    box.dataset.running = '1';
+    raf = requestAnimationFrame(step);
+  };
+  function kick(changed = false) {
+    box.dataset.still = still() ? '1' : '0';
+    if (!box.isConnected) return;
+    if (still()) { if (changed || box.dataset.running !== 'still') { draw(0, 0); box.dataset.running = 'still'; } return; }
+    if (!raf && shows()) { lastDrawn = 0; raf = requestAnimationFrame(step); }
+  }
+  const resized = () => { if (measure()) { draw(0, 0); kick(true); } };
+  const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(resized) : null;
+  if (ro) ro.observe(svg);
+  window.addEventListener('resize', resized);
+  const watch = setInterval(() => {
+    if (box.isConnected) { kick(); return; }
+    clearInterval(watch);
+    if (ro) ro.disconnect();
+    window.removeEventListener('resize', resized);
+  }, 1000);
+
+  // ---- touch: a bounce, a face, and the eyes look at the finger
+  const gazeAt = (e) => {
+    const r = svg.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    gazeX = Math.max(-1, Math.min(1, ((e.clientX - r.left) / r.width - 0.5) * 2));
+    gazeY = Math.max(-1, Math.min(1, ((e.clientY - r.top) / r.height - 0.5) * 2));
+    gazeUntil = Date.now() + 1200;
+  };
+  const poke = () => {
+    haptic();
+    bounce = 1;
+    const r = Math.random();
+    touchMood = mood === 'sleepy' ? 'surprised' : r < 0.5 ? 'happy' : r < 0.8 ? 'love' : 'surprised';
+    touchAt = Date.now();
+    decide();
+    kick(true);
+    if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
+  };
+  svg.addEventListener('pointerdown', (e) => { gazeAt(e); poke(); });
+  // a screen reader's "activate" is a click with no pointer behind it (detail 0); a real tap was handled on pointerdown
+  svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); });
+  svg.addEventListener('keydown', (e) => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    e.preventDefault();
+    if (!e.repeat) poke();
+  });
+
+  measure();
+  draw(0, 0);
+  read();
+  kick(true);
+
+  const needs = ['tick', 'state'];
+  if (opts.reactAi || opts.reactCi) needs.push('work');
+  if (opts.reactQuota) needs.push('quotas');
+  if (opts.reactMusic) needs.push('media');
+  return { needs, update: read };
+}
+

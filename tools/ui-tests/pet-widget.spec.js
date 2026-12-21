@@ -145,3 +145,44 @@ test('an activation with no pointer behind it (a screen reader) is a tap too', a
   await w.locator('.pet-svg').click();
   await expect(w).toHaveAttribute('data-reason', 'touch');
 });
+
+test('the screen face fills its box in its own colours', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(String(e)));
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [
+    pet('a', { ...QUIET, look: 'screen', screenColor: '#112233', faceColor: '#ddeeff' }),
+    pet('b', { ...QUIET, look: 'screen', screenColor: 'nope', faceColor: '' }, { x: 6, y: 0, w: 3, h: 3 }),
+  ] }]);
+  const [a, b] = [page.locator('.w-pet').nth(0), page.locator('.w-pet').nth(1)];
+  await expect(a.locator('.pet-screen .ps-bg')).toHaveAttribute('fill', '#112233');
+  await expect(a.locator('.ps-eyeball').first()).toHaveAttribute('fill', '#ddeeff');
+  await expect(b.locator('.ps-bg')).toHaveAttribute('fill', '#f3e5b1');
+  await expect(b.locator('.ps-eyeball').first()).toHaveAttribute('fill', '#2b2a33');
+  const [box, svg] = [await a.boundingBox(), await a.locator('.pet-screen').boundingBox()];
+  expect(Math.abs(box.width - svg.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(box.height - svg.height)).toBeLessThanOrEqual(2);
+  await expect(a.locator('.pt-blob')).toHaveCount(0);
+  await expect(a).toHaveAttribute('data-running', '1');
+  expect(errors).toEqual([]);
+});
+
+test('the screen face pulls a face on a tap, then goes back', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' })] }]);
+  const w = page.locator('.w-pet');
+  await expect(w).toHaveAttribute('data-reason', 'free');
+  await w.locator('.pet-screen').click();
+  await expect(w).toHaveAttribute('data-reason', 'touch');
+  await expect(w).toHaveAttribute('data-reason', 'free', { timeout: 4000 });
+});
+
+test('the screen face keeps still with reduced motion', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' })] }]);
+  await expect(page.locator('.w-pet')).toHaveAttribute('data-running', 'still');
+});
+
+test('the slime stays the look without the option', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', QUIET)] }]);
+  await expect(page.locator('.w-pet .pt-blob')).toHaveCount(1);
+  await expect(page.locator('.w-pet .pet-screen')).toHaveCount(0);
+});

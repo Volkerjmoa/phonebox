@@ -21,6 +21,8 @@ const CI_RANK = { FAILURE: 3, ERROR: 3, PENDING: 2, EXPECTED: 2, SUCCESS: 1 };
 export function petOptions(o = {}) {
   const num = (v, d, lo, hi) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
   return {
+    look: o.look === 'screen' ? 'screen' : 'slime',
+    tap: o.tap === 'fullscreen' ? 'fullscreen' : 'react',
     reactAi: o.reactAi !== false,
     reactPc: o.reactPc !== false,
     reactCi: o.reactCi !== false,

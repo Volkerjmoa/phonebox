@@ -3143,6 +3143,11 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
   -webkit-tap-highlight-color: transparent; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .w-pet .pet-svg:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; border-radius: 12px; }
 .w-pet .pt-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the screen face fills its box edge to edge: the box is the screen */
+.w-pet.pet-screen-box { padding: 0; overflow: hidden; }
+.w-pet .pet-screen { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+.w-pet .pet-screen:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
+.w-pet .ps-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
 /* a character from PNG frames instead of the slime (widgets/pet-sprites.js): it fills the card, a caption on top */
 .w-pet.pet-sprite { position: relative; }
 .w-pet .pet-canvas { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer;

@@ -6,6 +6,7 @@ import { D, I18n, approvals, curPage, eInk, gpusOf, haptic, idle, media, pages, 
 import { babbles, petMood, petOptions, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { spritePet } from './pet-sprites.js';
+import { screenPet } from './pet-screen.js';
 
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const HEX = /^#[0-9a-f]{6}$/i;
@@ -110,6 +111,8 @@ W.pet = {
     const opts = petOptions(o);
     // a character from PNG frames instead of the slime (pet-sprites.js)
     if (typeof o.sprites === 'string' && o.sprites.trim()) return spritePet(box, { o, page, opts, rawSignals });
+    // a small screen with a face on it, filling the box (pet-screen.js)
+    if (opts.look === 'screen') return screenPet(box, { o, page, w, opts, rawSignals });
     const body = HEX.test(o.color || '') ? o.color : '#4ade80';
     const ink = HEX.test(o.eyeColor || '') ? o.eyeColor : '#111111';
     const lips = HEX.test(o.mouthColor || '') ? o.mouthColor : '#111111';
