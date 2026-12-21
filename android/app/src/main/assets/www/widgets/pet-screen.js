@@ -3,10 +3,11 @@
 // the screen") the device itself becomes the face. The mood comes from pet-mood.js like the slime's, the voice from
 // pet-voice.js; only the drawing is its own. Drawn as one SVG whose attributes change every frame, and only while the
 // widget is really on screen.
-import { I18n, curPage, eInk, haptic, idle, pages, playSound } from '../main.js';
+import { D, I18n, curPage, eInk, haptic, idle, pages, playSound } from '../main.js';
 import { babbles, petMood, readSignals } from './pet-mood.js';
 import { babblePlan, playPlan, touchPlan } from './pet-voice.js';
 import { fullScreen } from './pet-full.js';
+import { watchSpectrum } from './spectrum.js';
 
 const HEX = /^#[0-9a-f]{6}$/i;
 export const SCREEN_COLOR = '#f3e5b1';
@@ -213,7 +214,9 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
 
     // quirks only while it is idle and on its own: anything the computer does, or a tap, wins at once
     const calm = reason === 'free' && (mood === 'idle' || mood === 'happy' || mood === 'love');
-    if (quirk && (!moving || !calm || now - quirk.at >= SCREEN_QUIRKS[quirk.name].ms)) { quirk = null; box.dataset.quirk = ''; }
+    // the yawn it starts as it falls asleep may finish while it is already asleep
+    const keep = calm || (quirk?.name === 'yawn' && mood === 'sleepy');
+    if (quirk && (!moving || !keep || now - quirk.at >= SCREEN_QUIRKS[quirk.name].ms)) { quirk = null; box.dataset.quirk = ''; }
     if (!quirk && moving && calm && now >= nextQuirkAt) {
       // long quiet makes a yawn likelier, as sleep comes nearer
       const sleepy = now - activeAt > opts.sleepAfterMs / 2 && Math.random() < 0.5;
@@ -288,18 +291,14 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
 
   // how far the mouth is open (0–1): the face's own opening, and while it sings, the music's loudness (eased: it opens
   // quickly on a beat and closes slowly), or a gentle sing-song where no spectrum arrives (no capture on that computer)
-  let loud = 0, loudAt = 0, level = 0;
-  const onSpectrum = (e) => {
-    const b = e?.detail?.b;
-    if (!Array.isArray(b)) return;
-    loud = loudness(b);
-    loudAt = Date.now();
-  };
-  if (opts.reactMusic) window.addEventListener('phonebox-spectrum', onSpectrum);
+  // The frames come from spectrum.js, which keeps the latest in D from the live stream or its polling fallback; the
+  // watcher entry keeps the agent capturing while this face is on screen, by its own rule (full screen: any page).
+  let level = 0;
+  const unwatch = opts.reactMusic ? watchSpectrum(box, page, () => shows()) : null;
   const mouthOpen = (c, t, moving, dt) => {
     if (c.sing < 0.01) return c.open;
-    const live = Date.now() - loudAt < HEARD_MS;
-    const want = live ? loud : moving ? 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 * Math.PI * 2)) : 0.4;
+    const live = Array.isArray(D.spectrum) && Date.now() - (D.spectrumAt || 0) < HEARD_MS;
+    const want = live ? loudness(D.spectrum) : moving ? 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 * Math.PI * 2)) : 0.4;
     if (!moving) level = want;
     else level += (want - level) * (1 - Math.exp(-dt / (want > level ? 0.05 : 0.25)));
     return c.open * (1 - c.sing) + c.sing * (0.08 + 0.92 * level);
@@ -333,7 +332,7 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
     full.release();
     if (ro) ro.disconnect();
     window.removeEventListener('resize', resized);
-    window.removeEventListener('phonebox-spectrum', onSpectrum);
+    if (unwatch) unwatch();
   }, 1000);
 
   // ---- touch: a bounce, a face, and the eyes look at the finger
@@ -354,15 +353,16 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
     kick(true);
     if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
   };
-  // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
-  const tap = () => { poke(); if (opts.tap === 'fullscreen') full.toggle(); };
-  svg.addEventListener('pointerdown', (e) => { gazeAt(e); tap(); });
-  // a screen reader's "activate" is a click with no pointer behind it (detail 0); a real tap was handled on pointerdown
-  svg.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
+  // A tap pulls a face at once (pointerdown); filling the screen waits for the click, so a swipe that starts on the pet
+  // still turns the page and the tap that shrinks it back is not clicked again on what is underneath.
+  const grow = () => { if (opts.tap === 'fullscreen') full.toggle(); };
+  svg.addEventListener('pointerdown', (e) => { gazeAt(e); poke(); });
+  // a screen reader's "activate" is a click with no pointer behind it (detail 0): the face and the toggle together
+  svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); grow(); });
   svg.addEventListener('keydown', (e) => {
     if (e.key !== 'Enter' && e.key !== ' ') return;
     e.preventDefault();
-    if (!e.repeat) tap();
+    if (!e.repeat) { poke(); grow(); }
   });
 
   if (opts.tap === 'fullscreen') full.restore();
@@ -374,8 +374,9 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
   const needs = ['tick', 'state'];
   if (opts.reactAi || opts.reactCi) needs.push('work');
   if (opts.reactQuota) needs.push('quotas');
-  // media makes the agent read the players; spectrum brings the sound's frames for the mouth
-  if (opts.reactMusic) needs.push('media', 'spectrum');
-  return { needs, update: read };
+  // media makes the agent read the players (the mouth reads the spectrum itself, see mouthOpen)
+  if (opts.reactMusic) needs.push('media');
+  // full screen, the panel keeps it updated whichever page is current (main.js: pinned)
+  return { needs, update: read, pinned: () => full.on() };
 }
 

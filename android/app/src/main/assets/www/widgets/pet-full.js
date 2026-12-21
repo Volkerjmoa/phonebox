@@ -28,8 +28,10 @@ const resized = () => window.dispatchEvent(new Event('resize'));
  */
 export function fullScreen(box, el, key) {
   const me = { key };
+  // moving an element drops its focus: give it back, so the same key shrinks or grows it again
+  const keepFocus = (move) => { const had = document.activeElement === el; move(); if (had && el.isConnected) el.focus({ preventScroll: true }); };
   me.back = (forget) => {
-    if (box.isConnected) box.appendChild(el); else el.remove();
+    keepFocus(() => { if (box.isConnected) box.appendChild(el); else el.remove(); });
     if (holder === me) holder = null;
     if (!holder) layer().classList.remove('on');
     if (forget) store(null);
@@ -38,8 +40,8 @@ export function fullScreen(box, el, key) {
   const moveIn = () => {
     if (holder && holder !== me) holder.back(false);   // one pet at a time: the other goes home
     const l = layer();
-    l.appendChild(el);
-    l.classList.add('on');
+    l.classList.add('on');   // shown first: an element in a hidden layer cannot take the focus
+    keepFocus(() => l.appendChild(el));
     holder = me;
     resized();
   };

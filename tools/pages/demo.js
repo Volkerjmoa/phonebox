@@ -1686,7 +1686,9 @@
     }
     // spectrum bars and Custom HTML with spectrum enabled: like the agent, frames only for a widget on an enabled page; a made-up beat with a bass kick here
     if (path === '/api/spectrum') {
-      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum' || (w.type === 'html' && w.options?.spectrum === true));
+      // and a Pet's screen face that reacts to sound (not a PNG character): SpectrumAnalyzer.Shown()
+      const singingPet = (w) => w.type === 'pet' && w.options?.look === 'screen' && w.options?.reactMusic !== false && !String(w.options?.sprites || '').trim();
+      const shown = shownWidgets(await config()).some((w) => w.type === 'spectrum' || (w.type === 'html' && w.options?.spectrum === true) || singingPet(w));
       const s = Date.now() / 1000, kick = Math.max(0, Math.cos(s * Math.PI * 2 * 2)) ** 6;
       const b = shown ? Array.from({ length: 48 }, (_, i) => Math.round(Math.max(0, Math.min(100,
         78 - i * 0.7 + (i < 8 ? kick * 22 : 0) + 14 * Math.sin(s * (2.1 + i * 0.37) + i) + 6 * Math.sin(s * 9.7 + i * 1.3))))) : null;

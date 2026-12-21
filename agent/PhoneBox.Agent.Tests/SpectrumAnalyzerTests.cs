@@ -181,6 +181,12 @@ public sealed class SpectrumAnalyzerTests : IDisposable
         using var noLook = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3}]""");
         Assert.False(noLook.Shown());
 
+        using var character = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"polvo"}}]""");
+        Assert.False(character.Shown());
+
+        using var blankCharacter = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"  "}}]""");
+        Assert.True(blankCharacter.Shown());
+
         using var deaf = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","reactMusic":false}}]""");
         Assert.False(deaf.Shown());
 

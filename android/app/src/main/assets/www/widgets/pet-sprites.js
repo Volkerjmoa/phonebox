@@ -165,8 +165,7 @@ export function spritePet(box, { o, page, w, opts, rawSignals }) {
   let timer = 0, shown = null, target = '', trans = null, pend = null, lastKey = '';
   function schedule(ms) { clearTimeout(timer); if (box.isConnected) timer = setTimeout(() => requestAnimationFrame(draw), ms); }
   function draw(now) {
-    if (!box.isConnected) { full.release(); return; }
-    if (!pet) return;
+    if (!box.isConnected || !pet) return;
     if (!shows()) { lastKey = ''; schedule(1000); return; }
     schedule(250);   // at least four times a second, to see a change of mood
     const dpr = window.devicePixelRatio || 1;
@@ -216,12 +215,15 @@ export function spritePet(box, { o, page, w, opts, rawSignals }) {
     haptic(); touchAt = Date.now(); decide();
     if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan('love')); }   // one sound for a quick run of taps
   };
-  // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
-  const tap = () => { poke(); if (opts.tap === 'fullscreen') { full.toggle(); schedule(0); } };
-  cv.addEventListener('pointerdown', tap);
-  cv.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
-  cv.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); tap(); } });
+  // A tap pulls a face at once (pointerdown); filling the screen waits for the click, so a swipe that starts on the pet
+  // still turns the page and the tap that shrinks it back is not clicked again on what is underneath.
+  const grow = () => { if (opts.tap === 'fullscreen') { full.toggle(); schedule(0); } };
+  cv.addEventListener('pointerdown', poke);
+  cv.addEventListener('click', (e) => { if (e.detail === 0) poke(); grow(); });
+  cv.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && !e.repeat) { e.preventDefault(); poke(); grow(); } });
   if (opts.tap === 'fullscreen') full.restore();
+  // let go of the layer once the widget is gone, also when its frames never loaded (then draw() never runs)
+  const gone = setInterval(() => { if (!box.isConnected) { clearInterval(gone); full.release(); } }, 1000);
 
   const load = () => getJson(`/pets/${encodeURIComponent(name)}`).then((m) => {
     if (!m?.anims || !Object.keys(m.anims).length) throw new Error('empty');
@@ -254,6 +256,8 @@ export function spritePet(box, { o, page, w, opts, rawSignals }) {
   let retryAt = 0;
   return {
     needs,
+    // full screen, the panel keeps it updated whichever page is current (main.js: pinned)
+    pinned: () => full.on(),
     update: () => {
       if (pet) read();
       else if (failed && Date.now() > retryAt) { retryAt = Date.now() + 30_000; failed = false; load(); }   // the folder may come later

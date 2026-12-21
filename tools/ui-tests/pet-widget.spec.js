@@ -203,6 +203,17 @@ test('loudness turns the spectrum into how far the mouth opens', async ({ page }
   expect(out.junk).toBe(0);
 });
 
+// The demo answers the spectrum poll for a screen face with a made-up beat; these tests send the frames themselves (as
+// the live stream does) or none, so the poll answers without frames.
+async function noPolledFrames(page) {
+  await page.evaluate(() => {
+    const demo = window.fetch;
+    window.fetch = (url, init) => (String(url).includes('/api/spectrum')
+      ? Promise.resolve(new Response(JSON.stringify({ shown: true, active: false, b: null }), { headers: { 'Content-Type': 'application/json' } }))
+      : demo(url, init));
+  });
+}
+
 // the mouth's height over a second, while the page sends spectrum frames of this loudness (or none)
 async function mouthHeights(page, level) {
   return page.evaluate(async (level) => {
@@ -220,6 +231,7 @@ async function mouthHeights(page, level) {
 test('the screen face sings along: its mouth opens with the music', async ({ page }) => {
   // the demo's player is playing; only the audio reaction is on
   await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, reactMusic: true, look: 'screen' })] }]);
+  await noPolledFrames(page);
   const w = page.locator('.w-pet');
   await expect(w).toHaveAttribute('data-mood', 'headphones');
   await page.waitForTimeout(600);   // the face eases into its music face
@@ -230,6 +242,7 @@ test('the screen face sings along: its mouth opens with the music', async ({ pag
 
 test('without the spectrum the screen face still sings while something plays', async ({ page }) => {
   await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, reactMusic: true, look: 'screen' })] }]);
+  await noPolledFrames(page);
   await expect(page.locator('.w-pet')).toHaveAttribute('data-mood', 'headphones');
   await page.waitForTimeout(600);
   const h = await mouthHeights(page, null);
@@ -287,7 +300,7 @@ test('two pets take turns at the full screen', async ({ page }) => {
   // a tap on the other one while b is full screen is impossible (the layer covers it), so swap through the module
   await page.evaluate(async () => {
     const box = document.querySelectorAll('.w-pet')[0];
-    box.querySelector('.pet-screen').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
+    box.querySelector('.pet-screen').dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }));
   });
   await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
   await expect(page.locator('#petFull .pet-svg')).toHaveCount(0);
@@ -334,4 +347,37 @@ test('a quirk blends in, holds and blends out', async ({ page }) => {
 test('left alone, the screen face pulls a quirk now and then', async ({ page }) => {
   await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' })] }]);
   await expect.poll(() => page.locator('.w-pet').getAttribute('data-quirk'), { timeout: 12_000 }).toMatch(/\w+/);
+});
+
+test('full screen, it keeps following the computer four pages away', async ({ page }) => {
+  // the demo's player is playing; the pet reacts to sound only
+  await layout(page, [
+    { id: 'one', title: 'One', enabled: true, widgets: [pet('a', { ...FULL, reactMusic: true }, small)] },
+    ...['two', 'three', 'four', 'five'].map((id) => ({ id, title: id, enabled: true, widgets: [{ id: `c-${id}`, type: 'clock', x: 0, y: 0, w: 4, h: 2, options: {} }] })),
+  ]);
+  const w = page.locator('.w-pet');
+  await expect(w).toHaveAttribute('data-mood', 'headphones');
+  await page.locator('.w-pet .pet-screen').click();
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(4, true));
+  // the media it needs keeps coming: pause the player, and the face notices on page 5
+  await page.evaluate(() => fetch('/api/media/playpause', { method: 'POST' }));
+  await expect(w).not.toHaveAttribute('data-mood', 'headphones', { timeout: 10_000 });
+  // and so does the spectrum: no Spectrum bars anywhere, yet the frames arrive for its mouth
+  await page.evaluate(() => fetch('/api/media/playpause', { method: 'POST' }));
+  await expect(w).toHaveAttribute('data-mood', 'headphones', { timeout: 10_000 });
+  const before = await page.evaluate(async () => (await import('/panel/main.js')).D.spectrumAt || 0);
+  await expect.poll(async () => page.evaluate(async () => (await import('/panel/main.js')).D.spectrumAt || 0), { timeout: 5000 }).toBeGreaterThan(before);
+});
+
+test('the keyboard grows and shrinks it once per key, and keeps the focus on it', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', FULL, small)] }]);
+  await page.locator('.w-pet .pet-screen').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#petFull .pet-screen')).toHaveCount(1);
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('pet-screen'))).toBe(true);
+  await page.keyboard.press('Enter');
+  await expect(page.locator('.w-pet .pet-screen')).toHaveCount(1);
+  await expect(page.locator('#petFull')).toBeHidden();
+  expect(await page.evaluate(() => document.activeElement?.classList.contains('pet-screen'))).toBe(true);
 });

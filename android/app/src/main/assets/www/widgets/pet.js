@@ -361,16 +361,17 @@ W.pet = {
       // a quick run of taps makes one sound at a time, not a buzz
       if (touchAt - bloopedAt > 150) { bloopedAt = touchAt; voice(touchPlan(touchMood)); }
     };
-    // with "Fill the screen", the same tap also grows it to the whole panel or shrinks it back
-    const tap = () => { poke(); if (opts.tap === 'fullscreen') full.toggle(); };
-    svg.addEventListener('pointerdown', (e) => { down = true; gazeAt(e); tap(); });
+    // A tap pulls a face at once (pointerdown); filling the screen waits for the click, so a swipe that starts on the pet
+    // still turns the page and the tap that shrinks it back is not clicked again on what is underneath.
+    const grow = () => { if (opts.tap === 'fullscreen') full.toggle(); };
+    svg.addEventListener('pointerdown', (e) => { down = true; gazeAt(e); poke(); });
     // a screen reader's "activate" arrives as a click with no pointer behind it (detail 0); a real tap's click
     // (detail 1 or more) was already handled on pointerdown
-    svg.addEventListener('click', (e) => { if (e.detail === 0) tap(); });
+    svg.addEventListener('click', (e) => { if (e.detail === 0) poke(); grow(); });
     svg.addEventListener('keydown', (e) => {
       if (e.key !== 'Enter' && e.key !== ' ') return;
       e.preventDefault(); // Space would scroll
-      if (!e.repeat) tap();
+      if (!e.repeat) { poke(); grow(); }
     });
     svg.addEventListener('pointermove', (e) => { if (down) gazeAt(e); });
     const up = () => { down = false; };
@@ -387,6 +388,7 @@ W.pet = {
     // quotas makes the panel load them; media makes the agent read the players while the pet is on screen
     if (opts.reactQuota) needs.push('quotas');
     if (opts.reactMusic) needs.push('media');
-    return { needs, update: read };
+    // full screen, the panel keeps it updated whichever page is current (main.js: pinned)
+    return { needs, update: read, pinned: () => full.on() };
   },
 };
