@@ -291,7 +291,8 @@ internal static class ApprovalApi
         {
             id = a.Id,
             source = a.Source,
-            project = a.UntitledProject ?? FolderName(a.Cwd) ?? a.Project,
+            // a Claude Code card's Project can be a named session's title: with no folder to name it sends none
+            project = a.UntitledProject ?? FolderName(a.Cwd) ?? (a.Source == "Claude Code" ? "" : a.Project),
             tool = a.Source == "OpenCode" && a.Kind == "question" ? "OpenCode has a question" : a.Tool,
             kind = a.Kind,
             machine = a.Machine,

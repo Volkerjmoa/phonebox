@@ -82,6 +82,16 @@ test('"+N more" counts the cards the app did not pass on too', async ({ page }) 
   await expect(page.locator('#otherPcAsk .op-more')).toHaveText('+59 more');
 });
 
+test('a card past the fifty leaves "+N more" when it runs out', async ({ page }) => {
+  await openPanel(page);
+  await page.evaluate((a) => window.onOtherPcsWaiting(a), JSON.stringify({ pc: 'B', name: 'Ubuntu PC', count: 3,
+    items: [{ id: 'a1', source: 'Claude Code', project: 'app', tool: 'Run a command', kind: 'permission', machine: '', expiresAt: Date.now() + 60_000 }],
+    hidden: [Date.now() + 1_500, Date.now() + 60_000] }));
+  await expect(page.locator('#otherPcAsk .op-more')).toHaveText('+2 more');
+  await expect(page.locator('#otherPcAsk .op-more')).toHaveText('+1 more', { timeout: 5_000 });
+  await expect(page.locator('#otherPcAsk .op-text')).toContainText('Run a command');
+});
+
 test('the cards of the computer on screen are not repeated in the banner', async ({ page }) => {
   await openPanel(page);
   await page.evaluate((a) => window.onOtherPcsWaiting(a), answer([card()], 'A'));

@@ -57,6 +57,7 @@ internal class OtherPcsSchedule {
 
         private const val MAX_ITEMS = 50
         private const val MAX_TEXT = 120
+        private const val MAX_HIDDEN = 9_999
         /** A whole answer is read and parsed, never cut: one this long (thousands of cards) counts as no answer. */
         const val MAX_BODY_BYTES = 1 shl 20
 
@@ -108,8 +109,16 @@ internal class OtherPcsSchedule {
                     .put("tool", text("tool")).put("kind", text("kind")).put("machine", text("machine"))
                     .put("expiresAt", if (expires > 0) expires - skew else 0L))
             }
+            // the cards past the first MAX_ITEMS are passed on by their expiry alone, so "+N more" drops each
+            // of them when it runs out, as it does the cards it names
+            val hidden = JSONArray()
+            for (i in MAX_ITEMS until minOf(items.length(), MAX_HIDDEN)) {
+                val expires = items.optJSONObject(i)?.optLong("expiresAt", 0L) ?: 0L
+                hidden.put(if (expires > 0) expires - skew else 0L)
+            }
             JSONObject().put("pc", pcId).put("name", pcName.filter { !it.isISOControl() }.take(MAX_TEXT))
-                .put("count", root.optInt("count", items.length()).coerceIn(0, 9_999)).put("items", out)
+                .put("count", root.optInt("count", items.length()).coerceIn(0, MAX_HIDDEN)).put("items", out)
+                .put("hidden", hidden)
         } catch (_: Exception) { null }
     }
 }
@@ -175,10 +184,13 @@ internal class OtherPcsWatch(
             val pc = others.first { it.id == id }
             val json = try {
                 link.waitingOn(pc) { live(mine) }?.let { r ->
+                    // the phone's time as the answer's headers arrive, the moment its Date stands for: reading
+                    // the body afterwards must not move the cards' expiry later
+                    val answeredAt = System.currentTimeMillis()
                     try {
                         if (r.code != 200) null
                         else OtherPcsSchedule.readBounded(r.body)?.let {
-                            OtherPcsSchedule.forPanel(pc.id, pc.name, it, OtherPcsSchedule.agentNowFrom(r.headers["Date"]), System.currentTimeMillis())
+                            OtherPcsSchedule.forPanel(pc.id, pc.name, it, OtherPcsSchedule.agentNowFrom(r.headers["Date"]), answeredAt)
                         }
                     } finally { runCatching { r.body.close() } }
                 }

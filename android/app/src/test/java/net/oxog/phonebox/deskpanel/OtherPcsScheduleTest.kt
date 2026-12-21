@@ -80,6 +80,17 @@ class OtherPcsScheduleTest {
     }
 
     @Test
+    fun theCardsPastTheFiftyArePassedOnByTheirExpiryOnThePhonesClock() {
+        val items = (1..52).joinToString(",") { """{"id":"c$it","expiresAt":${1_000_000L + it}}""" }
+        val json = OtherPcsSchedule.forPanel("pin", "x", """{"count":52,"items":[$items]}""", 1_000_000L, 1_000_500L)!!
+        val hidden = json.getJSONArray("hidden")
+        assertEquals(2, hidden.length())
+        assertEquals(1_000_551L, hidden.getLong(0)) // the 51st card, moved half a second later with the phone's clock
+        assertEquals(1_000_552L, hidden.getLong(1))
+        assertEquals(0, OtherPcsSchedule.forPanel("pin", "x", """{"count":1,"items":[{"id":"a"}]}""")!!.getJSONArray("hidden").length())
+    }
+
+    @Test
     fun aWholeAnswerIsReadAndAnOversizedOneIsNoAnswer() {
         val big = "x".repeat(70_000)
         assertEquals(big, OtherPcsSchedule.readBounded(big.byteInputStream()))
