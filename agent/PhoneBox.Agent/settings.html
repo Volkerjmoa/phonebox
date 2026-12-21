@@ -1247,7 +1247,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:6px 0 0" data-i18n="s.phoneMic.muteNote">Mute only silences the mic on this computer; while the phone mic is on, the phone keeps recording. Turn it off to stop recording.</p>
       </div>
 
-      <div class="card" data-status="night.enabled" data-area="device">
+      <div class="card" data-status="night.enabled,display.nightWhenDark,display.nightWhenUnreachable" data-area="device" id="nightCard">
         <h3 data-i18n="s.night.title">Night mode</h3>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="night.enabled"><span></span></label> <span data-i18n="s.night.enable">Dim the screen at night and show only the clock</span></div>
         <div class="grid2">
@@ -1265,6 +1265,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field"><label for="nightTextColor" data-i18n="s.night.textColor">Night screen text</label>
             <select id="nightTextColor" data-bind="night.textColor"><option value="warm" data-i18n="s.night.textColor.warm">Warm and dim (for a bedroom)</option><option value="white" data-i18n="s.night.textColor.white">White</option><option value="accent" data-i18n="s.night.textColor.accent">Accent colour</option></select></div>
         </div>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
+        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
+        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
       </div>
 
       <div class="card" data-area="device">
@@ -1377,10 +1381,6 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
         <label class="check"><input type="checkbox" data-bind="display.autoBrightness"> <span data-i18n="s.display.autoBrightness">Brightness follows the room (light sensor)</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
-        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
-        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
         <label class="check"><input type="checkbox" id="controlsTopOpt" data-bind="display.controlsTop"> <span data-i18n="s.display.controlsTop">Page dots and the Allow / Deny buttons at the top of the screen</span></label>
         <label class="check"><input type="checkbox" data-bind="display.minimizeButton"> <span data-i18n="s.display.minimizeButton">A small Minimize button in the corner of the panel</span></label>
         <label class="check"><input type="checkbox" data-bind="display.otherPcsAsking"> <span data-i18n="s.display.otherPcsAsking">Show prompts waiting on my other computers: while the panel is on screen, this phone asks the other computers it is paired with how many prompts wait there (never their text) and offers to switch</span></label>
