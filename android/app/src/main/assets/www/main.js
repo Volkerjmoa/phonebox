@@ -5874,12 +5874,18 @@ export function applyState(s, replayGen = null) {
         if (!hist[key]) hist[key] = [];
         pushHist(key, value);
       }
-      // one series per drive, so a chart of any drive has its history whichever one a widget picks
+      // one series per drive, so a chart of any drive has its history whichever one a widget picks;
+      // drop series for drives no longer reported so a drive returning later does not show stale history as recent
+      const seenDisks = new Set();
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
         const k = diskHistKey(dk.name);
+        seenDisks.add(k);
         if (!hist[k]) hist[k] = [];
         pushHist(k, diskPct(dk));
+      }
+      for (const key of Object.keys(hist)) {
+        if (key.startsWith('disk:') && !seenDisks.has(key)) delete hist[key];
       }
     }
   }
