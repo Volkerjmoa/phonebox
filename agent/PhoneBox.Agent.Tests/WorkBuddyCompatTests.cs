@@ -36,6 +36,30 @@ public sealed class WorkBuddyCompatTests : IDisposable
     }
 
     [Fact]
+    public void A_file_without_a_version_is_read_as_v1()
+    {
+        // The old reader never looked at version: any file with a workspaces object was
+        // accepted. A missing version is the implicit v1, so the name is still read.
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, "workspace-display-names.json"),
+            """{"workspaces":{"wb-default":{"displayName":"My PC"}}}""");
+        var names = WorkBuddyCompat.ReadDisplayNames(out _, _home);
+        Assert.NotNull(names);
+        Assert.Equal("My PC", names["wb-default"]);
+    }
+
+    [Fact]
+    public void A_non_numeric_version_returns_null()
+    {
+        // A version present but not an int is a schema this layer cannot read: fail-loud,
+        // unlike a missing version (which is the implicit v1).
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, "workspace-display-names.json"),
+            """{"version":"1","workspaces":{"wb-default":{"displayName":"My PC"}}}""");
+        Assert.Null(WorkBuddyCompat.ReadDisplayNames(out _, _home));
+    }
+
+    [Fact]
     public void An_unknown_schema_version_returns_null()
     {
         Directory.CreateDirectory(Root);

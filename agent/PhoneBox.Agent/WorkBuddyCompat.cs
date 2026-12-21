@@ -7,7 +7,7 @@ namespace PhoneBox.Agent;
 /// schema version detected inside each file, so a caller always gets data in a known shape
 /// regardless of which WorkBuddy version wrote it. Every method is read-only, returns null
 /// when the file is missing, unreadable or from an unknown schema version (fail-loud), and
-/// never throws — the same stance as <see cref="WorkBuddyDb"/> and <see cref="WorkBuddyVersion"/>.
+/// never throws — the same stance as <see cref="WorkBuddyDb"/>.
 /// </summary>
 internal static class WorkBuddyCompat
 {
@@ -25,9 +25,9 @@ internal static class WorkBuddyCompat
         out bool settled, string? homeDir = null, WorkBuddyEdition? edition = null)
     {
         settled = true;
-        // Keep the same default as WorkBuddyVersion.Probe (Cn) so the layer and the probe
-        // can never look at different edition folders. WorkBuddyNames passes the edition
-        // it already resolved, so this default only serves direct callers.
+        // Cn is the edition of a standard WorkBuddy install and the default everywhere in
+        // the agent. WorkBuddyNames passes the edition it already resolved, so this default
+        // only serves direct callers.
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return null;
@@ -39,18 +39,15 @@ internal static class WorkBuddyCompat
             using var doc = JsonDocument.Parse(SharedFile.ReadAllText(path));
             if (doc.RootElement.ValueKind != JsonValueKind.Object) return null;
 
-            // Read the version from the file itself, not from the probe, so the parse
-            // and the version check share one read — no TOCTOU window.
-            if (!doc.RootElement.TryGetProperty("version", out var ver)
-                || ver.ValueKind != JsonValueKind.Number
-                || !ver.TryGetInt32(out var version))
+            // Read the version from the file itself so the parse and the version check
+            // share one read — no TOCTOU window. A missing version is the implicit v1 the
+            // old reader accepted (it never looked at version): only a present value that
+            // is not an int, or an int other than 1, means an unknown schema (fail-loud).
+            if (!doc.RootElement.TryGetProperty("version", out var ver))
+                return ReadV1(doc);
+            if (ver.ValueKind != JsonValueKind.Number || !ver.TryGetInt32(out var version))
                 return null;
-
-            return version switch
-            {
-                1 => ReadV1(doc),
-                _ => null,   // unknown schema version: fail-loud, never guess
-            };
+            return version == 1 ? ReadV1(doc) : null;
         }
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
         catch (IOException) { settled = false; return null; }
@@ -62,7 +59,8 @@ internal static class WorkBuddyCompat
     }
 
     /// <summary>
-    /// Schema v1: {"version":1,"workspaces":{"&lt;key&gt;":{"displayName":"...","path":"..."}}}.
+    /// Schema v1: {"version":1,"workspaces":{"&lt;key&gt;":{"displayName":"...","path":"..."}}},
+    /// with the <c>version</c> field optional (its absence is the implicit v1).
     /// Each workspace value is an object with a displayName string and an optional path string.
     /// Both the key and the path are added to the map, matching the contract of
     /// <see cref="WorkBuddyNames"/>.
@@ -71,15 +69,6 @@ internal static class WorkBuddyCompat
     {
         if (!doc.RootElement.TryGetProperty("workspaces", out var ws)
             || ws.ValueKind != JsonValueKind.Object)
-            return null;
-
-        // Version re-check over the very bytes being parsed: both the dispatch above and
-        // this reader read "version" from the same JsonDocument, so a file swapped on disk
-        // between a probe and an open can never make v1 code parse another schema (TOCTOU).
-        if (!doc.RootElement.TryGetProperty("version", out var ver)
-            || ver.ValueKind != JsonValueKind.Number
-            || !ver.TryGetInt32(out var version)
-            || version != 1)
             return null;
 
         var result = new Dictionary<string, string>(StringComparer.Ordinal);
