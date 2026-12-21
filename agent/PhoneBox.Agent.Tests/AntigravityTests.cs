@@ -1590,7 +1590,7 @@ public sealed class AntigravityCliProcessTests
     }
 
     [Fact]
-    public void DaemonDiscoveryFilesIgnoreMissingTokenAndInvalidPorts()
+    public void DaemonDiscoveryFilesIgnoreMissingTokenTokenWithLineBreakAndInvalidPorts()
     {
         var dir = Path.Combine(Path.GetTempPath(), "phonebox-ag-daemon-" + Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(dir);
@@ -1598,6 +1598,8 @@ public sealed class AntigravityCliProcessTests
         {
             File.WriteAllText(Path.Combine(dir, "hub_50001.json"), """{"pid":201,"httpsPort":50002,"httpPort":50001}""");
             File.WriteAllText(Path.Combine(dir, "hub_50003.json"), """{"pid":202,"httpsPort":0,"httpPort":70000,"csrfToken":"tok-bad-ports"}""");
+            File.WriteAllText(Path.Combine(dir, "hub_50005.json"), """{"pid":203,"httpsPort":50006,"httpPort":50005,"csrfToken":"tok\r\nX-Injected: 1"}""");
+            File.WriteAllText(Path.Combine(dir, "hub_50007.json"), """{"pid":204,"httpsPort":50008,"csrfToken":"tok-line\nbreak"}""");
 
             var endpoints = QuotaMonitor.ReadAntigravityDaemonFiles(dir, _ => true).ToArray();
 

@@ -893,7 +893,9 @@ public sealed partial class QuotaMonitor
                 if (pid > 0 && !checkAlive(pid)) continue;
 
                 var csrf = AntigravityDaemonString(root, "csrfToken", "csrf_token");
-                if (string.IsNullOrWhiteSpace(csrf)) continue;
+                // a token with a line break would make req.Headers.Add throw a FormatException, ending every refresh
+                // before the CLI fallback for as long as the file is there: such a file is skipped like a missing token
+                if (string.IsNullOrWhiteSpace(csrf) || csrf.AsSpan().IndexOfAny('\r', '\n') >= 0) continue;
 
                 var httpsPort = AntigravityDaemonPort(root, "httpsPort", "https_port");
                 var httpPort = AntigravityDaemonPort(root, "httpPort", "http_port", "port");
