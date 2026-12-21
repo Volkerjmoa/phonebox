@@ -1,3 +1,4 @@
+using System.Net;
 using System.Net.Http.Headers;
 using System.Text;
 using System.Text.Json;
@@ -90,7 +91,10 @@ public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log
     public const int VoiceTimeoutSeconds = 30;
     internal TimeSpan VoiceTimeout { get; set; } = TimeSpan.FromSeconds(VoiceTimeoutSeconds);
 
-    private static readonly HttpClient Http = new() { Timeout = TimeSpan.FromSeconds(10) };
+    // /api/states lists every entity of the installation, read every few seconds while a widget shows one: Home Assistant
+    // compresses it when asked, often to a tenth (#2186)
+    private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
+        { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly HttpClient VoiceHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(VoiceTimeoutSeconds) };
     internal Func<HttpRequestMessage, HttpCompletionOption, CancellationToken, Task<HttpResponseMessage>> SendAsync { get; set; } =
