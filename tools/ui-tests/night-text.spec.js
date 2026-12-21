@@ -64,6 +64,7 @@ test('Settings › Night mode holds every option of the night screen, each once 
     await expect(page.locator(`[data-bind="display.${key}"]`)).toHaveCount(1);
     await expect(card.locator(`[data-bind="display.${key}"]`)).toHaveCount(1);
   }
+  await page.waitForFunction(() => typeof cfg === 'object' && cfg !== null);   // the settings are loaded
   // it works without the night hours, and is still kept under display
   await page.evaluate(() => { cfg.night.enabled = false; cfg.display.nightWhenDark = false; });
   await card.locator('[data-bind="display.nightWhenDark"]').check();
