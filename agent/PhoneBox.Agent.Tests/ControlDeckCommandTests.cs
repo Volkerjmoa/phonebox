@@ -9,6 +9,7 @@ public sealed class ControlDeckCommandTests
         public readonly List<string> Writes=[];
         public List<DeckSession> Sessions=[];
         public Dictionary<string,string> Defaults=new(){{"output:1","speaker"}};
+        public bool SavedDefaultIsTheDefaultOutput { get; set; }
         public DeckAudio Audio()=>new(true,null,[new("speaker","Speaker","output",true,40,false,0,2),new("headset","Headset","output",false,60,false,0,2),new("mic","Mic","input",true,70,true,0,1)],Sessions.ToArray(),Defaults);
         public bool CanRouteApplications => true;
         public int? RouteApplication(string application, string deviceId, CancellationToken ct)
@@ -152,8 +153,17 @@ public sealed class ControlDeckCommandTests
     {
         // captured while only the system output was listed (macOS before its Core Audio devices): "default" is the default output now
         using var f=new Fixture("""{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"default","volume":20,"muted":false}]}]}""");
+        f.Native.SavedDefaultIsTheDefaultOutput=true;
         Assert.True((await f.Act("profile","profile")).Ok);
         Assert.Equal(["device:speaker"],f.Native.Writes);
+    }
+    [Fact]
+    public async Task AProfileLevelForADeviceNamedDefaultIsNotMovedOutsideMacOs()
+    {
+        // a Pulse sink can itself be named "default": when it is gone the profile is refused, its level does not go to the default output
+        using var f=new Fixture("""{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"default","volume":20,"muted":false}]}]}""");
+        Assert.False((await f.Act("profile","profile")).Ok);
+        Assert.Empty(f.Native.Writes);
     }
     [Fact]
     public async Task ExplicitProfileOutputOverridesCapturedRoleSelection()

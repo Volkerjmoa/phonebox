@@ -89,6 +89,10 @@ internal interface IDeckNative : IDisposable
     bool Device(string id, int? volume, bool? muted, int? channel = null);
     bool Session(string id, int? volume, bool? muted);
     bool DefaultDevice(string id, int? role = null);
+    /// <summary>Whether a profile level saved for the device "default" is the default output's: on macOS, where profiles
+    /// captured before the Core Audio devices were listed saved the system output under that id. Elsewhere the id stays
+    /// as it is: a Pulse sink can itself be named "default", and a profile whose device is gone is refused.</summary>
+    bool SavedDefaultIsTheDefaultOutput => false;
     /// <summary>Whether this backend moves applications between outputs itself (pactl on Linux); on Windows routing goes
     /// through SoundVolumeView instead.</summary>
     bool CanRouteApplications => false;
