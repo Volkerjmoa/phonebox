@@ -186,3 +186,52 @@ test('the slime stays the look without the option', async ({ page }) => {
   await expect(page.locator('.w-pet .pt-blob')).toHaveCount(1);
   await expect(page.locator('.w-pet .pet-screen')).toHaveCount(0);
 });
+
+test('loudness turns the spectrum into how far the mouth opens', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(async () => {
+    const { loudness } = await import('/panel/widgets/pet-screen.js');
+    const bands = (f) => Array.from({ length: 48 }, (_, i) => f(i));
+    return { empty: loudness([]), silent: loudness(bands(() => 0)), full: loudness(bands(() => 100)),
+      lows: loudness(bands((i) => (i < 16 ? 60 : 0))), junk: loudness(null) };
+  });
+  expect(out.empty).toBe(0);
+  expect(out.silent).toBe(0);
+  expect(out.full).toBe(1);
+  expect(out.lows).toBeGreaterThan(0.2);
+  expect(out.lows).toBeLessThan(0.8);
+  expect(out.junk).toBe(0);
+});
+
+// the mouth's height over a second, while the page sends spectrum frames of this loudness (or none)
+async function mouthHeights(page, level) {
+  return page.evaluate(async (level) => {
+    const mouth = document.querySelector('.w-pet .ps-mouth');
+    const heights = [];
+    for (let i = 0; i < 20; i++) {
+      if (level !== null) window.dispatchEvent(new CustomEvent('phonebox-spectrum', { detail: { b: Array(48).fill(level) } }));
+      await new Promise((r) => setTimeout(r, 50));
+      heights.push(mouth.getBBox().height);
+    }
+    return heights;
+  }, level);
+}
+
+test('the screen face sings along: its mouth opens with the music', async ({ page }) => {
+  // the demo's player is playing; only the audio reaction is on
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, reactMusic: true, look: 'screen' })] }]);
+  const w = page.locator('.w-pet');
+  await expect(w).toHaveAttribute('data-mood', 'headphones');
+  await page.waitForTimeout(600);   // the face eases into its music face
+  const quiet = Math.max(...await mouthHeights(page, 0));
+  const loud = Math.max(...await mouthHeights(page, 95));
+  expect(loud).toBeGreaterThan(quiet * 1.5);
+});
+
+test('without the spectrum the screen face still sings while something plays', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, reactMusic: true, look: 'screen' })] }]);
+  await expect(page.locator('.w-pet')).toHaveAttribute('data-mood', 'headphones');
+  await page.waitForTimeout(600);
+  const h = await mouthHeights(page, null);
+  expect(Math.max(...h) - Math.min(...h)).toBeGreaterThan(1);
+});

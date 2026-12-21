@@ -55,6 +55,23 @@ function mix(a, b, f) {
 const f1 = (v) => v.toFixed(1);
 
 /**
+ * How loud a spectrum frame is (0–1), for the mouth: the agent's 48 bands of 0–100 (spectrum.js), the lower half (voice
+ * and beat) counting twice the upper. Real music rarely fills every band, hence the gain.
+ */
+export function loudness(bands) {
+  if (!Array.isArray(bands) || !bands.length) return 0;
+  const mean = (from, to) => {
+    let sum = 0, n = 0;
+    for (let i = from; i < Math.min(to, bands.length); i++) { const v = Number(bands[i]); sum += Number.isFinite(v) ? v : 0; n++; }
+    return n ? sum / n : 0;
+  };
+  const v = ((2 * mean(0, 24) + mean(24, 48)) / 3 / 100) * 1.5;
+  return Math.max(0, Math.min(1, v));
+}
+
+const HEARD_MS = 1000;   // without a spectrum frame for this long, it sings on its own
+
+/**
  * The screen face in [box]. [opts] are petOptions(o); [rawSignals] reads what the panel knows (pet.js). Returns what the
  * panel needs from a widget: { needs, update }.
  */
@@ -203,7 +220,7 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
     });
 
     const mx = cx + lookX * 3 * u, my = cy + 20 * u, w = 10 * u * cur.mouthW, s = cur.smile * 5 * u;
-    const o = mouthOpen(cur, t, moving) * 9 * u;
+    const o = mouthOpen(cur, t, moving, dt) * 9 * u;
     mouth.setAttribute('stroke-width', f1(3 * u));
     mouth.setAttribute('d', `M${f1(mx - w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6)} ${f1(mx + w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6 + o * 1.6)} ${f1(mx - w)},${f1(my - s * 0.4)}Z`);
 
@@ -221,8 +238,24 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
     zzz.setAttribute('opacity', (cur.zzz * (1 - zp)).toFixed(2));
   };
 
-  // how far the mouth is open (0–1): the face's own opening, and more while it sings
-  const mouthOpen = (c) => c.open;
+  // how far the mouth is open (0–1): the face's own opening, and while it sings, the music's loudness (eased: it opens
+  // quickly on a beat and closes slowly), or a gentle sing-song where no spectrum arrives (no capture on that computer)
+  let loud = 0, loudAt = 0, level = 0;
+  const onSpectrum = (e) => {
+    const b = e?.detail?.b;
+    if (!Array.isArray(b)) return;
+    loud = loudness(b);
+    loudAt = Date.now();
+  };
+  if (opts.reactMusic) window.addEventListener('phonebox-spectrum', onSpectrum);
+  const mouthOpen = (c, t, moving, dt) => {
+    if (c.sing < 0.01) return c.open;
+    const live = Date.now() - loudAt < HEARD_MS;
+    const want = live ? loud : moving ? 0.25 + 0.55 * (0.5 + 0.5 * Math.sin(t * 2.4 * Math.PI * 2)) : 0.4;
+    if (!moving) level = want;
+    else level += (want - level) * (1 - Math.exp(-dt / (want > level ? 0.05 : 0.25)));
+    return c.open * (1 - c.sing) + c.sing * (0.08 + 0.92 * level);
+  };
 
   // ---- the loop (as the slime's): only while the widget is really visible
   let raf = 0, last = 0, lastDrawn = 0, avg = 16;
@@ -251,6 +284,7 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
     clearInterval(watch);
     if (ro) ro.disconnect();
     window.removeEventListener('resize', resized);
+    window.removeEventListener('phonebox-spectrum', onSpectrum);
   }, 1000);
 
   // ---- touch: a bounce, a face, and the eyes look at the finger
@@ -288,7 +322,8 @@ export function screenPet(box, { o, page, opts, rawSignals }) {
   const needs = ['tick', 'state'];
   if (opts.reactAi || opts.reactCi) needs.push('work');
   if (opts.reactQuota) needs.push('quotas');
-  if (opts.reactMusic) needs.push('media');
+  // media makes the agent read the players; spectrum brings the sound's frames for the mouth
+  if (opts.reactMusic) needs.push('media', 'spectrum');
   return { needs, update: read };
 }
 
