@@ -154,6 +154,7 @@ public static class WorkBuddyVersion
         // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return (null, null); }
         catch (IOException) { transient = true; return (null, null); }
+        catch (UnauthorizedAccessException) { transient = true; return (null, null); }
         catch { return (null, null); }   // locked, half-written or malformed: unknown this pass
     }
 
@@ -176,6 +177,7 @@ public static class WorkBuddyVersion
         // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
         catch (IOException) { transient = true; return null; }
+        catch (UnauthorizedAccessException) { transient = true; return null; }
         catch { return null; }   // locked, half-written or malformed: unknown this pass, tried again later
     }
 
@@ -227,6 +229,7 @@ public static class WorkBuddyVersion
         // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
         catch (IOException) { transient = true; return null; }
+        catch (UnauthorizedAccessException) { transient = true; return null; }
         catch { return null; }
     }
 }

@@ -194,6 +194,51 @@ public sealed class WorkBuddyVersionTests : IDisposable
     }
 
     [Fact]
+    public void An_empty_home_dir_returns_unknown()
+    {
+        // An empty home path (not null — that would use the real user profile) returns
+        // the None sentinel without touching the filesystem.
+        var snapshot = WorkBuddyVersion.Probe("");
+        Assert.Null(snapshot.AppVersion);
+        Assert.Null(snapshot.Build);
+        Assert.Null(snapshot.StartupSeedVersion);
+        Assert.Equal(WorkBuddyVersion.Quality.Unknown, snapshot.ProbeQuality);
+        Assert.Empty(snapshot.Schemas);
+    }
+
+    [Fact]
+    public void A_non_object_launch_marker_returns_nothing()
+    {
+        Directory.CreateDirectory(Root);
+        // A JSON array is valid JSON but not the expected object shape.
+        File.WriteAllText(Path.Combine(Root, "last-launch.json"), """["version","5.13.2"]""");
+        var snapshot = WorkBuddyVersion.Probe(_home);
+        Assert.Null(snapshot.AppVersion);
+        Assert.Null(snapshot.Build);
+        Assert.Equal(WorkBuddyVersion.Quality.Unknown, snapshot.ProbeQuality);
+    }
+
+    [Fact]
+    public void A_schema_file_without_a_version_field_returns_null()
+    {
+        Directory.CreateDirectory(Root);
+        // A valid JSON object that simply lacks the "version" property.
+        File.WriteAllText(Path.Combine(Root, "workspace-display-names.json"),
+            """{"workspaces": {"default": "My PC"}}""");
+        var snapshot = WorkBuddyVersion.Probe(_home);
+        Assert.False(snapshot.Schemas.ContainsKey("workbuddy.display-names"));
+    }
+
+    [Fact]
+    public void A_malformed_startup_seed_does_not_crash()
+    {
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, "startup-seed-version.json"), "{ broken");
+        var snapshot = WorkBuddyVersion.Probe(_home);
+        Assert.Null(snapshot.StartupSeedVersion);
+    }
+
+    [Fact]
     public void The_probe_writes_nothing()
     {
         Directory.CreateDirectory(Root);
