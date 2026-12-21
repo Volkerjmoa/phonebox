@@ -258,7 +258,9 @@ internal sealed class PortableDeckNative(
     /// <summary>
     /// Linux "Listen to PC audio": prefers native PipeWire (pw-cat --record on the default output sink) when available,
     /// falling back to parec on the default output's Pulse monitor (PipeWire only, never a microphone) if pw-cat is
-    /// unavailable or exits immediately with no data, as 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet
+    /// unavailable or exits immediately with no data, or if no sink was named because every probe of the default
+    /// overlapped a change of it (ProbePipeWireTargetAsync); without parec nothing is captured then, and the phone gets
+    /// a 503. As 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet
     /// without data every half second keeps the phone's player waiting, as on Windows. A slow phone gets the newest audio:
     /// a small queue drops its oldest packet when full, so the delay can't build up. The capture is stopped as soon as the
     /// phone leaves (the token), not when a read next returns. ControlDeck.Listen checks the opt-in and the widget first.
