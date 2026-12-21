@@ -175,13 +175,12 @@ public sealed class ControlDeckCommandTests
         Assert.Empty(f.Native.Writes);
     }
     [Fact]
-    public void ACapturedProfileSavesNoLevelForAMicrophoneWithOnlyAMute()
+    public void ACapturedProfileKeepsOnlyTheMuteChoiceOfAMicrophoneWithOnlyAMute()
     {
         using var f=new Fixture();
-        f.Native.More.Add(new("conf","Conference mic","input",false,100,false,0,1,HasVolume:false));
-        var levels=f.Deck.CaptureProfile().Levels;
-        Assert.DoesNotContain(levels,l=>l.Id=="conf");
-        Assert.Contains(levels,l=>l.Id=="mic");
+        f.Native.More.Add(new("conf","Conference mic","input",false,100,true,0,1,HasVolume:false));
+        var level=Assert.Single(f.Deck.CaptureProfile().Levels,l=>l.Id=="conf");
+        Assert.True(level.Muted);
     }
     [Fact]
     public async Task AnOlderProfileLevelForAMicrophoneWithOnlyAMuteSetsOnlyItsMute()

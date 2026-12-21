@@ -315,8 +315,9 @@ public sealed partial class ControlDeck : BackgroundService
         if (!audio.Available) throw new InvalidOperationException("Audio is unavailable");
         return new DeckProfile { Id = "profile-" + Guid.NewGuid().ToString("N")[..12], Label = "Audio profile",
             Defaults = audio.Defaults?.ToDictionary(p => p.Key, p => p.Value) ?? [],
-            // a device without a volume (a microphone with only a mute) gets no level: there is none to restore
-            Levels = audio.Devices.Where(d => d.CanControl && d.HasVolume)
+            // a device without a volume (a microphone with only a mute) keeps its mute choice: applying the profile
+            // writes only that (Profile), never the volume listed beside it
+            Levels = audio.Devices.Where(d => d.CanControl)
                 .Select(d => new DeckLevel("device", d.Id, d.Volume, d.Muted))
                 .Concat(audio.Sessions.GroupBy(ApplicationKey, StringComparer.Ordinal).Select(g => new DeckLevel("application", g.Key, g.First().Volume, g.First().Muted))).ToList() };
     }

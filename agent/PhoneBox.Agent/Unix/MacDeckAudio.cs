@@ -128,15 +128,24 @@ internal sealed class MacDeckAudio
     /// <summary>Sets a device's volume (0-100) and/or mute. A channel request is refused: the widget's balance needs
     /// per-channel volumes, which this backend does not list. A device listed as not controllable is refused too, so
     /// push-to-talk never opens a microphone that panic and "Mics off" leave out. A volume request for a device without
-    /// a volume is refused.</summary>
+    /// a volume fails; a mute sent with it is still written.</summary>
     public bool Device(string id, int? volume, bool? muted, int? channel = null)
     {
         if (channel is not null) return false;
         lock (_writes)
         {
             if (Find(id) is not { CanControl: true } device) return false;
-            // a volume is never written to a device that has none: only its mute is (see HasVolume)
-            if (volume is not null && !device.HasVolume) return false;
+            // a volume is never written to a device that has none (see HasVolume): a mute asked for with it still is,
+            // as when Core Audio refuses a volume, and the request fails
+            if (volume is not null && !device.HasVolume)
+            {
+                if (muted is not null)
+                {
+                    Write(() => _setLevel(device.Object, device.Direction, null, muted));
+                    Forget();
+                }
+                return false;
+            }
             if (volume is null && muted is null) return true;
             var ok = Write(() => _setLevel(device.Object, device.Direction, volume is { } v ? Math.Clamp(v, 0, 100) : null, muted));
             Forget();

@@ -117,10 +117,12 @@ public sealed class MacDeckAudioTests
         Assert.True(Assert.Single(audio.Read()!.Devices, d => d.Name == "MacBook Pro Microphone").HasVolume);
         // its mute is written, a volume never is
         Assert.False(audio.Device("input:ConferenceMic", 40, null));
-        Assert.False(audio.Device("input:ConferenceMic", 40, true));
         Assert.Empty(fake.LevelWrites);
-        Assert.True(audio.Device("input:ConferenceMic", null, true));
+        // a mute sent with a volume is still written, without the volume, and the request fails
+        Assert.False(audio.Device("input:ConferenceMic", 40, true));
         Assert.Equal([(77u, "input", (int?)null, (bool?)true)], fake.LevelWrites);
+        Assert.True(audio.Device("input:ConferenceMic", null, false));
+        Assert.Equal((77u, "input", (int?)null, (bool?)false), fake.LevelWrites[^1]);
     }
 
     [Fact]
