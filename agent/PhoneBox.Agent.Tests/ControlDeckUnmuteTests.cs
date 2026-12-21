@@ -161,7 +161,9 @@ public sealed class ControlDeckUnmuteTests : IDisposable
         native.Unplug("desk");
         native.Complete = false;
         Assert.Equal(0, await ToUnmute(deck));
-        Assert.Equal("none", (await Act(deck, "mics-on")).Mics);
+        var unread = await Act(deck, "mics-on");
+        Assert.False(unread.Ok);
+        Assert.Equal("failed", unread.Mics); // not "none": there is one to open, it just cannot be read now
 
         // read again: it was there all along, and is still this button's to open
         native.Plug("desk", muted: true);
@@ -182,9 +184,12 @@ public sealed class ControlDeckUnmuteTests : IDisposable
         // the headset is left out of an incomplete listing: its record stays, and only the desk microphone opens
         native.Unplug("headset");
         native.Complete = false;
-        Assert.True((await Act(deck, "mics-on")).Ok);
+        var partly = await Act(deck, "mics-on");
         Assert.False(native.Muted("desk"));
-        Assert.Contains("Unmute microphones: 1 opened again", log.Lines);
+        Assert.Contains("Unmute microphones: 1 opened again, some failed", log.Lines);
+        // the headset is still closed: the answer says so, not "unmuted"
+        Assert.False(partly.Ok);
+        Assert.Equal("failed", partly.Mics);
     }
 
     [Fact]
