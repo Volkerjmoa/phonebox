@@ -19,7 +19,7 @@ const BY_ACT = {
 const BY_REASON = {
   touch: ['love', 'happy'], 'ai-waiting': ['alert', 'surprised'], 'ai-done': ['happy', 'celebrate'],
   'ci-passed': ['celebrate', 'happy'], 'ci-failed': ['sad'], 'quota-high': ['sad'], 'pc-hot': ['hot', 'surprised'],
-  music: ['listening', 'music'], listening: ['listening', 'music'], sleep: ['sleeping'],
+  'pc-full': ['hot', 'surprised'], music: ['listening', 'music'], listening: ['listening', 'music'], sleep: ['sleeping'],
 };
 const BY_MOOD = {
   idle: ['idle'], happy: ['happy'], love: ['love', 'happy'], surprised: ['surprised', 'alert'], sad: ['sad'],
@@ -31,7 +31,7 @@ const CAPTION = {
   thinking: 'Thinking…', reading: 'Reading…', searching: 'Searching…', working: 'Working…', testing: 'Testing…',
   tests_ok: 'Tests passed!', tests_fail: 'Tests failed', error: 'Something failed', 'ai-waiting': 'Needs you!',
   'ai-done': 'Done!', 'ci-failed': 'CI failed', 'ci-passed': 'CI passed!', 'quota-high': 'Quota almost used up',
-  'pc-hot': 'The computer is hot!', listening: 'Listening to the computer…', sleep: 'zzz…', touch: '♥',
+  'pc-hot': 'The computer is hot!', 'pc-full': 'The disk is almost full', listening: 'Listening to the computer…', sleep: 'zzz…', touch: '♥',
 };
 const BUDGET = 16e6;   // frame pixels kept decoded at once (~64 MB); the rest is fetched again when needed
 const ANIM_BUDGET = BUDGET / 2;   // one animation's share: a longer or larger one keeps every k-th frame at a k-th of the pace

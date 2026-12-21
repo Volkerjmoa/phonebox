@@ -68,6 +68,17 @@ function closedPath(pts) {
   return d + 'Z';
 }
 
+/** The used share (%) of the fullest disk, or undefined without a usable one. */
+export function fullestDisk(disks) {
+  let top;
+  for (const d of Array.isArray(disks) ? disks : []) {
+    if (!(d?.totalGb > 0) || typeof d.usedGb !== 'number') continue;
+    const pct = (d.usedGb / d.totalGb) * 100;
+    if (top === undefined || pct > top) top = pct;
+  }
+  return top;
+}
+
 /** What the panel knows right now, in the shape readSignals() takes. Every part may be missing. */
 export function rawSignals(opts) {
   const pc = D.state?.pc;
@@ -82,6 +93,7 @@ export function rawSignals(opts) {
     approvalPending: approvals.length > 0,
     cpu: pc?.cpu,
     ram: pc?.ramTotalGb ? (pc.ramUsedGb / pc.ramTotalGb) * 100 : undefined,
+    disk: fullestDisk(pc?.disks),
     gpuTemp: temps.length ? Math.max(...temps) : undefined,
     prs: D.work?.github ? D.work.github.myPrs || [] : undefined,
     musicPlaying: media?.playing === true,
