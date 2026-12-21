@@ -845,17 +845,141 @@ public sealed partial class QuotaMonitor
         element.ValueKind == JsonValueKind.Object && element.TryGetProperty(key, out var value) ? value : default;
 
     /// <summary>
-    /// Enumerates only Antigravity-marked candidates, including legacy server names. Ports named on a command line come
-    /// first, from every process, so the bounded reader tries them before guessing among a process's listening ports;
-    /// those are tried over HTTPS with the token of the same process.
+    /// Reads Antigravity 2.34/2.35+ daemon discovery files (<c>~/.gemini/antigravity/daemon/*.json</c>), which hold
+    /// the local RPC ports and CSRF token once the language server stopped passing <c>--csrf_token</c> on its command line.
+    /// </summary>
+    /// <param name="daemonDir">For tests: overrides <c>~/.gemini/antigravity/daemon</c>.</param>
+    /// <param name="isPidAlive">For tests: overrides checking whether a discovered PID is still running.</param>
+    internal static IEnumerable<AntigravityEndpoint> ReadAntigravityDaemonFiles(
+        string? daemonDir = null,
+        Func<int, bool>? isPidAlive = null)
+    {
+        var dir = daemonDir;
+        if (dir is null)
+        {
+            var home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
+            if (string.IsNullOrWhiteSpace(home)) return Array.Empty<AntigravityEndpoint>();
+            dir = Path.Combine(home, ".gemini", "antigravity", "daemon");
+        }
+        if (string.IsNullOrWhiteSpace(dir) || !Directory.Exists(dir)) return Array.Empty<AntigravityEndpoint>();
+
+        List<FileInfo> files;
+        try
+        {
+            files = new DirectoryInfo(dir)
+                .EnumerateFiles("*.json")
+                .Where(f => !f.Name.StartsWith('.') && f.Length is > 0 and <= 65536)
+                .OrderByDescending(f => f.LastWriteTimeUtc)
+                .ThenByDescending(f => f.Name.StartsWith("hub_", StringComparison.OrdinalIgnoreCase))
+                .Take(10)
+                .ToList();
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            return Array.Empty<AntigravityEndpoint>();
+        }
+
+        var checkAlive = isPidAlive ?? IsAntigravityProcessAlive;
+        var endpoints = new List<AntigravityEndpoint>();
+        foreach (var file in files)
+        {
+            try
+            {
+                using var doc = JsonDocument.Parse(File.ReadAllText(file.FullName));
+                var root = doc.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) continue;
+
+                var pid = AntigravityDaemonPid(root);
+                if (pid > 0 && !checkAlive(pid)) continue;
+
+                var csrf = AntigravityDaemonString(root, "csrfToken", "csrf_token");
+                if (string.IsNullOrWhiteSpace(csrf)) continue;
+
+                var httpsPort = AntigravityDaemonPort(root, "httpsPort", "https_port");
+                var httpPort = AntigravityDaemonPort(root, "httpPort", "http_port", "port");
+
+                if (httpsPort is { } https)
+                    endpoints.Add(new AntigravityEndpoint(https, csrf, "https"));
+                if (httpPort is { } http && http != httpsPort)
+                    endpoints.Add(new AntigravityEndpoint(http, csrf, "http"));
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
+            {
+                // Ignore unreadable, transient, or malformed discovery files.
+            }
+        }
+        return endpoints;
+    }
+
+    private static bool IsAntigravityProcessAlive(int pid)
+    {
+        if (pid <= 0) return true;
+        try
+        {
+            using var process = Process.GetProcessById(pid);
+            return !process.HasExited;
+        }
+        catch (ArgumentException) { return false; }
+        catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { return true; }
+    }
+
+    private static int AntigravityDaemonPid(JsonElement root)
+    {
+        if (!root.TryGetProperty("pid", out var value)) return 0;
+        if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number)) return number > 0 ? number : 0;
+        if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out var parsed)) return parsed > 0 ? parsed : 0;
+        return 0;
+    }
+
+    private static string? AntigravityDaemonString(JsonElement root, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (root.TryGetProperty(key, out var value) && value.ValueKind == JsonValueKind.String)
+            {
+                var text = value.GetString();
+                if (!string.IsNullOrWhiteSpace(text)) return text;
+            }
+        }
+        return null;
+    }
+
+    private static int? AntigravityDaemonPort(JsonElement root, params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            if (!root.TryGetProperty(key, out var value)) continue;
+            if (value.ValueKind == JsonValueKind.Number && value.TryGetInt32(out var number) && number is > 0 and <= 65535)
+                return number;
+            if (value.ValueKind == JsonValueKind.String && int.TryParse(value.GetString(), out var parsed) && parsed is > 0 and <= 65535)
+                return parsed;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Enumerates only Antigravity-marked candidates, including daemon discovery files and legacy server names.
+    /// Daemon discovery files and ports named on a command line come first, so the bounded reader tries them before
+    /// guessing among a process's listening ports; those are tried over HTTPS with the token of the same process.
     /// </summary>
     /// <param name="readCommands">For tests: the process id and command line of each process with the given name.</param>
     /// <param name="listeningPorts">For tests: the loopback TCP listeners of a process id.</param>
+    /// <param name="readDaemonFiles">For tests: overrides reading <c>~/.gemini/antigravity/daemon/*.json</c>.</param>
     internal static IEnumerable<AntigravityEndpoint> FindAntigravityEndpoints(
         Func<string, IEnumerable<(int Pid, string CommandLine)>>? readCommands = null,
-        Func<int, IReadOnlyList<ListeningPorts.Listener>>? listeningPorts = null)
+        Func<int, IReadOnlyList<ListeningPorts.Listener>>? listeningPorts = null,
+        Func<IEnumerable<AntigravityEndpoint>>? readDaemonFiles = null)
     {
         var named = new HashSet<(string Host, int Port)>(); // 127.0.0.1:62173 and [::1]:62173 are different sockets
+        var daemonEndpoints = readDaemonFiles is not null
+            ? readDaemonFiles()
+            : readCommands is null ? ReadAntigravityDaemonFiles() : Array.Empty<AntigravityEndpoint>();
+        foreach (var ep in daemonEndpoints)
+        {
+            named.Add((ep.Host, ep.Port));
+            yield return ep;
+        }
+
         var dynamic = new List<(int Pid, string CsrfToken)>();
         var candidates = readCommands is not null
             ? AntigravityProcessNames.SelectMany(name => readCommands(name).Select(c => (Name: name, c.Pid, c.CommandLine)))
