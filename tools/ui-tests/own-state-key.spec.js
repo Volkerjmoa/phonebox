@@ -68,3 +68,25 @@ test('moving within the own-state set redraws the switch label, and other keys s
   await expect(page.locator('#editor label.check input[type="checkbox"]').first()).toBeDisabled();
   await expect(page.locator('#keyCmd')).toHaveValue('builtin:screens');
 });
+
+test('the command field stays the same field into and out of the own-state set, so undo still works', async ({ page }) => {
+  await editor(page);
+  const cmd = page.locator('#keyCmd');
+  const toggle = page.locator('#editor label.check input[type="checkbox"]').first();
+  await page.evaluate(() => { window.cmdField = document.getElementById('keyCmd'); });
+  const same = () => page.evaluate(() => document.getElementById('keyCmd') === window.cmdField);
+
+  await cmd.fill('');
+  await cmd.pressSequentially('builtin:mute');
+  await expect(toggle).toBeDisabled();
+  expect(await same()).toBe(true);
+  await cmd.press('x');
+  await expect(toggle).toBeEnabled();
+  await expect(page.locator('#editor input[placeholder="e.g. teams-muted"]')).toBeVisible();
+  expect(await same()).toBe(true);
+
+  // a redraw would have put a new field there, with nothing to undo
+  await cmd.press('ControlOrMeta+z');
+  await expect(cmd).not.toHaveValue('builtin:mutex');
+  expect(await same()).toBe(true);
+});

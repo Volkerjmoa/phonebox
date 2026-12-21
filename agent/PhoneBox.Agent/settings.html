@@ -7689,18 +7689,11 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
-  // the on / off controls (and the mute label) follow the command into, out of and within the own-state set; the redraw
-  // keeps the caret in the command field, so typing goes on
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows; the
+  // on / off controls follow the command in place (actionFields), so the command field keeps its caret and undo history
   const setCmd = (cmd) => {
-    const old = (s.cmd || '').trim();
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
-    if (old === cmd.trim() || !(ownState(old) || ownState(cmd))) return;
-    const at = cmdIn.selectionStart ?? cmd.length;
-    renderEditor();
-    const field = $('keyCmd');
-    if (field) { field.focus(); field.setSelectionRange(at, at); }
   };
   const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
@@ -7875,12 +7868,32 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'macos' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.macosPermission')));
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
-  const isMute = s.cmd === 'builtin:mute';
-  // these keys read their state from the computer, so they are always on / off keys
-  const isOwnState = ownState(s.cmd);
-  if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
-    isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
+  // these keys read their state from the computer, so they are always on / off keys. The switch (and the mute label),
+  // the state key and the off action follow the command into, out of and within that set in place: redrawing the editor
+  // would replace the command field, and its undo history with it. The value fields below show only while the switch is
+  // off and these only while it is on, so drawing them here keeps their order
+  const onOff = h('div', { style: { display: 'contents' } });
+  let drawn = null;
+  const drawOnOff = () => {
+    const isMute = s.cmd === 'builtin:mute';
+    const isOwnState = ownState(s.cmd);
+    if (drawn === `${isOwnState}|${isMute}`) return;
+    drawn = `${isOwnState}|${isMute}`;
+    const parts = [];
+    if (kind !== 'cycle') parts.push(h('label', { class: 'check', style: { marginTop: '4px' } },
+      h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+      isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
+    if (s.toggle && !isOwnState) {
+      parts.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
+        tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
+      if (kind === 'run') parts.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
+    }
+    onOff.replaceChildren(...parts);
+  };
+  cmdIn.addEventListener('input', drawOnOff);
+  preset.addEventListener('change', drawOnOff);
+  drawOnOff();
+  fields.push(onOff);
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
     // wake…), typed or picked as a preset, has no range
@@ -7895,11 +7908,6 @@ function actionFields(s, upd, text, cmdIn, preset) {
     preset.addEventListener('change', fill);
     fill();
     fields.push(box);
-  }
-  if (s.toggle && !isOwnState) {
-    fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
-      tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
-    if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
   }
   // the key opens a page on the phone; the page the key has now stays listed when it is no longer a sub page
   const subPages = cfg.pages.filter((p) => p.id && (p.subPage || p.id === s.subPage));
