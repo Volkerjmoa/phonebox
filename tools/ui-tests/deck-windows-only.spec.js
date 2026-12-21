@@ -141,3 +141,18 @@ test('a microphone with only a mute keeps its mute button and shows no volume on
   await expect.poll(() => page.evaluate(async () =>
     (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic').muted)).toBe(true);
 });
+
+// ...and Emergency mute, "Unmute microphones" and push-to-talk reach it like any other microphone
+test('the bulk mutes and push-to-talk reach a microphone with only a mute on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  const conference = () => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic'));
+  const command = (path) => page.evaluate(async (path) =>
+    (await fetch('/agent/api/controls/command/' + path, { method: 'POST' })).json(), path);
+  expect((await conference()).muted).toBe(false);
+  expect((await command('panic')).ok).toBe(true);
+  expect((await conference()).muted).toBe(true);
+  expect((await command('mics-on')).mics).toBe('unmuted');
+  expect((await conference()).muted).toBe(false);
+  expect((await command('ptt?id=conference-mic&op=begin')).ok).toBe(true);
+});
