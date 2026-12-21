@@ -514,7 +514,10 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             && (names.Length == 0 || names.Any(n => d.Name.Contains(n, StringComparison.OrdinalIgnoreCase))));
         if (b is not null) return (true, $"{b.Name} {b.Level}%");
         var pcNamed = names.Length == 0
-            || names.Any(n => $"{PcBatteryName} pc laptop".Contains(n, StringComparison.OrdinalIgnoreCase));
+            || names.Any(n => n.Equals(PcBatteryName, StringComparison.OrdinalIgnoreCase)
+                || n.Equals("computer", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("pc", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("laptop", StringComparison.OrdinalIgnoreCase));
         return pc is not null && pcNamed && pc.Percent <= lim && pc.Status != "charging"
             ? (true, $"{PcBatteryName} {pc.Percent}%") : (false, "");
     }

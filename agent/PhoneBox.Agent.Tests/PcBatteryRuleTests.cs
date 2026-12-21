@@ -49,9 +49,13 @@ public sealed class PcBatteryRuleTests : IDisposable
     public void NamingTheComputerSelectsItsBattery(string name) =>
         Assert.True(Low_([name]).Holds);
 
-    [Fact]
-    public void ARuleForADeviceDoesNotStartFiringForTheComputer() =>
-        Assert.False(Low_(["mouse"]).Holds);
+    [Theory]
+    [InlineData("mouse")]
+    [InlineData("com")]     // substring of "Combo Keyboard", must not match "This computer"
+    [InlineData("lap")]     // substring of a device name, must not match "laptop"
+    [InlineData("c")]
+    public void ARuleForADeviceDoesNotStartFiringForTheComputer(string name) =>
+        Assert.False(Low_([name]).Holds);
 
     // ---- device batteries keep their old behaviour
 
