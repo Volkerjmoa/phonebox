@@ -281,7 +281,12 @@ public sealed class LocalPeerTests
     public async Task A_connection_from_another_account_is_closed_before_any_http()
     {
         var log = new ListLogger();
-        var (app, port) = await StartAsync((_, _) => new LocalPeer.Verdict(LocalPeer.Owner.Other, "S-1-5-21-1-2-3-1002"), log);
+        var lookups = 0;
+        var (app, port) = await StartAsync((_, _) =>
+        {
+            Interlocked.Increment(ref lookups);
+            return new LocalPeer.Verdict(LocalPeer.Owner.Other, "S-1-5-21-1-2-3-1002");
+        }, log);
         await using var _ = app;
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) };
         // the request fails: wrapped by HttpClient, or on macOS sometimes the socket's own error (EINVAL) for a socket the
@@ -290,6 +295,8 @@ public sealed class LocalPeerTests
         {
             var refused = await Record.ExceptionAsync(() => http.GetStringAsync($"http://127.0.0.1:{port}/ping"));
             Assert.True(refused is HttpRequestException or SocketException or IOException, $"attempt {attempt}: {refused}");
+            // and it was the owner check that refused it, not some other failure
+            Assert.True(Volatile.Read(ref lookups) >= attempt, $"attempt {attempt}: the connection never reached the owner check");
         }
         // one line per account, not per connection
         var line = Assert.Single(log.Lines);
