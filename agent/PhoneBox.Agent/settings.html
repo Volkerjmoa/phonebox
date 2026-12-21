@@ -7690,10 +7690,13 @@ function renderEditor() {
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
   // a key that reads its state from the computer drops the state key and off action the editor no longer shows; the
-  // on / off controls follow the command in place (actionFields), so the command field keeps its caret and undo history
+  // on / off controls follow the command in place (actionFields), so the command field keeps its caret and undo history.
+  // A command of another kind (builtin:cycle, builtin:macro...) has an editor of its own, without this field
   const setCmd = (cmd) => {
+    const kind = kindOf(s);
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
+    if (kindOf(s) !== kind) renderEditor();
   };
   const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
