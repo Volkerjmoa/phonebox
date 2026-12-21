@@ -991,7 +991,7 @@
     if (path === '/api/controls/spotify/connect') return json({ error: 'Spotify sign-in needs the installed computer agent' }, 400);
     if (path === '/api/controls/spotify/disconnect') return json({ ok: true });
     if (path === '/api/controls/capture') return json({ id: 'profile-' + Date.now().toString(36), label: 'Captured preview profile',
-      levels: [...deckDevices().filter((d) => d.canControl !== false && d.hasVolume !== false).map((d) => ({ kind: 'device', id: d.id, volume: d.volume, muted: d.muted })), ...(basicDeckAudio() || macDeckAudio() ? [] : deck.audio.sessions).map((d) => ({ kind: 'session', id: d.id, volume: d.volume, muted: d.muted }))],
+      levels: [...deckDevices().filter((d) => d.canControl !== false).map((d) => ({ kind: 'device', id: d.id, volume: d.volume, muted: d.muted })), ...(basicDeckAudio() || macDeckAudio() ? [] : deck.audio.sessions).map((d) => ({ kind: 'session', id: d.id, volume: d.volume, muted: d.muted }))],
       actions: [], output: null, input: null, defaults: { ...deck.audio.defaults } });
     if (path.startsWith('/api/controls/task-output/')) return new Response(actionState[decodeURIComponent(path.split('/').pop())] ? '> made-up output: the demo runs no commands\n' : '', { headers: { 'Content-Type': 'text/plain; charset=utf-8' } });
     if (path === '/api/controls/state') return json(await deckState());

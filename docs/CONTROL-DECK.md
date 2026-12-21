@@ -193,7 +193,7 @@ device with both directions, such as a USB or Bluetooth headset, is listed once 
 its id is `output:` or `input:` followed by Core Audio's device UID, which stays the same across reconnects and
 restarts. macOS has one default device per direction, so all three Windows roles follow it, as on Linux. A device
 without a volume macOS can set, such as a monitor's speakers, shows *Unavailable* instead of a slider; a microphone
-that has only a mute keeps its mute button, and an audio profile saves no level for it. Hidden devices are left out; a
+that has only a mute keeps its mute button, and an audio profile sets only its mute. Hidden devices are left out; a
 Continuity microphone (an iPhone) is listed while it is there. macOS has no public interface for
 application streams, so the application mixer and application volume say they are only on Windows, and the channel
 balance does too, as per-channel volumes are not listed; level meters stay at 0. A widget saved with the system output
