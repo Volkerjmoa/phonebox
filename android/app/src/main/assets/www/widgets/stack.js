@@ -366,6 +366,10 @@ W.stack = {
           try { child.inst.theme?.(); } catch (e) { console.warn(child.item.type, e); }
         }
       },
+      // a child that fills the screen (a Pet) keeps the stack updated whichever page is current (main.js: pinned)
+      pinned() {
+        return children.some((child) => { try { return child.inst?.pinned?.() === true; } catch (_) { return false; } });
+      },
       /**
        * Handles periodic tick and widget data updates for the stack and its children.
        */

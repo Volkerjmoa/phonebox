@@ -122,10 +122,13 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
   zzz.setAttribute('fill', ink);
 
   // ---- the box's size: the face is laid out in its own pixels, so it is never letterboxed
-  let W = 100, H = 100;
+  // sized: until the first real measurement the 100x100 here is only a fallback for draw(), and the screen's
+  // own rectangle has no size yet, so a box that measures exactly 100x100 must not be taken for "no change"
+  let W = 100, H = 100, sized = false;
   const measure = () => {
     const w = Math.round(svg.clientWidth || box.clientWidth), h = Math.round(svg.clientHeight || box.clientHeight);
-    if (!(w > 0 && h > 0) || (w === W && h === H)) return false;
+    if (!(w > 0 && h > 0) || (sized && w === W && h === H)) return false;
+    sized = true;
     W = w; H = h;
     svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
     bg.setAttribute('width', W); bg.setAttribute('height', H);

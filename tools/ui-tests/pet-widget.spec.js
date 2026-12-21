@@ -384,3 +384,24 @@ test('the keyboard grows and shrinks it once per key, and keeps the focus on it'
   await expect(page.locator('#petFull')).toBeHidden();
   expect(await page.evaluate(() => document.activeElement?.classList.contains('pet-screen'))).toBe(true);
 });
+
+test('a screen face whose box measures exactly 100 by 100 still gets its colour', async ({ page }) => {
+  await page.goto('/panel/');
+  const box = await page.evaluate(async () => {
+    const { screenPet } = await import('/panel/widgets/pet-screen.js');
+    const { petOptions } = await import('/panel/widgets/pet-mood.js');
+    const { rawSignals } = await import('/panel/widgets/pet.js');
+    const el = document.createElement('div');
+    el.className = 'w-pet';   // the widget's own rule makes the drawing fill the box (style.css)
+    el.style.cssText = 'position:fixed;left:0;top:0;width:100px;height:100px;display:flex';
+    document.body.appendChild(el);
+    const o = { look: 'screen', screenColor: '#112233', reactAi: false, reactPc: false, reactCi: false, reactMusic: false, reactQuota: false };
+    screenPet(el, { o, page: { id: 'p' }, w: { id: 'a' }, opts: petOptions(o), rawSignals });
+    const bg = el.querySelector('.ps-bg');
+    return { fill: bg.getAttribute('fill'), w: bg.getAttribute('width'), h: bg.getAttribute('height'), view: el.querySelector('.pet-screen').getAttribute('viewBox') };
+  });
+  expect(box.fill).toBe('#112233');
+  expect(box.w).toBe('100');
+  expect(box.h).toBe('100');
+  expect(box.view).toBe('0 0 100 100');
+});
