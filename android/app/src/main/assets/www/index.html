@@ -50,6 +50,9 @@
   <div class="ps-list" id="psList"></div>
 </div>
 
+<!-- another paired computer has a prompt waiting (#2169, other-pcs.js): a bar over the top edge, above the approval card,
+     which moves down for it. Switch only: the card is answered on its own computer once the phone has switched to it -->
+<div id="otherPcAsk" hidden><span class="op-text" role="status"></span><span class="op-more"></span><button type="button" class="op-switch" data-i18n="panel.otherPcSwitch">Switch</button></div>
 <div id="approval" hidden>
   <div class="ap-card">
     <div class="ap-head"><span class="ap-logo" id="apLogo" aria-hidden="true">◆</span><span id="apSource">AI agent</span><span class="ap-remote" id="apRemote" hidden></span><span class="ap-count" id="apCount"></span></div>
@@ -431,6 +434,7 @@
 <script defer src="locale-zz-logitech.js"></script>
 <script defer src="locale-zz-claude-remote.js"></script>
 <script defer src="locale-zz-wait-for-phone.js"></script>
+<script defer src="locale-zz-other-pcs.js"></script>
 <script defer src="locale-zz-codex-profiles.js"></script>
 <script defer src="locale-zz-screens-key.js"></script>
 <script defer src="locale-zz-lyric-styles.js"></script>

@@ -603,6 +603,13 @@ public sealed class DisplayConfig
     /// Turning it off removes only that second tap; the high-risk banner and the countdown stay (#1379).
     /// </summary>
     public bool ConfirmHighRiskSecondTap { get; set; } = true;
+    /// <summary>
+    /// A banner over the approval card when another computer this phone is paired with has a card waiting, with Switch
+    /// (#2169). The phone asks its other paired computers for their waiting cards' count, tool and project while the panel
+    /// is on screen; nothing of a card's text. Off by default. The phone reads it from the computer it is switched to.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool OtherPcsAsking { get; set; }
     /// <summary>Pattern for a finished session: default (two pulses), single or long.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishVibrationPattern { get; set; } = "default";

@@ -1312,6 +1312,18 @@ other machines (each machine keeps its limit of 20 waiting cards), but not the r
 holds the turn while it waits, nor the other agents, whose hooks may wait for the answer. With a long time to answer
 (up to 3600 seconds, set for the hook too) a phone that was away for a while still gets the prompt.
 
+**Show prompts waiting on my other computers** (Settings › General › Display; off by default) is
+for a phone paired with more than one computer. While the panel is on screen (not in standby, on the night screen or
+in the background), the phone asks its other paired computers, one at a time and at most every 15 seconds, how many
+prompts wait there, and shows a banner over the top edge such as "Ubuntu PC is asking: Run a command in app", with
+**Switch**. Switch is the same as picking that computer in the overview: the panel reloads from it and its card rings
+as usual. The banner has no Allow or Deny, and it never shows a prompt's text: that stays on its computer until you
+switch. The other computer needs **Keep prompts waiting while the phone is away** turned on to hold the card until you
+switch: without it, a prompt made while the phone shows another computer goes to the terminal at once, and there is
+nothing to switch to. The phone reaches the other computers at the addresses stored when it was paired with them, and a
+computer that does not answer is asked less often (up to every 5 minutes). Asking never counts as the phone being
+there, so the other computer sends it nothing more because of it. The switch is read from the computer the phone shows.
+
 **Reply from the phone when Claude Code finishes a turn** (Settings › General, next to the Claude Code options; off by
 default) turns the end of a turn into a card with a text field. What you type and send becomes Claude Code's next
 instruction: *Install hook* also adds a `Stop` hook, which answers with `{"decision":"block","reason":"<your reply>"}`,

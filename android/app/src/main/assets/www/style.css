@@ -2653,6 +2653,14 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 .im-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 
 /* ---------- permission prompt ---------- */
+/* another paired computer has a prompt waiting (#2169): a bar over the top edge, above the approval card, which moves down for it */
+#otherPcAsk { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 92; box-sizing: border-box; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; border-radius: 999px; background: #10131a; border: 1px solid rgba(217, 119, 87, .55); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); color: #eef2f6; font-size: 13px; }
+#otherPcAsk[hidden], body.night #otherPcAsk { display: none; }
+#otherPcAsk .op-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#otherPcAsk .op-more { flex: none; color: #8a94a3; white-space: nowrap; }
+#otherPcAsk .op-more:empty { display: none; }
+#otherPcAsk .op-switch { flex: none; border: 0; border-radius: 999px; padding: 7px 16px; background: #d97757; color: #10131a; font: inherit; font-weight: 600; }
+#otherPcAsk:not([hidden]) ~ #approval { padding-top: 52px; }
 #approval { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; background: rgba(4, 5, 8, .88); display: flex; align-items: center; justify-content: center; padding: 14px var(--pad-r) 14px var(--pad-l); }
 .ap-card {
   width: 100%; height: 100%; display: flex; flex-direction: column; gap: calc(6px * var(--approval-scale, 1)); padding: calc(14px * var(--approval-scale, 1)) calc(18px * var(--approval-scale, 1));
