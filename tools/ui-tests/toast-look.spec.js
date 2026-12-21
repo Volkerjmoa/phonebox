@@ -207,7 +207,7 @@ test('the opened file list keeps its full height where it fits', async ({ page }
   expect(await page.locator('#toast .tchg').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
 });
 
-test('the banner styles use no :is() or :where(), which Chromium before 88 drops', () => {
+test('the body.toast-bg, body.toast-fg and body.toast-wrap rules use no :is() or :where(), which Chromium before 88 drops', () => {
   const sheet = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/assets/www/style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
   const selectors = (sheet.match(/[^{};]+(?=\{)/g) || []).map((s) => s.trim()).filter((s) => /body\.toast-(bg|fg|wrap)/.test(s));
   expect(selectors.length).toBeGreaterThan(5);
