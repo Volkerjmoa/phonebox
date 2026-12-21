@@ -41,11 +41,31 @@ public sealed class DiskVolumeTests
     public void TheSystemVolumeIsMarked(string root, string systemRoot, bool system) =>
         Assert.Equal(system, SystemMonitor.IsSystemVolume(root, systemRoot));
 
+    [Theory]
+    [InlineData("/mnt/a/data", "/mnt/a/data")]
+    [InlineData("/mnt/b/data/", "/mnt/b/data")]       // two mounts, one short label ("data"), two ids
+    [InlineData("/Volumes/External", "/Volumes/External")]
+    [InlineData("/", "/")]
+    [InlineData(@"C:\", "C:")]
+    [InlineData(@"D:\", "D:")]
+    public void TheIdIsTheFullPathWithoutATrailingSeparator(string path, string id) =>
+        Assert.Equal(id, SystemMonitor.DiskId(path));
+
     [Fact]
     public void OnlyTheSystemVolumeCarriesTheMark()
     {
         var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
         Assert.Equal("""{"name":"D:","usedGb":1,"totalGb":2,"isSystem":true}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("D:", 1, 2, true), web));
         Assert.Equal("""{"name":"E:","usedGb":1,"totalGb":2}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("E:", 1, 2), web));
+    }
+
+    [Fact]
+    public void ADiskCarriesItsFullPathAsIdAlongsideTheShortLabel()
+    {
+        var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
+        Assert.Equal("""{"name":"data","usedGb":1,"totalGb":2,"id":"/mnt/a/data"}""",
+            System.Text.Json.JsonSerializer.Serialize(new DiskInfo("data", 1, 2, false, "/mnt/a/data"), web));
+        Assert.Equal("""{"name":"data","usedGb":1,"totalGb":2,"id":"/mnt/b/data"}""",
+            System.Text.Json.JsonSerializer.Serialize(new DiskInfo("data", 1, 2, false, "/mnt/b/data"), web));
     }
 }

@@ -974,6 +974,8 @@ export const cpuSensors = (pc) => [pc?.cpuTemp != null ? degText(pc.cpuTemp) : n
   pc?.cpuPower != null ? `${Math.round(pc.cpuPower)} ${tp('W')}` : null].filter(Boolean).join(' · ');
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
+/** A disk's unique id: the agent's full path when it sends one, else its (short) name — an older agent's only key. */
+export const diskId = (d) => (typeof d?.id === 'string' && d.id ? d.id : typeof d?.name === 'string' ? d.name : null);
 /**
  * The disk a widget's Drive option names, from pc.disks. Empty is the system drive, the one the agent marks isSystem
  * (Windows' own drive, whatever its letter; "/" elsewhere). An agent from before that mark: "/", else C:, else the
@@ -981,11 +983,12 @@ export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
  */
 export function diskOf(s, drive) {
   const disks = Array.isArray(s?.pc?.disks) ? s.pc.disks.filter((d) => d && typeof d.name === 'string' && d.totalGb > 0) : [];
-  if (typeof drive === 'string' && drive) return disks.find((d) => d.name === drive) || null;
+  // a saved drive is an id; a config saved against an older agent holds the name, which still matches when unique
+  if (typeof drive === 'string' && drive) return disks.find((d) => diskId(d) === drive) || disks.find((d) => d.name === drive) || null;
   return disks.find((d) => d.isSystem === true) || disks.find((d) => d.name === '/') || disks.find((d) => /^c:$/i.test(d.name)) || disks[0] || null;
 }
 const diskPct = (d) => (d && Number.isFinite(d.usedGb) ? Math.min(100, Math.max(0, (d.usedGb / d.totalGb) * 100)) : null);
-export const diskHistKey = (name) => 'disk:' + name;
+export const diskHistKey = (disk) => 'disk:' + (typeof disk === 'string' ? disk : diskId(disk) || '');
 /** The disk usage metric for one drive (see diskOf); METRICS.disk is the system drive's. */
 export function diskMetric(drive) {
   const pick = (s) => diskOf(s, drive);
@@ -996,7 +999,7 @@ export function diskMetric(drive) {
     title: (s) => { const d = pick(s); return d && d.name !== '/' ? d.name : ''; },
     get hist() {
       const d = pick(D.state);
-      const k = diskHistKey(d ? d.name : '');
+      const k = diskHistKey(d);
       if (!hist[k]) hist[k] = [];
       return k;
     } };
@@ -5874,10 +5877,11 @@ export function applyState(s, replayGen = null) {
         if (!hist[key]) hist[key] = [];
         pushHist(key, value);
       }
-      // one series per drive, so a chart of any drive has its history whichever one a widget picks
+      // one series per drive, keyed by its unique id, so a chart of any drive has its history whichever one a
+      // widget picks — two mounts sharing a short label (/mnt/a/data, /mnt/b/data) keep separate series
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
-        const k = diskHistKey(dk.name);
+        const k = diskHistKey(dk);
         if (!hist[k]) hist[k] = [];
         pushHist(k, diskPct(dk));
       }

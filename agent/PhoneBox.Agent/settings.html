@@ -4101,11 +4101,18 @@ function optionField(w, o, onValChange, stack) {
       let selected = typeof v === 'string' ? v : '';
       const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
       const fill = (disks) => {
-        const names = (disks || []).map((d) => d.name);
-        const system = (disks || []).find((d) => d.isSystem === true)?.name;
+        // options carry each drive's unique id (its full path); the label stays the short name, with the path
+        // appended only when another drive shares it (two "data" mounts), so the two stay tellable apart here too
+        const list = disks || [];
+        const idOf = (d) => (typeof d.id === 'string' && d.id ? d.id : d.name);
+        const labelOf = (d) => list.filter((x) => x.name === d.name).length > 1 && idOf(d) !== d.name ? `${d.name} (${idOf(d)})` : d.name;
+        const ids = list.map(idOf);
+        // a config saved against an agent without ids holds the short name: show that drive as the picked one
+        const legacy = !ids.includes(selected) ? list.find((d) => d.name === selected) : null;
+        const system = list.find((d) => d.isSystem === true)?.name;
         select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system})` : t('s.drive.system')),
-          ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
-          ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
+          ...list.map((d) => h('option', { value: idOf(d), selected: idOf(d) === selected || d === legacy }, labelOf(d))),
+          ...(selected && !ids.includes(selected) && !legacy ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
       };
       let seq = 0;
       const load = async () => {
