@@ -128,11 +128,12 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     internal fun getPinnedFactory(pin: String): SSLSocketFactory = pinnedFactory(pin)
 
     /**
-     * The paired computers this phone is not showing: neither the active one nor the one on the USB cable, which the
-     * panel shows first when it answers. Asked over Wi-Fi only for the count of their waiting cards (#2169).
+     * The paired computers this phone is not showing: neither the active one nor, while the panel is served over USB, the
+     * one on the cable (the stored USB pin outlives the cable, so only the current route says it shows that computer).
+     * Asked over Wi-Fi only for the count of their waiting cards (#2169).
      */
     internal fun otherPcs(): List<Pc> {
-        val shown = setOfNotNull(activePc()?.id, UsbKey.pin(context))
+        val shown = setOfNotNull(activePc()?.id, UsbKey.pin(context)?.takeIf { route == Route.USB })
         val list = pcs.filter { pc -> shown.none { it.equals(pc.id, ignoreCase = true) } }
         otherFactories.keys.retainAll(list.map { it.id }.toSet())
         return list
@@ -141,9 +142,11 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     /**
      * `GET /api/approvals/waiting` on [pc], over Wi-Fi with its stored pin and key: the count of cards waiting there and,
      * per card, only what the banner names. Null when it can't be reached. Never searches for the computer's address:
-     * that is the active computer's, and only while the panel is on screen.
+     * that is the active computer's, and only while the panel is on screen. [keepGoing] is asked before each address, so
+     * a poll that is turned off (or paused) while one address times out starts no request at the next.
      */
-    internal fun waitingOn(pc: Pc): Reply? = wifi("GET", "/api/approvals/waiting", 4000, null, null, target = pc)
+    internal fun waitingOn(pc: Pc, keepGoing: () -> Boolean): Reply? =
+        wifi("GET", "/api/approvals/waiting", 4000, null, null, target = pc, keepGoing = keepGoing)
 
     /** The paired computers for the panel: [{"id", "name", "active"}], with "icon" and "color" when set on this phone. */
     fun pcsJson(): String {
@@ -643,7 +646,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
 
     /** Over Wi-Fi to the active computer, or to [target] when a caller must reach one particular computer. */
     private fun wifi(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?, target: Pc? = null,
-                     headers: Map<String, String> = emptyMap()): Reply? {
+                     headers: Map<String, String> = emptyMap(), keepGoing: () -> Boolean = { true }): Reply? {
         val pc = target ?: activePc() ?: return null
         val hosts = addresses(pc)
         val token = pc.token
@@ -660,6 +663,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
         val f = if (!isActive) otherFactories.getOrPut(pin) { pinnedFactory(pin) }
             else factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
         for (host in preferredHosts.order(pin, hosts)) {
+            if (!keepGoing()) return null
             try {
                 val c = URL("https://$host:$port$pathAndQuery").openConnection() as HttpsURLConnection
                 c.sslSocketFactory = f
@@ -742,7 +746,8 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             return Reply(502, "application/json", ByteArrayInputStream("""{"error":"unexpected response"}""".toByteArray()))
         }
         val body = (if (code >= 400) c.errorStream else c.inputStream) ?: ByteArrayInputStream(ByteArray(0))
-        val headers = listOf("Content-Security-Policy", "X-Content-Type-Options")
+        // Date: the waiting-card count reads another computer's clock from it (#2169); the panel is passed only its own list
+        val headers = listOf("Content-Security-Policy", "X-Content-Type-Options", "Date")
             .mapNotNull { name -> c.getHeaderField(name)?.let { name to it } }.toMap()
         return Reply(code, c.contentType, body, headers)
     }

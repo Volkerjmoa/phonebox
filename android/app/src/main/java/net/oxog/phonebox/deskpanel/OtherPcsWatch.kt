@@ -2,6 +2,9 @@ package net.oxog.phonebox.deskpanel
 
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.InputStream
+import java.util.Locale
+import java.util.TimeZone
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledFuture
 import java.util.concurrent.TimeUnit
@@ -47,17 +50,52 @@ internal class OtherPcsSchedule {
 
         fun backOffMs(misses: Int): Long = minOf(2 * INTERVAL_MS shl (misses - 1).coerceIn(0, 4), LONGEST_MS)
 
+        /** How long a (re)started poll waits for its first tick: whatever is left of the 15 s since the last one started,
+         *  so a pause and resume, or the night screen going on and off, never asks sooner. */
+        fun firstDelayMs(lastStartMs: Long?, nowMs: Long): Long =
+            if (lastStartMs == null) 0L else (lastStartMs + INTERVAL_MS - nowMs).coerceIn(0L, INTERVAL_MS)
+
         private const val MAX_ITEMS = 50
         private const val MAX_TEXT = 120
+        /** A whole answer is read and parsed, never cut: one this long (thousands of cards) counts as no answer. */
+        const val MAX_BODY_BYTES = 1 shl 20
+
+        /** The body, whole, or null when it is longer than [MAX_BODY_BYTES]. */
+        fun readBounded(body: InputStream): String? {
+            val bytes = body.readNBytesCompat(MAX_BODY_BYTES + 1)
+            return if (bytes.size > MAX_BODY_BYTES) null else String(bytes, Charsets.UTF_8)
+        }
+
+        private fun InputStream.readNBytesCompat(limit: Int): ByteArray {
+            val out = java.io.ByteArrayOutputStream()
+            val buf = ByteArray(8192)
+            while (out.size() < limit) {
+                val n = read(buf, 0, minOf(buf.size, limit - out.size()))
+                if (n < 0) break
+                out.write(buf, 0, n)
+            }
+            return out.toByteArray()
+        }
+
+        /** The other computer's clock from its answer's Date header (to the second), or null without one. */
+        fun agentNowFrom(dateHeader: String?): Long? = try {
+            dateHeader?.let {
+                java.text.SimpleDateFormat("EEE, dd MMM yyyy HH:mm:ss zzz", Locale.US)
+                    .apply { timeZone = TimeZone.getTimeZone("GMT") }.parse(it)?.time
+            }
+        } catch (_: Exception) { null }
 
         /**
          * The agent's answer, checked and cut down for the panel: the computer's id and the name stored on this phone,
-         * and per card only id, source, project, tool, kind, machine and expiresAt, each text short and plain. Null
-         * when it is not such an answer (an older agent without the path says 404, which never gets here).
+         * and per card only id, source, project, tool, kind, machine and expiresAt, each text short and plain. Each
+         * card's expiry is moved onto this phone's clock with that computer's own clock ([agentNowMs], from its answer,
+         * against [phoneNowMs]): the panel compares it with the phone's. `count` is the computer's own count, also when
+         * more cards wait than are passed on. Null when it is not such an answer.
          */
-        fun forPanel(pcId: String, pcName: String, body: String): JSONObject? = try {
+        fun forPanel(pcId: String, pcName: String, body: String, agentNowMs: Long? = null, phoneNowMs: Long = 0L): JSONObject? = try {
             val root = JSONObject(body)
             val items = root.getJSONArray("items")
+            val skew = if (agentNowMs == null) 0L else agentNowMs - phoneNowMs
             val out = JSONArray()
             for (i in 0 until minOf(items.length(), MAX_ITEMS)) {
                 val a = items.getJSONObject(i)
@@ -65,12 +103,13 @@ internal class OtherPcsSchedule {
                     .filter { !it.isISOControl() }.take(MAX_TEXT)
                 val id = text("id")
                 if (id.isEmpty()) continue
+                val expires = a.optLong("expiresAt", 0L)
                 out.put(JSONObject().put("id", id).put("source", text("source")).put("project", text("project"))
                     .put("tool", text("tool")).put("kind", text("kind")).put("machine", text("machine"))
-                    .put("expiresAt", a.optLong("expiresAt", 0L)))
+                    .put("expiresAt", if (expires > 0) expires - skew else 0L))
             }
             JSONObject().put("pc", pcId).put("name", pcName.filter { !it.isISOControl() }.take(MAX_TEXT))
-                .put("count", minOf(root.optInt("count", out.length()).coerceAtLeast(0), 999)).put("items", out)
+                .put("count", root.optInt("count", items.length()).coerceIn(0, 9_999)).put("items", out)
         } catch (_: Exception) { null }
     }
 }
@@ -90,6 +129,9 @@ internal class OtherPcsWatch(
     private val worker = Executors.newSingleThreadScheduledExecutor()
     private var task: ScheduledFuture<*>? = null
     @Volatile private var wanted = false
+    // Each start gets a new generation: a poll from a stopped run sees it changed and tries no further address
+    @Volatile private var generation = 0
+    @Volatile private var lastStart: Long? = null
 
     /** The panel's half: on while its switch is on and the night screen is off. */
     @Synchronized
@@ -103,31 +145,45 @@ internal class OtherPcsWatch(
     fun update() {
         val run = wanted && onScreen()
         if (run && task == null) {
+            val mine = ++generation
             task = try {
-                worker.scheduleWithFixedDelay({ tick() }, 0, OtherPcsSchedule.INTERVAL_MS, TimeUnit.MILLISECONDS)
+                worker.scheduleWithFixedDelay({ tick(mine) }, OtherPcsSchedule.firstDelayMs(lastStart, now()),
+                    OtherPcsSchedule.INTERVAL_MS, TimeUnit.MILLISECONDS)
             } catch (_: java.util.concurrent.RejectedExecutionException) { null }
-        } else if (!run) {
+        } else if (!run && task != null) {
+            generation++
             task?.cancel(false)
             task = null
         }
     }
 
     fun close() {
-        synchronized(this) { task?.cancel(false); task = null }
+        synchronized(this) { generation++; task?.cancel(false); task = null }
         worker.shutdownNow()
     }
 
-    private fun tick() {
+    private fun now() = System.nanoTime() / 1_000_000L
+
+    private fun live(mine: Int) = mine == generation && wanted && onScreen()
+
+    private fun tick(mine: Int) {
         try {
-            if (!wanted || !onScreen()) return
+            if (!live(mine)) return
+            lastStart = now()
             val others = link.otherPcs()
             val id = schedule.pick(others.map { it.id }, System.currentTimeMillis()) ?: return
             val pc = others.first { it.id == id }
-            val reply = link.waitingOn(pc)
-            val json = reply?.let { r ->
-                try { if (r.code == 200) r.body.bufferedReader(Charsets.UTF_8).use { it.readText().take(64 * 1024) } else null }
-                finally { runCatching { r.body.close() } }
-            }?.let { OtherPcsSchedule.forPanel(pc.id, pc.name, it) }
+            val json = try {
+                link.waitingOn(pc) { live(mine) }?.let { r ->
+                    try {
+                        if (r.code != 200) null
+                        else OtherPcsSchedule.readBounded(r.body)?.let {
+                            OtherPcsSchedule.forPanel(pc.id, pc.name, it, OtherPcsSchedule.agentNowFrom(r.headers["Date"]), System.currentTimeMillis())
+                        }
+                    } finally { runCatching { r.body.close() } }
+                }
+            } catch (_: Exception) { null } // a body that breaks off is no answer, like no reply at all
+            if (!live(mine)) return // turned off meanwhile: nothing more reaches the panel
             if (json == null) {
                 schedule.missed(id, System.currentTimeMillis())
                 // what the panel showed for it may be gone by now: it is cleared until the computer answers again

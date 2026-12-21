@@ -7,7 +7,7 @@
 // another computer.
 import { bridge, cfg, idle, nightOn, pairedPcs, switchPc, t } from './main.js';
 
-const waiting = new Map(); // pc id → { name, items }
+const waiting = new Map(); // pc id → { name, items, more }
 let banner = null;
 let watching = null;
 let expiryTimer = 0;
@@ -33,14 +33,16 @@ function sync() {
   render();
 }
 
-/** The app's answer for one computer: { pc, name, count, items: [{ id, source, project, tool, kind, machine, expiresAt }] }. */
+/** The app's answer for one computer: { pc, name, count, items: [{ id, source, project, tool, kind, machine, expiresAt }] }.
+ * The app has already moved each expiresAt onto this phone's clock with that computer's own clock. */
 window.onOtherPcsWaiting = (raw) => {
   let w;
   try { w = typeof raw === 'string' ? JSON.parse(raw) : raw; } catch (_) { return; }
   if (!w || typeof w.pc !== 'string' || !Array.isArray(w.items)) return;
   const items = w.items.filter((i) => i && typeof i.id === 'string' && i.id);
   if (!enabled() || items.length === 0) waiting.delete(w.pc);
-  else waiting.set(w.pc, { name: String(w.name || ''), items });
+  // the app passes on 50 cards at most: the rest of the computer's own count still counts in "+N more"
+  else waiting.set(w.pc, { name: String(w.name || ''), items, more: Math.max(0, (Number(w.count) || 0) - w.items.length) });
   render();
 };
 
@@ -69,7 +71,7 @@ function render() {
   for (const [id, w] of waiting) {
     if (id === active) continue; // the cards of the computer on screen are on screen already
     const open = w.items.filter((i) => !(i.expiresAt > 0) || i.expiresAt > now);
-    total += open.length;
+    total += open.length + (open.length ? w.more : 0);
     for (const i of open) if (i.expiresAt > 0) soonest = Math.min(soonest, i.expiresAt);
     if (!first && open.length) first = { id, name: pcs.find((p) => p.id === id)?.name || w.name, item: open[0] };
   }

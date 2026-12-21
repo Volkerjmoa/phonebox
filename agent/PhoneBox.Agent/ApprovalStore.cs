@@ -281,8 +281,9 @@ internal static class ApprovalApi
         new PathString((path.Value ?? "").TrimEnd('/')).Equals(WaitingPath, StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The count and, per card, only what the banner names: never the tool input, the command, the question,
-    /// its choices or Claude's reply. A WorkBuddy card names its workspace, never a chat title; an OpenCode question
-    /// whose title is the question itself is named by its source instead.</summary>
+    /// its choices or Claude's reply. The project is the card's folder name, never a session's or chat's title (a named
+    /// Claude Code session, a WorkBuddy chat); a WorkBuddy card names its workspace. An OpenCode question whose title is
+    /// the question itself is named by its source instead.</summary>
     internal static object Waiting(IReadOnlyList<Approval> cards) => new
     {
         count = cards.Count,
@@ -290,11 +291,17 @@ internal static class ApprovalApi
         {
             id = a.Id,
             source = a.Source,
-            project = a.UntitledProject ?? a.Project,
+            project = a.UntitledProject ?? FolderName(a.Cwd) ?? a.Project,
             tool = a.Source == "OpenCode" && a.Kind == "question" ? "OpenCode has a question" : a.Tool,
             kind = a.Kind,
             machine = a.Machine,
             expiresAt = a.ExpiresAt,
         }).ToList(),
     };
+
+    /// <summary>The last folder of a card's working directory, with either separator (a remote machine may run another
+    /// system), or null when the card has none (Vibe, the MCP question).</summary>
+    internal static string? FolderName(string cwd) =>
+        cwd.TrimEnd('\\', '/') is { Length: > 0 } trimmed && trimmed[(trimmed.LastIndexOfAny(['\\', '/']) + 1)..] is { Length: > 0 } name
+            ? name : null;
 }

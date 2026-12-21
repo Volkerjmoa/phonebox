@@ -50,4 +50,39 @@ class OtherPcsScheduleTest {
         assertFalse(json.toString().contains("rm -rf"))
         assertNull(OtherPcsSchedule.forPanel("pin", "x", "<html>"))
     }
+
+    @Test
+    fun aRestartedPollWaitsOutTheRestOfTheFifteenSeconds() {
+        assertEquals(0L, OtherPcsSchedule.firstDelayMs(null, 1_000))
+        assertEquals(15_000L - 50, OtherPcsSchedule.firstDelayMs(1_000, 1_050)) // paused and resumed 50 ms later
+        assertEquals(0L, OtherPcsSchedule.firstDelayMs(1_000, 20_000))
+    }
+
+    @Test
+    fun eachComputersExpiryIsMovedOntoThePhonesClock() {
+        val agentNow = OtherPcsSchedule.agentNowFrom("Mon, 21 Dec 2026 14:00:00 GMT")!!
+        assertEquals(1797861600000L, agentNow)
+        val body = """{"count":1,"items":[{"id":"a","expiresAt":${agentNow + 60_000}}]}"""
+        // this phone's clock is two minutes fast: the card still has its minute on the phone's clock
+        val phoneNow = agentNow + 120_000
+        val item = OtherPcsSchedule.forPanel("pin", "x", body, agentNow, phoneNow)!!.getJSONArray("items").getJSONObject(0)
+        assertEquals(phoneNow + 60_000, item.getLong("expiresAt"))
+        assertNull(OtherPcsSchedule.agentNowFrom(null))
+        assertNull(OtherPcsSchedule.agentNowFrom("yesterday"))
+    }
+
+    @Test
+    fun theCountIsTheComputersOwnWhenMoreCardsWaitThanArePassedOn() {
+        val items = (1..60).joinToString(",") { """{"id":"c$it","tool":"Run a command"}""" }
+        val json = OtherPcsSchedule.forPanel("pin", "x", """{"count":60,"items":[$items]}""")!!
+        assertEquals(60, json.getInt("count"))
+        assertEquals(50, json.getJSONArray("items").length())
+    }
+
+    @Test
+    fun aWholeAnswerIsReadAndAnOversizedOneIsNoAnswer() {
+        val big = "x".repeat(70_000)
+        assertEquals(big, OtherPcsSchedule.readBounded(big.byteInputStream()))
+        assertNull(OtherPcsSchedule.readBounded(ByteArray(OtherPcsSchedule.MAX_BODY_BYTES + 1).inputStream()))
+    }
 }

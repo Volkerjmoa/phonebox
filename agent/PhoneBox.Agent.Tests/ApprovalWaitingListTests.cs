@@ -194,6 +194,9 @@ public sealed class ApprovalWaitingListTests : IAsyncLifetime
             Card("w1", source: "WorkBuddy", tool: "WorkBuddy has a question", kind: "question", project: "Plan my trip to Rome", untitled: "trips"),
             Card("o1", source: "OpenCode", tool: "Which database should I use?", kind: "question"),
             Card("o2", source: "OpenCode", tool: "Edit a file"),
+            Card("c1", project: "Plan my trip to Rome") with { Cwd = "/work/trips" }, // a named Claude Code session
+            Card("c2", project: "Fix the login bug") with { Cwd = @"C:\work\shop\" }, // from a Windows machine
+            Card("v1", source: "Mistral Vibe", tool: "Vibe has a question", project: "") with { Cwd = "" },
         };
         var body = JsonSerializer.Serialize(ApprovalApi.Waiting(cards));
         Assert.DoesNotContain("Rome", body);
@@ -202,6 +205,10 @@ public sealed class ApprovalWaitingListTests : IAsyncLifetime
         Assert.Equal("trips", items[0].GetProperty("project").GetString());
         Assert.Equal("OpenCode has a question", items[1].GetProperty("tool").GetString());
         Assert.Equal("Edit a file", items[2].GetProperty("tool").GetString()); // a permission card keeps its tool
+        Assert.Equal("trips", items[3].GetProperty("project").GetString());
+        Assert.Equal("shop", items[4].GetProperty("project").GetString());
+        Assert.Equal("", items[5].GetProperty("project").GetString());
+        Assert.DoesNotContain("login", body);
     }
 
     [Theory]
