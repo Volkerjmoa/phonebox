@@ -172,7 +172,7 @@ test('the opened file list scrolls inside a short screen, under its header', asy
   await openList(page, 12);
   await page.waitForTimeout(400);
   const header = page.locator('#toast > .tmsg-row'), list = page.locator('#toast .tchg');
-  expect((await page.locator('#toast').boundingBox()).y).toBeGreaterThanOrEqual(0);
+  expect((await page.locator('#toast').boundingBox()).y).toBeGreaterThanOrEqual(11.5);
   expect(await header.evaluate((e) => e.clientHeight >= e.scrollHeight)).toBe(true);
   expect(await list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
   await list.hover();
@@ -207,9 +207,11 @@ test('the opened file list keeps its full height where it fits', async ({ page }
   expect(await page.locator('#toast .tchg').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
 });
 
-test('the banner styles use no :is(), which Chromium before 88 drops', () => {
-  const sheet = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/assets/www/style.css'), 'utf8');
-  expect(sheet.split('\n').filter((line) => /body\.toast-(bg|fg|wrap)/.test(line) && line.includes(':is('))).toEqual([]);
+test('the banner styles use no :is() or :where(), which Chromium before 88 drops', () => {
+  const sheet = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/assets/www/style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const selectors = (sheet.match(/[^{};]+(?=\{)/g) || []).map((s) => s.trim()).filter((s) => /body\.toast-(bg|fg|wrap)/.test(s));
+  expect(selectors.length).toBeGreaterThan(5);
+  expect(selectors.filter((s) => /:(is|where)\(/.test(s))).toEqual([]);
 });
 
 test('Theme colours is off until a colour is chosen, and clears both', async ({ page }) => {
