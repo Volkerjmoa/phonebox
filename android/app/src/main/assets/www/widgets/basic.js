@@ -1389,6 +1389,7 @@ W.sessions = {
     let histBeforeMs = null;
     let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
     let histNowAt = 0; // phone's Date.now() when histNowMs was set, so ages advance between frames (#1693)
+    let histUnavailableAt = 0; // phone's Date.now() of the last available:false answer, 0 when none is pending: such a read is not final (#1693)
     let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
     let histPending = false; // synchronous in-flight guard: a rapid second click cannot start a parallel read
     let histFetchSeq = 0; // only the newest in-flight fetch may clear the guard (#1693)
@@ -1452,8 +1453,11 @@ W.sessions = {
     const histRender = (data, append, gen) => {
       if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
       if (Number(data.now)) { histNowMs = Number(data.now); histNowAt = Date.now(); } // set before the rows are built: they read it for their age
-      if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
-      if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
+      if (!data.enabled) { histLoaded = false; histUnavailableAt = 0; histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
+      // An available:false answer is not a loaded history: clearing histLoaded keeps the fold retryable, so
+      // the next poll (update below) or a close/reopen asks again instead of never asking (#1693).
+      if (!data.available) { histLoaded = false; histUnavailableAt = Date.now(); histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
+      histLoaded = true; histUnavailableAt = 0;
       if (!append) histRows.clear(); // a fresh first page replaces everything read before
       for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); histRows.set(r.id, r); }
       // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
@@ -1476,6 +1480,7 @@ W.sessions = {
       // drop the stale button, and offer a Retry for the same page; clearing histLoaded also lets a close/reopen
       // start over — and an unavailable answer stops being final the same way. #1693
       histLoaded = false;
+      histUnavailableAt = 0; // a failed read retries only from its Retry button, never from the poll
       const retry = h('button', 'wb-history-more', tp('Retry'));
       retry.type = 'button';
       // the click handler re-checks the guard too: dispatchEvent can fire on a disabled button, and a second
@@ -1811,7 +1816,7 @@ W.sessions = {
         if (histOn) {
         const wbOn = cfg.workBuddy?.sessions === true;
         if (!wbOn && histLoaded) {
-          histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
+          histLoaded = false; histUnavailableAt = 0; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
           histToggle.setAttribute('aria-expanded', 'false');
         }
         // Title sharing governs whether the agent sends chat titles at all. A flip invalidates everything read
@@ -1826,10 +1831,17 @@ W.sessions = {
           histCursor = null;
           histBeforeMs = null;
           histLoaded = false;
+          histUnavailableAt = 0;
           histBody.replaceChildren();
           // a title flip supersedes the older answer on purpose: force past the in-flight guard (#1693)
           if (histOpen) { histLoaded = true; histFetch(false, null, true); }
-        } else if (histOpen && histRows.size) {
+        } else if (histOpen && histUnavailableAt && !histPending && Date.now() - histUnavailableAt >= 5000) {
+          // The last answer said available:false, which no longer counts as loaded: a later poll asks
+          // again (throttled, so a computer that stays unavailable is not probed every tick). A
+          // close/reopen in between retries immediately through the toggle. #1693
+          histLoaded = true;
+          histFetch(false);
+        } else if (histOpen && histRows.size && !histUnavailableAt) {
           // A live chat's row is hidden, not dropped: when it leaves the live list its kept
           // history row must come back without a refetch. Nothing else repaints the fold on a
           // frame, so this is the one place visibility is reconciled — the rows are already

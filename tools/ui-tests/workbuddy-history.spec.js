@@ -43,7 +43,7 @@ async function history(page, pages) {
     const answers = pages.map((p) => ({
       status: p.status || 200,
       body: {
-        enabled: true, available: true, now: agentNow, total: p.total ?? 99,
+        enabled: p.enabled !== false, available: p.available !== false, now: agentNow, total: p.total ?? 99,
         items: (p.items || []).map((it) => ({ id: it.id, status: it.status, title: it.title, since: agentNow - it.agoMin * 60_000 })),
         next: p.next || null,
       },
@@ -132,6 +132,43 @@ test('a failed first read shows an error and Retry, which loads the history', as
   await retry.click();
   await expect(page.locator('.wb-hist-row')).toHaveCount(1);
   await expect(retry).toHaveCount(0);
+});
+
+test('an available:false first read stays retryable: closing and reopening the fold loads the history', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { available: false }, // the first read answers but the history is not there yet
+    { items: [{ id: 'u1', status: 'completed', title: 'Recovered', agoMin: 2 }], next: null },
+  ]);
+  const toggle = page.locator('.wb-history-toggle');
+  await toggle.click();
+  await expect(page.locator('.wb-history-body .empty')).toContainText('WorkBuddy history is not available on this computer.');
+  await expect(page.locator('.wb-hist-row')).toHaveCount(0);
+
+  // available:false must not have marked the fold loaded: reopening asks again instead of staying empty (#1693)
+  await toggle.click(); // close
+  await toggle.click(); // reopen
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1);
+  await expect(page.locator('.wb-hist-row .nm')).toHaveText('Recovered');
+  const urls = await page.evaluate(() => window.__histUrls);
+  expect(urls).toHaveLength(2);
+});
+
+test('an available:false first read is retried by a later poll while the fold stays open', async ({ page }) => {
+  await load(page);
+  await setWork(page);
+  await history(page, [
+    { available: false },
+    { items: [{ id: 'u2', status: 'completed', title: 'Polled', agoMin: 2 }], next: null },
+  ]);
+  await page.locator('.wb-history-toggle').click();
+  await expect.poll(() => page.evaluate(() => window.__histUrls.length)).toBe(1);
+  // No close/reopen and no button: the next update() poll (the 1s tick, throttled to 5s) asks again (#1693).
+  await expect(page.locator('.wb-hist-row')).toHaveCount(1, { timeout: 15000 });
+  await expect(page.locator('.wb-hist-row .nm')).toHaveText('Polled');
+  const urls = await page.evaluate(() => window.__histUrls);
+  expect(urls).toHaveLength(2);
 });
 
 test('a failed page keeps the rows already read and retries that same page', async ({ page }) => {
