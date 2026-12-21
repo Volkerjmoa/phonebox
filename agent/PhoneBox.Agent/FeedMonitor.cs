@@ -377,7 +377,11 @@ internal static partial class FeedParser
     internal static string IdOf(string feedKey, string itemKey) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(feedKey + "\n" + itemKey)))[..16];
 
-    private static XElement? Child(XElement e, string local) => e.Elements().FirstOrDefault(c => c.Name.LocalName == local);
+    // the item's own element first (RSS 2.0's no namespace, RSS 1.0's or Atom's): an extension with the same local name
+    // that comes earlier, such as Media RSS's media:title (a picture's or a video's caption), is not the item's own; it is
+    // still taken when the item has nothing else
+    private static XElement? Child(XElement e, string local) =>
+        e.Element(e.Name.Namespace + local) ?? e.Elements().FirstOrDefault(c => c.Name.LocalName == local);
 
     private static string AtomText(XElement? t)
     {
