@@ -796,6 +796,9 @@ public sealed class DisplayConfig
     public int RotationSec { get; set; } = 15;
     /// <summary>Page ids to rotate through, in order; null or empty = every enabled page.</summary>
     public List<string>? RotationPages { get; set; }
+    /// <summary>Seconds a page stays up before the rotation steps on, by page id, for the pages that should not use
+    /// <see cref="RotationSec"/>. Only pages that are in the rotation are kept; null = every page uses the global value.</summary>
+    public Dictionary<string, int>? RotationPageSec { get; set; }
 }
 
 public sealed class UsbConfig
@@ -2549,6 +2552,21 @@ public sealed partial class ConfigStore(string path)
             var existing = c.Pages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
             keep.RemoveAll(id => !existing.Contains(id));
             c.Display.RotationPages = keep.Count > 0 ? keep : null;
+        }
+        // a page's own rotation time: only for pages that are in the rotation (no list = every page), 5-3600 s like the
+        // global value; written back only when something is left
+        if (c.Display.RotationPageSec is { } pageSec)
+        {
+            var inRotation = c.Display.RotationPages is { } list
+                ? list.ToHashSet(StringComparer.Ordinal)
+                : c.Pages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            var kept = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (key, sec) in pageSec)
+            {
+                var id = string.IsNullOrWhiteSpace(key) ? "" : PageId(key);
+                if (inRotation.Contains(id) && !kept.ContainsKey(id)) kept[id] = Math.Clamp(sec, 5, 3600);
+            }
+            c.Display.RotationPageSec = kept.Count > 0 ? kept : null;
         }
 
         var used = new HashSet<string>();

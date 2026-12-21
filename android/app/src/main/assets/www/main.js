@@ -4049,7 +4049,9 @@ export function rotationDue(now = Date.now()) {
   if (PREVIEW) return null;
   const d = dsp();
   if (!d.rotationEnabled) return null;
-  const sec = Math.min(3600, Math.max(5, +d.rotationSec || 15));
+  // the page on screen may have its own time; every other page uses the global one
+  const own = d.rotationPageSec ? +d.rotationPageSec[pages[curPage]?.id] : 0;
+  const sec = Math.min(3600, Math.max(5, own || +d.rotationSec || 15));
   const dwell = d.minDwellSec ?? 15;
   // paced by its own steps: the interval, or the minimum automatic-switch gap, whichever is longer
   if (now - rotAt < Math.max(sec * 1000, dwell > 0 ? dwell * 1000 : 0)) return null;

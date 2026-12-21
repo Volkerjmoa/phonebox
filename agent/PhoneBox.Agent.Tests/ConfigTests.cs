@@ -333,6 +333,44 @@ public class ConfigTests
         Assert.Null(Load("{\"display\":{\"rotationPages\":[\"no-such-page\"]}}").Display.RotationPages);
     }
 
+    [Theory]
+    [InlineData(2, 5)]        // below the minimum
+    [InlineData(40, 40)]
+    [InlineData(99999, 3600)] // above the maximum
+    public void RotationPageTimeIsClamped(int configured, int expected)
+    {
+        var known = Load("{}").Pages[0].Id;
+        var d = Load($"{{\"display\":{{\"rotationPageSec\":{{\"{known}\":{configured}}}}}}}").Display;
+        Assert.Equal(expected, d.RotationPageSec![known]);
+    }
+
+    [Fact]
+    public void RotationPageTimeDropsUnknownPagesAndEmptiesToNull()
+    {
+        var known = Load("{}").Pages[0].Id;
+        var d = Load($"{{\"display\":{{\"rotationPageSec\":{{\"{known}\":30,\"no-such-page\":30,\"\":30}}}}}}").Display;
+        Assert.Equal([known], d.RotationPageSec!.Keys);
+        Assert.Null(Load("{\"display\":{\"rotationPageSec\":{\"no-such-page\":30}}}").Display.RotationPageSec);
+        Assert.Null(Load("{\"display\":{\"rotationPageSec\":{}}}").Display.RotationPageSec);
+    }
+
+    [Fact]
+    public void RotationPageTimeDropsAPageTakenOutOfTheRotation()
+    {
+        var pages = Load("{}").Pages;
+        var in1 = pages[0].Id;
+        var in2 = pages[1].Id;
+        var out1 = pages[2].Id;
+        var d = Load($"{{\"display\":{{\"rotationPages\":[\"{in1}\",\"{in2}\"],\"rotationPageSec\":{{\"{in1}\":20,\"{out1}\":20}}}}}}").Display;
+        Assert.Equal([in1], d.RotationPageSec!.Keys);
+    }
+
+    [Fact]
+    public void RotationPageTimeIsNotWrittenWhenEmpty()
+    {
+        Assert.DoesNotContain("rotationPageSec", JsonSerializer.Serialize(Load("{}").Display, ConfigStore.WriteOpts));
+    }
+
     // The panel converts the forecast itself, so the only values the agent hands it are the two it knows how to show.
     [Theory]
     [InlineData("""{"weather":{"city":"Tallinn","lat":59.437,"lon":24.745}}""", "celsius")]
@@ -1399,9 +1437,9 @@ public class ConfigConcurrencyTests
 
     private static string With(ConfigStore s, Action<AgentConfig> edit)
     {
-        var c = System.Text.Json.JsonSerializer.Deserialize<AgentConfig>(System.Text.Json.JsonSerializer.Serialize(s.Get(), ConfigStore.WriteOpts), ConfigStore.WriteOpts)!;
+        var c = JsonSerializer.Deserialize<AgentConfig>(System.Text.Json.JsonSerializer.Serialize(s.Get(), ConfigStore.WriteOpts), ConfigStore.WriteOpts)!;
         edit(c);
-        return System.Text.Json.JsonSerializer.Serialize(c, ConfigStore.WriteOpts);
+        return JsonSerializer.Serialize(c, ConfigStore.WriteOpts);
     }
 
     [Fact]

@@ -1723,7 +1723,9 @@ scale out and back in on the new page. A finger swipe always slides, and reduced
 
 **Automatic rotation** (Settings › Display › Page switching) steps through the pages on their own, for a desk panel that
 always shows something different. **Pages in the rotation** picks which pages cycle; the rest stay one swipe away and
-can still be opened by hand. Each step scrolls straight to the next page: no countdown card, no vibration, no waking a
+can still be opened by hand. Each checked page has a seconds field of its own: leave it empty to use **Rotate every**
+(shown as the placeholder), or set a time (5 to 3600 s) for a page that needs longer or shorter on screen. A page's time
+counts from when it is shown, and a touch or a rule or webhook hold restarts it. Each step scrolls straight to the next page: no countdown card, no vibration, no waking a
 dimmed panel, and it does not count as a touch, so the dim still comes on. A step that cannot happen now is skipped
 instead of waiting: while the panel has been touched recently, the pause is on, the overview or a sheet is open, the
 night screen is up, a rule holds its own page (within *A rule keeps its page at most*), the rules are paused, or a fade
