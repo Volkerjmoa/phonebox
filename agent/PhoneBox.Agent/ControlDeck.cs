@@ -315,7 +315,9 @@ public sealed partial class ControlDeck : BackgroundService
         if (!audio.Available) throw new InvalidOperationException("Audio is unavailable");
         return new DeckProfile { Id = "profile-" + Guid.NewGuid().ToString("N")[..12], Label = "Audio profile",
             Defaults = audio.Defaults?.ToDictionary(p => p.Key, p => p.Value) ?? [],
-            Levels = audio.Devices.Where(d => d.CanControl).Select(d => new DeckLevel("device", d.Id, d.Volume, d.Muted))
+            // a device without a volume (a microphone with only a mute) gets no level: there is none to restore
+            Levels = audio.Devices.Where(d => d.CanControl && d.HasVolume)
+                .Select(d => new DeckLevel("device", d.Id, d.Volume, d.Muted))
                 .Concat(audio.Sessions.GroupBy(ApplicationKey, StringComparer.Ordinal).Select(g => new DeckLevel("application", g.Key, g.First().Volume, g.First().Muted))).ToList() };
     }
 
@@ -657,7 +659,14 @@ public sealed partial class ControlDeck : BackgroundService
                         if (!_native.Session(session.Id, level.Volume, level.Muted)) return new(false, "An application level could not be restored");
                     continue;
                 }
-                var ok = level.Kind == "device" ? _native.Device(level.Id, level.Volume, level.Muted) : _native.Session(level.Id, level.Volume, level.Muted);
+                // a level saved for a device that has no volume (by an older agent) still sets its mute, and writes
+                // no volume
+                var volume = level.Kind == "device"
+                    && before.Devices.FirstOrDefault(d => d.Id == level.Id)?.HasVolume == false
+                    ? (int?)null : level.Volume;
+                var ok = level.Kind == "device"
+                    ? _native.Device(level.Id, volume, level.Muted)
+                    : _native.Session(level.Id, level.Volume, level.Muted);
                 if (!ok) return new(false, "Profile could not be applied completely");
             }
             foreach (var pair in profile.Defaults) { audioRole(pair.Key, out var role); if (!_native.DefaultDevice(pair.Value, role)) return new(false, "A profile's audio role could not be restored"); }

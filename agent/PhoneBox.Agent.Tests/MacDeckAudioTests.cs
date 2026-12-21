@@ -106,6 +106,24 @@ public sealed class MacDeckAudioTests
     }
 
     [Fact]
+    public void A_microphone_with_only_a_mute_is_controllable_but_has_no_volume()
+    {
+        var (audio, fake, _) = Create();
+        fake.Devices.Add(new(77, "ConferenceMic", "Conference microphone", "input", false, 100, false, true,
+            HasVolume: false));
+        var mic = Assert.Single(audio.Read()!.Devices, d => d.Name == "Conference microphone");
+        Assert.True(mic.CanControl);
+        Assert.False(mic.HasVolume);
+        Assert.True(Assert.Single(audio.Read()!.Devices, d => d.Name == "MacBook Pro Microphone").HasVolume);
+        // its mute is written, a volume never is
+        Assert.False(audio.Device("input:ConferenceMic", 40, null));
+        Assert.False(audio.Device("input:ConferenceMic", 40, true));
+        Assert.Empty(fake.LevelWrites);
+        Assert.True(audio.Device("input:ConferenceMic", null, true));
+        Assert.Equal([(77u, "input", (int?)null, (bool?)true)], fake.LevelWrites);
+    }
+
+    [Fact]
     public void Keeps_the_listing_for_a_moment_and_reads_again_after()
     {
         var (audio, fake, advance) = Create();

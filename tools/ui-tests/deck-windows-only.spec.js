@@ -129,3 +129,15 @@ test('a device without a volume can be made the default output on macOS', async 
     (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'display-audio').default)).toBe(true);
   await expect(page.getByText('Device unavailable')).toHaveCount(0);
 });
+
+// a microphone with a mute but no volume: no slider at 100, but its mute button works
+test('a microphone with only a mute keeps its mute button and shows no volume on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  await expect(page.getByRole('slider', { name: 'Conference microphone volume', exact: true })).toBeDisabled();
+  await expect(page.locator('.deck-channel', { hasText: 'Conference microphone' }).getByText('Unavailable', { exact: true })).toBeVisible();
+  const mute = page.getByRole('button', { name: 'Mute Conference microphone' });
+  await expect(mute).toBeEnabled();
+  await mute.click();
+  await expect.poll(() => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic').muted)).toBe(true);
+});

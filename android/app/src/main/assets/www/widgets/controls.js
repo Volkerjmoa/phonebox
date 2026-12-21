@@ -335,9 +335,11 @@ function audioView(box, options, mode, widget) {
       row.mute.replaceChildren(icon(item.muted ? 'volume-x' : 'volume-2'));
       row.mute.title = muteAction;
       row.mute.setAttribute('aria-label', muteAction + ' ' + item.name);
-      row.controls.input.disabled = item.canControl === false; row.mute.disabled = item.canControl === false;
-      // a device the computer can't set (a monitor's speakers on macOS) says so instead of a dead slider at 100
-      if (item.canControl === false) row.controls.number.textContent = t('w.unavailable');
+      // a device whose volume the computer can't set says so instead of a dead slider at 100, on every platform: a
+      // monitor's speakers, or a microphone with only a mute (hasVolume false), which keeps its mute button
+      const noVolume = item.canControl === false || item.hasVolume === false;
+      row.controls.input.disabled = noVolume; row.mute.disabled = item.canControl === false;
+      if (noVolume) row.controls.number.textContent = t('w.unavailable');
       row.balance.forEach((slider, channel) => { const value = item.channelVolumes?.[channel]; slider.input.disabled = value == null; slider.set(value || 0); if (value == null) slider.number.textContent = 'n/a'; });
       row.mute.setAttribute('aria-pressed', String(item.muted));
       row.el.classList.toggle('deck-muted', item.muted); showLevel(row.signal, item.peak);
