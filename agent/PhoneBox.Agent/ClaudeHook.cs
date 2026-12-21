@@ -176,6 +176,14 @@ public static partial class ClaudeHook
         }
         var decision = await DecideAsync(input, cfg, approvals, sessions, aborted, source, sessionPrefix, allowQuestions, workBuddy?.TimeoutSec, workBuddy, homeDir, machine);
         if (decision is null) return null;
+        // Ask on the phone may be turned off while the card waits (up to the time to answer with Keep prompts waiting
+        // while the phone is away): the decision then counts no more, as a question's answer does not
+        var live = cfg.Get();
+        if (!(workBuddy is null ? live.Claude.PhoneApprovals : live.WorkBuddy.PhoneApprovals))
+        {
+            approvals.Skipped(source, "Ask on the phone was turned off while the card waited; the decision is dropped");
+            return null;
+        }
         return new
         {
             hookSpecificOutput = new

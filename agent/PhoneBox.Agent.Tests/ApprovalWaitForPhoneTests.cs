@@ -136,6 +136,22 @@ public sealed class ApprovalWaitForPhoneTests : IDisposable
     }
 
     [Fact]
+    public async Task AskOnThePhoneTurnedOffWhileTheCardWaitsDropsTheDecision()
+    {
+        var ask = ClaudeHook.HandleAsync(BashRequest, Config("\"waitForPhone\":true"), _store, Sessions(), default);
+        var card = await CardAsync();
+        // the same file, which the hook's ConfigStore reads again: Ask on the phone is now off
+        var path = Path.Combine(_dir, "config.json");
+        File.WriteAllText(path, "{\"claude\":{\"phoneApprovals\":false,\"onlyWhenAway\":false,\"timeoutSec\":30,\"waitForPhone\":true}}");
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+
+        PhoneBack();
+        Assert.True(_store.Decide(card.Id, "allow"));
+        Assert.Null(await ask); // no output: Claude Code asks in the terminal
+        Assert.Contains(_log.Lines, l => l.Contains("Ask on the phone was turned off while the card waited"));
+    }
+
+    [Fact]
     public async Task AWaitingCardEndsAtItsExpiryWithoutAPhone()
     {
         var ask = _store.AskAsync(Card(expiresIn: 300), default, waitForPhone: true);
