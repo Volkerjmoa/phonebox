@@ -35,11 +35,18 @@ W.phoneapps = {
     search.setAttribute('aria-label', tp('Search apps'));
     search.autocomplete = 'off';
     search.spellcheck = false;
-    search.addEventListener('input', () => {
+    const filter = () => {
       q = foldName(search.value.trim());
       box.classList.toggle('has-query', !!q); // a short tile keeps the search box while it filters (style.css)
       render();
-    });
+    };
+    search.addEventListener('input', filter);
+    // A search is done once its app opened or the panel moved to another page (#2114): the next visit starts from the full list.
+    const clearSearch = () => {
+      if (!search.value) return;
+      search.value = '';
+      filter();
+    };
     const grid = h('div', 'ap-grid');
     const empty = h('div', 'empty');
     empty.hidden = true;
@@ -80,6 +87,7 @@ W.phoneapps = {
       let ok = false;
       try { ok = bridge.launchApp(a.id) === true; } catch (_) { ok = false; }
       if (!ok) toast(tpv('Could not open {name}', { name: a.name }), 'err');
+      else clearSearch(); // a failed launch keeps the search, to try again
       busy = null;
       mark();
     };
@@ -202,6 +210,12 @@ W.phoneapps = {
       empty.hidden = true;
     };
 
+    // The pages sit side by side: this widget's page leaving the screen is the panel moving to another page.
+    const onScreen = typeof IntersectionObserver === 'function'
+      ? new IntersectionObserver((entries) => { if (entries.some((e) => !e.isIntersecting)) clearSearch(); })
+      : null;
+    if (onScreen) onScreen.observe(box);
+
     const changed = () => { if (!destroyed && load()) render(); };
     window.addEventListener('phoneapps', changed);
     // Ask again now and then: the phone reads the list again when it is old, and when apps are installed or removed.
@@ -215,6 +229,7 @@ W.phoneapps = {
         clearTimeout(armTimer);
         window.removeEventListener('phoneapps', changed);
         if (seen) seen.disconnect();
+        if (onScreen) onScreen.disconnect();
       },
     };
   },

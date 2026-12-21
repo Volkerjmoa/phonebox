@@ -11,7 +11,7 @@ const APPS = [
 
 // app: true for the PhoneBox app, 'old' for an app from before this widget (a bridge without its calls), false for a
 // browser. ready: false answers "null" (the phone is still reading the list) until window.__ready is set.
-async function openWidget(page, { app = true, apps = APPS, options = {}, display = {}, w = 6, h = 4, ready = true } = {}) {
+async function openWidget(page, { app = true, apps = APPS, options = {}, display = {}, w = 6, h = 4, ready = true, extraPage = false } = {}) {
   await page.clock.install({ time: NOW });
   const requests = [];
   ICON_REQUESTS.set(page, requests);
@@ -31,12 +31,12 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="44" height="44"><rect width="44" height="44" fill="purple"/></svg>',
     });
   });
-  await page.addInitScript(({ app, apps, options, display, w, h, ready }) => {
+  await page.addInitScript(({ app, apps, options, display, w, h, ready, extraPage }) => {
     const config = JSON.stringify({
       display: { language: 'en', ...display }, night: { enabled: false }, rules: [], shortcuts: [],
       pages: [{ id: 'apps', title: 'Apps', widgets: [
         { id: 'pa', type: 'phoneapps', x: 0, y: 0, w, h, options },
-      ] }],
+      ] }, ...(extraPage ? [{ id: 'other', title: 'Other', widgets: [] }] : [])],
     });
     localStorage.setItem('cfg', config);
     localStorage.setItem('pb-demo-config', config);
@@ -53,7 +53,7 @@ async function openWidget(page, { app = true, apps = APPS, options = {}, display
       appInfo: (key, id) => { window.__info.push(id); return true; },
       haptic() {},
     };
-  }, { app, apps, options, display, w, h, ready });
+  }, { app, apps, options, display, w, h, ready, extraPage });
   await page.goto('/panel/');
   const widget = page.locator('.w-phoneapps');
   await expect(widget).toBeVisible();
@@ -275,6 +275,34 @@ test('a long press opens the app\'s App info and does not open the app', async (
   await page.evaluate(() => { window.Android.appInfo = () => false; });
   await widget.locator('[title="Calendar"]').dispatchEvent('contextmenu');
   await expect(page.locator('#toast')).toContainText('Could not open Calendar');
+});
+
+test('opening an app clears the search; a failed launch keeps it', async ({ page }) => {
+  const widget = await openWidget(page);
+  const search = widget.getByRole('searchbox', { name: 'Search apps' });
+  await search.fill('fire');
+  await page.evaluate(() => { window.Android.launchApp = () => false; });
+  await widget.getByRole('button', { name: 'Firefox', exact: true }).click();
+  await expect(search).toHaveValue('fire');
+  await page.evaluate(() => { window.Android.launchApp = (key, id) => { window.__launched.push(id); return true; }; });
+  await widget.getByRole('button', { name: 'Firefox', exact: true }).click();
+  expect(await page.evaluate(() => window.__launched)).toEqual(['org.mozilla.firefox']);
+  await expect(search).toHaveValue('');
+  await expect(widget).not.toHaveClass(/\bhas-query\b/);
+  await expect(widget.locator('.ap-tile:visible')).toHaveCount(2);
+  await expect(widget.locator('.ap-count')).toHaveText('2');
+});
+
+test('moving to another page clears the search', async ({ page }) => {
+  const widget = await openWidget(page, { extraPage: true });
+  const search = widget.getByRole('searchbox', { name: 'Search apps' });
+  await search.fill('fire');
+  await expect(widget.locator('.ap-tile:visible')).toHaveCount(1);
+  await page.evaluate(async () => { (await import('/panel/main.js')).goPage(1, true); });
+  await expect(search).toHaveValue('');
+  await page.evaluate(async () => { (await import('/panel/main.js')).goPage(0, true); });
+  await expect(widget.locator('.ap-tile:visible')).toHaveCount(2);
+  await expect(widget.locator('.ap-count')).toHaveText('2');
 });
 
 test('one tap launches the selected app by its exact id', async ({ page }) => {
