@@ -35,6 +35,27 @@ export const SCREEN_FACES = {
 };
 const face = (mood) => ({ ...BASE, ...(SCREEN_FACES[mood] || {}) });
 
+// Short expressions it pulls now and then while nothing is going on, over its face: each blends in, holds and blends out
+// over ms. face: what the face's numbers go to; eyes: per eye (left, right), arc for that eye and lift for its brow;
+// look: where it looks meanwhile; shake: a little giggle.
+export const SCREEN_QUIRKS = {
+  wink: { ms: 1100, face: { smile: 1, open: 0.3 }, eyes: [{}, { arc: 1 }] },
+  curious: { ms: 2800, face: { open: 0.35, mouthW: 0.45, smile: 0 }, eyes: [{ lift: 1 }, {}], look: [0.7, -0.3] },
+  yawn: { ms: 2600, face: { open: 1.5, mouthW: 0.6, smile: -0.2, eyeH: 0.35, brow: 0.6, browLift: 0.6 } },
+  whistle: { ms: 3200, face: { open: 0.55, mouthW: 0.32, smile: 0, brow: 0.5, browLift: 0.4 }, look: [0, -0.8] },
+  giggle: { ms: 1700, face: { arc: 1, smile: 1, open: 0.6, mouthW: 1.2, blush: 0.7 }, shake: 1 },
+  sideEye: { ms: 2800, face: { eyeH: 0.5, smile: -0.3, mouthW: 0.6, open: 0.1, brow: 1, browTilt: 0.4 }, look: [1, 0.1] },
+  starstruck: { ms: 2200, face: { eyeH: 1.3, open: 0.8, mouthW: 0.8, smile: 0.8, brow: 1, browLift: 1, blush: 0.4 } },
+  pout: { ms: 2400, face: { mouthW: 0.45, open: 0.2, smile: -0.6, brow: 1, browTilt: -0.5, eyeH: 0.85 }, look: [-0.6, 0.3] },
+};
+const QUIRK_NAMES = Object.keys(SCREEN_QUIRKS);
+
+/** How strongly a quirk shows (0–1) [elapsed] ms into its [ms]: a quarter second in, held, a third of a second out. */
+export function quirkLevel(ms, elapsed) {
+  if (!(elapsed >= 0) || elapsed >= ms) return 0;
+  return Math.max(0, Math.min(1, elapsed / 250, (ms - elapsed) / 350));
+}
+
 // a fixed template: nothing from settings, the agent or the network is put in as markup, only through setAttribute
 const TEMPLATE = `<svg class="pet-screen" role="button" tabindex="0" preserveAspectRatio="none">
 <rect class="ps-bg" x="0" y="0"/>
@@ -145,6 +166,7 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
       if (due === r.reason && shows()) { babbledAt = now; voice(babblePlan(r.mood, now)); }
       due = null;
     }
+    if (r.mood === 'sleepy' && mood !== 'sleepy' && !still()) startQuirk('yawn', now);
     mood = r.mood;
     reason = r.reason;
     box.dataset.mood = mood;
@@ -162,6 +184,9 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
   let blink = 0, nextBlink = 1.5, lookX = 0, lookY = 0, gazeX = 0, gazeY = 0, gazeUntil = 0, glanceAt = 0, bounce = 0;
   const cur = face('idle');
   let warmShown = -1;
+  // the quirk on now ({ name, at }) and when the next one may come: the first soon, then every 8–25 s
+  let quirk = null, nextQuirkAt = born + 3000 + Math.random() * 5000;
+  const startQuirk = (name, now) => { quirk = { name, at: now }; box.dataset.quirk = name; };
   const still = () => eInk || reducedMotion.matches;
   box.dataset.still = still() ? '1' : '0';
 
@@ -186,26 +211,45 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
       }
     } else { blink = 0; bounce = 0; }
 
+    // quirks only while it is idle and on its own: anything the computer does, or a tap, wins at once
+    const calm = reason === 'free' && (mood === 'idle' || mood === 'happy' || mood === 'love');
+    if (quirk && (!moving || !calm || now - quirk.at >= SCREEN_QUIRKS[quirk.name].ms)) { quirk = null; box.dataset.quirk = ''; }
+    if (!quirk && moving && calm && now >= nextQuirkAt) {
+      // long quiet makes a yawn likelier, as sleep comes nearer
+      const sleepy = now - activeAt > opts.sleepAfterMs / 2 && Math.random() < 0.5;
+      startQuirk(sleepy ? 'yawn' : QUIRK_NAMES[Math.floor(Math.random() * QUIRK_NAMES.length)], now);
+      nextQuirkAt = now + 8000 + Math.random() * 17_000;
+    }
+    const qd = quirk ? SCREEN_QUIRKS[quirk.name] : null, ql = qd ? quirkLevel(qd.ms, now - quirk.at) : 0;
+    const c = { ...cur };
+    if (qd) for (const key in qd.face) c[key] = cur[key] + (qd.face[key] - cur[key]) * ql;
+
     const free = reason === 'free' || reason === 'touch';
-    const gx = now < gazeUntil || free ? gazeX : 0, gy = now < gazeUntil || free ? gazeY : cur.lookY;
+    let gx = now < gazeUntil || free ? gazeX : 0, gy = now < gazeUntil || free ? gazeY : c.lookY;
+    if (qd?.look && now >= gazeUntil) { gx = qd.look[0]; gy = qd.look[1]; }
     const lk = moving ? Math.min(1, dt * (now < gazeUntil ? 6 : 1.6)) : 1;
     lookX += (gx - lookX) * lk; lookY += (gy - lookY) * lk;
 
     // the face scales with the shorter side, so it fits the square and stays centred on a wide screen
     const u = Math.min(W, H) / 100;
-    const jit = moving ? Math.sin(t * 40) * 0.7 * u * cur.jitter : 0;
-    const bob = moving ? Math.sin(t * 5.2) * 2 * u * cur.bob : 0;
-    const cx = W / 2 + jit, cy = H / 2 + bob - bounce * 4 * u;
+    const jit = moving ? Math.sin(t * 40) * 0.7 * u * c.jitter : 0;
+    const bob = moving ? Math.sin(t * 5.2) * 2 * u * c.bob : 0;
+    const shake = moving && qd?.shake ? Math.sin(t * 20) * 1.5 * u * ql : 0;
+    const cx = W / 2 + jit, cy = H / 2 + bob + shake - bounce * 4 * u;
 
-    if (Math.abs(cur.warm - warmShown) > 0.01) { warmShown = cur.warm; bg.setAttribute('fill', cur.warm > 0.01 ? mix(screen, WARM, 0.12 * cur.warm) : screen); }
+    if (Math.abs(c.warm - warmShown) > 0.01) { warmShown = c.warm; bg.setAttribute('fill', c.warm > 0.01 ? mix(screen, WARM, 0.12 * c.warm) : screen); }
 
     const shut = 1 - Math.sin(blink * Math.PI);
-    const arc = cur.arc, open = 1 - Math.min(1, Math.abs(arc));
     eyes.forEach((e, i) => {
       const side = i ? 1 : -1, ex = cx + side * 26 * u + lookX * 6 * u, ey = cy - 8 * u + lookY * 4 * u;
-      const ry = Math.max(0.3, 11.5 * u * cur.eyeH * shut * open);
+      const own = qd?.eyes?.[i] || {};
+      const arc = own.arc === undefined ? c.arc : c.arc + (own.arc - c.arc) * ql;
+      const open = 1 - Math.min(1, Math.abs(arc));
+      const ry = Math.max(0.3, 11.5 * u * c.eyeH * shut * open);
       e.ball.setAttribute('cx', f1(ex)); e.ball.setAttribute('cy', f1(ey));
       e.ball.setAttribute('rx', f1(7.5 * u)); e.ball.setAttribute('ry', f1(ry));
+      // the eye fades out as it becomes an arc: a flattened eyeball would show as a line under the arc
+      e.ball.setAttribute('opacity', open.toFixed(2));
       e.glint.setAttribute('cx', f1(ex + 2.6 * u)); e.glint.setAttribute('cy', f1(ey - ry * 0.45));
       e.glint.setAttribute('r', ry > 4 * u ? f1(2.4 * u) : '0');
       const up = Math.max(0, arc), down = Math.max(0, -arc);
@@ -213,17 +257,18 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
       e.arc.setAttribute('d', `M${f1(ex - 8 * u)},${f1(y0)} Q${f1(ex)},${f1(cyArc)} ${f1(ex + 8 * u)},${f1(y0)}`);
       e.arc.setAttribute('stroke-width', f1(3.4 * u));
       e.arc.setAttribute('opacity', Math.min(1, Math.abs(arc) * 1.4).toFixed(2));
-      const by = ey - 17 * u - cur.browLift * 5 * u, tilt = cur.browTilt * 4 * u * -side;
+      const lift = (own.lift || 0) * ql;
+      const by = ey - 17 * u - (c.browLift + lift) * 5 * u, tilt = c.browTilt * 4 * u * -side;
       brows[i].setAttribute('d', `M${f1(ex - 7 * u)},${f1(by - tilt / 2)} L${f1(ex + 7 * u)},${f1(by + tilt / 2)}`);
       brows[i].setAttribute('stroke-width', f1(3 * u));
-      brows[i].setAttribute('opacity', cur.brow.toFixed(2));
+      brows[i].setAttribute('opacity', Math.max(c.brow, lift).toFixed(2));
       blush[i].setAttribute('cx', f1(ex + side * 4 * u)); blush[i].setAttribute('cy', f1(ey + 13 * u));
       blush[i].setAttribute('rx', f1(6 * u)); blush[i].setAttribute('ry', f1(3 * u));
-      blush[i].setAttribute('opacity', (cur.blush * 0.55).toFixed(2));
+      blush[i].setAttribute('opacity', (c.blush * 0.55).toFixed(2));
     });
 
-    const mx = cx + lookX * 3 * u, my = cy + 20 * u, w = 10 * u * cur.mouthW, s = cur.smile * 5 * u;
-    const o = mouthOpen(cur, t, moving, dt) * 9 * u;
+    const mx = cx + lookX * 3 * u, my = cy + 20 * u, w = 10 * u * c.mouthW, s = c.smile * 5 * u;
+    const o = mouthOpen(c, t, moving, dt) * 9 * u;
     mouth.setAttribute('stroke-width', f1(3 * u));
     mouth.setAttribute('d', `M${f1(mx - w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6)} ${f1(mx + w)},${f1(my - s * 0.4)} Q${f1(mx)},${f1(my + s * 0.6 + o * 1.6)} ${f1(mx - w)},${f1(my - s * 0.4)}Z`);
 
@@ -232,13 +277,13 @@ export function screenPet(box, { o, page, w, opts, rawSignals }) {
       el.setAttribute('d', fade < 0.05 ? '' : `M${f1(x)},${f1(y - 4 * u)} Q${f1(x + 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y + 4 * u)} Q${f1(x - 3.5 * u)},${f1(y + 2 * u)} ${f1(x)},${f1(y - 4 * u)}Z`);
     };
     const tp = moving ? (t * 0.7) % 1 : 0.3, sp = moving ? (t * 0.9) % 1 : 0.3;
-    drop(tear, cx - 30 * u, cy + 2 * u + tp * 18 * u, cur.tear, tp);
-    drop(sweat, cx + 42 * u, cy - 30 * u + sp * 18 * u, cur.sweat, sp);
+    drop(tear, cx - 30 * u, cy + 2 * u + tp * 18 * u, c.tear, tp);
+    drop(sweat, cx + 42 * u, cy - 30 * u + sp * 18 * u, c.sweat, sp);
     const zp = moving ? (t * 0.5) % 1 : 0.3;
     zzz.setAttribute('x', f1(cx + 34 * u + zp * 8 * u));
     zzz.setAttribute('y', f1(cy - 24 * u - zp * 14 * u));
     zzz.setAttribute('font-size', f1((7 + zp * 6) * u));
-    zzz.setAttribute('opacity', (cur.zzz * (1 - zp)).toFixed(2));
+    zzz.setAttribute('opacity', (c.zzz * (1 - zp)).toFixed(2));
   };
 
   // how far the mouth is open (0–1): the face's own opening, and while it sings, the music's loudness (eased: it opens

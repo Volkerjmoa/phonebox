@@ -300,3 +300,38 @@ test('a tap only pulls a face without the option', async ({ page }) => {
   await expect(page.locator('.w-pet')).toHaveAttribute('data-reason', 'touch');
   await expect(page.locator('#petFull .pet-screen')).toHaveCount(0);
 });
+
+test('happy arc eyes have no eyeball line under them', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' })] }]);
+  const w = page.locator('.w-pet');
+  // a tap pulls happy, love or surprised at random: tap until it is one of the two with arc eyes
+  for (let i = 0; i < 10; i++) {
+    await w.locator('.pet-screen').click();
+    await page.waitForTimeout(150);
+    if (['happy', 'love'].includes(await w.getAttribute('data-mood'))) break;
+    await expect(w).toHaveAttribute('data-reason', 'free', { timeout: 4000 });
+  }
+  expect(['happy', 'love']).toContain(await w.getAttribute('data-mood'));
+  await page.waitForTimeout(500);   // eased into the face
+  for (const o of await w.locator('.ps-eyeball').evaluateAll((els) => els.map((e) => Number(e.getAttribute('opacity'))))) {
+    expect(o).toBeLessThan(0.05);
+  }
+});
+
+test('a quirk blends in, holds and blends out', async ({ page }) => {
+  await page.goto('/panel/');
+  const out = await page.evaluate(async () => {
+    const { quirkLevel, SCREEN_QUIRKS } = await import('/panel/widgets/pet-screen.js');
+    return { names: Object.keys(SCREEN_QUIRKS).length, before: quirkLevel(1000, -1), start: quirkLevel(1000, 0),
+      fadingIn: quirkLevel(1000, 125), held: quirkLevel(1000, 500), fadingOut: quirkLevel(1000, 825), after: quirkLevel(1000, 1000) };
+  });
+  expect(out.names).toBeGreaterThanOrEqual(8);
+  expect(out).toMatchObject({ before: 0, start: 0, held: 1, after: 0 });
+  expect(out.fadingIn).toBeCloseTo(0.5, 2);
+  expect(out.fadingOut).toBeCloseTo(0.5, 2);
+});
+
+test('left alone, the screen face pulls a quirk now and then', async ({ page }) => {
+  await layout(page, [{ id: 'p', title: 'P', enabled: true, widgets: [pet('a', { ...QUIET, look: 'screen' })] }]);
+  await expect.poll(() => page.locator('.w-pet').getAttribute('data-quirk'), { timeout: 12_000 }).toMatch(/\w+/);
+});
