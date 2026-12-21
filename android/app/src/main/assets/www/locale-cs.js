@@ -1228,6 +1228,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.notConnected": "Není připojen",
       "s.savedToast": "Uloženo – telefon se aktualizuje během několika sekund",
       "s.couldNotSave": "Nelze uložit",
+      "s.savedReloadFailed": "Uloženo, ale nastavení nešlo znovu načíst — znovu otevři tuto stránku",
       "s.noPhoneConnected": "Žádný telefon není připojen",
       "s.searching": "Hledání...",
       "s.noResults": "Žádné výsledky",

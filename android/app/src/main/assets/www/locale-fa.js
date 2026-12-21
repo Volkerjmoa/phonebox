@@ -1221,6 +1221,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.notConnected": "متصل نیست",
       "s.savedToast": "ذخیره شد — گوشی طی چند ثانیه به‌روز می‌شود",
       "s.couldNotSave": "ذخیره نشد",
+      "s.savedReloadFailed": "ذخیره شد، اما تنظیمات دوباره خوانده نشد — این صفحه را دوباره باز کنید",
       "s.noPhoneConnected": "گوشی متصل نیست",
       "s.searching": "در حال جستجو…",
       "s.noResults": "نتیجه‌ای یافت نشد",

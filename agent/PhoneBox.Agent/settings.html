@@ -9209,8 +9209,9 @@ async function doSave() {
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
   try { await load({ keepView: true, submitted }); } // the settings were just read again: the same field stays under the pointer
   catch (_) {
-    toast(t('s.couldNotSave'), true);
-    return false;
+    // the PUT already succeeded, so the settings are saved on the agent: only reading them back failed
+    toast(t('s.savedReloadFailed'), true);
+    return true;
   }
   // Another tab may have disabled an opt-in during installation. Refresh status only, never retry the write.
   if ($('codexMcpRegistration').open && $('codexMcpBtn').dataset.state === 'disabled'

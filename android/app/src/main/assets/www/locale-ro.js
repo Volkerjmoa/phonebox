@@ -1212,6 +1212,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.notConnected": "Neconectat",
       "s.savedToast": "Salvat — telefonul se actualizează în câteva secunde",
       "s.couldNotSave": "Nu s-a putut salva",
+      "s.savedReloadFailed": "Salvat, dar setările nu au putut fi citite din nou — redeschide această pagină",
       "s.noPhoneConnected": "Niciun telefon conectat",
       "s.searching": "Se caută…",
       "s.noResults": "Niciun rezultat",

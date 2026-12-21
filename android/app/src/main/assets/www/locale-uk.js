@@ -1228,6 +1228,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.notConnected": "Не з' єднано",
       "s.savedToast": "Збережено — оновлення телефону відбудеться через декілька секунд",
       "s.couldNotSave": "Не вдалося зберегти",
+      "s.savedReloadFailed": "Збережено, але налаштування не вдалося прочитати повторно — відкрийте цю сторінку знову",
       "s.noPhoneConnected": "Телефон не з' єднано",
       "s.searching": "Пошук...",
       "s.noResults": "Результатів немає",
