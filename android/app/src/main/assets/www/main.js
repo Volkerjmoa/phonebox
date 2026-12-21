@@ -780,6 +780,35 @@ export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null, p
   if (!sticky) toastTimer = setTimeout(dismiss, Math.max(1, seconds) * 1000);
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const TOAST_LEVEL_INKS = { '--toast-ok': ['#bbf7d0', '#17613a'], '--toast-warn': ['#fde68a', '#825306'], '--toast-err': ['#fecaca', '#a3212a'] };
+const hexLuminance = (hex) => luminanceOf(cssColour(hex).map((c) => toLinear(c / 255)));
+function readableOn(bg, inks) {
+  const under = hexLuminance(bg);
+  const contrast = (ink) => { const over = hexLuminance(ink); return (Math.max(over, under) + 0.05) / (Math.min(over, under) + 0.05); };
+  return inks.find((ink) => contrast(ink) >= 4.5) || (contrast('#ffffff') >= contrast('#000000') ? '#ffffff' : '#000000');
+}
+function applyToastLook(d) {
+  const style = document.body.style;
+  const scaleVar = (name, size) => {
+    if (Number.isInteger(size) && size > 100 && size <= 200) style.setProperty(name, String(size / 100));
+    else style.removeProperty(name);
+  };
+  scaleVar('--toast-text-scale', d.toastTextSize);
+  scaleVar('--toast-scale', d.toastSize);
+  const bg = typeof d.toastBackground === 'string' && HEX_COLOR.test(d.toastBackground) ? d.toastBackground : null;
+  const ownFg = typeof d.toastTextColor === 'string' && HEX_COLOR.test(d.toastTextColor) ? d.toastTextColor : null;
+  const fg = ownFg || (bg && readableOn(bg, ['#eef2f6', '#14181e']));
+  for (const [name, inks] of Object.entries(TOAST_LEVEL_INKS)) {
+    if (bg) style.setProperty(name, readableOn(bg, inks)); else style.removeProperty(name);
+  }
+  if (bg) style.setProperty('--toast-bg', bg); else style.removeProperty('--toast-bg');
+  if (fg) style.setProperty('--toast-fg', fg); else style.removeProperty('--toast-fg');
+  document.body.classList.toggle('toast-wrap', !!style.getPropertyValue('--toast-text-scale'));
+  document.body.classList.toggle('toast-bg', !!bg);
+  document.body.classList.toggle('toast-fg', !!fg);
+}
+
 // How long a finished-session toast stays (#1164): Settings › Display, 3 to 30 seconds, or 0 for "until tapped".
 // Only the finished toasts follow it: a session that needs input, a failure or a notification keeps its own timing.
 function finishToastSeconds() {
@@ -5617,6 +5646,7 @@ export function applyDisplay() {
   // Approval card text size (#1924): the card's text, padding and buttons scale together (fitApproval)
   approvalScale = Number.isInteger(d.approvalTextSize) && d.approvalTextSize > 100 && d.approvalTextSize <= 200 ? d.approvalTextSize / 100 : 1;
   fitApproval();
+  applyToastLook(d);
   applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it

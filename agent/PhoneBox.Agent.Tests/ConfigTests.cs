@@ -829,6 +829,50 @@ public class ConfigTests
     }
 
     [Fact]
+    public void ToastSizesDefaultTo100AndStayOnTheSlidersSteps()
+    {
+        var d = Load("{}").Display;
+        Assert.Equal(100, d.ToastTextSize);
+        Assert.Equal(100, d.ToastSize);
+        foreach (var bad in new[] { "0", "99", "201", "-150", "null", "\"big\"", "true", "[150]" })
+        {
+            var c = Load($$"""{ "display": { "toastTextSize": {{bad}}, "toastSize": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.Equal(100, c.Display.ToastTextSize);
+            Assert.Equal(100, c.Display.ToastSize);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "toastTextSize": 155, "toastSize": 120 } }""");
+        Assert.Equal(160, on.Display.ToastTextSize);
+        Assert.Equal(120, on.Display.ToastSize);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(160, display.GetProperty("toastTextSize").GetInt32());
+        Assert.Equal(120, display.GetProperty("toastSize").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("\"#FF1F3D\"", "#ff1f3d")]
+    [InlineData("\"#1c1a2b\"", "#1c1a2b")]
+    [InlineData("\"\"", "")]
+    [InlineData("\"red\"", "")]
+    [InlineData("\"#fff\"", "")]
+    [InlineData("\"#ff1f3d\\n\"", "")]
+    [InlineData("\"#ff1f3d; background: url(https://example.com/x)\"", "")]
+    [InlineData("\"url(https://example.com/x)\"", "")]
+    [InlineData("42", "")]
+    [InlineData("null", "")]
+    [InlineData("{}", "")]
+    public void ToastColoursKeepOnlyASixDigitHexColour(string stored, string read)
+    {
+        var c = Load($$"""{ "display": { "toastBackground": {{stored}}, "toastTextColor": {{stored}}, "idleReturnSec": 41 } }""");
+        Assert.Equal(read, c.Display.ToastBackground);
+        Assert.Equal(read, c.Display.ToastTextColor);
+        Assert.Equal(41, c.Display.IdleReturnSec);
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("toastBackground").GetString());
+        Assert.Equal(read, display.GetProperty("toastTextColor").GetString());
+    }
+
+    [Fact]
     public void TemplatesExpandIntoWidgets()
     {
         var c = Load("""{ "pages": [ { "template": "music" }, { "template": "music" } ] }""");

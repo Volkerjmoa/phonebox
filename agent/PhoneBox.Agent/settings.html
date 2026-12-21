@@ -1291,6 +1291,19 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <label for="approvalTextSize"><span data-i18n="s.display.approvalTextSize">Approval card text size</span> <output id="approvalTextSizeValue" for="approvalTextSize">100%</output></label>
           <input id="approvalTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.approvalTextSize" data-type="int">
         </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastTextSize"><span data-i18n="s.display.toastTextSize">Message banner text size</span> <output id="toastTextSizeValue" for="toastTextSize">100%</output></label>
+          <input id="toastTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastTextSize" data-type="int">
+        </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastSize"><span data-i18n="s.display.toastSize">Message banner size</span> <output id="toastSizeValue" for="toastSize">100%</output></label>
+          <input id="toastSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastSize" data-type="int">
+        </div>
+        <div class="row" style="gap:16px;margin-bottom:12px;align-items:flex-end;flex-wrap:wrap">
+          <div class="field" style="margin:0"><label for="toastBackground" data-i18n="s.display.toastBackground">Message banner background</label><input id="toastBackground" type="color" data-bind="display.toastBackground" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <div class="field" style="margin:0"><label for="toastTextColor" data-i18n="s.display.toastTextColor">Message banner text colour</label><input id="toastTextColor" type="color" data-bind="display.toastTextColor" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <button class="btn sm" type="button" id="toastColorsReset" data-i18n="s.display.toastColorsReset">Theme colours</button>
+        </div>
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
             <button class="pic-crop" type="button" id="wallpaperCrop" data-i18n-title="s.js.photoBgCrop" title="Choose the crop" hidden><img id="wallpaperPreview" alt=""></button>
@@ -2075,6 +2088,7 @@ codex</pre>
 <script src="../panel/locale-zz-quota-ring.js"></script>
 <script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-approval-scale.js"></script>
+<script src="../panel/locale-zz-toast-look.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/locale-zz-usb-trust.js"></script>
 <script src="../panel/locale-zz-processes-group.js"></script>
@@ -8672,8 +8686,15 @@ function bindLanguage() {
   if ($('displayLangSel')) $('displayLangSel').onchange = (e) => onPick(e.target.value);
 }
 
+const PERCENT_OUTPUTS = { 'display.approvalTextSize': 'approvalTextSizeValue', 'display.toastTextSize': 'toastTextSizeValue', 'display.toastSize': 'toastSizeValue' };
+const TOAST_THEME_COLOURS = { 'display.toastBackground': '#14181e', 'display.toastTextColor': '#eef2f6' };
+function drawToastColorsReset() {
+  $('toastColorsReset').disabled = !cfg.display?.toastBackground && !cfg.display?.toastTextColor;
+}
+
 function bindForm() {
   drawWallpaperCrop();
+  drawToastColorsReset();
   renderAppearanceSettings();
   renderControlSettings();
   bindLanguage();
@@ -8689,9 +8710,10 @@ function bindForm() {
     else if (type === 'artTint') el.value = v === false || v === 'off' ? 'off' : v === 'vivid' || v === 'immersive' ? v : 'subtle';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
     else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
-    else el.value = v ?? (p === 'display.widgetFill' || p === 'display.approvalTextSize' ? 100 : '');
+    else if (type === 'hex-opt') el.value = v || TOAST_THEME_COLOURS[p];
+    else el.value = v ?? (p === 'display.widgetFill' || PERCENT_OUTPUTS[p] ? 100 : '');
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
-    if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = el.value + '%';
+    if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = el.value + '%';
     el.oninput = el.onchange = () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (type === 'num') val = parseFloat(val);
@@ -8705,7 +8727,8 @@ function bindForm() {
       if (p === 'adbPath' && val === '') val = null;
       setPath(cfg, p, val);
       if (p === 'display.widgetFill') $('widgetFillValue').textContent = val + '%';
-      if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = val + '%';
+      if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = val + '%';
+      if (type === 'hex-opt') drawToastColorsReset();
       if (p === 'libreHardwareMonitorPort') renderLhmSetup();
       if (p === 'display.rotationSec') rotationPlaceholders();
       $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
@@ -10628,6 +10651,14 @@ $('wallpaperFile').onchange = (e) => {
 };
 $('wallpaperCrop').onclick = () => openCrop($('wallpaperPreview').src, cfg.display.wallpaper, wallpaperScreen(), (c) => setCrop(cfg.display.wallpaper, c), 'wallpaperCrop');
 $('wallpaperRemove').onclick = () => queuePicture(() => sendWallpaper('DELETE'));
+$('toastColorsReset').onclick = () => {
+  for (const p of Object.keys(TOAST_THEME_COLOURS)) {
+    setPath(cfg, p, '');
+    $(p === 'display.toastBackground' ? 'toastBackground' : 'toastTextColor').value = TOAST_THEME_COLOURS[p];
+  }
+  drawToastColorsReset();
+  changed();
+};
 refreshWallpaper();
 $('customFontFile').onchange = (e) => {
   const f = e.target.files[0];

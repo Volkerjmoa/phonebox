@@ -712,6 +712,14 @@ public sealed class DisplayConfig
     /// a string) reads as 100. It is kept on the Settings slider's 10 % steps: 155 reads as 160.</summary>
     [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
     public int ApprovalTextSize { get; set; } = 100;
+    [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
+    public int ToastTextSize { get; set; } = 100;
+    [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
+    public int ToastSize { get; set; } = 100;
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ToastBackground { get; set; } = "";
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ToastTextColor { get; set; } = "";
     /// <summary>Accent colour (background glow, page dots), e.g. "#2dd4bf".</summary>
     public string Accent { get; set; } = "#2dd4bf";
     /// <summary>How the album art colours the background while music plays (#1802): "off"; "subtle", the faint glow of its
@@ -2410,6 +2418,10 @@ public sealed partial class ConfigStore(string path)
         c.Display.CustomFontWeights = c.Display.CustomFontWeights?.Normalized();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
         c.Display.ApprovalTextSize = c.Display.ApprovalTextSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ApprovalTextSize);
+        c.Display.ToastTextSize = c.Display.ToastTextSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ToastTextSize);
+        c.Display.ToastSize = c.Display.ToastSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ToastSize);
+        c.Display.ToastBackground = c.Display.ToastBackground is { } background && HexColor().IsMatch(background) ? background.ToLowerInvariant() : "";
+        c.Display.ToastTextColor = c.Display.ToastTextColor is { } textColor && HexColor().IsMatch(textColor) ? textColor.ToLowerInvariant() : "";
         c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "umber" or "slate" or "paper" or "system" ? c.Display.Theme : "default";
         c.Display.FontStyle = c.Display.FontStyle is "rounded" or "serif" or "mono" ? c.Display.FontStyle : "system";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
@@ -3210,6 +3222,9 @@ public sealed partial class ConfigStore(string path)
 
     [GeneratedRegex("^[a-z0-9]{6,32}$")]
     private static partial Regex CameraId();
+
+    [GeneratedRegex(@"^#[0-9a-fA-F]{6}\z")]
+    private static partial Regex HexColor();
 }
 
 /// <summary>

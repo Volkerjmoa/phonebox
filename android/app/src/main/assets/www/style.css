@@ -452,14 +452,16 @@ body.night.shifted #wake { right: calc(var(--pad-r) + 4vmin); transform: transla
 body.night #navCard, body.night #navChip { display: none; }
 
 .toast {
-  position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+  position: fixed; z-index: 20; left: 50%; bottom: calc(24px * var(--toast-scale, 1)); transform: translate(-50%, 20px);
   display: flex; flex-direction: column; align-items: center; max-width: 80vw;
-  padding: 8px 16px; border-radius: 12px; font-size: 13px;
+  padding: calc(8px * var(--toast-scale, 1)) calc(16px * var(--toast-scale, 1)); border-radius: calc(12px * var(--toast-scale, 1));
+  font-size: calc(13px * var(--toast-text-scale, 1));
   background: rgba(20, 24, 30, .97); border: 1px solid var(--line);
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.toast b { font-size: 13.5px; }
+.toast b { font-size: calc(13.5px * var(--toast-text-scale, 1)); }
+body.toast-fg .toast:not(.err):not(.ok):not(.warn) { color: var(--toast-fg); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { border-color: rgba(239, 68, 68, .5); color: #fecaca; }
 .toast.ok { border-color: rgba(34, 197, 94, .5); color: #bbf7d0; }
@@ -473,9 +475,14 @@ body.night #navCard, body.night #navChip { display: none; }
 .toast.open .tchev { transform: rotate(180deg); }
 /* the opened file list: a grid so every count lines up on the right however long the names are, and the toast widens
    to the widest name rather than ellipsing what the tap was meant to reveal */
-.toast.open { max-width: min(92vw, 460px); align-items: stretch; }
-.toast.reply-open { max-width: min(92vw, 460px); align-items: stretch; }
+.toast.open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
+.toast.reply-open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
 .toast.reply-open .tmsg { white-space: pre-wrap; overflow: visible; text-overflow: clip; max-height: 40vh; overflow-y: auto; }
+body.toast-wrap .toast:not(.open):not(.reply-open) { width: max-content; }
+body.toast-wrap .toast:not(.open):not(.reply-open) > span:not(.tmsg-row),
+body.toast-wrap .toast:not(.open):not(.reply-open) .tmsg {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere;
+}
 
 /* The full-screen card for a session's messages (Settings › Display › Finished message, #2076): over the panel, its
    sheets and the toast, and under the night screen (30), the dimmer and an approval prompt, as the toast is. It rises
@@ -544,8 +551,8 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
   .fc-box { background-image: linear-gradient(var(--card-hi), var(--card-hi)); border: 1px solid var(--line); }
 }
 .tchg { display: grid; gap: 1px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); text-align: start; }
-.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text); }
-.tchg-a { font-style: normal; font-size: 10px; color: var(--dim); }
+.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: calc(12px * var(--toast-text-scale, 1)); color: var(--text); }
+.tchg-a { font-style: normal; font-size: calc(10px * var(--toast-text-scale, 1)); color: var(--dim); }
 .tchg-a.create { color: var(--ok); }
 .tchg-a.delete { color: var(--err); }
 .tchg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -554,6 +561,10 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
 .tchg-c .add { color: var(--ok); }
 .tchg-c .del { color: var(--err); }
 .tchg-row.more { grid-template-columns: 1fr; color: var(--muted); }
+body.toast-fg .tchg-row { color: var(--toast-fg); }
+body.toast-bg :is(.toast .tchev, .tchg-a) { color: var(--toast-fg); }
+body.toast-bg :is(.tchg-a.create, .tchg-c .add) { color: var(--toast-ok); }
+body.toast-bg :is(.tchg-a.delete, .tchg-c .del) { color: var(--toast-err); }
 
 /* ---------- clock ---------- */
 .w-clock { display: flex; flex-direction: column; justify-content: center; padding-inline-start: 2px; text-align: start; }
@@ -1387,7 +1398,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 @media (prefers-reduced-motion: reduce) { .ib-wrap, .ib-x { transition: none; } }
 /* the small picture a computer notification came with (an app's icon or the sender's photo) */
 .n-pic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; vertical-align: -3px; margin-inline-end: 6px; }
-.n-pic.toast-pic { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
+.n-pic.toast-pic { width: calc(20px * var(--toast-text-scale, 1)); height: calc(20px * var(--toast-text-scale, 1)); border-radius: 5px; vertical-align: -5px; }
 
 /* ---------- analog clock ---------- */
 .w-analog { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -3578,6 +3589,10 @@ body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, 
   #navCard, #navChip, .toast, .p-sheet, .ap-card, .session-panel, .session-panel-head, .ap-detail, .ap-custom input) {
   background: var(--bg);
 }
+body.toast-bg #toast.toast { background: var(--toast-bg); }
+body.toast-bg #toast.ok { color: var(--toast-ok); }
+body.toast-bg #toast.warn { color: var(--toast-warn); }
+body.toast-bg #toast.err { color: var(--toast-err); }
 body[data-theme="white"] #dots i,
 body[data-theme="white"] .stack-dot { background: var(--line); }
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
