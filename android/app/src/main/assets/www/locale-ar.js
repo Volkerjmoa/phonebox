@@ -1229,6 +1229,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.savedToast": "حفظت - يحدث الهاتف في غضون ثوان قليلة",
       "s.couldNotSave": "لم يكن بالإمكان حفظ",
       "s.savedReloadFailed": "تم الحفظ، لكن تعذّرت إعادة قراءة الإعدادات — أعد فتح هذه الصفحة",
+      "s.savedReloadFailedEdits": "تم الحفظ، لكن تعذّرت إعادة قراءة الإعدادات — انسخ تعديلاتك الأحدث قبل إعادة فتح هذه الصفحة",
       "s.noPhoneConnected": "لا يوجد هاتف متصل",
       "s.searching": "البحث...",
       "s.noResults": "لا توجد نتائج",

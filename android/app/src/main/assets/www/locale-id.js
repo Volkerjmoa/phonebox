@@ -1229,6 +1229,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.savedToast": "Di simpan — telepon diperbarui dalam beberapa detik",
       "s.couldNotSave": "Tak bisa menyimpan",
       "s.savedReloadFailed": "Tersimpan, tetapi setelan tidak dapat dibaca ulang — buka kembali halaman ini",
+      "s.savedReloadFailedEdits": "Tersimpan, tetapi setelan tidak dapat dibaca ulang — salin perubahan terbaru Anda sebelum membuka kembali halaman ini",
       "s.noPhoneConnected": "Tidak ada telepon yang terhubung",
       "s.searching": "Mencari...",
       "s.noResults": "Tidak ada hasil",

@@ -1229,6 +1229,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.savedToast": "已儲存 — 手機將在幾秒內更新",
       "s.couldNotSave": "無法儲存",
       "s.savedReloadFailed": "已儲存，但無法重新讀取設定 — 請重新開啟此頁面",
+      "s.savedReloadFailedEdits": "已儲存，但無法重新讀取設定 — 重新開啟此頁面之前請先複製較新的修改",
       "s.noPhoneConnected": "未連線手機",
       "s.searching": "正在搜尋…",
       "s.noResults": "無結果",
