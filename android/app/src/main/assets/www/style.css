@@ -475,7 +475,9 @@ body.toast-fg .toast:not(.err):not(.ok):not(.warn) { color: var(--toast-fg); }
 .toast.open .tchev { transform: rotate(180deg); }
 /* the opened file list: a grid so every count lines up on the right however long the names are, and the toast widens
    to the widest name rather than ellipsing what the tap was meant to reveal */
-.toast.open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
+.toast.open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); max-height: calc(100vh - 24px * var(--toast-scale, 1) - 12px); align-items: stretch; }
+.toast.open > .tmsg-row { flex-shrink: 0; }
+.toast.open .tchg { min-height: 0; overflow-y: auto; }
 .toast.reply-open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
 .toast.reply-open .tmsg { white-space: pre-wrap; overflow: visible; text-overflow: clip; max-height: 40vh; overflow-y: auto; }
 body.toast-wrap .toast:not(.open):not(.reply-open) { width: max-content; }
@@ -562,9 +564,9 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
 .tchg-c .del { color: var(--err); }
 .tchg-row.more { grid-template-columns: 1fr; color: var(--muted); }
 body.toast-fg .tchg-row { color: var(--toast-fg); }
-body.toast-bg :is(.toast .tchev, .tchg-a) { color: var(--toast-fg); }
-body.toast-bg :is(.tchg-a.create, .tchg-c .add) { color: var(--toast-ok); }
-body.toast-bg :is(.tchg-a.delete, .tchg-c .del) { color: var(--toast-err); }
+body.toast-bg .toast .tchev, body.toast-bg .tchg-a { color: var(--toast-fg); }
+body.toast-bg .tchg-a.create, body.toast-bg .tchg-c .add { color: var(--toast-ok); }
+body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-err); }
 
 /* ---------- clock ---------- */
 .w-clock { display: flex; flex-direction: column; justify-content: center; padding-inline-start: 2px; text-align: start; }

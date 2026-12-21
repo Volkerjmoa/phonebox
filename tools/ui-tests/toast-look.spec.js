@@ -1,4 +1,6 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('fs');
+const path = require('path');
 
 async function notify(page, display = {}, payload = { title: 'Build', text: 'done' }) {
   await page.setViewportSize({ width: 1280, height: 800 });
@@ -141,23 +143,73 @@ for (const theme of ['default', 'white', 'depth']) {
   });
 }
 
-test('the opened file list follows the text size and the colours', async ({ page }) => {
-  await notify(page, { toastTextSize: 200, toastBackground: '#ffffff' });
-  await page.evaluate(async () => {
+async function openList(page, count = 2) {
+  await page.evaluate(async (n) => {
     const { notifyTransitions } = await import('/panel/main.js');
     window.onAppPause(true);
     const row = { id: 'workbuddy:look', tool: 'workbuddy', name: 'Night build', recent: true };
     const at = 1_700_000_000_000;
+    const names = Array.from({ length: n }, (_, i) => ({ name: `file${i}.js`, action: i % 2 ? 'create' : 'modify', additions: 4, deletions: 2 }));
     notifyTransitions([{ ...row, status: 'busy', since: at - 1 }]);
-    notifyTransitions([{ ...row, status: 'completed' }], { [row.id]: { files: 2, additions: 5, deletions: 2, at, names: [
-      { name: 'main.js', action: 'modify', additions: 4, deletions: 2 }, { name: 'new.js', action: 'create', additions: 1, deletions: 0 }] } });
-  });
+    notifyTransitions([{ ...row, status: 'completed' }], { [row.id]: { files: n, additions: 4 * n, deletions: 2 * n, at, names } });
+  }, count);
   await page.locator('#toast.tap').click();
+  await expect(page.locator('#toast .tchg-row').first()).toBeVisible();
+}
+
+test('the opened file list follows the text size and the colours', async ({ page }) => {
+  await notify(page, { toastTextSize: 200, toastBackground: '#ffffff' });
+  await openList(page);
   const row = page.locator('#toast .tchg-row').first();
-  await expect(row).toBeVisible();
   expect(await px(row, 'fontSize')).toBe(24);
   expect(await px(row.locator('.tchg-a'), 'fontSize')).toBe(20);
   for (const part of ['.tchg-n', '.tchg-a', '.add', '.del']) expect(await contrast(row.locator(part)), part).toBeGreaterThanOrEqual(4.5);
+});
+
+test('the opened file list scrolls inside a short screen, under its header', async ({ page }) => {
+  await notify(page, { toastTextSize: 200, toastSize: 200 });
+  await page.setViewportSize({ width: 640, height: 300 });
+  await openList(page, 12);
+  await page.waitForTimeout(400);
+  const header = page.locator('#toast > .tmsg-row'), list = page.locator('#toast .tchg');
+  expect((await page.locator('#toast').boundingBox()).y).toBeGreaterThanOrEqual(0);
+  expect(await header.evaluate((e) => e.clientHeight >= e.scrollHeight)).toBe(true);
+  expect(await list.evaluate((e) => e.scrollHeight > e.clientHeight)).toBe(true);
+  await list.hover();
+  await page.mouse.wheel(0, 1000);
+  const last = page.locator('#toast .tchg-row').last();
+  await expect.poll(async () => { const b = await last.boundingBox(); return b.y + b.height; }).toBeLessThanOrEqual(300 - 48);
+  await expect(page.locator('#toast.open')).toBeVisible();
+  await expect(header).toBeInViewport({ ratio: 1 });
+});
+
+test('the opened file list scrolls with a finger', async ({ browser }) => {
+  const page = await browser.newPage({ hasTouch: true });
+  await notify(page, { toastTextSize: 200, toastSize: 200 });
+  await page.setViewportSize({ width: 640, height: 300 });
+  await openList(page, 12);
+  await page.waitForTimeout(400);
+  const list = page.locator('#toast .tchg');
+  const box = await list.boundingBox();
+  const cdp = await page.context().newCDPSession(page);
+  const x = Math.round(box.x + box.width / 2), y = Math.round(box.y + box.height / 2) + 40;
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+  for (let i = 1; i <= 10; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x, y: y - i * 10 }] });
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await expect.poll(() => list.evaluate((e) => e.scrollTop)).toBeGreaterThan(20);
+  await expect(page.locator('#toast.open')).toBeVisible();
+  await page.close();
+});
+
+test('the opened file list keeps its full height where it fits', async ({ page }) => {
+  await notify(page, {});
+  await openList(page, 12);
+  expect(await page.locator('#toast .tchg').evaluate((e) => e.scrollHeight - e.clientHeight)).toBe(0);
+});
+
+test('the banner styles use no :is(), which Chromium before 88 drops', () => {
+  const sheet = fs.readFileSync(path.join(__dirname, '../../android/app/src/main/assets/www/style.css'), 'utf8');
+  expect(sheet.split('\n').filter((line) => /body\.toast-(bg|fg|wrap)/.test(line) && line.includes(':is('))).toEqual([]);
 });
 
 test('Theme colours is off until a colour is chosen, and clears both', async ({ page }) => {
