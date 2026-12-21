@@ -1191,6 +1191,12 @@ public sealed class WorkBuddyConfig
     /// the workspace); 0 arms it at once. A value that is not a number reads as 10 instead of failing the whole file.</summary>
     [JsonConverter(typeof(AlwaysCountdownSecJsonConverter))]
     public int AlwaysCountdownSec { get; set; } = 10;
+    /// <summary>FR-09: show usage prediction on the AI quotas card — a trend line, a
+    /// predicted exhaustion date, and a warning when the quota is forecast to run out
+    /// within the set days. Read from every task's transcript under ~/.workbuddy/projects/,
+    /// aggregated by day. Off by default — spending is yours alone.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool UsagePrediction { get; set; }
 }
 
 /// <summary>How far a session row itself draws a chat's step list: not at all (the details panel
