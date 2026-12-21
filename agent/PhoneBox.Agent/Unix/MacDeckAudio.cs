@@ -200,13 +200,14 @@ internal sealed class MacDeckAudio
     private static (int Volume, bool CanControl) Level(uint id, uint scope)
     {
         var value = ReadFloat(id, VirtualMain, scope, 0) ?? ReadFloat(id, Volume, scope, 0);
-        var canControl = Settable(id, VirtualMain, scope, 0) || Settable(id, Volume, scope, 0);
+        // the channels count even when the main volume can be read: WriteLevel falls back to them when it cannot be set
+        var canControl = Settable(id, VirtualMain, scope, 0) || Settable(id, Volume, scope, 0)
+            || Settable(id, Volume, scope, 1) || Settable(id, Volume, scope, 2);
         if (value is null)
         {
             var channels = new[] { ReadFloat(id, Volume, scope, 1), ReadFloat(id, Volume, scope, 2) }
                 .Where(c => c is not null).Select(c => c!.Value).ToArray();
             if (channels.Length > 0) value = channels.Average();
-            canControl = canControl || Settable(id, Volume, scope, 1) || Settable(id, Volume, scope, 2);
         }
         return value is { } v ? ((int)Math.Round(Math.Clamp(v, 0f, 1f) * 100), canControl) : (100, false);
     }

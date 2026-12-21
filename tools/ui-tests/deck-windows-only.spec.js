@@ -156,3 +156,20 @@ test('the bulk mutes and push-to-talk reach a microphone with only a mute on mac
   expect((await conference()).muted).toBe(false);
   expect((await command('ptt?id=conference-mic&op=begin')).ok).toBe(true);
 });
+
+// two holds on it at once: it goes back to how it was only when the last one ends, as MicrophoneLeases does
+test('overlapping push-to-talk holds on a microphone with only a mute share its original state on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  const muted = () => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic').muted);
+  const command = (path) => page.evaluate(async (path) =>
+    (await fetch('/agent/api/controls/command/' + path, { method: 'POST' })).json(), path);
+  expect((await command('device?id=conference-mic&muted=true')).ok).toBe(true);
+  const a = (await command('ptt?id=conference-mic&op=begin')).lease;
+  const b = (await command('ptt?id=conference-mic&op=begin')).lease;
+  expect(await muted()).toBe(false);
+  expect((await command(`ptt?id=conference-mic&op=end&lease=${a}`)).ok).toBe(true);
+  expect(await muted()).toBe(false); // the other hold still has it open
+  expect((await command(`ptt?id=conference-mic&op=end&lease=${b}`)).ok).toBe(true);
+  expect(await muted()).toBe(true);
+});
