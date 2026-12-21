@@ -63,6 +63,16 @@ public sealed class FeedParserTests
             </channel></rss>
             """);
         Assert.Equal("Only a caption", Assert.Single(mediaOnly).Title);
+
+        // an empty title of its own does not hide the caption, in either order
+        var emptyOwn = Parse("""
+            <?xml version="1.0"?>
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>C</title>
+              <item><media:title>Caption first</media:title><title></title><link>https://example.com/d</link></item>
+              <item><title> </title><media:title>Caption last</media:title><link>https://example.com/e</link></item>
+            </channel></rss>
+            """);
+        Assert.Equal(["Caption first", "Caption last"], emptyOwn.Select(i => i.Title));
     }
 
     [Fact]
