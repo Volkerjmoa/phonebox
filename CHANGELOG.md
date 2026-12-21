@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Settings in Safari has its tab icon** ([#2201](https://github.com/ersinkoc/phonebox/issues/2201), [#2203](https://github.com/ersinkoc/phonebox/pull/2203), thanks @akita-muse): the page also names a 32 px PNG icon, since Safari shows none from an ICO whose pictures are PNG.
 - **Battery-low rules watch the computer's battery too** ([#1885](https://github.com/ersinkoc/phonebox/issues/1885), [#2194](https://github.com/ersinkoc/phonebox/pull/2194), thanks @tznOG): the *Battery low* condition now also holds for this computer's own battery (Windows, macOS, Linux) when it is at or below the limit and not charging. A rule with no device named watches both; name `computer`, `pc` or `laptop` to watch only the computer. A rule written for a mouse or headset is unchanged.
 - **Settings: edits made during a save are kept on the right rows** ([#2196](https://github.com/ersinkoc/phonebox/pull/2196), thanks @tznOG): two new pages reordered while a save runs keep their own ids, and lists without ids (mail accounts, printers, NAS servers) keep what the computer knows, such as a set password.
 - **Settings: a save whose read-back failed says it was saved** ([#2190](https://github.com/ersinkoc/phonebox/pull/2190), thanks @tznOG), instead of *Could not save*.
