@@ -326,6 +326,7 @@
 <script defer src="locale-zz-tap-sound.js"></script>
 <script defer src="locale-zz-minimize.js"></script>
 <script defer src="locale-zz-network-scale.js"></script>
+<script defer src="locale-zz-quota-remaining.js"></script>
 <script defer src="locale-zz-metric-details.js"></script>
 <script defer src="locale-zz-disk-metric.js"></script>
 <script defer src="locale-zz-pc-battery.js"></script>
@@ -463,9 +464,12 @@ document.addEventListener('DOMContentLoaded', function () {
       if (p.strings) I.STRINGS[lang] = Object.assign(I.STRINGS[lang] || {}, p.strings);
       if (p.catalog) I.CATALOG[lang] = Object.assign(I.CATALOG[lang] || {}, p.catalog);
       if (p.panel) I.PANEL[lang] = Object.assign(I.PANEL[lang] || {}, p.panel);
-      // a pack for the language already on screen: the static i18n texts re-apply at once, and the widgets
-      // catch up on their next tick or state render
-      if (lang === I.getLang()) I.applyDom();
+      // a pack for the language already on screen (the config chose a language the boot did not guess): the
+      // static i18n texts re-apply at once, and the panel rebuilds its widgets, which render their texts once
+      if (lang === I.getLang()) {
+        I.applyDom();
+        try { window.dispatchEvent(new CustomEvent('pb-locale-merged', { detail: lang })); } catch (_) {}
+      }
     }
   };
   var pending = 0;

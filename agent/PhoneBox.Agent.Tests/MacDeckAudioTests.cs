@@ -20,12 +20,14 @@ public sealed class MacDeckAudioTests
         public List<(uint Device, string Direction, int? Volume, bool? Muted)> LevelWrites { get; } = [];
         public bool RefuseDefault { get; set; }
         public bool Fail { get; set; }
+        public Exception? Throw { get; set; }
 
         public IReadOnlyList<MacDeckAudio.Raw>? List() { Lists++; return Fail ? null : [.. Devices]; }
 
         public bool SetDefault(string direction, uint device)
         {
             DefaultWrites.Add((direction, device));
+            if (Throw is not null) throw Throw;
             if (RefuseDefault) return false;
             for (var i = 0; i < Devices.Count; i++)
                 if (Devices[i].Direction == direction) Devices[i] = Devices[i] with { Default = Devices[i].Object == device };
@@ -35,6 +37,7 @@ public sealed class MacDeckAudioTests
         public bool SetLevel(uint device, string direction, int? volume, bool? muted)
         {
             LevelWrites.Add((device, direction, volume, muted));
+            if (Throw is not null) throw Throw;
             return true;
         }
     }
@@ -145,6 +148,47 @@ public sealed class MacDeckAudioTests
         fake.RefuseDefault = true;
 
         Assert.False(audio.DefaultDevice("output:LG-HDMI-1"));
+    }
+
+    [Fact]
+    public void A_switch_that_throws_is_a_failed_switch_and_the_devices_are_read_again()
+    {
+        var (audio, fake, _) = Create();
+        audio.Read();
+        fake.Throw = new InvalidOperationException("Core Audio");
+
+        Assert.False(audio.DefaultDevice("output:LG-HDMI-1"));
+
+        // the write may have changed something: the next reading asks Core Audio, not the listing kept from before
+        var lists = fake.Lists;
+        audio.Read();
+        Assert.Equal(lists + 1, fake.Lists);
+    }
+
+    [Fact]
+    public void A_level_write_that_throws_is_a_failed_write_and_the_devices_are_read_again()
+    {
+        var (audio, fake, _) = Create();
+        audio.Read();
+        fake.Throw = new InvalidOperationException("Core Audio");
+
+        Assert.False(audio.Device("output:BuiltInSpeakerDevice", 30, null));
+        Assert.Single(fake.LevelWrites);
+
+        var lists = fake.Lists;
+        audio.Read();
+        Assert.Equal(lists + 1, fake.Lists);
+    }
+
+    [Fact]
+    public void Only_core_audio_takes_a_profile_level_saved_for_default_as_the_default_output()
+    {
+        var (audio, _, _) = Create();
+        using var mac = new PortableDeckNative(new AudioControl(), new MediaMonitor(NullLogger<MediaMonitor>.Instance), _ => null, mac: audio);
+        using var other = new PortableDeckNative(new AudioControl(), new MediaMonitor(NullLogger<MediaMonitor>.Instance), _ => null);
+
+        Assert.True(mac.SavedDefaultIsTheDefaultOutput);
+        Assert.False(other.SavedDefaultIsTheDefaultOutput);
     }
 
     [Fact]

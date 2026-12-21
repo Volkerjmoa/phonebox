@@ -5546,6 +5546,16 @@ function applyTheme() {
   return name;
 }
 
+// The language on screen got its pack only after the layout was built (index.html loads the packs the boot did not
+// guess lazily, #1652): the widgets rendered their texts in English once, so build them again in the right language.
+window.addEventListener('pb-locale-merged', () => {
+  if (!layoutKey) return; // not built yet: the first build already reads the merged texts
+  if (I18n?.deriveStrings) I18n.deriveStrings();
+  layoutKey = '';
+  buildLayout();
+  renderApproval();
+});
+
 export function applyDisplay() {
   const d = cfg.display || {};
   // the user's corrections of the interface text (Settings › System › Translations); i18n.js checks each one again

@@ -628,8 +628,9 @@ public sealed partial class ControlDeck : BackgroundService
         {
             var before = Audio();
             // a profile captured while only the system output was listed (macOS before Core Audio devices) saved it as
-            // "default": that level is the default output's now, as the device volume widget reads it
-            var defaultOutput = before.Devices.Any(d => d.Id == "default") ? null
+            // "default": that level is the default output's now, as the device volume widget reads it. Only there: a Pulse
+            // sink can itself be named "default", and its level must not go to another output when it is gone
+            var defaultOutput = !_native.SavedDefaultIsTheDefaultOutput || before.Devices.Any(d => d.Id == "default") ? null
                 : before.Devices.FirstOrDefault(d => d.Direction == "output" && d.Default)?.Id;
             var levels = profile.Levels.Select(l => defaultOutput is not null && l.Kind == "device" && l.Id == "default" ? l with { Id = defaultOutput } : l).ToList();
             foreach (var level in levels)

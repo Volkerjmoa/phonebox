@@ -107,7 +107,7 @@ internal sealed class MacDeckAudio
         {
             if (Find(id) is not { } device) return false;
             if (device.Default) return true;
-            var ok = _setDefault(device.Direction, device.Object);
+            var ok = Write(() => _setDefault(device.Direction, device.Object));
             Forget();
             return ok && Read()?.Devices.FirstOrDefault(d => d.Id == id)?.Default == true;
         }
@@ -128,10 +128,18 @@ internal sealed class MacDeckAudio
         {
             if (Find(id) is not { CanControl: true } device) return false;
             if (volume is null && muted is null) return true;
-            var ok = _setLevel(device.Object, device.Direction, volume is { } v ? Math.Clamp(v, 0, 100) : null, muted);
+            var ok = Write(() => _setLevel(device.Object, device.Direction, volume is { } v ? Math.Clamp(v, 0, 100) : null, muted));
             Forget();
             return ok;
         }
+    }
+
+    /// <summary>A Core Audio write that throws is a failed write, as a listing that throws is no listing (see List); the
+    /// caller still forgets the kept listing, since part of the write may have been done.</summary>
+    private static bool Write(Func<bool> write)
+    {
+        try { return write(); }
+        catch { return false; }
     }
 
     /// <summary>The device behind an id, read fresh: a write must not act on a device that has just gone away.</summary>

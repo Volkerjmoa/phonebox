@@ -57,6 +57,8 @@ internal sealed class PortableDeckNative(
     }
     public bool Session(string id, int? volume, bool? muted) => pulse?.Session(id, volume, muted) ?? false;
     public bool DefaultDevice(string id, int? role = null) => pulse?.DefaultDevice(id, role) ?? mac?.DefaultDevice(id, role) ?? false;
+    /// <summary>On macOS: until the Core Audio devices were listed, the system output was the device "default".</summary>
+    public bool SavedDefaultIsTheDefaultOutput => mac is not null;
     /// <summary>With pactl talking to a sound server; pactl without one (PipeWire without pipewire-pulse) can't route.</summary>
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
