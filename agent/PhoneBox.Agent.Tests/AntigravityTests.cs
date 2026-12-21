@@ -1600,6 +1600,8 @@ public sealed class AntigravityCliProcessTests
             File.WriteAllText(Path.Combine(dir, "hub_50003.json"), """{"pid":202,"httpsPort":0,"httpPort":70000,"csrfToken":"tok-bad-ports"}""");
             File.WriteAllText(Path.Combine(dir, "hub_50005.json"), """{"pid":203,"httpsPort":50006,"httpPort":50005,"csrfToken":"tok\r\nX-Injected: 1"}""");
             File.WriteAllText(Path.Combine(dir, "hub_50007.json"), """{"pid":204,"httpsPort":50008,"csrfToken":"tok-line\nbreak"}""");
+            File.WriteAllText(Path.Combine(dir, "hub_50009.json"), """{"pid":205,"httpsPort":50010,"csrfToken":"tok\u0000nul"}""");
+            File.WriteAllText(Path.Combine(dir, "hub_50011.json"), """{"pid":206,"httpsPort":50012,"csrfToken":"tok\ud800"}""");
 
             var endpoints = QuotaMonitor.ReadAntigravityDaemonFiles(dir, _ => true).ToArray();
 
@@ -1621,12 +1623,14 @@ public sealed class AntigravityCliProcessTests
             pid => pid == 51
                 ? [new ListeningPorts.Listener(IPAddress.Loopback, 62001), new ListeningPorts.Listener(IPAddress.Loopback, 62002)]
                 : [],
-            () => [new QuotaMonitor.AntigravityEndpoint(62001, "tok-daemon", "https")]).ToArray();
+            () => [new QuotaMonitor.AntigravityEndpoint(62001, "tok-daemon", "https"), new QuotaMonitor.AntigravityEndpoint(62002, "dyn", "https")]).ToArray();
 
+        // 62002 with the same token is tried once; 62001 from a file with another token (maybe stale) keeps the process's own
         Assert.Equal(new QuotaMonitor.AntigravityEndpoint[]
         {
             new(62001, "tok-daemon", "https"),
             new(62002, "dyn", "https"),
+            new(62001, "dyn", "https"),
         }, endpoints);
     }
 }

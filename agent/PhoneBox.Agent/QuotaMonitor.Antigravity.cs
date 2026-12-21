@@ -893,9 +893,9 @@ public sealed partial class QuotaMonitor
                 if (pid > 0 && !checkAlive(pid)) continue;
 
                 var csrf = AntigravityDaemonString(root, "csrfToken", "csrf_token");
-                // a token with a line break would make req.Headers.Add throw a FormatException, ending every refresh
-                // before the CLI fallback for as long as the file is there: such a file is skipped like a missing token
-                if (string.IsNullOrWhiteSpace(csrf) || csrf.AsSpan().IndexOfAny('\r', '\n') >= 0) continue;
+                // a token with a line break or a NUL would make req.Headers.Add throw a FormatException, ending every
+                // refresh before the CLI fallback for as long as the file is there: such a file is skipped like a missing token
+                if (string.IsNullOrWhiteSpace(csrf) || csrf.AsSpan().IndexOfAny('\r', '\n', '\0') >= 0) continue;
 
                 var httpsPort = AntigravityDaemonPort(root, "httpsPort", "https_port");
                 var httpPort = AntigravityDaemonPort(root, "httpPort", "http_port", "port");
@@ -905,7 +905,9 @@ public sealed partial class QuotaMonitor
                 if (httpPort is { } http && http != httpsPort)
                     endpoints.Add(new AntigravityEndpoint(http, csrf, "http"));
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or System.Security.SecurityException)
+            // InvalidOperationException: a string field with a lone surrogate escape parses, but GetString() can't decode it
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException
+                                           or System.Security.SecurityException)
             {
                 // Ignore unreadable, transient, or malformed discovery files.
             }
@@ -973,12 +975,15 @@ public sealed partial class QuotaMonitor
         Func<IEnumerable<AntigravityEndpoint>>? readDaemonFiles = null)
     {
         var named = new HashSet<(string Host, int Port)>(); // 127.0.0.1:62173 and [::1]:62173 are different sockets
+        // a daemon file may be stale and name another token for a port a running process now listens on: it holds back
+        // only the same socket with the same token, so the process's own candidate is still tried
+        var fromFiles = new HashSet<(string Host, int Port, string Scheme, string CsrfToken)>();
         var daemonEndpoints = readDaemonFiles is not null
             ? readDaemonFiles()
             : readCommands is null ? ReadAntigravityDaemonFiles() : Array.Empty<AntigravityEndpoint>();
         foreach (var ep in daemonEndpoints)
         {
-            named.Add((ep.Host, ep.Port));
+            fromFiles.Add((ep.Host, ep.Port, ep.Scheme, ep.CsrfToken));
             yield return ep;
         }
 
@@ -1006,7 +1011,7 @@ public sealed partial class QuotaMonitor
         foreach (var listener in (listeningPorts ?? (id => ListeningPorts.ForProcess(id)))(pid))
         {
             var host = ListeningPorts.UrlHost(listener.Address);
-            if (!named.Contains((host, listener.Port))) yield return new AntigravityEndpoint(listener.Port, csrf, "https", host);
+            if (!named.Contains((host, listener.Port)) && !fromFiles.Contains((host, listener.Port, "https", csrf))) yield return new AntigravityEndpoint(listener.Port, csrf, "https", host);
         }
     }
 
