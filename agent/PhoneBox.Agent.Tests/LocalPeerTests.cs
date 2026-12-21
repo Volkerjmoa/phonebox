@@ -284,8 +284,13 @@ public sealed class LocalPeerTests
         var (app, port) = await StartAsync((_, _) => new LocalPeer.Verdict(LocalPeer.Owner.Other, "S-1-5-21-1-2-3-1002"), log);
         await using var _ = app;
         using var http = new HttpClient(new SocketsHttpHandler { UseProxy = false }) { Timeout = TimeSpan.FromSeconds(20) };
-        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetStringAsync($"http://127.0.0.1:{port}/ping"));
-        await Assert.ThrowsAsync<HttpRequestException>(() => http.GetStringAsync($"http://127.0.0.1:{port}/ping"));
+        // the request fails: wrapped by HttpClient, or on macOS sometimes the socket's own error (EINVAL) for a socket the
+        // agent closed at once
+        foreach (var attempt in new[] { 1, 2 })
+        {
+            var refused = await Record.ExceptionAsync(() => http.GetStringAsync($"http://127.0.0.1:{port}/ping"));
+            Assert.True(refused is HttpRequestException or SocketException or IOException, $"attempt {attempt}: {refused}");
+        }
         // one line per account, not per connection
         var line = Assert.Single(log.Lines);
         Assert.Contains("refused a connection to the local port from another account's program", line);

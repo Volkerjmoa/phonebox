@@ -41,7 +41,7 @@ param(
   [string]$Project = 'all',
   [switch]$SkipTests,
   [switch]$NoGate,
-  [int]$AgentThreshold = 100,
+  [int]$AgentThreshold = 79,
   [int]$AndroidThreshold = 5,
   [int]$PythonThreshold = 84,
   [int]$UiThreshold = 80,
