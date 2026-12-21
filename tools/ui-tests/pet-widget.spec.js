@@ -235,6 +235,9 @@ test('the screen face sings along: its mouth opens with the music', async ({ pag
   const w = page.locator('.w-pet');
   await expect(w).toHaveAttribute('data-mood', 'headphones');
   await page.waitForTimeout(600);   // the face eases into its music face
+  // silent frames first: the mouth closes from its own sing-along before the quiet one is measured (a slow runner
+  // would otherwise still catch it closing)
+  await mouthHeights(page, 0);
   const quiet = Math.max(...await mouthHeights(page, 0));
   const loud = Math.max(...await mouthHeights(page, 95));
   expect(loud).toBeGreaterThan(quiet * 1.5);
