@@ -1,8 +1,13 @@
 # Pet characters
 
-The **Pet** widget draws a slime by default. It can draw a character of your own instead, from PNG frames in a folder
-on the computer. Nothing has to be built or installed: the agent reads the folder, and the widget shows the animation
-that fits what is going on.
+The **Pet** widget draws a slime by default. Its **Look** option can make it a **Screen face** instead: the whole widget
+becomes a small screen with a face on it (eyes, brows and a mouth in the **Face colour** on the **Screen colour**), which
+sings along to what the computer plays when the computer can capture its sound (Spectrum bars needs the same; on Linux,
+**Show sound levels on Linux**). On a full page, or with **On a tap** set to **Fill the screen**, the device itself
+becomes the face: a tap fills the whole panel with the pet, whatever its look, and the next one shrinks it back.
+
+It can also draw a character of your own, from PNG frames in a folder on the computer. Nothing has to be built or
+installed: the agent reads the folder, and the widget shows the animation that fits what is going on.
 
 ## The folder
 
@@ -45,6 +50,7 @@ Only `idle` is needed. For everything else the widget tries the names below in o
 | CI passed | `celebrate`, `happy` |
 | CI failed, a quota is almost used up | `sad` |
 | The computer is hot | `hot`, `surprised` |
+| A disk is almost full (**Full disk (%)** above 0) | `hot`, `surprised` |
 | Something plays, or the Listen widget plays the computer's sound | `listening`, `music` |
 | A tap | `love`, `happy` |
 | Asleep | `sleeping` |
