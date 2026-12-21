@@ -209,16 +209,26 @@ internal sealed class MacDeckAudio
     private static (int Volume, bool CanControl) Level(uint id, uint scope)
     {
         var value = ReadFloat(id, VirtualMain, scope, 0) ?? ReadFloat(id, Volume, scope, 0);
+        var channels = new uint[] { 1, 2 }.Select(c => (Element: c, Value: ReadFloat(id, Volume, scope, c))).ToArray();
         // the channels count even when the main volume can be read: WriteLevel falls back to them when it cannot be set
         var canControl = Settable(id, VirtualMain, scope, 0) || Settable(id, Volume, scope, 0)
-            || Settable(id, Volume, scope, 1) || Settable(id, Volume, scope, 2);
+            || ChannelsSettable(channels.Select(c =>
+                (c.Value is not null, c.Value is not null && Settable(id, Volume, scope, c.Element))));
         if (value is null)
         {
-            var channels = new[] { ReadFloat(id, Volume, scope, 1), ReadFloat(id, Volume, scope, 2) }
-                .Where(c => c is not null).Select(c => c!.Value).ToArray();
-            if (channels.Length > 0) value = channels.Average();
+            var read = channels.Where(c => c.Value is not null).Select(c => c.Value!.Value).ToArray();
+            if (read.Length > 0) value = read.Average();
         }
         return value is { } v ? ((int)Math.Round(Math.Clamp(v, 0f, 1f) * 100), canControl) : (100, false);
+    }
+
+    /// <summary>Whether WriteLevel's per-channel fallback can set the volume. It writes every channel it can read and
+    /// fails when one of them refuses, after the others have moved, so each readable channel must be settable (and one
+    /// must be readable).</summary>
+    internal static bool ChannelsSettable(IEnumerable<(bool Readable, bool Settable)> channels)
+    {
+        var readable = channels.Where(c => c.Readable).ToArray();
+        return readable.Length > 0 && readable.All(c => c.Settable);
     }
 
     private static bool WriteDefault(string direction, uint device) =>

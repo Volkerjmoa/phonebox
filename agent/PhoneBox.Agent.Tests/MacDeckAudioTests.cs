@@ -351,4 +351,15 @@ public sealed class MacDeckAudioTests
         // it can still be made the default
         Assert.True(audio.DefaultDevice("output:LG-HDMI-1"));
     }
+
+    [Theory]
+    [InlineData(true, true, true, true, true)]      // both channels can be set
+    [InlineData(true, true, false, false, true)]    // one channel, and it can be set
+    [InlineData(false, true, true, true, true)]     // a channel that cannot be read is not written
+    [InlineData(true, true, true, false, false)]    // one channel is fixed: the write would move the other, then fail
+    [InlineData(true, false, true, true, false)]
+    [InlineData(false, false, false, false, false)] // no channel to write
+    public void The_channel_fallback_counts_only_when_every_channel_it_writes_can_be_set(bool read1, bool set1,
+        bool read2, bool set2, bool expected) =>
+        Assert.Equal(expected, MacDeckAudio.ChannelsSettable([(read1, set1), (read2, set2)]));
 }
