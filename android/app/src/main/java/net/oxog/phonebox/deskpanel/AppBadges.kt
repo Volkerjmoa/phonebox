@@ -30,11 +30,14 @@ object AppBadges {
 
     fun current(): Map<String, Int> = counts.perApp()
 
-    /** Counts what is in the shade now: the listener connected, or the switch was turned on while it was connected. */
-    fun seed(listener: NotificationListenerService) = onMain(listener) {
+    /**
+     * Counts what is in the shade now: the listener connected, or the switch was turned on while it was connected. Those two
+     * always tell the panel ([announce]), even with nothing counted: its widget then stops asking for notification access.
+     */
+    fun seed(listener: NotificationListenerService, announce: Boolean = true) = onMain(listener) {
         val ranking = try { listener.currentRanking } catch (_: Exception) { null }
         val active = try { listener.activeNotifications } catch (_: Exception) { null }
-        counts.replace(active.orEmpty().map { Triple(idOf(it), it.packageName, count(it, ranking)) })
+        counts.replace(active.orEmpty().map { Triple(idOf(it), it.packageName, count(it, ranking)) }) || announce
     }
 
     fun posted(context: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?) {
@@ -49,19 +52,23 @@ object AppBadges {
     }
 
     /**
-     * Android's badge setting of an app or a channel changed, or anything else in the ranking: count the shade again, once a
-     * burst of updates is over (every post and removal also updates the ranking), so a badge turned off goes at once.
+     * Android's badge setting of an app or a channel changed, or anything else in the ranking: count the shade again within a
+     * second of the first update. Every post and removal also updates the ranking, so the updates that follow join that
+     * recount instead of putting it off: a steady stream of notifications can't hold it back.
      */
     fun rankingChanged(listener: NotificationListenerService) = main.post {
-        recount?.let(main::removeCallbacks)
-        recount = Runnable { recount = null; seed(listener) }.also { main.postDelayed(it, 1_000) }
+        if (recount == null) recount = Runnable { recount = null; seed(listener, announce = false) }.also { main.postDelayed(it, 1_000) }
     }
 
-    /** Forgets every count: the switch went off or the listener went away. Called on the main thread. */
+    /**
+     * Forgets every count: the switch went off or the listener went away. The panel is always told, even with nothing counted,
+     * so its widget asks for the switch or the access again.
+     */
     fun clear() = main.post {
         recount?.let(main::removeCallbacks)
         recount = null
-        tell(counts.replace(emptyList()))
+        counts.replace(emptyList())
+        onChange?.invoke()
     }
 
     private fun onMain(context: Context, change: () -> Boolean) {
