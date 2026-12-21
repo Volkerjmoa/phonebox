@@ -4226,6 +4226,19 @@ function renderMinimizeEntries() {
   }
 }
 
+/**
+ * The app's own version in the All pages overview (#2199), read-only. Hidden where the app can't say: a browser panel,
+ * the live preview, an app from before the bridge call.
+ */
+function renderAppVersion() {
+  const el = $('ovVer');
+  if (!el) return;
+  let v = '';
+  try { if (!PREVIEW) v = bridge?.version?.() || ''; } catch (_) {}
+  el.hidden = !v;
+  el.textContent = v ? `PhoneBox ${v}` : '';
+}
+
 export function openOverview() {
   haptic();
   const ov = $('overview');
@@ -4249,6 +4262,7 @@ export function openOverview() {
   renderRulesBtn();
   renderAodBtn();
   renderGraphicsBtn();
+  renderAppVersion();
   // the phone's own Phone bridge screen (clipboard sharing with a Mac): only inside the Android app, and only when the agent
   // says it has a bridge (macOS). A Windows or Linux agent, or one from before the bridge, sends no such flag: no button.
   const ob = $('ovBridge');
