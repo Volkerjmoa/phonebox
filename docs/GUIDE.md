@@ -127,8 +127,13 @@ Choose **Computer battery** in a **Metric tile**, **Gauge** or **Chart** to see 
 charging or power status, and time remaining when the system reports it (Windows, macOS and Linux). macOS reads the
 system's power-source information in the agent itself; Linux reads `/sys/class/power_supply` and leaves out device
 batteries such as a mouse's. Without a battery reading, the metric is empty. The agent reads it locally, once a second,
-only while an enabled page shows the metric. This is separate from the phone's **Battery care** and the
-**Device batteries** widget.
+only while an enabled page shows the metric or an enabled rule watches it. This is separate from the phone's
+**Battery care** and the **Device batteries** widget.
+
+The **a device battery is below** rule condition also watches the computer's own battery: at or below its percentage
+while not charging, the rule holds for *This computer* — with no device named in the rule, and also when the rule names
+the computer (`computer`, `pc` or `laptop`). A rule that names a device, such as a mouse, still only watches that
+device, and a device battery that is low is still the one named when both are low.
 
 | Category | Widgets |
 |---|---|

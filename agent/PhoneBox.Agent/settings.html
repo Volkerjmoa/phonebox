@@ -6850,7 +6850,7 @@ const TRIGGERS = {
   'quota-stale': { label: 'an AI quota has not been updated for', value: 'minutes', def: 60, match: 'any (or: claude|codex)' },
   'review-requested': { label: 'a GitHub review is requested', match: 'any repo (or: api|web)' },
   'ci-failed': { label: 'CI fails on my pull request', match: 'any repo (or: api|web)' },
-  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device (or: mouse|headset)' },
+  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device or this computer (or: mouse|headset|computer)' },
   'ping-high': { label: 'the network is slow', value: 'ms (or unreachable)', def: 150 },
   'website-down': { label: 'a website is down', match: 'any site (or: home|blog)' },
   'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
