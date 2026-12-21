@@ -2,7 +2,7 @@ import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, ligh
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
-import { lyricAt, createLyricFetcher } from './lyrics.js';
+import { lyricAt, lyricKeyOf, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every, emptyHider } from './helpers.js';
 
@@ -329,18 +329,29 @@ W.media = {
     // uses (authorized for a media widget only with this option on), showing just the line being sung
     const lyricEl = o.lyrics === true ? q('.m-lyric') : null;
     let lyricLines = [];
+    let lyricTrack = '';
     const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
     const paintLyric = (m) => {
       if (!lyricEl) return;
       const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
       const line = at >= 0 ? lyricLines[at].text : '';
       lyricEl.hidden = !line;
-      if (line && lyricEl.textContent !== line) lyricEl.textContent = line;
+      if (line) { if (lyricEl.textContent !== line) lyricEl.textContent = line; }
+      else if (lyricEl.textContent) lyricEl.textContent = '';
     };
     // timed lines only: a plain-lyrics first line is not "the line being sung", so it stays hidden here
     const fetchLyrics = async (m) => {
       if (!lyricFetcher) return;
+      const key = lyricKeyOf(m);
+      if (key !== lyricTrack) {
+        // a new song: drop the previous song's lines before awaiting its lookup, so a delayed answer cannot
+        // repaint them at this song's position (the fetcher clears its own copy, this widget held another)
+        lyricTrack = key;
+        lyricLines = [];
+        paintLyric(m);
+      }
       const snap = await lyricFetcher.load(m);
+      if (key !== lyricKeyOf(current())) return; // a newer track superseded this lookup while it was in flight
       lyricLines = snap.status === 'ok' && !snap.instrumental ? snap.lines : [];
       paintLyric(current());
     };
