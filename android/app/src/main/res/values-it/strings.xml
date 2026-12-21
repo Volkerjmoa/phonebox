@@ -57,7 +57,7 @@
     <string name="bridge_access_idle">L\'accesso alle notifiche è consentito, ma Android non ha ancora avviato l\'ascoltatore. Riapri questa schermata o controlla l\'impostazione della batteria di PhoneBox.</string>
     <string name="no_clock_app">Nessuna app Orologio trovata</string>
     <string name="safe_graphics_on">PhoneBox si è chiuso in modo anomalo due volte in 15 minuti, probabilmente a causa del driver grafico di questo telefono. Ora usa la grafica sicura (senza sfocatura né effetti vetro). Puoi cambiarlo in Grafica nella panoramica delle pagine.</string>
-    <string name="safe_graphics_software">PhoneBox si è chiuso di nuovo in modo anomalo con gli effetti disattivati, probabilmente a causa del driver grafico di questo telefono. Ora disegna il pannello via software, operazione che può risultare più lenta. Puoi cambiarlo in Grafica nella panoramica delle pagine.</string>
+    <string name="safe_graphics_software">PhoneBox ora disegna il pannello via software, operazione che può risultare più lenta: si è chiuso di nuovo in modo anomalo con gli effetti disattivati, probabilmente a causa del driver grafico di questo telefono. Puoi cambiarlo in Grafica nella panoramica delle pagine.</string>
     <string name="conn_direct_wifi_standby">Consenti allo schermo di spegnersi quando l’agente smette di rispondere via Wi-Fi</string>
     <string name="bridge_players_title">Ordine dei lettori</string>
     <string name="bridge_players_help">Scegli l’ordine delle icone dei lettori in In riproduzione. Puoi anche tenere premuta e trascinare un’icona sul pannello.</string>

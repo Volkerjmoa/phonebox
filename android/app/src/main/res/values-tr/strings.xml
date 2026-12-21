@@ -57,7 +57,7 @@
     <string name="bridge_access_idle">Bildirim erişimine izin verildi, ancak Android dinleyiciyi henüz başlatmadı. Bu ekranı tekrar açın veya PhoneBox\'ın pil ayarını kontrol edin.</string>
     <string name="no_clock_app">Saat uygulaması bulunamadı</string>
     <string name="safe_graphics_on">PhoneBox 15 dakika içinde iki kez çöktü; bunun nedeni büyük olasılıkla bu telefonun grafik sürücüsü. Artık güvenli grafikler kullanılıyor (bulanıklık ve cam efekti yok). Bunu sayfa genel görünümündeki Grafikler bölümünden değiştirebilirsiniz.</string>
-    <string name="safe_graphics_software">PhoneBox efektler kapalıyken yeniden çöktü; bunun nedeni büyük olasılıkla bu telefonun grafik sürücüsü. Artık panel yazılımla çiziliyor; bu daha yavaş olabilir. Bunu sayfa genel görünümündeki Grafikler bölümünden değiştirebilirsiniz.</string>
+    <string name="safe_graphics_software">PhoneBox artık paneli yazılımla çiziyor, bu daha yavaş olabilir: efektler kapalıyken yeniden çöktü; bunun nedeni büyük olasılıkla bu telefonun grafik sürücüsü. Bunu sayfa genel görünümündeki Grafikler bölümünden değiştirebilirsiniz.</string>
     <string name="conn_direct_wifi_standby">Wi-Fi ajanı yanıt vermeyi bıraktığında ekranın uyumasına izin ver</string>
     <string name="bridge_players_title">Oynatıcı sırası</string>
     <string name="bridge_players_help">Şimdi çalıyor’da görünen oynatıcı simgelerinin sırasını seçin. Simgeyi panel üzerinde basılı tutup sürükleyebilirsiniz.</string>

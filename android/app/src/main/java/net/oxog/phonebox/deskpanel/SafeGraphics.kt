@@ -140,9 +140,14 @@ object SafeGraphics {
         prefs.getBoolean(SOFTWARE_KEY, false),
     )
 
+    /**
+     * Written to disk before it returns (commit, not apply): a step is taken before the WebView exists, and the native crash
+     * it guards against can end the process before an apply() lands, so the next launch would decide from the old state.
+     * The state changes only on a step or a choice, so this is not a write per launch.
+     */
     fun save(prefs: SharedPreferences, state: State) {
         prefs.edit().putString(MODE_KEY, state.mode.value).putBoolean(TRIPPED_KEY, state.tripped)
             .putLong(CHOSEN_AT_KEY, state.modeSetAtMs).putLong(TRIPPED_AT_KEY, state.trippedAtMs)
-            .putBoolean(SOFTWARE_KEY, state.software).apply()
+            .putBoolean(SOFTWARE_KEY, state.software).commit()
     }
 }
