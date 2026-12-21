@@ -122,6 +122,9 @@ public sealed class WorkBuddyVersionTests : IDisposable
         // No change: the cached answer comes back.
         Assert.Equal("5.13.2", WorkBuddyVersion.Probe(_home).AppVersion);
         File.WriteAllText(file, """{"version":"5.14.0"}""");
+        // Windows timestamps are coarse: force a distinct last-write time so the stamp
+        // differs even when the filesystem would report the same tick for both writes.
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(2));
         Assert.Equal("5.14.0", WorkBuddyVersion.Probe(_home).AppVersion);
     }
 
@@ -134,6 +137,60 @@ public sealed class WorkBuddyVersionTests : IDisposable
         var global = WorkBuddyVersion.Probe(globalHome, WorkBuddyEdition.Global);
         Assert.Null(global.AppVersion);   // the other edition's home has no marker of its own
         Assert.Equal("5.13.2", WorkBuddyVersion.Probe(_home).AppVersion);
+    }
+
+    [Fact]
+    public void A_transient_io_failure_does_not_cache_the_snapshot()
+    {
+        Directory.CreateDirectory(Root);
+        var file = Path.Combine(Root, "last-launch.json");
+        File.WriteAllText(file, """{"version":"5.13.2"}""");
+        var first = WorkBuddyVersion.Probe(_home);
+        Assert.Equal("5.13.2", first.AppVersion);
+
+        // Write new content (changes the stamp), then lock the file so the read fails.
+        // The stamp change forces the probe into the read path, where the lock causes
+        // a transient IOException that must NOT commit the cache.
+        File.WriteAllText(file, """{"version":"5.14.0"}""");
+        File.SetLastWriteTimeUtc(file, DateTime.UtcNow.AddSeconds(2));
+        using var lockStream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.None);
+        var locked = WorkBuddyVersion.Probe(_home);
+        Assert.Null(locked.AppVersion);   // the transient read returned nothing
+        lockStream.Dispose();
+
+        // Without caching the transient failure, the old stamp is kept, so the next
+        // probe sees stamp != _stamp and re-reads the file.
+        Assert.Equal("5.14.0", WorkBuddyVersion.Probe(_home).AppVersion);
+    }
+
+    [Fact]
+    public void A_directory_family_stamp_detects_new_records()
+    {
+        var dir = Path.Combine(Root, "changes-index");
+        Directory.CreateDirectory(dir);
+        var first = WorkBuddyVersion.Probe(_home);
+        Assert.False(first.Schemas.ContainsKey("workbuddy.changes-index"));
+
+        // Adding a record changes the directory stamp even when the directory's own
+        // metadata has not changed.
+        File.WriteAllText(Path.Combine(dir, "chat-1.json"), """{"version": 2, "changes": []}""");
+        var second = WorkBuddyVersion.Probe(_home);
+        Assert.True(second.Schemas.TryGetValue("workbuddy.changes-index", out var v));
+        Assert.Equal(2, v);
+    }
+
+    [Fact]
+    public void The_schema_dictionary_is_truly_immutable()
+    {
+        Directory.CreateDirectory(Root);
+        File.WriteAllText(Path.Combine(Root, "last-launch.json"), """{"version":"5.13.2"}""");
+        var snapshot = WorkBuddyVersion.Probe(_home);
+        // A cast to the mutable Dictionary type must throw, not silently mutate.
+        Assert.Throws<NotSupportedException>(() =>
+        {
+            var dict = (IDictionary<string, int>)snapshot.Schemas;
+            dict.Add("x", 1);
+        });
     }
 
     [Fact]

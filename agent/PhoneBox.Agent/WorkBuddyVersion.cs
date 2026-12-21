@@ -24,8 +24,8 @@ public static class WorkBuddyVersion
         IReadOnlyDictionary<string, int> Schemas,
         Quality ProbeQuality);
 
-    /// <summary>How complete the pass was: <c>Full</c> (every marker answered),
-    /// <c>Partial</c> (at least one did) or <c>Unknown</c> (nothing readable at all —
+    /// <summary>How complete the pass was: <c>Full</c> (the launch marker answered),
+    /// <c>Partial</c> (at least one marker did) or <c>Unknown</c> (nothing readable at all —
     /// most likely WorkBuddy is not installed in that home).</summary>
     public enum Quality { Unknown, Partial, Full }
 
@@ -36,7 +36,7 @@ public static class WorkBuddyVersion
     private static Snapshot None() => new(null, null, null, EmptySchemas, Quality.Unknown);
 
     private static IReadOnlyDictionary<string, int> EmptySchemas { get; } =
-        new Dictionary<string, int>(StringComparer.Ordinal);
+        new Dictionary<string, int>(StringComparer.Ordinal).AsReadOnly();
 
     /// <summary>Every file family whose schema version the probe reads, with the id the
     /// compatibility layer registers that family under. The list is the probe's whole
@@ -67,17 +67,25 @@ public static class WorkBuddyVersion
         {
             if (stamp == _stamp) return _snapshot;
             var seen = false;
-            var app = LaunchMarker(Path.Combine(root, "last-launch.json"), "version", ref seen);
-            var build = LaunchMarker(Path.Combine(root, "last-launch.json"), "build", ref seen);
-            var seed = LaunchMarker(Path.Combine(root, "startup-seed-version.json"), "appVersion", ref seen);
-            var schemas = SchemaVersions(root, ref seen);
+            var transient = false;
+
+            var (app, build) = LaunchMarkers(Path.Combine(root, "last-launch.json"), ref seen, ref transient);
+            var seed = LaunchMarker(Path.Combine(root, "startup-seed-version.json"), "appVersion", ref seen, ref transient);
+            var schemas = SchemaVersions(root, ref seen, ref transient);
             var snapshot = new Snapshot(app, build, seed, schemas,
                 seen ? Quality.Partial : Quality.Unknown);
             // The launch marker is the one file that is rewritten on every start, so when it
             // answered at all the probe has really seen this install, not a leftover of one.
             if (app is not null) snapshot = snapshot with { ProbeQuality = Quality.Full };
-            _stamp = stamp;
-            _snapshot = snapshot;
+
+            // A transient IO failure (locked file, sharing violation) must not commit the
+            // cache stamp: the caller retries on the next call. Definite answers (missing,
+            // malformed) are cached so a missing WorkBuddy is not re-probed every time.
+            if (!transient)
+            {
+                _stamp = stamp;
+                _snapshot = snapshot;
+            }
             return snapshot;
         }
     }
@@ -89,7 +97,11 @@ public static class WorkBuddyVersion
         var parts = new List<string> { root };
         parts.Add(FileStamp(Path.Combine(root, "last-launch.json")));
         parts.Add(FileStamp(Path.Combine(root, "startup-seed-version.json")));
-        foreach (var (_, name) in Families) parts.Add(FileStamp(Path.Combine(root, name)));
+        foreach (var (_, name) in Families)
+        {
+            var path = Path.Combine(root, name);
+            parts.Add(Directory.Exists(path) ? DirectoryStamp(path) : FileStamp(path));
+        }
         return string.Join("|", parts);
     }
 
@@ -103,9 +115,51 @@ public static class WorkBuddyVersion
         catch { return "?"; }   // an unlstatable file reads as moved: the next probe re-answers
     }
 
+    /// <summary>The stamp of a directory family: the first JSON record's path, timestamp and
+    /// length, or a sentinel for an empty directory so adding a record changes the stamp.</summary>
+    private static string DirectoryStamp(string path)
+    {
+        try
+        {
+            foreach (var record in Directory.EnumerateFiles(path, "*.json").Take(1))
+            {
+                var info = new FileInfo(record);
+                return record + "|" + info.LastWriteTimeUtc.Ticks + "+" + info.Length;
+            }
+            return "empty-dir";
+        }
+        catch { return "?"; }
+    }
+
+    /// <summary>Version and build from one read of last-launch.json: null when the file is
+    /// missing, unreadable or shaped wrong — a probe never throws, and never guesses.</summary>
+    private static (string? Version, string? Build) LaunchMarkers(string file, ref bool seen, ref bool transient)
+    {
+        try
+        {
+            var text = SharedFile.ReadAllText(file);
+            using var doc = JsonDocument.Parse(text);
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return (null, null);
+            string? ReadField(string field)
+            {
+                return doc.RootElement.TryGetProperty(field, out var v)
+                    && v.ValueKind == JsonValueKind.String && v.GetString() is { Length: > 0 } s
+                    ? s : null;
+            }
+            var version = ReadField("version");
+            var build = ReadField("build");
+            if (version is not null || build is not null) seen = true;
+            return (version, build);
+        }
+        // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
+        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return (null, null); }
+        catch (IOException) { transient = true; return (null, null); }
+        catch { return (null, null); }   // locked, half-written or malformed: unknown this pass
+    }
+
     /// <summary>One string field from a one-object JSON marker: null when the file is
     /// missing, unreadable or shaped wrong — a probe never throws, and never guesses.</summary>
-    private static string? LaunchMarker(string file, string field, ref bool seen)
+    private static string? LaunchMarker(string file, string field, ref bool seen, ref bool transient)
     {
         try
         {
@@ -121,40 +175,42 @@ public static class WorkBuddyVersion
         }
         // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
-        catch { return null; }   // locked or half-written: unknown this pass, tried again later
+        catch (IOException) { transient = true; return null; }
+        catch { return null; }   // locked, half-written or malformed: unknown this pass, tried again later
     }
 
     /// <summary>The <c>version</c> field each known family carries (a directory family
     /// answers with the version of its first record). A family that answers at all marks
     /// the pass as having seen something.</summary>
-    private static IReadOnlyDictionary<string, int> SchemaVersions(string root, ref bool seen)
+    private static IReadOnlyDictionary<string, int> SchemaVersions(string root, ref bool seen, ref bool transient)
     {
         var schemas = new Dictionary<string, int>(StringComparer.Ordinal);
         foreach (var (id, name) in Families)
         {
-            var version = FamilyVersion(Path.Combine(root, name), ref seen);
+            var version = FamilyVersion(Path.Combine(root, name), ref seen, ref transient);
             if (version is { } v) schemas[id] = v;
         }
-        return schemas;
+        return schemas.AsReadOnly();
     }
 
-    private static int? FamilyVersion(string path, ref bool seen)
+    private static int? FamilyVersion(string path, ref bool seen, ref bool transient)
     {
         try
         {
             if (Directory.Exists(path))
             {
                 foreach (var record in Directory.EnumerateFiles(path, "*.json").Take(1))
-                    return SchemaVersion(record, ref seen);
+                    return SchemaVersion(record, ref seen, ref transient);
                 return null;   // the family exists but has never written a record
             }
-            return SchemaVersion(path, ref seen);
+            return SchemaVersion(path, ref seen, ref transient);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
- catch { return null; }
+        catch (IOException) { transient = true; return null; }
+        catch (UnauthorizedAccessException) { transient = true; return null; }
+        catch { return null; }
     }
 
-    private static int? SchemaVersion(string file, ref bool seen)
+    private static int? SchemaVersion(string file, ref bool seen, ref bool transient)
     {
         try
         {
@@ -168,7 +224,9 @@ public static class WorkBuddyVersion
             }
             return null;
         }
+        // No WorkBuddy here, or no marker yet: a definite unknown, not an error.
         catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return null; }
+        catch (IOException) { transient = true; return null; }
         catch { return null; }
     }
 }
