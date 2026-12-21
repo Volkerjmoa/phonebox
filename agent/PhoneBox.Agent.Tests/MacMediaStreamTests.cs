@@ -6,6 +6,10 @@ using Xunit;
 
 public sealed class MacMediaStreamTests
 {
+    // How long a test waits in real time for the reader task to catch up. Every wait ends as soon as it has, so this only
+    // matters on a busy machine: one second was too short on a loaded macOS runner. The stream itself runs on a fake clock.
+    private static readonly TimeSpan Patience = TimeSpan.FromSeconds(15);
+
     private sealed class FakeSession
     {
         private readonly Channel<(bool End, string? Text)> _lines = Channel.CreateUnbounded<(bool, string?)>();
@@ -124,18 +128,18 @@ public sealed class MacMediaStreamTests
         // Pushed notifications update the cache, reset TTL, and wake listeners only on actual changes.
         now = 9_000;
         fake.Update("{\"title\":\"Track\"}");
-        Assert.True(await updated.WaitAsync(TimeSpan.FromSeconds(1)));
+        Assert.True(await updated.WaitAsync(Patience));
         Assert.Equal("{\"title\":\"Track\"}", (await stream.ReadAsync()).Json);
         Assert.False(fake.Writes.Reader.TryRead(out _));
 
         fake.Update("{\"title\":\"Track\"}");
-        await fake.WaitForReadsAsync(4, TimeSpan.FromSeconds(1));
+        await fake.WaitForReadsAsync(4, Patience);
         Assert.Equal(0, updated.CurrentCount);
 
         // Once TTL elapses since the last update, ReadAsync sends one fresh heartbeat.
         now = 19_000;
         var resync = stream.ReadAsync();
-        using var heartbeatTimeout = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+        using var heartbeatTimeout = new CancellationTokenSource(Patience);
         var resyncRequest = await fake.Writes.Reader.ReadAsync(heartbeatTimeout.Token);
         fake.Reply(Sequence(resyncRequest), "{\"title\":\"Track 2\"}");
         Assert.Equal("{\"title\":\"Track 2\"}", (await resync).Json);
@@ -274,7 +278,7 @@ public sealed class MacMediaStreamTests
         Assert.False(monitor.ReadingDue);
 
         fake.Update("{\"title\":\"Track\"}");
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(1);
+        var deadline = DateTimeOffset.UtcNow.Add(Patience);
         while (!monitor.ReadingDue && DateTimeOffset.UtcNow < deadline) await Task.Delay(5);
         Assert.True(monitor.ReadingDue);
     }
@@ -347,7 +351,7 @@ public sealed class MacMediaStreamTests
         Assert.True(stream.Running);
 
         first.Close();
-        var deadline = DateTimeOffset.UtcNow.AddSeconds(1);
+        var deadline = DateTimeOffset.UtcNow.Add(Patience);
         while (stream.Running && DateTimeOffset.UtcNow < deadline) await Task.Delay(5);
         Assert.False(stream.Running);
         Assert.False(stream.Cached.Available);
@@ -373,7 +377,7 @@ public sealed class MacMediaStreamTests
         Assert.Equal(3, starts);
 
         second.Close();
-        deadline = DateTimeOffset.UtcNow.AddSeconds(1);
+        deadline = DateTimeOffset.UtcNow.Add(Patience);
         while (stream.Running && DateTimeOffset.UtcNow < deadline) await Task.Delay(5);
         Assert.False(stream.Running);
 
