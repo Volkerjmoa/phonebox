@@ -11,6 +11,7 @@ import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
 import { showFinishCard, closeTopFinishCard } from './finish-card.js';
+import { watchOtherPcs } from './other-pcs.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -96,7 +97,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -121,7 +122,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -5006,6 +5007,7 @@ export function setNight(on) {
   applyBrightness(true);
   if (on) invalidateMediaFlight();
   else watchMedia(true);
+  watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
 
 /** Turns AOD on (the night screen now, until turned off) or off (back to the page, like a tap on the night screen). */
@@ -5643,6 +5645,7 @@ export async function loadConfig() {
         // default one, shown before the first config arrives) must not take the next touch
         reconcileUnreachableNight();
       }
+      watchOtherPcs(); // Settings › Display › Show prompts waiting on my other computers
       loadWeather();
     }
     pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
@@ -5913,10 +5916,12 @@ window.onAppPause = (paused) => {
   appPaused = !!paused;
   if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
   if (was && !idle()) wokeUp();
+  watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
   else if (!appPaused) wokeUp();
+  watchOtherPcs();
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {

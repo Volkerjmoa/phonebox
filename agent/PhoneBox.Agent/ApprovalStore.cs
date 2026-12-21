@@ -261,8 +261,40 @@ internal static class ApprovalApi
     /// port is refused: any program on this computer can reach it, and the prompt it would answer is the one that asks
     /// whether such a program may run a command.
     /// </summary>
-    public static void Map(IEndpointRouteBuilder app, RequestGate gate) =>
+    public static void Map(IEndpointRouteBuilder app, RequestGate gate)
+    {
         app.MapPost("/api/approvals/{id}", (string id, string decision, string? value, HttpContext ctx, ApprovalStore a) =>
             !gate.OnPhonePort(ctx) ? Results.StatusCode(StatusCodes.Status403Forbidden)
             : a.Decide(id, decision, value) ? Results.Ok() : Results.NotFound());
+        app.MapGet(WaitingPath, (ApprovalStore a) => Results.Json(Waiting(a.Snapshot())));
+    }
+
+    /// <summary>
+    /// <c>GET /api/approvals/waiting</c>: what a phone switched to another computer may learn about the cards waiting
+    /// here, so it can offer to switch (#2169). Read-only, and it does not count as the phone being here (see
+    /// <see cref="RequestGate"/>): a phone that only watches is never sent prompts it is not showing.
+    /// </summary>
+    public const string WaitingPath = "/api/approvals/waiting";
+
+    /// <summary>The waiting path as routing matches it: any case, with or without a trailing slash.</summary>
+    public static bool IsWaiting(PathString path) =>
+        new PathString((path.Value ?? "").TrimEnd('/')).Equals(WaitingPath, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>The count and, per card, only what the banner names: never the tool input, the command, the question,
+    /// its choices or Claude's reply. A WorkBuddy card names its workspace, never a chat title; an OpenCode question
+    /// whose title is the question itself is named by its source instead.</summary>
+    internal static object Waiting(IReadOnlyList<Approval> cards) => new
+    {
+        count = cards.Count,
+        items = cards.Select(a => new
+        {
+            id = a.Id,
+            source = a.Source,
+            project = a.UntitledProject ?? a.Project,
+            tool = a.Source == "OpenCode" && a.Kind == "question" ? "OpenCode has a question" : a.Tool,
+            kind = a.Kind,
+            machine = a.Machine,
+            expiresAt = a.ExpiresAt,
+        }).ToList(),
+    };
 }

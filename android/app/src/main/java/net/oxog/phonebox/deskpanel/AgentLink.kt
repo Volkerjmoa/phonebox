@@ -127,6 +127,24 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     internal fun activePc(): Pc? = pcs.firstOrNull { it.id == activeId } ?: pcs.firstOrNull()
     internal fun getPinnedFactory(pin: String): SSLSocketFactory = pinnedFactory(pin)
 
+    /**
+     * The paired computers this phone is not showing: neither the active one nor the one on the USB cable, which the
+     * panel shows first when it answers. Asked over Wi-Fi only for the count of their waiting cards (#2169).
+     */
+    internal fun otherPcs(): List<Pc> {
+        val shown = setOfNotNull(activePc()?.id, UsbKey.pin(context))
+        val list = pcs.filter { pc -> shown.none { it.equals(pc.id, ignoreCase = true) } }
+        otherFactories.keys.retainAll(list.map { it.id }.toSet())
+        return list
+    }
+
+    /**
+     * `GET /api/approvals/waiting` on [pc], over Wi-Fi with its stored pin and key: the count of cards waiting there and,
+     * per card, only what the banner names. Null when it can't be reached. Never searches for the computer's address:
+     * that is the active computer's, and only while the panel is on screen.
+     */
+    internal fun waitingOn(pc: Pc): Reply? = wifi("GET", "/api/approvals/waiting", 4000, null, null, target = pc)
+
     /** The paired computers for the panel: [{"id", "name", "active"}], with "icon" and "color" when set on this phone. */
     fun pcsJson(): String {
         val active = activePc()?.id
@@ -394,6 +412,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     @Volatile private var lastPair = 0L
     private val preferredHosts = PreferredWifiHosts()
     @Volatile private var factory: Pair<String, SSLSocketFactory>? = null
+    private val otherFactories = java.util.concurrent.ConcurrentHashMap<String, SSLSocketFactory>()
     @Volatile private var usbFactory: Pair<String, SSLSocketFactory>? = null // its own: the USB agent's pin may differ from the Wi-Fi PC's
 
     /** An open stream: its [route], the [reply] and which computer answered ([computer]: the certificate it was pinned to). */
@@ -636,8 +655,10 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             if (isActive) maybeDiscover(pc)
             return null
         }
-        // Reuse one socket factory per pinned certificate so HTTPS connections are kept alive between requests.
-        val f = factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
+        // Reuse one socket factory per pinned certificate so HTTPS connections are kept alive between requests. Another
+        // computer's (the waiting-card count, #2169) keeps its own, so asking it never drops the active one's connections.
+        val f = if (!isActive) otherFactories.getOrPut(pin) { pinnedFactory(pin) }
+            else factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
         for (host in preferredHosts.order(pin, hosts)) {
             try {
                 val c = URL("https://$host:$port$pathAndQuery").openConnection() as HttpsURLConnection

@@ -112,6 +112,17 @@ class MainActivity : Activity(), SensorEventListener {
     }
     private val haVoiceTts by haVoiceTtsLazy
     private lateinit var link: AgentLink
+    // The other paired computers' waiting cards, for the panel's banner (#2169): asked only while the panel is on screen
+    // and not released by standby, and only while the panel wants them (its Display switch, not the night screen)
+    private val otherPcsWatchLazy = lazy {
+        OtherPcsWatch(link, { resumed && !destroyed && (standbyMode == "off" || standbyHostAlive) }) { json ->
+            runOnUiThread {
+                if (!destroyed && resumed && hasWeb)
+                    web.evaluateJavascript("window.onOtherPcsWaiting && window.onOtherPcsWaiting(${JSONObject.quote(json.toString())})", null)
+            }
+        }
+    }
+    private val otherPcsWatch by otherPcsWatchLazy
     private lateinit var stream: AgentStream
     private val haVoiceRequestGate = Any()
     private val haVoiceRequests = mutableMapOf<Int, Future<*>>()
@@ -233,6 +244,7 @@ class MainActivity : Activity(), SensorEventListener {
         // own, so after clearFlags the old keep-awake wakelock would linger and the screen would never sleep
         // (measured on Android 11). One layout request is enough - the traversal follows.
         window.decorView.requestLayout()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update() // a released screen asks the other computers nothing
     }
 
     /** The panel pushes the configured standby mode and grace from its bridge thread. */
@@ -1185,6 +1197,7 @@ class MainActivity : Activity(), SensorEventListener {
         notifySystemTheme(web) // the phone's light/dark setting may have changed meanwhile
         link.searchesAutomatically = true // the automatic Wi-Fi search runs from here only, while the panel is on screen
         stream.start()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update()
         // the phone's own music for the Now playing widget: told about every change while the panel is on screen, and
         // handed what is playing now (the page also asks once when it starts)
         PhoneMediaMonitor.clearReturnWatch()
@@ -1232,6 +1245,7 @@ class MainActivity : Activity(), SensorEventListener {
         sensors?.unregisterListener(this)
         sensorHandler.removeCallbacks(lightFlush)
         stream.stop()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.update()
         // WebView.onPause() leaves JavaScript running: tell the panel to stop polling and refreshing while nobody sees it
         if (hasWeb) {
             web.evaluateJavascript("window.onAppPause && window.onAppPause(true)", null)
@@ -1254,6 +1268,7 @@ class MainActivity : Activity(), SensorEventListener {
         standbyUsbReceiver?.let { runCatching { unregisterReceiver(it) } }
         standbyScreenReceiver?.let { runCatching { unregisterReceiver(it) } }
         standbyProbes.shutdownNow()
+        if (otherPcsWatchLazy.isInitialized()) otherPcsWatch.close()
         fdChecks.shutdownNow()
         dictation.cancel(0)
         if (bluetoothMicLazy.isInitialized()) bluetoothMic.release()
@@ -1970,6 +1985,15 @@ class MainActivity : Activity(), SensorEventListener {
                 if (isFinishing || isDestroyed) return@runOnUiThread
                 stream.stop(); if (resumed) stream.start(); if (hasWeb) web.reload()
             }
+        }
+
+        /**
+         * The panel's banner for the other paired computers (#2169): on while its Display switch is on and the night screen
+         * is off. Only their count and the banner's fields are asked for, at most every 15 s, while the panel is on screen.
+         */
+        @JavascriptInterface
+        fun watchOtherPcs(key: String, on: Boolean) {
+            if (ok(key) && !destroyed && ::link.isInitialized) otherPcsWatch.want(on)
         }
 
         @JavascriptInterface
