@@ -127,8 +127,12 @@ for (const theme of ['dark', 'white']) {
       expect(painted.halos.length).toBeGreaterThan(0);
       for (const [control, { color, opacity }] of Object.entries(painted.controls)) {
         const [r, g, b, a] = rgba(color);
-        const own = contrast(over([r, g, b, a * opacity], photo), photo);
-        const edge = Math.max(...painted.halos.map((halo) => contrast(over(rgba(halo), photo), photo)));
+        const alpha = a * opacity; // what the control paints; a drop-shadow is only as opaque as the shape that casts it
+        const own = contrast(over([r, g, b, alpha], photo), photo);
+        const edge = Math.max(...painted.halos.map((halo) => {
+          const [hr, hg, hb, ha] = rgba(halo);
+          return contrast(over([hr, hg, hb, ha * alpha], photo), photo);
+        }));
         expect(Math.max(own, edge), `${control} over the ${name} photo`).toBeGreaterThanOrEqual(3);
       }
     });
