@@ -342,19 +342,35 @@ public sealed class TrueNasTests : IDisposable
         var pools = SynologyReport.Pools(SynologyAnswer("SYNO.Storage.CGI.Storage"));
         Assert.Equal(["Volume_1", "Volume_2"], pools.Select(p => p.Name));
 
+        // DSM's statuses are put on the widget's contract: the widget calls a pool trouble when its
+        // status is not "ONLINE", so a healthy volume says "ONLINE" and a degraded one "DEGRADED"
         var v1 = pools[0];
-        Assert.Equal("normal", v1.Status);
+        Assert.Equal("ONLINE", v1.Status);
         Assert.True(v1.Healthy);
-        Assert.False(v1.Warning);
+        Assert.Null(v1.Warning);
         Assert.Equal(4294967296000, v1.Used);
         Assert.Equal(8589934592000, v1.Size);
         Assert.Equal("SHR", v1.Layout);
 
         var v2 = pools[1];
-        Assert.Equal("degraded", v2.Status);
+        Assert.Equal("DEGRADED", v2.Status);
         Assert.False(v2.Healthy);
         Assert.True(v2.Warning);
         Assert.Equal("RAID5", v2.Layout);
+
+        // no status in the answer: health stays unknown (null), never a healthy-looking guess
+        var noStatus = SynologyReport.Pools(JsonDocument.Parse("""{"volumes":[{"vol_name":"V"}]}""").RootElement).Single();
+        Assert.Equal("V", noStatus.Name);
+        Assert.Null(noStatus.Status);
+        Assert.Null(noStatus.Healthy);
+        Assert.Null(noStatus.Warning);
+
+        // a status that is neither: kept as DSM's own word — the widget reads any status
+        // but "ONLINE" as trouble — health left unknown, never warned about
+        var crashed = SynologyReport.Pools(JsonDocument.Parse("""{"volumes":[{"vol_name":"C","status":"crashed"}]}""").RootElement).Single();
+        Assert.Equal("crashed", crashed.Status);
+        Assert.Null(crashed.Healthy);
+        Assert.Null(crashed.Warning);
     }
 
     [Fact(DisplayName = "Synology: disks show name, type, model, size and temperature")]
@@ -398,8 +414,8 @@ public sealed class TrueNasTests : IDisposable
         Assert.True(ok.Ok, ok.ErrorKind);
         Assert.Equal("diskstation", ok.Hostname);
         Assert.Equal("DSM 7.2.1-69057 Update 5", ok.Version);
-        Assert.Contains("/webapi/auth.cgi", nas.Paths);
-        Assert.Contains("/webapi/entry.cgi", nas.Paths);
+        Assert.Contains("/webapi/auth.cgi", nas.PathOnly);
+        Assert.Contains("/webapi/entry.cgi", nas.PathOnly);
     }
 
     [Fact(DisplayName = "Synology: another certificate is refused before anything is sent")]
@@ -420,6 +436,26 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal("auth", (await TrueNasMonitor.TestAsync(S("wrong"), CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(new TrueNasServer { Host = "127.0.0.1", Port = nas.Port, Type = "synology", Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(null, CancellationToken.None)).ErrorKind);
+    }
+
+    [Fact(DisplayName = "Synology: error codes map to their kinds (session, role, version, other); a password keeps its characters")]
+    public void SynologyErrorCodesAndPassword()
+    {
+        // a Synology password keeps every character the user typed: spaces inside it, non-ASCII, the lot
+        // (DSM accepts them; trimming or rejecting would change the credential sent as passwd)
+        var c = TrueNasConfig.Normalized(new TrueNasConfig
+        {
+            Enabled = true,
+            Servers = [
+                new() { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = " pass word ünïcødé ", Type = "synology" },
+                new() { Name = "Tn", Host = "192.168.1.11", Username = "phonebox", ApiKey = " 1-abc " },
+            ],
+        });
+        Assert.Equal(" pass word ünïcødé ", c.Servers[0].ApiKey); // nothing trimmed, nothing dropped
+        Assert.Equal("1-abc", c.Servers[1].ApiKey); // a TrueNAS key keeps its own rules
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = "bad\0in", Type = "synology" })!.ApiKey);
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = "bad\nin", Type = "synology" })!.ApiKey);
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = new string('x', 257), Type = "synology" })!.ApiKey);
     }
 
     [Fact(DisplayName = "Synology: a server is connected to only while a widget shows it; the phone gets no address, user or password")]
@@ -456,10 +492,10 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("admin", phone);
             Assert.DoesNotContain(nas.Fingerprint, phone);
 
-            // widget goes away: connection closes
+            // widget goes away: the agent logs out (its closing call) and the requests stop
             Assert.Null(store.Save(Config(null)));
             await Until(() => monitor.Snapshot().Single().State == "off");
-            await Until(() => nas.Open == 0);
+            await Until(() => nas.Paths.Any(p => p.Contains("logout")), () => string.Join(",", nas.Paths.TakeLast(3)));
             var count = nas.Requests;
             await Task.Delay(500);
             Assert.Equal(count, nas.Requests);
@@ -611,10 +647,10 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("disk.temperature", nas.Methods);
             Assert.DoesNotContain("serial_lunid", JsonSerializer.Serialize(monitor.Snapshot()));
 
-            // the widget goes away: the connection closes and nothing more is asked
+            // the widget goes away: the WebSocket closes and nothing more is asked
             Assert.Null(store.Save(Config(null)));
             await Until(() => monitor.Snapshot().Single().State == "off");
-            await Until(() => nas.Open == 0);
+            await Until(() => nas.Open == 0); // FakeTrueNas counts WebSocket connections, which outlive the requests
             var count = nas.Methods.Count;
             await Task.Delay(500);
             Assert.Equal(count, nas.Methods.Count);
@@ -797,11 +833,13 @@ public sealed class TrueNasTests : IDisposable
         private WebApplication _app = null!;
         private int _requests, _open;
         private readonly ConcurrentQueue<string> _paths = new();
+        private readonly ConcurrentQueue<string> _pathOnly = new();
         public int Port { get; private set; }
         public string Fingerprint { get; private set; } = "";
         public int Requests => Volatile.Read(ref _requests);
         public int Open => Volatile.Read(ref _open);
         public List<string> Paths => [.. _paths];
+        public List<string> PathOnly => [.. _pathOnly];
 
         public static async Task<FakeSynology> StartAsync()
         {
@@ -821,8 +859,22 @@ public sealed class TrueNasTests : IDisposable
         private async Task ServeAsync(HttpContext ctx)
         {
             Interlocked.Increment(ref _requests);
+            Interlocked.Increment(ref _open);
+            try
+            {
+                await ServeAsyncCore(ctx);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _open);
+            }
+        }
+
+        private async Task ServeAsyncCore(HttpContext ctx)
+        {
             var path = ctx.Request.Path.Value ?? "";
-            _paths.Enqueue(path);
+            _paths.Enqueue(path + ctx.Request.QueryString); // the query tells the login from the logout
+            _pathOnly.Enqueue(path);
 
             var recorded = SynologyRecorded();
             var query = ctx.Request.Query;

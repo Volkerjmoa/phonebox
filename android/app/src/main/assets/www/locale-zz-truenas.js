@@ -38,6 +38,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.truenas.err.notLocal": "This address is not on your local network. Enter the server's local IP address.",
       "w.truenas.err.auth": "TrueNAS refused the API key, or it belongs to another user. Check both in Settings › General › TrueNAS servers.",
       "w.truenas.err.expired": "The API key has expired. Create a new one in TrueNAS and enter it in Settings › General › TrueNAS servers.",
+      "w.truenas.err.session": "The server ended the session. The agent signs in again on its own; press Test if it keeps happening.",
       "w.truenas.err.role": "The key's user may not read this. Give it the read-only administrator role (see docs/TRUENAS.md).",
       "w.truenas.err.pinChanged": "The server's certificate changed, so the key was not sent. Check it with Test in Settings › General › TrueNAS servers.",
       "w.truenas.err.tls": "The secure connection failed. Check the port: the web interface's HTTPS port (443 unless you changed it).",

@@ -9,7 +9,7 @@ import { every } from './helpers.js';
 // network and the pools' health), the pools (space, layout, errors and the last scrub), the alerts or the disks (their
 // temperatures from the server's stored graph: nothing here wakes a disk).
 
-const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'];
+const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'];
 const err = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network' : ERRORS.includes(kind) ? kind : 'other'));
 
 /** Bytes as TrueNAS shows them, in powers of 1024. */

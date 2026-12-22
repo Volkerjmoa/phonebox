@@ -48,13 +48,17 @@ internal sealed class SynologyRpc : IAsyncDisposable
     private readonly HttpClient _http;
     private readonly string _baseUrl;
     private readonly string _sid;
+    private readonly Trust _trust;
+    private readonly string _pin;
     private bool _disposed;
 
-    private SynologyRpc(HttpClient http, string baseUrl, string sid)
+    private SynologyRpc(HttpClient http, string baseUrl, string sid, Trust trust, string pin)
     {
         _http = http;
         _baseUrl = baseUrl;
         _sid = sid;
+        _trust = trust;
+        _pin = pin;
     }
 
     /// <summary>
@@ -108,7 +112,7 @@ internal sealed class SynologyRpc : IAsyncDisposable
                 },
             },
         };
-        var http = new HttpClient(handler) { Timeout = CallTimeout };
+        var http = new HttpClient(handler) { Timeout = CallTimeout, MaxResponseContentBufferSize = KlipperMonitor.MaxBodyBytes };
         var host = s.Host!.Contains(':') ? $"[{s.Host}]" : s.Host;
         var baseUrl = $"https://{host}:{s.Port}";
 
@@ -140,7 +144,7 @@ internal sealed class SynologyRpc : IAsyncDisposable
             }
 
             var sid = loginRoot.GetProperty("data").GetProperty("sid").GetString()!;
-            return new SynologyRpc(http, baseUrl, sid);
+            return new SynologyRpc(http, baseUrl, sid, trust, pin);
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -183,8 +187,9 @@ internal sealed class SynologyRpc : IAsyncDisposable
                 var errCode = root.TryGetProperty("error", out var err) && err.TryGetProperty("code", out var code) ? code.GetInt32() : 0;
                 throw errCode switch
                 {
-                    100 => new SynologyFailure("auth"),      // unknown session (SID expired)
-                    101 => new SynologyFailure("auth"),      // invalid parameter
+                    // a session gone: the next round logs in again (DSM's session codes, per its Web API guide)
+                    106 or 107 or 119 => new SynologyFailure("session"),
+                    105 => new SynologyFailure("role"),   // no permission for this API on the logged-in account
                     102 => new SynologyFailure("version"),   // API does not exist
                     _ => new SynologyFailure("other"),
                 };
@@ -194,7 +199,12 @@ internal sealed class SynologyRpc : IAsyncDisposable
         }
         catch (SynologyFailure) { throw; }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested) { throw new SynologyFailure("timeout"); }
-        catch (HttpRequestException) { throw new SynologyFailure("other"); }
+        catch (HttpRequestException)
+        {
+            // a handshake refused mid-session (the certificate changed) is a pin change, not just "other"
+            if (_trust.Rejected && _trust.Seen is { } seen && seen != _pin) throw new SynologyFailure("pinChanged");
+            throw new SynologyFailure("other");
+        }
     }
 
     /// <summary>The kind of a failed connection; never its text, which names the address.</summary>
@@ -308,13 +318,20 @@ internal static class SynologyReport
                 if (vol.ValueKind != JsonValueKind.Object) continue;
                 var name = Text(vol, "vol_name", 128) ?? Text(vol, "volume_name", 128);
                 if (name is null) continue;
+                // DSM's statuses mapped to what the widget knows: the widget reads any status but
+                // "ONLINE" as trouble, so a healthy volume reports "ONLINE" and a degraded or repairing
+                // one "DEGRADED". No status in the answer: health stays unknown (null), never a
+                // healthy-looking guess; a status of another word is kept as DSM said it
                 var status = Text(vol, "status", 16);
-                var healthy = status == "normal" || status == "healthy";
-                var warning = status == "degraded" || status == "repairing";
+                var healthy = status == "normal" || status == "healthy" ? (bool?)true
+                    : status == "degraded" ? (bool?)false
+                    : null;
+                var warning = status == "degraded" || status == "repairing" ? (bool?)true : null;
+                var widgetStatus = status is null ? null : healthy is true ? "ONLINE" : healthy is false ? "DEGRADED" : status;
                 var used = Long(vol, "used");
                 var size = Long(vol, "size") ?? Long(vol, "total");
                 var layout = Text(vol, "raid_type", 16);
-                list.Add(new TrueNasPool(name, status, healthy, warning, used, size, layout, null, null, null, null));
+                list.Add(new TrueNasPool(name, widgetStatus, healthy, warning, used, size, layout, null, null, null, null));
             }
         }
 

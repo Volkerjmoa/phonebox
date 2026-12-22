@@ -92,7 +92,8 @@ public sealed class TrueNasConfig
             Host = host,
             Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
             Username = CleanUser(s.Username),
-            ApiKey = CleanKey(s.ApiKey),
+            // the credential: a TrueNAS/QNAP key under the key's rules, a Synology password under the password's
+            ApiKey = s.Type == "synology" ? CleanSecret(s.ApiKey) : CleanKey(s.ApiKey),
             Fingerprint = MqttConfig.CleanFingerprint(s.Fingerprint),
         };
     }
@@ -112,6 +113,18 @@ public sealed class TrueNasConfig
     {
         var k = text?.Trim();
         return string.IsNullOrEmpty(k) || k.Length > 256 || k.Any(ch => ch is <= ' ' or > '~') ? null : k;
+    }
+
+    /// <summary>
+    /// A DSM login credential: a password may hold any printable character, spaces inside it and
+    /// non-ASCII letters included (DSM accepts them, and the value is sent URL-encoded), so nothing is
+    /// trimmed away or rejected but control characters — the value sent as <c>passwd</c> is the one
+    /// entered.
+    /// </summary>
+    internal static string? CleanSecret(string? text)
+    {
+        var s = text ?? "";
+        return s.Length is > 0 and <= 256 && !s.Any(ch => char.IsControl(ch)) ? s : null;
     }
 
     private static string? Clean(string? text, int max)

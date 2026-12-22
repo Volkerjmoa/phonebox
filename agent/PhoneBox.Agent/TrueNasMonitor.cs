@@ -548,6 +548,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     internal TimeSpan ConfigCheck { get; init; } = TimeSpan.FromSeconds(1);
     /// <summary>A live figure older than this is left out: the subscription stopped sending.</summary>
     internal TimeSpan LiveStale { get; init; } = TimeSpan.FromSeconds(30);
+    /// <summary>A Synology's live figures are read once a round (DSM pushes nothing), so their
+    /// freshness window is the whole polling interval, not the WebSocket's 30 seconds.</summary>
+    internal TimeSpan LiveStaleSynology { get; init; } = TimeSpan.FromSeconds(90);
     internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
 
     /// <summary>The widget's answer: every server in the settings, in their order.</summary>
@@ -564,7 +567,10 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             // the server's address or key changed and the old link isn't replaced yet: what it read is another server's
             if (link.Signature != Signature(s)) return new TrueNasServerStatus(s.Name!, Connecting, null, null, null, null, null, null);
             var at = Interlocked.Read(ref link.Updated);
-            var live = link.Live is { } l && now - l.At <= LiveStale.TotalMilliseconds ? l : null;
+            // a TrueNAS pushes its live figures a few seconds apart (stale after 30 s); Synology is read
+            // once a round, so its figures stay valid for the whole interval (stale after 90 s)
+            var stale = IsSynology(link.Signature) ? LiveStaleSynology.TotalMilliseconds : LiveStale.TotalMilliseconds;
+            var live = link.Live is { } l && now - l.At <= stale ? l : null;
             return new TrueNasServerStatus(s.Name!, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
                 link.Alerts, link.Disks);
         }).ToList();
@@ -593,6 +599,9 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     }
 
     private static string Signature(TrueNasServer s) => $"{s.Host}|{s.Port}|{s.Username}|{s.ApiKey}|{s.Fingerprint}|{s.Type ?? "truenas"}";
+
+    /// <summary>Whether a link's signature is a Synology server's (the last field is its type).</summary>
+    private static bool IsSynology(string signature) => signature.EndsWith("|synology", StringComparison.Ordinal);
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -720,6 +729,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 link.ErrorKind = kind;
                 link.State = Error;
                 link.Live = null;
+                // a session DSM has closed ("session") reconnects at once with a fresh login; a refused
+                // or expired login, a changed certificate or a bad config will not fix itself soon
                 var lasting = kind is "auth" or "expired" or "pinChanged" or "config";
                 try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
                 if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
@@ -740,7 +751,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var info = await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct);
             link.Info = SynologyReport.Info(info, now);
         }
-        catch (SynologyFailure f) when (Optional(f)) { /* leave info as null */ }
+        catch (SynologyFailure f) when (Optional(f)) { link.Info = null; }
 
         // Utilization: SYNO.Core.System.Utilization
         try
@@ -748,7 +759,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 1, "get", "/webapi/entry.cgi", null, ct);
             link.Live = SynologyReport.Live(util, now);
         }
-        catch (SynologyFailure f) when (Optional(f)) { /* leave live as null */ }
+        catch (SynologyFailure f) when (Optional(f)) { link.Live = null; }
 
         // Storage pools: SYNO.Storage.CGI.Storage
         try
@@ -756,7 +767,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var storage = await rpc.CallAsync("SYNO.Storage.CGI.Storage", 1, "load_info", "/webapi/entry.cgi", null, ct);
             link.Pools = SynologyReport.Pools(storage);
         }
-        catch (SynologyFailure f) when (Optional(f)) { /* leave pools as null */ }
+        catch (SynologyFailure f) when (Optional(f)) { link.Pools = null; }
 
         // Disks: SYNO.Storage.CGI.Disk
         try
@@ -764,7 +775,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var disks = await rpc.CallAsync("SYNO.Storage.CGI.Disk", 1, "list", "/webapi/entry.cgi", null, ct);
             link.Disks = SynologyReport.Disks(disks);
         }
-        catch (SynologyFailure f) when (Optional(f)) { /* leave disks as null */ }
+        catch (SynologyFailure f) when (Optional(f)) { link.Disks = null; }
 
         Interlocked.Exchange(ref link.Updated, now);
     }
@@ -804,12 +815,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
 
     /// <summary>
     /// An optional read that may be left out: one the key's role may not make or this version does not have. A lost
-    /// connection or a timeout is not: it fails the round, which is then retried.
+    /// connection, a timeout or a login is not: it fails the round, which is then retried.
     /// </summary>
     private static bool Optional(Exception e) => e switch
     {
         TrueNasFailure f => f.Kind is "role" or "version",
-        SynologyFailure f => f.Kind is "version" or "auth",
+        SynologyFailure f => f.Kind is "role" or "version",
         _ => false,
     };
 
