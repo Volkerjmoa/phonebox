@@ -6604,6 +6604,8 @@ function parseFeedsInput(text, defaultCategory = '') {
         cur += c;
       }
     }
+    // a quote that never closes is a typo, not one field to the end of the line
+    if (q) return line.split(',').map((s) => s.trim().replace(/^"/, ''));
     out.push(cur.trim());
     return out;
   };
