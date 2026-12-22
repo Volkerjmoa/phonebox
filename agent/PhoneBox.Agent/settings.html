@@ -5858,8 +5858,9 @@ function renderTrueNas() {
     let testRun = 0;
     const edited = () => { truenasEdited.add(p); testRun++; state.textContent = ''; repin.hidden = true; };
     const text = (key, label, flex, max) => h('input', { type: 'text', class: key === 'name' ? '' : 'technical-input', value: p[key] ?? '', placeholder: label, 'aria-label': label, maxlength: max, spellcheck: 'false', autocomplete: 'off', style: { flex, minWidth: '0' }, oninput: (e) => { p[key] = e.target.value; edited(); changed(); } });
-    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? 443, placeholder: '443', 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
-      oninput: (e) => { p.port = Number(e.target.value) || 443; edited(); changed(); } });
+    const defaultPort = nasType === 'synology' ? 5001 : 443;
+    const port = h('input', { type: 'number', min: 1, max: 65535, value: p.port ?? defaultPort, placeholder: String(defaultPort), 'aria-label': t('s.klipper.port'), title: t('s.klipper.port'), style: { flex: '0 0 84px', minWidth: '0' },
+      oninput: (e) => { p.port = Number(e.target.value) || defaultPort; edited(); changed(); } });
     // the saved key is never sent back: left out, the agent keeps it; "" (Remove the saved key) removes it
     const saved = !!p.apiKeySet && p.apiKey !== '';
     if (p.apiKeySet && p.apiKey === '') markRemoving(p);
@@ -5870,7 +5871,14 @@ function renderTrueNas() {
     // NAS type selector: TrueNAS, QNAP, Synology
     const nasType = p.type || 'truenas';
     const type = h('select', { 'aria-label': t('s.truenas.type'), title: t('s.truenas.type'), style: { flex: '0 0 auto' },
-      onchange: (e) => { p.type = e.target.value; edited(); changed(); renderTrueNas(); } },
+      onchange: (e) => {
+        const newType = e.target.value;
+        // Synology's web interface listens on 5001 by default (TrueNAS/QNAP on 443); switch the default port when the
+        // type changes, but never overwrite one the user typed
+        if (newType === 'synology' && (p.port === undefined || p.port === 443)) p.port = 5001;
+        else if (newType !== 'synology' && (p.port === undefined || p.port === 5001)) p.port = 443;
+        p.type = newType; edited(); changed(); renderTrueNas();
+      } },
       ...[['truenas', 'TrueNAS'], ['qnap', 'QNAP'], ['synology', 'Synology']].map(([v, l]) => h('option', { value: v, selected: nasType === v }, l)));
     const state = h('span', { class: 'hint truenas-state', role: 'status' });
     const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
