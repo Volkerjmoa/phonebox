@@ -622,6 +622,8 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 }
 .w-clock.date-wrap .date { line-height: 1.2; flex-shrink: 0; }
 .w-clock.wx-wrap .wx { flex-shrink: 0; }
+/* nor may the lines above give up their height for it: a second line that needs it does not fit */
+.w-clock.date-wrap > .status, .w-clock.wx-wrap > .status, .w-clock.date-wrap > .clock-row, .w-clock.wx-wrap > .clock-row { flex-shrink: 0; }
 /* Layout: Side by side */
 .clock-row { display: flex; align-items: center; min-width: 0; min-height: 0; }
 .clock-row > .clock { flex: none; }

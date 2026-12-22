@@ -88,16 +88,39 @@ test('it decides again when the font changes, with the card the same size', asyn
 });
 
 test('side by side, a longer hour leaves the date less room and it wraps', async ({ page }) => {
-  const box = await clock(page, { width: 330, height: 160, options: { layout: 'side', weather: false } });
+  // wide at first, so the date is measured on one line with any system font
+  const box = await clock(page, { width: 900, height: 160, options: { layout: 'side', weather: false } });
   await page.addStyleTag({ content: '#fixture .clock { font-size: 60px; }' });   // the time must not shrink with the card here
   const room = await box.locator('.date').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; });
   await box.evaluate((e) => { e.querySelector('.hh').textContent = '1'; });
   const time = (await box.locator('.clock').boundingBox()).width;
-  await box.evaluate((e, w) => { e.style.width = `${w}px`; }, Math.ceil(time + room + 330 * 0.04 + 8));
+  await box.evaluate((e, w) => { e.style.width = `${w}px`; }, Math.ceil((time + room + 2) / 0.96) + 6);   // 2 px padding, a 4% gap, 6 px to spare
   await expect(box).not.toHaveClass(/date-wrap/);
   await box.evaluate((e) => { e.querySelector('.hh').textContent = '10'; });
   await expect(box).toHaveClass(/date-wrap/);
 });
+
+for (const layout of ['stacked', 'side']) {
+  test(`a second line never takes the height of the status line (${layout})`, async ({ page }) => {
+    const box = await clock(page, { width: layout === 'side' ? 170 : 110, height: 300, options: { status: true, layout } });
+    const seen = await box.evaluate(async (b) => {
+      const status = b.querySelector('.status');
+      status.textContent = 'Connected';
+      const frame = () => new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
+      const out = [];
+      for (let height = 300; height >= 82; height -= 3) {
+        b.style.height = `${height}px`;
+        await frame(); await frame();
+        const s = status.getBoundingClientRect();
+        const next = [...b.querySelectorAll('.date, .wx')].map((e) => e.getBoundingClientRect().top);
+        out.push({ height, wrapped: /-wrap/.test(b.className), cut: status.scrollHeight > status.clientHeight + 1, over: next.some((top) => top < s.bottom - 1) });
+      }
+      return out;
+    });
+    expect(seen.some((x) => x.wrapped)).toBe(true);
+    expect(seen.filter((x) => x.wrapped && (x.cut || x.over))).toEqual([]);
+  });
+}
 
 test('a tick that changes no text does not measure', async ({ page }) => {
   await clock(page, { width: 150, height: 260 });
