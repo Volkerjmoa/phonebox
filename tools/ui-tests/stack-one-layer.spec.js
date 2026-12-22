@@ -81,19 +81,21 @@ test('a paused stack still says so: the dots get the amber outline', async ({ pa
   expect(await dots.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgba(245, 158, 11, 0.55)');
 });
 
-// Over a card that fills the stack edge to edge, a near-white or a near-black photo (agent-171's review): the dots and
-// the pause icon take the text colour with a halo of the background colour, and those two contrast strongly, so
-// whichever the photo is, one of them stands out against it.
+// Over a card that fills the stack edge to edge, a near-white or a near-black photo (agent-171's review): each control as
+// it is painted (the inactive dot, the active dot, the pause icon, with their own colour and opacity) must stand out
+// from the photo by at least 3:1, either itself or through one of the soft edges the dots row draws around it.
 const solid = (c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="${c}"/></svg>`);
+const rgba = (css) => { const v = css.match(/[\d.]+/g).map(Number); return [v[0], v[1], v[2], v.length > 3 ? v[3] : 1]; };
+const over = ([r, g, b, a], [R, G, B]) => [r * a + R * (1 - a), g * a + G * (1 - a), b * a + B * (1 - a)];
 const luminance = (rgb) => {
-  const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  const [r, g, b] = rgb.map((v) => { const c = v / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
 const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
 
 for (const theme of ['dark', 'white']) {
-  for (const photo of ['#f7f7f7', '#070707']) {
-    test(`over a full-bleed photo (${photo}) the dots keep a contrasting edge (${theme})`, async ({ page }) => {
+  for (const [name, photo] of [['near-white', [247, 247, 247]], ['near-black', [7, 7, 7]]]) {
+    test(`over a full-bleed ${name} photo every control keeps a contrasting edge (${theme})`, async ({ page }) => {
       await page.setViewportSize({ width: 900, height: 520 });
       await page.goto('/panel/style.css');
       await page.evaluate((theme) => {
@@ -103,18 +105,32 @@ for (const theme of ['dark', 'white']) {
             options: { interval: 0, widgets: [{ id: 'p', type: 'photos', options: { interval: 3600 } }, { id: 'c', type: 'clock' }] } }] }] }));
       }, theme);
       await page.goto('/panel/');
-      await expect(page.locator('.w-stack .stack-item.active .pf-img').first()).toBeAttached();
-      await page.evaluate((src) => document.querySelectorAll('.w-stack .pf-img').forEach((img) => { img.src = src; }), solid(photo));
-      const dots = page.locator('.w-stack .stack-dots');
-      await expect(dots).toBeVisible();
-      await expect(page.locator('.w-stack .stack-dot.active')).toBeVisible();
-      await expect(page.locator('.w-stack .stack-pause')).toBeVisible();
-      const { color, filter } = await dots.evaluate((el) => ({ color: getComputedStyle(el).color, filter: getComputedStyle(el).filter }));
-      const halo = filter.match(/drop-shadow\((rgba?\([^)]*\))/)[1];
-      expect(contrast(color, halo)).toBeGreaterThanOrEqual(4.5);
-      // and one of the two stands out against this photo
-      const photoRgb = photo === '#f7f7f7' ? 'rgb(247, 247, 247)' : 'rgb(7, 7, 7)';
-      expect(Math.max(contrast(color, photoRgb), contrast(halo, photoRgb))).toBeGreaterThanOrEqual(4.5);
+      // the widget's own first photo on screen first, so its crossfade is done; then the same layers show the test picture
+      const shown = page.locator('.w-stack .stack-item.active .pf-img.on');
+      await expect(shown).toHaveCount(1);
+      const src = solid(`rgb(${photo.join(',')})`);
+      await page.evaluate((src) => document.querySelectorAll('.w-stack .stack-item.active .pf-img').forEach((img) => { img.src = src; }), src);
+      await expect.poll(() => shown.evaluate((img, src) => img.src === src && img.complete && img.naturalWidth > 0
+        && getComputedStyle(img).opacity === '1', src)).toBe(true);
+      await expect(page.locator('.w-stack .stack-dots')).toBeVisible();
+
+      const painted = await page.evaluate(() => {
+        const dots = document.querySelector('.w-stack .stack-dots');
+        const halos = [...getComputedStyle(dots).filter.matchAll(/drop-shadow\((rgba?\([^)]*\))/g)].map((m) => m[1]);
+        const look = (el, prop) => ({ color: getComputedStyle(el)[prop], opacity: Number(getComputedStyle(el).opacity) });
+        return { halos, controls: {
+          inactive: look(dots.querySelector('.stack-dot:not(.active)'), 'backgroundColor'),
+          active: look(dots.querySelector('.stack-dot.active'), 'backgroundColor'),
+          pause: look(dots.querySelector('.stack-pause'), 'color'),
+        } };
+      });
+      expect(painted.halos.length).toBeGreaterThan(0);
+      for (const [control, { color, opacity }] of Object.entries(painted.controls)) {
+        const [r, g, b, a] = rgba(color);
+        const own = contrast(over([r, g, b, a * opacity], photo), photo);
+        const edge = Math.max(...painted.halos.map((halo) => contrast(over(rgba(halo), photo), photo)));
+        expect(Math.max(own, edge), `${control} over the ${name} photo`).toBeGreaterThanOrEqual(3);
+      }
     });
   }
 }

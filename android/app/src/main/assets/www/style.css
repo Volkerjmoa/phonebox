@@ -2922,7 +2922,8 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   height: 5px;
   border-radius: 50%;
   background: currentColor;
-  opacity: 0.3;
+  /* 0.45: at 0.3 an inactive dot fell under 3:1 against a dark card or photo */
+  opacity: 0.45;
   cursor: pointer;
   transition: width 0.25s ease, background 0.25s ease, border-radius 0.25s ease;
   border: none;
@@ -3616,6 +3617,9 @@ body.toast-bg #toast.warn { color: var(--toast-warn); }
 body.toast-bg #toast.err { color: var(--toast-err); }
 body[data-theme="white"] #dots i,
 body[data-theme="white"] .stack-dot { background: var(--line); opacity: 1; } /* its own colours, not the faded text colour */
+/* light themes: the grey and accent dots don't stand out against a near-white photo, and a white halo cannot help them
+   there, so a soft dark edge comes after the white one (a near-black photo still gets the white one) */
+body[data-theme="white"] .stack-dots { filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.55)); }
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
 body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active) { background: var(--accent); }
 body[data-theme="white"] .cal-d.today,
