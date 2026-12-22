@@ -80,10 +80,27 @@ internal static class WorkBuddyElicitation
         var project = row?.Name ?? "";
         var untitled = row?.UntitledName ?? project;
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var options = choices is { Count: > 0 } ? choices.ToList() : new List<ApprovalOption>();
+        // FR-07: only a form that expects a typed answer (no enum) gets the shared quick replies.
+        // A form with fixed choices is left exactly as it was: its label is the enum value that
+        // comes back, and a quick reply is not one of those values. The typed card keeps its
+        // text field (Custom) whether or not it carries these shortcuts.
+        if (choices is null && w.QuickReplies is { } replies)
+        {
+            foreach (var reply in replies)
+            {
+                if (options.Count >= MaxOptions) break;
+                // a text past the cap is dropped whole, never cut: the cut string would not
+                // be the answer the user saved, so it must never be offered as one
+                if (reply is not { Length: > 0 } || reply.Length > MaxLabel) continue;
+                if (options.Any(x => x.Value == reply)) continue;
+                options.Add(new ApprovalOption(reply, reply, null));
+            }
+        }
         var a = new Approval(ApprovalStore.NewId(), "WorkBuddy", "", project,
             "", "WorkBuddy has a question", question, null,
             now, now + Math.Clamp(w.TimeoutSec, 10, 3600) * 1000L, "question",
-            Options: choices is { Count: > 0 } ? choices.ToArray() : null, Custom: choices is null,
+            Options: options.Count > 0 ? options.ToArray() : null, Custom: choices is null,
             UntitledProject: untitled);
         // no phone, or no answer in time: null, and the engine cancels the form
         var answer = await approvals.AskAsync(a, aborted);

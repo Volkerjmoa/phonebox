@@ -126,6 +126,10 @@ context, no prompt text, and no schema descriptions or the hook's other fields (
 directory, the transcript path) ever leave the computer; the labels are also capped (80 characters). The answer
 itself is never logged.
 
+**Quick replies**: one list of short answer texts (one per line) edited in Settings › General › WorkBuddy; up to
+six texts, each at most 80 characters. On a form expecting a typed answer the phone offers them beside the text
+field; an empty list turns the feature off. Forms with fixed choices are unchanged.
+
 If no phone is there, the time runs out (the same **time to answer** as the permission prompts) or the form's
 shape is not one PhoneBox reads, the hook prints no output: the engine treats an empty output as a malformed
 answer and cancels the form, the chat does not hang, and the model carries on as if no input had arrived —

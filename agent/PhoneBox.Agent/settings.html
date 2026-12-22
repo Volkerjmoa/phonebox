@@ -1681,6 +1681,11 @@ codex</pre>
           <p class="hint" id="workBuddyAlwaysNone" style="margin:0" data-i18n="s.workbuddy.alwaysNone">Nothing is remembered.</p>
           <div id="workBuddyAlwaysList"></div>
         </div>
+        <div class="field" style="margin:4px 0 12px">
+          <label for="workBuddyQuickReplies" data-i18n="s.workbuddy.quickReplies">Quick replies</label>
+          <textarea id="workBuddyQuickReplies" data-bind="workBuddy.quickReplies" data-type="lines" rows="3" aria-describedby="workBuddyQuickRepliesHint" data-i18n-placeholder="s.workbuddy.quickRepliesNone" placeholder="No quick replies yet." spellcheck="false" autocomplete="off"></textarea>
+          <p id="workBuddyQuickRepliesHint" class="hint" style="margin:6px 0 0" data-i18n="s.workbuddy.quickRepliesList">Short answers offered on the phone beside the text field of a form that expects a typed answer, one per line. Up to six texts of at most 80 characters; an empty list turns them off. Forms with fixed choices are unchanged.</p>
+        </div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.sessions"> <span data-i18n="s.workbuddy.sessions">Show WorkBuddy sessions</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.showProgress"> <span data-i18n="s.workbuddy.showProgress">Show task progress and what the last turn changed</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.shareSessionTitles"> <span data-i18n="s.workbuddy.shareSessionTitles">Show step, file and chat names (they are read from your chat)</span></label>
