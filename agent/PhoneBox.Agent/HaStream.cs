@@ -47,7 +47,16 @@ internal sealed class HaStream : IAsyncDisposable
         public Dictionary<string, JsonElement> Attrs = [];
         public double Changed; // last_changed, seconds since 1970
         public double Updated; // last_updated
+        public DateTime OfferedAt = DateTime.MinValue; // when a fresh REST read put it here (see Guarded)
     }
+
+    /// <summary>How long a fresh REST read is kept against older stream events that may still be on their way.</summary>
+    internal TimeSpan OfferGuard { get; set; } = TimeSpan.FromSeconds(30);
+
+    // A state a fresh REST read put in the map is kept against a stream event stamped older, until the next event that
+    // is not older, or OfferGuard. Only such entries: if Home Assistant's clock steps back, later changes still apply.
+    private bool Guarded(Raw have, double stamp) =>
+        have.OfferedAt != DateTime.MinValue && DateTime.UtcNow - have.OfferedAt < OfferGuard && stamp < have.Updated;
 
     private readonly ConfigStore _config;
     private readonly ILogger _log;
@@ -168,7 +177,9 @@ internal sealed class HaStream : IAsyncDisposable
         lock (_gate)
         {
             if (KeyOf(url, token) != _key || _key == "" || FromJson(state) is not { } raw) return;
-            if (!_map.TryGetValue(id, out var have) || have.Updated <= raw.Updated) _map[id] = raw;
+            if (_map.TryGetValue(id, out var have) && have.Updated > raw.Updated) return;
+            raw.OfferedAt = DateTime.UtcNow;
+            _map[id] = raw;
         }
     }
 
@@ -442,20 +453,21 @@ internal sealed class HaStream : IAsyncDisposable
         {
             if (!Mine(gen, ct)) return;
             var map = snapshot ? [] : _map;
-            // after the snapshot, a state read by REST (Offer) may be newer than an event already on its way: kept
+            // a state a fresh REST read gave (Offer) may be newer than an event, or a snapshot, already on its way: kept
             if (ev.TryGetProperty("a", out var added) && added.ValueKind == JsonValueKind.Object)
                 foreach (var p in added.EnumerateObject())
                 {
                     if (p.Value.ValueKind != JsonValueKind.Object) continue;
                     var raw = Compressed(p.Value, new Raw());
-                    if (snapshot || !map.TryGetValue(p.Name, out var have) || have.Updated <= raw.Updated) map[p.Name] = raw;
+                    map[p.Name] = _map.TryGetValue(p.Name, out var have) && Guarded(have, raw.Updated) ? have : raw;
                 }
             if (ev.TryGetProperty("c", out var changes) && changes.ValueKind == JsonValueKind.Object)
                 foreach (var p in changes.EnumerateObject())
                 {
                     if (!map.TryGetValue(p.Name, out var raw) || p.Value.ValueKind != JsonValueKind.Object) continue;
                     var plus = p.Value.TryGetProperty("+", out var pl) && pl.ValueKind == JsonValueKind.Object ? pl : default;
-                    if (plus.ValueKind == JsonValueKind.Object && Stamp(plus) is { } at && at < raw.Updated) continue;
+                    if (plus.ValueKind == JsonValueKind.Object && Stamp(plus) is { } at && Guarded(raw, at)) continue;
+                    raw.OfferedAt = DateTime.MinValue; // the stream has caught up with the fresh read
                     if (plus.ValueKind == JsonValueKind.Object) Compressed(plus, raw);
                     if (p.Value.TryGetProperty("-", out var minus) && minus.ValueKind == JsonValueKind.Object
                         && minus.TryGetProperty("a", out var gone) && gone.ValueKind == JsonValueKind.Array)
@@ -502,7 +514,7 @@ internal sealed class HaStream : IAsyncDisposable
         if (e.ValueKind != JsonValueKind.Object || !e.TryGetProperty("state", out var s) || s.ValueKind != JsonValueKind.String) return null;
         static double Seconds(JsonElement e, string name) =>
             e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String && DateTimeOffset.TryParse(v.GetString(), out var at)
-                ? at.ToUnixTimeMilliseconds() / 1000.0 : 0;
+                ? (at.UtcTicks - DateTimeOffset.UnixEpoch.UtcTicks) / (double)TimeSpan.TicksPerSecond : 0; // the fraction kept
         var raw = new Raw { State = s.GetString()!, Changed = Seconds(e, "last_changed"), Updated = Seconds(e, "last_updated") };
         if (raw.Updated == 0) raw.Updated = raw.Changed;
         if (e.TryGetProperty("attributes", out var a) && a.ValueKind == JsonValueKind.Object)

@@ -383,6 +383,18 @@ public sealed class HaStreamTests : IAsyncDisposable
         Assert.Equal("unlocked", StateOf(await States(ha, "lock.door"), "lock.door"));
     }
 
+    [Fact]
+    public async Task AfterTheStreamCaughtUpAnOlderStampStillApplies()
+    {
+        // Home Assistant's clock stepped back: only a fresh read is guarded, and only until the stream catches up
+        var ha = Client();
+        await States(ha, "light.desk");
+        await _fake.Push("""{"c":{"light.desk":{"+":{"s":"off","lc":1783000500}}}}""");
+        await Until(async () => StateOf(await States(ha, "light.desk"), "light.desk") == "off");
+        await _fake.Push("""{"c":{"light.desk":{"+":{"s":"on","lc":1783000100}}}}""");
+        await Until(async () => StateOf(await States(ha, "light.desk"), "light.desk") == "on");
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var ha in _clients) await ha.DisposeAsync();
