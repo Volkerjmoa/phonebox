@@ -83,20 +83,10 @@ internal static class WorkBuddyElicitation
         var options = choices is { Count: > 0 } ? choices.ToList() : new List<ApprovalOption>();
         // FR-07: only a form that expects a typed answer (no enum) gets the shared quick replies.
         // A form with fixed choices is left exactly as it was: its label is the enum value that
-        // comes back, and a quick reply is not one of those values. The typed card keeps its
-        // text field (Custom) whether or not it carries these shortcuts.
-        if (choices is null && w.QuickReplies is { } replies)
-        {
-            foreach (var reply in replies)
-            {
-                if (options.Count >= MaxOptions) break;
-                // a text past the cap is dropped whole, never cut: the cut string would not
-                // be the answer the user saved, so it must never be offered as one
-                if (reply is not { Length: > 0 } || reply.Length > MaxLabel) continue;
-                if (options.Any(x => x.Value == reply)) continue;
-                options.Add(new ApprovalOption(reply, reply, null));
-            }
-        }
+        // comes back, and a quick reply is not one of those values. Normalize already trimmed the
+        // replies, dropped empty/overlong/duplicate ones and capped the list, so they are safe to add.
+        if (choices is null)
+            options.AddRange(w.QuickReplies.Select(r => new ApprovalOption(r, r, null)));
         var a = new Approval(ApprovalStore.NewId(), "WorkBuddy", "", project,
             "", "WorkBuddy has a question", question, null,
             now, now + Math.Clamp(w.TimeoutSec, 10, 3600) * 1000L, "question",

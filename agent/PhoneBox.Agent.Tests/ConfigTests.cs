@@ -508,6 +508,28 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>A hand-edited quickReplies value must not cost the rest of workBuddy: a non-list reads as empty
+    /// and non-text entries are dropped, then Normalize trims, drops empty/overlong/repeats and keeps six.</summary>
+    [Fact]
+    public void BadQuickRepliesDoNotDiscardOtherWorkBuddySettings()
+    {
+        // (a) a string instead of a list reads as empty, and the sibling setting still loads
+        var asString = Load("""{"workBuddy":{"quickReplies":"","timeoutSec":41}}""");
+        Assert.Empty(asString.WorkBuddy.QuickReplies);
+        Assert.Equal(41, asString.WorkBuddy.TimeoutSec);
+
+        // (b) a non-text entry is dropped, the text survives, and the sibling setting still loads
+        var withNumber = Load("""{"workBuddy":{"quickReplies":["OK",42],"timeoutSec":41}}""");
+        Assert.Equal(["OK"], withNumber.WorkBuddy.QuickReplies);
+        Assert.Equal(41, withNumber.WorkBuddy.TimeoutSec);
+
+        // (c) trim, drop null/number/blank/overlong/repeats, keep the first six, sibling intact
+        var overlong = new string('x', 81);
+        var mixed = Load($$$"""{"workBuddy":{"quickReplies":["  A  ",null,42,"   ","B","B","C ","{{{overlong}}}","D","E","F","G"],"timeoutSec":41}}""");
+        Assert.Equal(["A", "B", "C", "D", "E", "F"], mixed.WorkBuddy.QuickReplies);
+        Assert.Equal(41, mixed.WorkBuddy.TimeoutSec);
+    }
+
     [Theory]
     [InlineData("0", false)]
     [InlineData("1", false)]
