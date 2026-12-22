@@ -116,19 +116,22 @@ export function addReading(list, reading) {
 
 /**
  * The last readings of a figure (key) as a line over a faint area, each placed by its time, the newest on the right; max
- * scales it (else its peak).
+ * scales it (else its peak). Where the figure itself was missing for longer than GAP the line breaks.
  */
-function spark(past, key, max, cls) {
+export function spark(past, key, max, cls) {
   const v = past.filter((x) => x[key] != null);
   if (v.length < 2) return null;
   const NS = 'http://www.w3.org/2000/svg', peak = max || Math.max(...v.map((x) => x[key])) || 1, now = past.at(-1).at;
   const pts = v.map((x) => [100 - (now - x.at) / HISTORY * 100, 29 - Math.max(0, Math.min(1, x[key] / peak)) * 27]);
-  const line = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
+  const runs = [];
+  pts.forEach((p, i) => { if (i && v[i].at - v[i - 1].at <= GAP) runs.at(-1).push(p); else runs.push([p]); });
+  const joined = (run) => run.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
+  const area = (run) => joined(run) + 'L' + run.at(-1)[0].toFixed(1) + ' 30L' + run[0][0].toFixed(1) + ' 30Z';
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 30');
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'tn-spark ' + (cls || 'ok'));
-  for (const [c, d] of [['tn-area', line + 'L' + pts.at(-1)[0].toFixed(1) + ' 30L' + pts[0][0].toFixed(1) + ' 30Z'], ['tn-line', line]]) {
+  for (const [c, d] of [['tn-area', runs.map(area).join('')], ['tn-line', runs.map(joined).join('')]]) {
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', d);
     path.setAttribute('class', c);
@@ -618,7 +621,7 @@ W.truenas = {
     const remember = () => {
       for (const s of data?.servers || []) {
         const l = s.live;
-        if (!l?.at) continue;
+        if (!l?.at) { past.delete(s.name); continue; } // the live figures stopped: so do their lines
         past.set(s.name, addReading(past.get(s.name) || [], { at: l.at, cpu: l.cpu, rx: l.rx,
           mem: l.memTotal && l.memAvailable != null ? pct(l.memTotal - l.memAvailable, l.memTotal) : null }));
       }

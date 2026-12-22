@@ -399,6 +399,18 @@ test("the overview's lines keep five minutes by the readings' times, and start a
   expect(kept.back).toEqual([1000]); // the computer's clock was set back
 });
 
+test('a line breaks where its own figure was missing for longer than the gap', async ({ page }) => {
+  await open(page, config(big()));
+  const moves = await page.evaluate(async () => {
+    const { spark } = await import('/panel/widgets/truenas.js');
+    // the network answered all along; the CPU's figure was missing from 10 s to 50 s
+    const past = Array.from({ length: 13 }, (_, i) => ({ at: i * 5000, rx: 10, cpu: i > 2 && i < 10 ? null : 20 }));
+    const starts = (key) => (spark(past, key, 100).querySelector('.tn-line').getAttribute('d').match(/M/g) || []).length;
+    return { rx: starts('rx'), cpu: starts('cpu') };
+  });
+  expect(moves).toEqual({ rx: 1, cpu: 2 });
+});
+
 test('the Unraid alerts, disks and Docker views', async ({ page }) => {
   await open(page, unraid('alerts'));
   let card = page.locator('.w-truenas .tn-card');
