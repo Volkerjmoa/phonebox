@@ -148,10 +148,11 @@ public sealed class HaStreamTests : IAsyncDisposable
     {
         var ha = Client();
         await States(ha, "light.desk");
+        var snapshots = _fake.SnapshotsSent;
         _fake.Drop();
         // a moment later: the last values stand in, no whole list
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
-        await Until(() => _fake.Sent("subscribe_entities").Count == 2);
+        await Until(() => _fake.SnapshotsSent > snapshots); // the new subscription is in place before the push
         await _fake.Push("""{"c":{"light.desk":{"+":{"s":"off"}}}}""");
         await Until(async () => StateOf(await States(ha, "light.desk"), "light.desk") == "off");
         Assert.Equal(2, _fake.Connections);
@@ -232,13 +233,15 @@ public sealed class HaStreamTests : IAsyncDisposable
     public async Task BlockedWebSocketsAreLeftToRestAfterAFewTries()
     {
         var ha = Client();
+        // tries far enough apart that the panel's REST reads (every 30 ms) always come in between
+        ha.Stream.FirstBackoff = ha.Stream.MaxBackoff = TimeSpan.FromMilliseconds(150);
         _fake.BlockSockets = true; // a proxy that lets REST through
-        for (var i = 0; i < 20; i++) { Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); await Task.Delay(30); }
-        await Until(() => !ha.Stream.Running);
+        await States(ha, "light.desk"); // starts the stream
+        for (var i = 0; i < 200 && ha.Stream.Running; i++) { Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); await Task.Delay(30); }
+        Assert.False(ha.Stream.Running);
         var tries = ha.Stream.Connects;
-        // a strike needs a REST read that worked since the last one, so a slow machine may try a few more times;
-        // what matters is that the tries stop
-        Assert.InRange(tries, ha.Stream.FailedConnectsForRest, ha.Stream.FailedConnectsForRest * 4);
+        // the first try comes before any REST read, so it does not count: the limit, plus that one
+        Assert.Equal(ha.Stream.FailedConnectsForRest + 1, tries);
         for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
         Assert.Equal(tries, ha.Stream.Connects);
     }
@@ -262,8 +265,9 @@ public sealed class HaStreamTests : IAsyncDisposable
     public async Task AConnectionThatSignsInButSendsNoStatesIsNotKept()
     {
         var ha = Client();
+        ha.Stream.FirstBackoff = ha.Stream.MaxBackoff = TimeSpan.FromMilliseconds(150);
         ha.Stream.SnapshotTimeout = TimeSpan.FromMilliseconds(150);
-        ha.Stream.FirstWait = TimeSpan.FromMilliseconds(300);
+        ha.Stream.FirstWait = TimeSpan.FromMilliseconds(1000); // the first try fails (150 ms) before it ends
         _fake.NoSnapshot = true;
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); // REST after the first wait
         // only one read per attempt waits: the next ones are answered at once
@@ -273,7 +277,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         for (var i = 0; i < 40 && ha.Stream.Running; i++) { await States(ha, "light.desk"); await Task.Delay(50); }
         await Until(() => !ha.Stream.Running);
         var tries = ha.Stream.Connects;
-        Assert.InRange(tries, ha.Stream.FailedConnectsForRest, ha.Stream.FailedConnectsForRest * 4);
+        Assert.Equal(ha.Stream.FailedConnectsForRest + 1, tries);
         for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
         Assert.Equal(tries, ha.Stream.Connects);
     }

@@ -410,7 +410,9 @@ internal sealed class HaStream : IAsyncDisposable
                     await SendAsync(ws, new Dictionary<string, object?> { ["id"] = ping, ["type"] = "ping" }, ct);
                 }
                 if (ping is not null && now - pingSent >= PongWait) throw new TimeoutException("Home Assistant did not answer a ping");
-                var due = (ping is null ? nextPing : pingSent + PongWait) - now;
+                var deadline = ping is null ? nextPing : pingSent + PongWait;
+                if (awaiting != DateTime.MinValue && awaiting + SnapshotTimeout < deadline) deadline = awaiting + SnapshotTimeout;
+                var due = deadline - now;
                 // woken at least every second, so an idle panel or a missed pong is noticed in time
                 var wait = TimeSpan.FromTicks(Math.Clamp(due.Ticks, 0, TimeSpan.FromSeconds(1).Ticks));
                 receive ??= ReceiveAsync(ws, stop.Token);
