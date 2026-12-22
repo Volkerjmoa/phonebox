@@ -61,7 +61,16 @@ for (const [name, display, own] of [['every card', { appearance: { shadow: true 
 
 test('the dots keep a halo of the background colour, so they read over a photo', async ({ page }) => {
   await layout(page);
-  expect(await page.locator('.w-stack .stack-dots').evaluate((el) => getComputedStyle(el).filter)).toContain('drop-shadow');
+  const { filter, bg } = await page.locator('.w-stack .stack-dots').evaluate((el) => {
+    // the theme's background colour, resolved the way the filter resolves var(--bg)
+    const probe = document.createElement('i');
+    probe.style.color = 'var(--bg)';
+    el.appendChild(probe);
+    const bg = getComputedStyle(probe).color;
+    probe.remove();
+    return { filter: getComputedStyle(el).filter, bg };
+  });
+  expect(filter).toBe(`drop-shadow(${bg} 0px 0px 1px) drop-shadow(${bg} 0px 0px 1px)`);
 });
 
 test('a paused stack still says so: the dots get the amber outline', async ({ page }) => {
