@@ -954,9 +954,12 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
 
     private ScreenSynchronizer? _screenSync;
     private ScreenSynchronizer ScreenSync => LazyInitializer.EnsureInitialized(ref _screenSync,
-        () => new ScreenSynchronizer(MacSessionLock.IsLocked, ApplyScreenAsync));
+        () => new ScreenSynchronizer(
+            OperatingSystem.IsLinux() ? LinuxSessionLock.IsLocked : MacSessionLock.IsLocked,
+            ApplyScreenAsync));
 
-    public Task<bool> SyncSessionAsync(CancellationToken ct, bool force = false) => ScreenSync.ReconcileAsync(_devices, ct, force);
+    public Task<bool> SyncSessionAsync(CancellationToken ct, bool force = false) =>
+        ScreenSync.ReconcileAsync(OperatingSystem.IsLinux() ? ChosenUsbPhones() : _devices, ct, force);
     public Task ResetSessionAsync(CancellationToken ct) => ScreenSync.ResetAsync(ct);
 
     /// <summary>
@@ -1039,7 +1042,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
         try
         {
             if (cfg.Get().Display.FollowComputerLock &&
-                OperatingSystem.IsMacOS())
+                (OperatingSystem.IsMacOS() || (OperatingSystem.IsLinux() && ChosenUsbPhones().Contains(device))))
             {
                 await SyncSessionAsync(ct, force: true);
             }
@@ -1414,7 +1417,8 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
                 continue;
             }
             // A newly plugged-in phone must not light up while the computer is locked.
-            if (cfg.Get().Display.FollowComputerLock && OperatingSystem.IsMacOS())
+            if (cfg.Get().Display.FollowComputerLock &&
+                (OperatingSystem.IsMacOS() || (OperatingSystem.IsLinux() && ChosenUsbPhones().Contains(d))))
             {
                 await SyncSessionAsync(ct, force: true);
             }
