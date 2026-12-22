@@ -332,7 +332,10 @@ internal sealed class HaStream : IAsyncDisposable
             lock (_gate)
             {
                 if (!Mine(gen, ct)) return;
-                if (_current || _liveFor is not null) _downSince = _downSince == DateTime.MinValue ? DateTime.UtcNow : _downSince;
+                // the bridge starts only when a connection that was current is lost: after an idle close (or a new set
+                // whose snapshot never came) the map is old, and a failed reconnect must not serve it; later failed
+                // retries keep the time already set
+                if (_current) _downSince = DateTime.UtcNow;
                 _current = false;
                 _starting = false;
                 if (_delivered) backoff = FirstBackoff; // it worked until now: try again soon

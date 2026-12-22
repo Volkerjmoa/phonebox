@@ -322,6 +322,21 @@ public sealed class HaStreamTests : IAsyncDisposable
     }
 
     [Fact]
+    public async Task ValuesFromBeforeAnIdleCloseAreNotBridged()
+    {
+        var ha = Client();
+        ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
+        Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
+        await Until(() => !ha.Stream.Running, 4000);
+        _fake.SetState("light.desk", "off");
+        _fake.BlockSockets = true;
+        // both within the 5 s bridge: the first reads REST after the failed connect, the next must not fall back to the old map
+        Assert.Equal("off", StateOf(await States(ha, "light.desk"), "light.desk"));
+        await Task.Delay(100);
+        Assert.Equal("off", StateOf(await States(ha, "light.desk"), "light.desk"));
+    }
+
+    [Fact]
     public async Task TurningHomeAssistantOffClosesTheConnection()
     {
         var ha = Client();
