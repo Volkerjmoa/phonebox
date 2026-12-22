@@ -1414,6 +1414,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <span class="hint" data-i18n="s.display.pageBarHint">The page bar shows each page's icon and name; tap one to go there. Always shown, it takes a strip of the screen and the pages get a little smaller.</span>
         <label class="check"><input type="checkbox" data-bind="display.ringPages"> <span data-i18n="s.display.ringPages">Pages in a ring: past the last page, the first one comes in as you swipe</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.vibratePageWrap"> <span data-i18n="s.display.vibratePageWrap">Vibrate on page wrap: swiping from the last page to the first, and back</span></label>
         <div class="field" style="margin:10px 0 0"><label for="displayPageSwipe" data-i18n="s.display.pageSwipe">Swipe to turn the page</label>
           <select id="displayPageSwipe" data-bind="display.pageSwipe"><option value="off" data-i18n="s.display.pageSwipe.off">Off</option><option value="short" data-i18n="s.display.pageSwipe.short">Short</option><option value="normal" data-i18n="s.display.pageSwipe.normal">Normal</option><option value="long" data-i18n="s.display.pageSwipe.long">Long</option></select>
           <span class="hint" data-i18n="s.display.pageSwipeHint">How far a finger slides sideways before the page starts to turn. Short and Long wait for a longer slide than Normal, so a tap whose finger slips stays a tap. Off: only the dots, the page bar and the volume keys turn the page.</span></div>
@@ -1992,6 +1993,7 @@ codex</pre>
 <script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-minimize.js"></script>
 <script src="../panel/locale-zz-version.js"></script>
+<script src="../panel/locale-zz-vibrate-wrap.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -9119,7 +9121,8 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+  cfg.display.vibratePageWrap = cfg.display.vibratePageWrap !== false; // on unless a real false
   cfg.display.minimizeButton = cfg.display.minimizeButton === true; // the agent reads only a real true, so the box must not show a stored "true" text as on
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };

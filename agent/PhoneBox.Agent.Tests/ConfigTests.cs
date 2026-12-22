@@ -797,6 +797,19 @@ public class ConfigTests
         Assert.True(display.GetProperty("ringPages").GetBoolean());
     }
 
+    // #2246: the page-wrap vibration is on by default, can be turned off, and reaches the phone through ToPublic
+    [Fact]
+    public void VibratePageWrapDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.VibratePageWrap);
+        Assert.True(Load("""{ "display": { "vibratePageWrap": true } }""").Display.VibratePageWrap);
+        var off = Load("""{ "display": { "vibratePageWrap": false, "idleReturnSec": 41 } }""");
+        Assert.False(off.Display.VibratePageWrap);
+        Assert.Equal(41, off.Display.IdleReturnSec);
+        var display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.False(display.GetProperty("vibratePageWrap").GetBoolean());
+    }
+
     // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
     [Fact]
     public void PageEdgesCutoutDefaultsOffAndIsPublic()

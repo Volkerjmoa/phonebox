@@ -122,7 +122,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -4764,7 +4764,8 @@ let wrapping = false;
  */
 function wrapTo(i, dir) {
   if (wrapping) return;
-  haptic();
+  // Settings › Display › Vibrate on page wrap (#2246): off drops only the vibration; the Tap sound still plays as for any tap
+  if (cfg.display?.vibratePageWrap === false) tapClick(); else haptic();
   if (scrollBehavior() === 'auto' || typeof pager.animate !== 'function') { goPage(i, true); return; }
   wrapping = true;
   const at = (s) => `translateX(${s * 8}%)`;

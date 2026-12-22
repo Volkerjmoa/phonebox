@@ -771,6 +771,9 @@ public sealed class DisplayConfig
     /// today's jump. A malformed value (null, a string) reads as off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool RingPages { get; set; }
+    /// <summary>Vibrate when a swipe wraps from the last page to the first or back (#2246). On by default, today's
+    /// behaviour; off keeps only the vibration silent (the tap sound, buttons and notifications are untouched).</summary>
+    public bool VibratePageWrap { get; set; } = true;
     /// <summary>Let pages reach into the display cutout strip (#1940): .page leaves out the safe-area insets and keeps
     /// Page edge padding, the floors that keep the page dots clear and the other clearances. Off by default; a
     /// malformed value (null, a string) reads as off.</summary>
