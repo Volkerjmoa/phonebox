@@ -175,7 +175,7 @@ public sealed class LinuxSessionLockTests
         string? Env(string k) => k == "HYPRLAND_INSTANCE_SIGNATURE" ? "sig" : null;
 
         var sync = new ScreenSynchronizer(
-            () => LinuxSessionLock.Read(Run, Env),
+            _ => LinuxSessionLock.Read(Run, Env),
             (device, locked, _) => { events.Add((device, locked)); return Task.CompletedTask; });
 
         // Initial awake state applied once; second poll with same state is a no-op.

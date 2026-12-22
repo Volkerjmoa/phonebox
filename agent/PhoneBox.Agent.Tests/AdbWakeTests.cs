@@ -101,7 +101,7 @@ public sealed class AdbWakeTests : IDisposable
             // fake adb script has no TCP server; never reach the host's real adb on 5037
             UseTrackDevices = false,
             PollInterval = TimeSpan.FromMilliseconds(200), // these tests count rounds, so skip the four-second wait
-            ComputerLocked = computerLocked ?? (() => null),
+            ComputerLocked = _ => computerLocked?.Invoke(),
         };
         using var cts = new CancellationTokenSource();
         await adb.StartAsync(cts.Token);
@@ -323,6 +323,7 @@ public sealed class AdbWakeTests : IDisposable
         const string start = "-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity";
         var calls = await RunUntil(fake, Settings(fake, false, followComputerLock: true), c => c.Contains(start), () => locked);
         Assert.Equal(opens, calls.Contains(start));
+        Assert.Equal(locked == true, calls.Contains("-s FAKE1 shell input keyevent KEYCODE_SLEEP"));
     }
 
     /// <summary>

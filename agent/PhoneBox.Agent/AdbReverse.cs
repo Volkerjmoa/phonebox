@@ -956,7 +956,7 @@ public sealed partial class AdbReverse(ConfigStore cfg, ILogger<AdbReverse> log,
     private ScreenSynchronizer ScreenSync => LazyInitializer.EnsureInitialized(ref _screenSync,
         () => new ScreenSynchronizer(ComputerLocked, ApplyScreenAsync));
     /// <summary>Whether this computer is locked, null when that can't be read (tests answer it themselves).</summary>
-    internal Func<bool?> ComputerLocked { get; init; } = OperatingSystem.IsLinux() ? LinuxSessionLock.IsLocked : MacSessionLock.IsLocked;
+    internal Func<CancellationToken, bool?> ComputerLocked { get; init; } = OperatingSystem.IsLinux() ? LinuxSessionLock.IsLocked : _ => MacSessionLock.IsLocked();
 
     public Task<bool> SyncSessionAsync(CancellationToken ct, bool force = false) =>
         ScreenSync.ReconcileAsync(OperatingSystem.IsLinux() ? ChosenUsbPhones() : _devices, ct, force);

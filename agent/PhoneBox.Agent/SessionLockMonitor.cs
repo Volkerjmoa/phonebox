@@ -115,7 +115,7 @@ internal static class MacSessionLock
 /// </summary>
 internal static class LinuxSessionLock
 {
-    public static bool? IsLocked() => OperatingSystem.IsLinux() ? Read(RunTool, Environment.GetEnvironmentVariable) : null;
+    public static bool? IsLocked(CancellationToken ct) => OperatingSystem.IsLinux() ? Read((tool, args) => RunTool(tool, args, ct), Environment.GetEnvironmentVariable) : null;
 
     internal static bool? Read(Func<string, string[], string?> run, Func<string, string?> env) =>
         Combine(ReadLogindLocked(run, env), ReadMonitorsOff(run, env));
@@ -231,7 +231,7 @@ internal static class LinuxSessionLock
         catch (JsonException) { return null; }
     }
 
-    private static string? RunTool(string tool, string[] args)
+    private static string? RunTool(string tool, string[] args, CancellationToken ct)
     {
         var path = ToolProcess.Find(tool);
         if (path is null) return null;
@@ -239,10 +239,11 @@ internal static class LinuxSessionLock
         {
             var psi = new ProcessStartInfo(path);
             foreach (var a in args) psi.ArgumentList.Add(a);
-            var result = Task.Run(() => ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(2), CancellationToken.None))
+            var result = Task.Run(() => ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(2), ct))
                 .GetAwaiter().GetResult();
             return result.ExitCode == 0 ? result.Output : null;
         }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } // the agent stops: the tool was killed
         catch { return null; }
     }
 }
