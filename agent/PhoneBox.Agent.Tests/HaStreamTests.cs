@@ -355,6 +355,34 @@ public sealed class HaStreamTests : IAsyncDisposable
         Assert.Equal(0, _fake.ListReads);
     }
 
+    [Fact]
+    public async Task ARedirectedHandshakeIsNotFollowed()
+    {
+        await using var elsewhere = new FakeHa();
+        var ha = Client();
+        _fake.RedirectSocketTo = elsewhere.Url.Replace("http://", "ws://") + "/api/websocket";
+        Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); // REST
+        await Task.Delay(200);
+        Assert.Equal(0, elsewhere.Connections);
+        Assert.Empty(elsewhere.Sent("auth"));
+    }
+
+    [Fact]
+    public async Task AnOlderStreamedChangeDoesNotReplaceANewerFreshRead()
+    {
+        var ha = Client([["lock.door"]]);
+        Assert.Equal("locked", StateOf(await States(ha, "lock.door"), "lock.door"));
+        _fake.SetState("lock.door", "unlocked", 1_783_000_200); // changed by hand; the stream has not said so yet
+        Assert.Null(await ha.ToggleAsync("lock.door"));         // reads it fresh (unlocked), then locks it
+        Assert.Equal("unlocked", StateOf(await States(ha, "lock.door"), "lock.door"));
+        // an event from before that read, delivered after it, is not applied; a later one (here only an icon) is, so
+        // once the icon shows, the older event has been seen
+        await _fake.Push("""{"c":{"lock.door":{"+":{"s":"jammed","lu":1783000100}}}}""");
+        await _fake.Push("""{"c":{"lock.door":{"+":{"a":{"icon":"mdi:lock-open"},"lu":1783000300}}}}""");
+        await Until(async () => (await States(ha, "lock.door"))["lock.door"].GetProperty("icon").GetString() == "mdi:lock-open");
+        Assert.Equal("unlocked", StateOf(await States(ha, "lock.door"), "lock.door"));
+    }
+
     public async ValueTask DisposeAsync()
     {
         foreach (var ha in _clients) await ha.DisposeAsync();
@@ -421,10 +449,12 @@ public sealed class HaStreamTests : IAsyncDisposable
         public List<string> ServiceCalls { get { lock (_gate) return _services.ToList(); } }
         public List<JsonObject> Sent(string type) { lock (_gate) return _sent.Where(m => (string?)m["type"] == type).ToList(); }
 
-        public void SetState(string id, string state)
+        public void SetState(string id, string state, double? changed = null)
         {
-            lock (_gate) _entities[id] = _entities[id] with { State = state };
+            lock (_gate) _entities[id] = _entities[id] with { State = state, Changed = changed ?? _entities[id].Changed };
         }
+
+        public volatile string? RedirectSocketTo;
 
         public void Drop() => _socket?.Abort();
 
@@ -455,6 +485,7 @@ public sealed class HaStreamTests : IAsyncDisposable
             if (Down) { ctx.Response.StatusCode = 503; return; }
             if (path == "/api/websocket")
             {
+                if (RedirectSocketTo is { } to) { ctx.Response.StatusCode = 302; ctx.Response.Headers.Location = to; return; }
                 if (BlockSockets || !ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 403; return; }
                 Interlocked.Increment(ref _connections);
                 using var ws = await ctx.WebSockets.AcceptWebSocketAsync(new WebSocketAcceptContext { DangerousEnableCompression = false });

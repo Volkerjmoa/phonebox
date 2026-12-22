@@ -105,6 +105,7 @@ internal sealed class HaStream : IAsyncDisposable
     internal async Task<Dictionary<string, HaEntity>?> TryReadAsync(string url, string token, IReadOnlyCollection<string> want)
     {
         Task settled;
+        (string Key, string Want) asked;
         lock (_gate)
         {
             if (_disposed || want.Count == 0) return null;
@@ -134,11 +135,14 @@ internal sealed class HaStream : IAsyncDisposable
             if (_liveFor == _wantKey && _downSince != DateTime.MinValue && now - _downSince < Bridge) return SnapshotLocked();
             if (!_starting) return null; // reconnecting after a failure: REST now, without waiting
             settled = _settled.Task;
+            asked = (_key, _wantKey);
         }
         // the first read (or a new set): wait a moment for the snapshot rather than read the whole list each time a page opens
         await Task.WhenAny(settled, Task.Delay(FirstWait));
         lock (_gate)
         {
+            // the settings or the set may have changed meanwhile: only a snapshot of what this read asked for answers it
+            if (_key != asked.Key || _wantKey != asked.Want) return null;
             if (_current) return SnapshotLocked();
             _starting = false; // one read per attempt waits; the next ones read REST at once
             return null;
@@ -263,11 +267,13 @@ internal sealed class HaStream : IAsyncDisposable
             try
             {
                 using var ws = new ClientWebSocket();
+                // the token follows the handshake: no redirect may take the connection to another server
+                using var invoker = new HttpMessageInvoker(new SocketsHttpHandler { AllowAutoRedirect = false });
                 Interlocked.Increment(ref _connects);
                 using (var connecting = CancellationTokenSource.CreateLinkedTokenSource(ct))
                 {
                     connecting.CancelAfter(ConnectTimeout);
-                    await ws.ConnectAsync(uri, connecting.Token);
+                    await ws.ConnectAsync(uri, invoker, connecting.Token);
                     await ReceiveAsync(ws, connecting.Token); // auth_required
                     await SendAsync(ws, new Dictionary<string, object?> { ["type"] = "auth", ["access_token"] = token }, connecting.Token);
                     var auth = await ReceiveAsync(ws, connecting.Token);
@@ -436,14 +442,21 @@ internal sealed class HaStream : IAsyncDisposable
         {
             if (!Mine(gen, ct)) return;
             var map = snapshot ? [] : _map;
+            // after the snapshot, a state read by REST (Offer) may be newer than an event already on its way: kept
             if (ev.TryGetProperty("a", out var added) && added.ValueKind == JsonValueKind.Object)
                 foreach (var p in added.EnumerateObject())
-                    if (p.Value.ValueKind == JsonValueKind.Object) map[p.Name] = Compressed(p.Value, new Raw());
+                {
+                    if (p.Value.ValueKind != JsonValueKind.Object) continue;
+                    var raw = Compressed(p.Value, new Raw());
+                    if (snapshot || !map.TryGetValue(p.Name, out var have) || have.Updated <= raw.Updated) map[p.Name] = raw;
+                }
             if (ev.TryGetProperty("c", out var changes) && changes.ValueKind == JsonValueKind.Object)
                 foreach (var p in changes.EnumerateObject())
                 {
                     if (!map.TryGetValue(p.Name, out var raw) || p.Value.ValueKind != JsonValueKind.Object) continue;
-                    if (p.Value.TryGetProperty("+", out var plus) && plus.ValueKind == JsonValueKind.Object) Compressed(plus, raw);
+                    var plus = p.Value.TryGetProperty("+", out var pl) && pl.ValueKind == JsonValueKind.Object ? pl : default;
+                    if (plus.ValueKind == JsonValueKind.Object && Stamp(plus) is { } at && at < raw.Updated) continue;
+                    if (plus.ValueKind == JsonValueKind.Object) Compressed(plus, raw);
                     if (p.Value.TryGetProperty("-", out var minus) && minus.ValueKind == JsonValueKind.Object
                         && minus.TryGetProperty("a", out var gone) && gone.ValueKind == JsonValueKind.Array)
                         foreach (var name in gone.EnumerateArray())
@@ -477,6 +490,11 @@ internal sealed class HaStream : IAsyncDisposable
         if ((lu ?? lc) is { } updated) raw.Updated = updated;
         return raw;
     }
+
+    // when a change happened: its last_updated (lu), or last_changed (lc) when both moved
+    private static double? Stamp(JsonElement c) =>
+        c.TryGetProperty("lu", out var u) && u.ValueKind == JsonValueKind.Number ? u.GetDouble()
+        : c.TryGetProperty("lc", out var l) && l.ValueKind == JsonValueKind.Number ? l.GetDouble() : null;
 
     // a state as /api/states/{id} gives it
     private static Raw? FromJson(JsonElement e)
