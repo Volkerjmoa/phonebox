@@ -106,7 +106,7 @@ class PhoneNotificationListener : NotificationListenerService() {
     override fun onNotificationPosted(sbn: StatusBarNotification) {
         val app = applicationContext
         if (BridgePrefs.badgesEnabled(app)) AppBadges.posted(app, sbn, try { currentRanking } catch (_: Exception) { null })
-        CallScreen.posted(app, sbn, try { currentRanking } catch (_: Exception) { null }) { defaultDialer() } // only with its option on
+        CallScreen.posted(this, sbn, try { currentRanking } catch (_: Exception) { null }) { defaultDialer() } // only with its option on
         val mark = queue.mark()
         val queuedAt = SystemClock.elapsedRealtime()
         if (!BridgePrefs.notificationsEnabled(app)) return

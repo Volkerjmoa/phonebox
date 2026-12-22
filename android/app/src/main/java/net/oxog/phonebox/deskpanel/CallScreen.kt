@@ -26,7 +26,8 @@ object CallScreen {
      * panel is in front, and opened only if it is at that moment: a call that began elsewhere does not jump up later, when an
      * update of its notification arrives after the user came back to the panel.
      */
-    fun posted(context: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?, dialer: () -> String?) {
+    fun posted(listener: NotificationListenerService, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?, dialer: () -> String?) {
+        val context: Context = listener
         if (!BridgePrefs.callScreenEnabled(context)) return
         val n = sbn.notification ?: return
         if (n.category != Notification.CATEGORY_CALL) return // cheap first: almost every notification stops here
@@ -37,12 +38,22 @@ object CallScreen {
             importanceHigh = importanceHigh(sbn, n, ranking),
         )
         val intent = when (pick) { Pick.FULL_SCREEN -> n.fullScreenIntent; Pick.CONTENT -> n.contentIntent; Pick.NONE -> null } ?: return
+        // a screen only: from Android 12 the intent says what it starts, and one that would send a broadcast or start a service
+        // is left alone (below that Android cannot tell, and these two intents start the app's activity by convention)
+        if (Build.VERSION.SDK_INT >= 31 && !intent.isActivity) return
         val key = keyOf(sbn)
         val app = context.applicationContext
         // on the main thread, in order with the removals, the clear and the seed, and in the same step as the check that the
         // panel is in front: apps update the notification while it rings, and a call closed by the user stays closed
-        main.post { if (BridgePrefs.callScreenEnabled(app) && keys.open(key, MainActivity.panelInFront)) send(intent) }
+        main.post {
+            if (!BridgePrefs.callScreenEnabled(app) || !keys.open(key, MainActivity.panelInFront)) return@post
+            // the call may have been declined or ended since it was posted (its removal is queued behind this): not opened then
+            if (stillPosted(listener, key)) send(intent) else keys.forget(key)
+        }
     }
+
+    private fun stillPosted(listener: NotificationListenerService, key: String): Boolean =
+        try { listener.activeNotifications?.any { keyOf(it) == key } == true } catch (_: Exception) { false }
 
     /** The call notification went away: the next call under the same key is a new call. */
     fun removed(sbn: StatusBarNotification) {
@@ -61,7 +72,8 @@ object CallScreen {
      */
     fun seed(listener: NotificationListenerService) {
         main.post {
-            val active = try { listener.activeNotifications } catch (_: Exception) { null }
+            // a read that fails keeps what was noted: an empty snapshot would let a call still ringing open again
+            val active = try { listener.activeNotifications } catch (_: Exception) { return@post }
             keys.replace(active.orEmpty().filter { it.notification?.category == Notification.CATEGORY_CALL }.map { keyOf(it) })
         }
     }
