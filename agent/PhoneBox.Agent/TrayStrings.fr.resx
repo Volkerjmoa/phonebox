@@ -25,7 +25,7 @@
         <value>Ouvrir le journal</value>
     </data>
     <data xml:space="preserve" name="autostart">
-        <value>Commencer par Windows</value>
+        <value>Démarrer avec Windows</value>
     </data>
     <data xml:space="preserve" name="quit">
         <value>Quittez</value>
