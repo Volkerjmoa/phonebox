@@ -6587,8 +6587,26 @@ function parseFeedsInput(text, defaultCategory = '') {
     }
     return null;
   };
-  const splitCsv = (line) => line.match(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)
-    ?.map((s) => s.replace(/^,/, '').trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim()) || line.split(',');
+  const splitCsv = (line) => {
+    const out = [];
+    let cur = '', q = false, atStart = true;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) {
+        if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (atStart && c === '"') {
+        q = true; cur = ''; atStart = false;
+      } else if (c === ',') {
+        out.push(cur.trim()); cur = ''; atStart = true;
+      } else {
+        if (c !== ' ' && c !== '\t') atStart = false;
+        cur += c;
+      }
+    }
+    out.push(cur.trim());
+    return out;
+  };
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   for (const line of lines) {
     let entry = null;
