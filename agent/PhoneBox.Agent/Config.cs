@@ -772,7 +772,9 @@ public sealed class DisplayConfig
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool RingPages { get; set; }
     /// <summary>Vibrate when a swipe wraps from the last page to the first or back (#2246). On by default, today's
-    /// behaviour; off keeps only the vibration silent (the tap sound, buttons and notifications are untouched).</summary>
+    /// behaviour; off keeps only the vibration silent (the tap sound, buttons and notifications are untouched). A malformed
+    /// value (null, a string) reads as on.</summary>
+    [JsonConverter(typeof(OptOutBoolJsonConverter))]
     public bool VibratePageWrap { get; set; } = true;
     /// <summary>Let pages reach into the display cutout strip (#1940): .page leaves out the safe-area insets and keeps
     /// Page edge padding, the floors that keep the page dots clear and the other clearances. Off by default; a
@@ -3834,6 +3836,21 @@ internal sealed class OptInBoolJsonConverter : JsonConverter<bool>
 
     public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) =>
         writer.WriteBooleanValue(value);
+}
+
+/// <summary>A switch that is on by default: only a real false turns it off, and any other value reads as on.</summary>
+internal sealed class OptOutBoolJsonConverter : JsonConverter<bool>
+{
+    public override bool HandleNull => true;
+
+    public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.False) return false;
+        reader.TrySkip(); // see OptInBoolJsonConverter
+        return true;
+    }
+
+    public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) => writer.WriteBooleanValue(value);
 }
 
 /// <summary>Vibe's prompt timeout: a hand-edited null, string or object reads as the default 90, so the rest

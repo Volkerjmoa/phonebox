@@ -808,6 +808,13 @@ public class ConfigTests
         Assert.Equal(41, off.Display.IdleReturnSec);
         var display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.False(display.GetProperty("vibratePageWrap").GetBoolean());
+        // a malformed value reads as on and leaves the rest of the file in use
+        foreach (var bad in new[] { "null", "\"false\"", "0", "{ \"a\": [1] }" })
+        {
+            var c = Load($$"""{ "display": { "vibratePageWrap": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.True(c.Display.VibratePageWrap);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
     }
 
     // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
