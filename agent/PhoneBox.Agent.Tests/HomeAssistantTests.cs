@@ -41,6 +41,13 @@ public sealed class HomeAssistantTests : IDisposable
                   {"entity_id":"switch.secret","state":"off","attributes":{"friendly_name":"Not in any widget"}}
                 ]
                 """;
+            else if (path == "/api/states/lock.door" && ctx.Request.HttpMethod == "GET")
+                body = $$$"""{"entity_id":"lock.door","state":"{{{_doorState}}}","attributes":{"friendly_name":"Door"}}""";
+            else if (path.StartsWith("/api/states/", StringComparison.Ordinal) && ctx.Request.HttpMethod == "GET")
+            {
+                ctx.Response.StatusCode = 404;
+                body = "{}";
+            }
             else
             {
                 using var r = new StreamReader(ctx.Request.InputStream);
