@@ -991,10 +991,12 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// <param name="contextTokens">The newest <c>contextTokens</c> in the 64 KiB tail read here, or null.
     /// Taken from the text already in memory, never from a second read or a wider window; the caller
     /// decides whether to put it on a row.</param>
+    /// <param name="firstWindowOnly">For a caller that wants only the count: the read never grows past the first
+    /// 64 KiB, and a window without a whole record answers false.</param>
     /// <returns>True when a whole record was found (whether or not it was decoded); false when the
     /// file held none, or the file could not be read.</returns>
     private static bool ReadWorkBuddyTranscriptTail(string path, long length, out string? cwd, out bool exceeded, out (long At, bool Ok)? endedAt, out string? aiTitle,
-        out long? contextTokens)
+        out long? contextTokens, bool firstWindowOnly = false)
     {
         cwd = null;
         exceeded = false;
@@ -1080,6 +1082,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             // the window held a whole record: whether or not it also held a cwd (records
             // without one happen), the read stops here — the window is all this row looks at
             if (found) return true;
+            if (firstWindowOnly) return false;
             // the whole file held no record: nothing more to read, and the rows above are dropped as before
             if (take >= length) return false;
             // a record bigger than the tail cap is some blob, not a turn's line: stop before it is
@@ -1221,7 +1224,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
                 if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
                     return cached.Oversized ? null : cached.ContextTokens;
-                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title, out var contextTokens))
+                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title, out var contextTokens, firstWindowOnly: true))
                     return null;
                 WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title, contextTokens);
                 if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();

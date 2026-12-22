@@ -168,6 +168,7 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
             ContextUsage(70_000, _now - 120_000));
 
         var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now, showUsage: true));
+        Assert.Equal(37, row.Pid); // the status file's row, not the transcript's
         Assert.Equal(70_000, row.LastInputTokens);
     }
 
@@ -183,6 +184,7 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
             ContextUsage(70_000, _now - 120_000));
 
         var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now));
+        Assert.Equal(38, row.Pid); // the status file's row, not the transcript's
         Assert.Null(row.LastInputTokens);
     }
 
@@ -198,6 +200,7 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
             ContextUsage(70_000, _now - 5_000));
 
         var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now, showUsage: true));
+        Assert.Equal(39, row.Pid); // the status file's row, not the transcript's
         Assert.Equal(70_000, row.LastInputTokens);
     }
 
