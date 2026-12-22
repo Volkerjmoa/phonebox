@@ -5883,7 +5883,10 @@ export function applyState(s, replayGen = null) {
   if (fresh || replayGen === evGen) for (const e of s.events || []) evOffer(e);
   if (!fresh) return replayGen === evGen;
   const shownMedia = effectiveMedia(s.media); // s.media stays the agent's own reading (see above)
+  // the overview may be open before the first frame or when the agent changes (an update): its version label follows
+  const agentWas = D.state?.agentVersion;
   D.state = s;
+  if (s.agentVersion !== agentWas && $('overview') && !$('overview').hidden) renderAppVersion();
   media = shownMedia;
   setOnline(true);
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();

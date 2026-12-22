@@ -5,6 +5,14 @@ const { test, expect } = require('@playwright/test');
 /** The text without the invisible isolates that keep a number whole inside a right-to-left sentence. */
 const clean = (text) => text.replace(/[\u2066-\u2069]/g, '');
 
+/** Waits until the panel has applied a state frame that carries the agent's version field (or, for an agent without it, any frame). */
+async function stateArrived(page, { withField = true } = {}) {
+  await page.waitForFunction(async (field) => {
+    const { D } = await import('/panel/main.js');
+    return D.state !== null && (!field || 'agentVersion' in D.state);
+  }, withField);
+}
+
 /** The panel with its overview open. [version]: what the fake bridge answers (undefined: no such method). */
 async function openOverview(page, { app = true, version, agent, language } = {}) {
   // [agent]: the version the demo agent puts in its state (null: an agent from before the field); [language]: the panel's
@@ -67,14 +75,14 @@ test('an agent of another version is shown beside the app', async ({ page }) => 
 
 test('the same version on both sides stays the plain label', async ({ page }) => {
   await openOverview(page, { version: '0.12.0', agent: '0.12.0' });
-  await page.waitForTimeout(1500); // a state frame has arrived by now
+  await stateArrived(page);
   await page.evaluate(() => window.openOverview());
   await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0');
 });
 
 test('an agent that sends no version leaves the plain label', async ({ page }) => {
   await openOverview(page, { version: '0.12.0', agent: null });
-  await page.waitForTimeout(1500);
+  await stateArrived(page, { withField: false });
   await page.evaluate(() => window.openOverview());
   await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0');
 });
@@ -89,18 +97,18 @@ test('the words "App" and "Agent" follow the panel language', async ({ page }) =
 
 test('no label at all, whatever the agent says, when the app cannot tell', async ({ page }) => {
   await openOverview(page, { version: '', agent: '0.12.1' });
-  await page.waitForTimeout(1500);
+  await stateArrived(page);
   await page.evaluate(() => window.openOverview());
   await expect(page.locator('#ovVer')).toBeHidden();
 });
 
 test('a suffix on a local build is not a difference', async ({ page }) => {
   await openOverview(page, { version: '0.12.0-dev', agent: '0.12.0' });
-  await page.waitForTimeout(1500);
+  await stateArrived(page);
   await page.evaluate(() => window.openOverview());
   await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0-dev');
-  await openOverview(page, { version: '0.12.0', agent: '0.12.0+local.7' });
-  await page.waitForTimeout(1500);
+  await openOverview(page, { version: '0.12.0', agent: '0.12.0-rc.1' });
+  await stateArrived(page);
   await page.evaluate(() => window.openOverview());
   await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0');
 });
@@ -123,4 +131,13 @@ test('in a right-to-left language the label keeps both numbers whole and reads f
   expect(await label.evaluate((el) => getComputedStyle(el).direction)).toBe('rtl');
   // each number sits in its own isolate, so the dots and digits cannot be reordered by the Arabic around them
   expect(await label.evaluate((el) => (el.textContent.match(/\u2068[0-9.]+\u2069/g) || []).length)).toBe(2);
+});
+
+test('a state that arrives after the overview was opened updates the label without reopening it', async ({ page }) => {
+  await openOverview(page, { version: '0.12.0', agent: null });
+  await stateArrived(page, { withField: false });
+  await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0');
+  // the agent now reports another version; the overview stays open and is not opened again
+  await page.evaluate(() => { window.__demoAgentVersion = '0.12.1'; });
+  await expect.poll(async () => clean(await page.locator('#ovVer').textContent()), { timeout: 20_000 }).toBe('App 0.12.0 · Agent 0.12.1');
 });
