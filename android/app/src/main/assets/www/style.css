@@ -838,7 +838,13 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .chip { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: rgba(255, 255, 255, .06); color: #cdd5df; white-space: nowrap; }
 .w-chart canvas { flex: 1; width: calc(100% + 24px); margin: 4px -12px 0; min-height: 0; }
 .chart-missing { margin-block: 2px 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
-.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; justify-content: space-evenly; min-height: 0; }
+/* Evenly spread through auto margins, not justify-content: with rows taller than the card, space-evenly centres them in an
+   older WebView (108 in #2227), which pushes the first one up over the header. Auto margins become 0 then, and the list
+   scrolls. */
+.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-x pan-y; }
+.meters > * { flex-shrink: 0; margin-bottom: auto; }
+.meters > :first-child { margin-top: auto; }
+.w-meters .s-head { flex-shrink: 0; }
 .m-row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
 .m-row span:last-child { color: #d5dce5; }
 .track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
