@@ -5627,6 +5627,7 @@ export function applyDisplay() {
   const langChanged = (I18n ? I18n.setLang(d.language || 'auto') : false) || textChanged;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
+  if (langChanged) renderAppVersion(); // the words of an open overview's "App · Agent" line follow the language
   const theme = applyTheme();
   applyEInk(d.eInk === true);
   applyNightText();

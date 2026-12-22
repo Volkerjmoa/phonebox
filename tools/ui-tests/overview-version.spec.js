@@ -15,8 +15,9 @@ async function stateArrived(page, { withField = true } = {}) {
 
 /** The panel with its overview open. [version]: what the fake bridge answers (undefined: no such method). */
 async function openOverview(page, { app = true, version, agent, language } = {}) {
-  // [agent]: the version the demo agent puts in its state (null: an agent from before the field); [language]: the panel's
-  if (agent !== undefined) await page.addInitScript((a) => { window.__demoAgentVersion = a; }, agent);
+  // [agent]: the version the demo agent puts in its state (null: the frame has no such key, as from an agent from before the field); [language]: the panel's
+  if (agent === null) await page.addInitScript(() => { window.__demoNoAgentVersion = true; }); // an agent from before the field: no such key in the frame
+  else if (agent !== undefined) await page.addInitScript((a) => { window.__demoAgentVersion = a; }, agent);
   if (language) {
     await page.goto('/panel/style.css');
     await page.evaluate((l) => {
@@ -138,6 +139,19 @@ test('a state that arrives after the overview was opened updates the label witho
   await stateArrived(page, { withField: false });
   await expect(page.locator('#ovVer')).toHaveText('PhoneBox 0.12.0');
   // the agent now reports another version; the overview stays open and is not opened again
-  await page.evaluate(() => { window.__demoAgentVersion = '0.12.1'; });
+  await page.evaluate(() => { window.__demoNoAgentVersion = false; window.__demoAgentVersion = '0.12.1'; });
   await expect.poll(async () => clean(await page.locator('#ovVer').textContent()), { timeout: 20_000 }).toBe('App 0.12.0 · Agent 0.12.1');
+});
+
+test('a language change with the overview open redraws the label in the new language', async ({ page }) => {
+  await openOverview(page, { version: '0.12.0', agent: '0.12.1', language: 'en' });
+  await expect.poll(async () => clean(await page.locator('#ovVer').textContent())).toBe('App 0.12.0 · Agent 0.12.1');
+  // the language is changed in Settings: the panel gets a new config while the overview stays open
+  await page.evaluate(() => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.display.language = 'pt-BR';
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    localStorage.setItem('pb-demo-version', String(Number(localStorage.getItem('pb-demo-version') || 1) + 1));
+  });
+  await expect.poll(async () => clean(await page.locator('#ovVer').textContent()), { timeout: 20_000 }).toBe('App 0.12.0 · Agente 0.12.1');
 });
