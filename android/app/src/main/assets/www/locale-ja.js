@@ -26,7 +26,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "デバイスを無視",
       "s.conn.ignoredDevicesHint": "1 行に 1 つのシリアル番号を入力します。エージェントは USB 接続とアプリのインストール時にこれらのデバイスを除外します。保存すると反映されます。",
       "s.quotas.codexLiveProviderHint": "プロバイダー一覧で Codex を選択すると、数分ごとにバックグラウンドで codex を実行します（既定ではオフ）。Codex CLI は自身のログインを更新することがあります。",
-      "s.quotas.grokCliHint": "Grok が選択され、Grok Build のサインインだけが有効なとき、数分ごとにバックグラウンドで grok usage を実行します（既定ではオフ）。PhoneBox はそのサインインを更新しません。",
+      "s.quotas.grokCliHint": "Grok が選択され、Grok Build のサインインだけが有効なとき、または Grok が有効な xAI トークンを拒否したとき、数分ごとにバックグラウンドで grok usage を実行します（既定ではオフ）。PhoneBox はそのサインインを更新しません。",
       "s.display.standby": "スタンバイ",
       "s.display.standby.off": "オフ：パネルの実行中は画面を点灯したままにする",
       "s.display.standby.power": "USB充電が切れたらスリープ",

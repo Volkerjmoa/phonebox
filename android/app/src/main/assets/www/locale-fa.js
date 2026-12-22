@@ -37,7 +37,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "نادیده گرفتن دستگاه",
       "s.conn.ignoredDevicesHint": "در هر خط یک شماره سریال بنویسید. ایجنت برای اتصال USB و نصب برنامه از این دستگاه‌ها عبور می‌کند. برای اعمال ذخیره کنید.",
       "s.quotas.codexLiveProviderHint": "هنگامی که Codex در فهرست ارائه‌دهندگان انتخاب شده باشد، هر چند دقیقه یک بار codex را در پس‌زمینه اجرا می‌کند (به‌صورت پیش‌فرض خاموش). ابزار Codex CLI ورود خود را مدیریت و در صورت نیاز تازه‌سازی می‌کند.",
-      "s.quotas.grokCliHint": "هنگامی که Grok انتخاب شده و فقط ورود Grok Build معتبر است، هر چند دقیقه یک بار grok usage را در پس‌زمینه اجرا می‌کند (به‌صورت پیش‌فرض خاموش). PhoneBox ورود را تازه‌سازی نمی‌کند.",
+      "s.quotas.grokCliHint": "هنگامی که Grok انتخاب شده و یا فقط ورود Grok Build معتبر است، یا Grok توکن معتبر xAI را رد می‌کند، هر چند دقیقه یک بار grok usage را در پس‌زمینه اجرا می‌کند (به‌صورت پیش‌فرض خاموش). PhoneBox ورود را تازه‌سازی نمی‌کند.",
       "s.display.standby": "حالت آماده‌باش انرژی",
       "s.display.standby.off": "خاموش: هنگام اجرای پنل، صفحه را روشن نگه دار",
       "s.display.standby.power": "خواباندن صفحه هنگام قطع برق USB",

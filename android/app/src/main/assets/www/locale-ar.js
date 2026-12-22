@@ -26,7 +26,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "تجاهل الجهاز",
       "s.conn.ignoredDevicesHint": "أدخل رقمًا تسلسليًا واحدًا في كل سطر. يتجاوز الوكيل هذه الأجهزة عند الاتصال عبر USB وتثبيت التطبيق. احفظ التغييرات لتطبيقها.",
       "s.quotas.codexLiveProviderHint": "يشغّل codex في الخلفية كل بضع دقائق عند اختيار Codex من قائمة المزوّدين (متوقف افتراضيًا). يمكن لواجهة Codex تجديد تسجيل دخولها.",
-      "s.quotas.grokCliHint": "يشغّل grok usage في الخلفية كل بضع دقائق عند اختيار Grok وعندما يكون تسجيل دخول Grok Build وحده صالحًا (متوقف افتراضيًا). لا يجدّد PhoneBox تسجيل الدخول.",
+      "s.quotas.grokCliHint": "يشغّل grok usage في الخلفية كل بضع دقائق عند اختيار Grok وعندما يكون تسجيل دخول Grok Build وحده صالحًا، أو عندما يرفض Grok رمز xAI صالحًا (متوقف افتراضيًا). لا يجدّد PhoneBox تسجيل الدخول.",
       "s.display.standby": "وضع الاستعداد",
       "s.display.standby.off": "إيقاف: إبقاء الشاشة مضاءة أثناء تشغيل اللوحة",
       "s.display.standby.power": "السكون عند قطع الشحن عبر USB",

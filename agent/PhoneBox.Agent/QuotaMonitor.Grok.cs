@@ -353,7 +353,8 @@ public sealed partial class QuotaMonitor
 
     /// <summary>
     /// The Grok installer's own folder first: another program named grok on PATH must not be started.
-    /// PATH is only the fallback, for a launch that already has the CLI there.
+    /// PATH is only the fallback when that folder has no grok file. A file that cannot start stays unused,
+    /// and PATH is not searched in its place.
     /// </summary>
     private static string? DefaultGrokCli()
     {
@@ -361,7 +362,7 @@ public sealed partial class QuotaMonitor
         if (string.IsNullOrWhiteSpace(root))
             root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok");
         var candidate = Path.Combine(root, "bin", OperatingSystem.IsWindows() ? "grok.exe" : "grok");
-        if (File.Exists(candidate)) return candidate;
+        if (File.Exists(candidate)) return ToolProcess.CanStart(candidate) ? candidate : null;
         return ToolProcess.Find("grok");
     }
 }

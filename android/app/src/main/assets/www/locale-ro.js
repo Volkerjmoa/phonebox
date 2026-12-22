@@ -15,7 +15,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "Ignoră dispozitivul",
       "s.conn.ignoredDevicesHint": "Câte un număr de serie pe linie. Agentul sare peste aceste dispozitive la conexiunile USB și la instalarea aplicațiilor. Salvează pentru a aplica.",
       "s.quotas.codexLiveProviderHint": "Rulează codex în fundal la câteva minute când Codex e selectat în lista de furnizori (oprit implicit). Codex CLI își gestionează singur autentificarea și o poate reîmprospăta.",
-      "s.quotas.grokCliHint": "Rulează grok usage în fundal la câteva minute când Grok e selectat și e validă doar autentificarea Grok Build (oprit implicit). PhoneBox nu reîmprospătează autentificarea.",
+      "s.quotas.grokCliHint": "Rulează grok usage în fundal la câteva minute când Grok e selectat și fie e validă doar autentificarea Grok Build, fie Grok refuză un token xAI valid (oprit implicit). PhoneBox nu reîmprospătează autentificarea.",
       "s.display.standby": "Mod standby",
       "s.display.standby.off": "Oprit: ține ecranul pornit cât rulează panoul",
       "s.display.standby.power": "Repaus când se oprește încărcarea USB",

@@ -26,7 +26,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "Ігнорувати пристрій",
       "s.conn.ignoredDevicesHint": "Один серійний номер у рядку. Агент пропускає ці пристрої під час підключення через USB та встановлення застосунку. Збережіть зміни.",
       "s.quotas.codexLiveProviderHint": "Запускає codex у фоновому режимі кожні кілька хвилин, якщо Codex вибрано в переліку постачальників (типово вимкнено). Codex CLI може поновлювати власний сеанс.",
-      "s.quotas.grokCliHint": "Запускає grok usage у фоновому режимі кожні кілька хвилин, якщо вибрано Grok і чинний лише вхід Grok Build (типово вимкнено). PhoneBox не оновлює цей вхід.",
+      "s.quotas.grokCliHint": "Запускає grok usage у фоновому режимі кожні кілька хвилин, якщо вибрано Grok і або чинний лише вхід Grok Build, або Grok відхиляє чинний токен xAI (типово вимкнено). PhoneBox не оновлює цей вхід.",
       "s.display.standby": "Режим очікування",
       "s.display.standby.off": "Вимкнено: тримати екран увімкненим, поки працює панель",
       "s.display.standby.power": "Засинати, коли припиняється заряджання через USB",

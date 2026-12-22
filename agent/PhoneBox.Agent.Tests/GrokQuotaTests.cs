@@ -462,6 +462,13 @@ public sealed class GrokQuotaTests : IDisposable
         File.WriteAllText(fresh, "{}");
         Assert.Contains("grok", new ConfigStore(fresh).Get().CodexBar.Providers);
         Assert.False(new ConfigStore(fresh).Get().CodexBar.GrokCliQuota);
+
+        var malformed = Path.Combine(_root, "malformed.json");
+        File.WriteAllText(malformed, """{"codexBar":{"providers":["claude","grok"],"grokCliQuota":0,"rotate":false}}""");
+        var loaded = new ConfigStore(malformed).Get();
+        Assert.False(loaded.CodexBar.GrokCliQuota);
+        Assert.False(loaded.CodexBar.Rotate);
+        Assert.Equal(["claude", "grok"], loaded.CodexBar.Providers);
     }
 
     [Fact]

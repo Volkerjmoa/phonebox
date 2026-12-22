@@ -26,7 +26,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "Abaikan perangkat",
       "s.conn.ignoredDevicesHint": "Satu nomor seri per baris. Agen melewati perangkat ini saat menghubungkan USB dan memasang aplikasi. Simpan untuk menerapkan.",
       "s.quotas.codexLiveProviderHint": "Menjalankan codex di latar belakang setiap beberapa menit jika Codex dipilih dalam daftar penyedia (nonaktif secara bawaan). Codex CLI dapat memperbarui sesi masuknya.",
-      "s.quotas.grokCliHint": "Menjalankan grok usage di latar belakang setiap beberapa menit jika Grok dipilih dan hanya login Grok Build yang masih berlaku (nonaktif secara bawaan). PhoneBox tidak memperbarui login itu.",
+      "s.quotas.grokCliHint": "Menjalankan grok usage di latar belakang setiap beberapa menit jika Grok dipilih dan hanya login Grok Build yang masih berlaku, atau Grok menolak token xAI yang masih berlaku (nonaktif secara bawaan). PhoneBox tidak memperbarui login itu.",
       "s.display.standby": "Mode siaga",
       "s.display.standby.off": "Mati: pertahankan layar menyala selama panel berjalan",
       "s.display.standby.power": "Tidur saat pengisian daya USB diputus",

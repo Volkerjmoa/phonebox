@@ -357,8 +357,10 @@ still show up in the Sessions widget.
 widget, or a Clock status line, that includes Grok). A live SuperGrok (`auth.x.ai`) or legacy
 (`accounts.x.ai`) token is sent to `cli-chat-proxy.grok.com` for the credit window. Grok Build 2.x keeps the live
 sign-in in `cursor::session`; that token is not a billing bearer. **Read Grok Build quotas with the Grok CLI** is
-off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` and show the
-plan window the CLI prints. PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH.
+off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` when only a
+Grok Build sign-in is live, or when Grok refuses a live xAI token, and show the plan window the CLI prints.
+PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH. If that file exists but cannot
+be started, PATH is not used.
 It does not refresh either token, and it does not send a token to the phone. When the
 file holds several xAI sign-ins, a SuperGrok sign-in comes before a legacy one, and among sign-ins of the same kind
 the one that expires last is used. The bar is the weekly or monthly

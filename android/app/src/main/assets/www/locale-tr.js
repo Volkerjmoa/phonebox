@@ -62,7 +62,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "Cihazı yok say",
       "s.conn.ignoredDevicesHint": "Her satıra bir seri numarası girin. Ajan bu cihazlara USB üzerinden bağlanmaz ve uygulama kurmaz. Uygulamak için kaydedin.",
       "s.quotas.codexLiveProviderHint": "Sağlayıcı listesinde Codex seçiliyken birkaç dakikada bir arka planda codex çalışır (varsayılan olarak kapalı). Codex CLI oturumu yönetir ve yenileyebilir.",
-      "s.quotas.grokCliHint": "Grok seçiliyken ve yalnızca Grok Build oturumu canlıyken birkaç dakikada bir arka planda grok usage çalışır (varsayılan olarak kapalı). PhoneBox oturumu yenilemez.",
+      "s.quotas.grokCliHint": "Grok seçiliyken ve ya yalnızca Grok Build oturumu canlıyken ya da Grok geçerli bir xAI belirtecini reddettiğinde birkaç dakikada bir arka planda grok usage çalışır (varsayılan olarak kapalı). PhoneBox oturumu yenilemez.",
       "s.display.standby": "Güç bekleme modu",
       "s.display.standby.off": "Kapalı: panel çalışırken ekran açık kalır",
       "s.display.standby.power": "USB şarjı kesilince uyu",

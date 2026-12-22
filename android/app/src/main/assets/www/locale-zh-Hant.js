@@ -26,7 +26,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.conn.addIgnoredDevice": "忽略裝置",
       "s.conn.ignoredDevicesHint": "每行一個序號。代理程式會在建立 USB 連線和安裝應用程式時略過這些裝置。儲存後生效。",
       "s.quotas.codexLiveProviderHint": "在供應商清單選取 Codex 後，每隔幾分鐘在背景執行 codex（預設關閉）。Codex CLI 可以自行更新登入狀態。",
-      "s.quotas.grokCliHint": "在選取 Grok 且只有 Grok Build 登入有效時，每隔幾分鐘在背景執行 grok usage（預設關閉）。PhoneBox 不會重新整理該登入。",
+      "s.quotas.grokCliHint": "在選取 Grok，並且只有 Grok Build 登入有效，或 Grok 拒絕仍有效的 xAI 權杖時，每隔幾分鐘在背景執行 grok usage（預設關閉）。PhoneBox 不會重新整理該登入。",
       "s.display.standby": "待機模式",
       "s.display.standby.off": "關閉：面板執行時保持螢幕恆亮",
       "s.display.standby.power": "USB 充電中斷時休眠",
