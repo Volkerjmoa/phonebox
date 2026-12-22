@@ -35,7 +35,8 @@ public sealed class SessionLockMonitor(ConfigStore cfg, AdbReverse adb, ILogger<
                     await adb.ResetSessionAsync(ct);
                     warned = false;
                 }
-                await Task.Delay(TimeSpan.FromSeconds(1), ct);
+                // Linux starts a tool or two for each look; macOS asks in this process
+                await Task.Delay(TimeSpan.FromSeconds(OperatingSystem.IsLinux() ? 2 : 1), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)

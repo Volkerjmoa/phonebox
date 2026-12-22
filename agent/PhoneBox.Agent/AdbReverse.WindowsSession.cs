@@ -14,7 +14,7 @@ public sealed partial class AdbReverse
     }
 
     /// <summary>The chosen phone when it is connected over USB (never Wi-Fi ADB, and none when "Phone to use" is unset).</summary>
-    internal string[] ChosenUsbPhones() => [.. ChosenPhones().Where(d => !WifiAdb.TryEndpoint(d, out _))];
+    internal string[] ChosenUsbPhones() => [.. ChosenPhones().Where(d => !AgentConfig.IsNetworkSerial(d))];
 
     private IChosenPhones? _chosenPhones;
     /// <summary>The follower's view of <see cref="ChosenPhones"/>.</summary>
