@@ -90,7 +90,7 @@ public sealed class AdbWakeTests : IDisposable
     }
 
     /// <summary>Runs the loop until <paramref name="done"/> holds or three rounds ("adb devices" calls) went by.</summary>
-    private async Task<string[]> RunUntil(string fake, object settings, Func<string[], bool> done)
+    private async Task<string[]> RunUntil(string fake, object settings, Func<string[], bool> done, Func<bool?>? computerLocked = null)
     {
         var cfgPath = Path.Combine(_dir, "config.json");
         File.WriteAllText(cfgPath, JsonSerializer.Serialize(settings));
@@ -101,6 +101,7 @@ public sealed class AdbWakeTests : IDisposable
             // fake adb script has no TCP server; never reach the host's real adb on 5037
             UseTrackDevices = false,
             PollInterval = TimeSpan.FromMilliseconds(200), // these tests count rounds, so skip the four-second wait
+            ComputerLocked = computerLocked ?? (() => null),
         };
         using var cts = new CancellationTokenSource();
         await adb.StartAsync(cts.Token);
@@ -299,8 +300,8 @@ public sealed class AdbWakeTests : IDisposable
     [Fact]
     public async Task WakeOnUnlockIsNotTiedToFollowingTheComputerLock()
     {
-        // on macOS and Linux following the computer lock takes its own branch (SyncSessionAsync), not the open-on-connect one
-        if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) return;
+        // on macOS following the computer lock takes its own branch (SyncSessionAsync), not the open-on-connect one; on Linux too, once the lock can be read
+        if (OperatingSystem.IsMacOS()) return;
         var fake = FakeAdb(MiuiLocked);
         var calls = await RunUntil(fake, Settings(fake, false, followComputerLock: true),
             c => c.Contains("-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity"));
@@ -308,6 +309,20 @@ public sealed class AdbWakeTests : IDisposable
         Assert.Contains("-s FAKE1 shell input keyevent KEYCODE_WAKEUP", calls);
         Assert.DoesNotContain("-s FAKE1 shell wm dismiss-keyguard", calls);
         Assert.Contains("-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity", calls);
+    }
+
+    /// <summary>Linux: a lock that can't be read leaves the phone to the open-on-connect option; a locked computer keeps it dark.</summary>
+    [Theory]
+    [InlineData(null, true)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public async Task OnLinuxAConnectingPhoneFollowsTheLockOnlyWhenItCanBeRead(bool? locked, bool opens)
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        var fake = FakeAdb(MiuiUnlocked);
+        const string start = "-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity";
+        var calls = await RunUntil(fake, Settings(fake, false, followComputerLock: true), c => c.Contains(start), () => locked);
+        Assert.Equal(opens, calls.Contains(start));
     }
 
     /// <summary>
