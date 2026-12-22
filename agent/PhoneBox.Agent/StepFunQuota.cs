@@ -107,13 +107,16 @@ internal static class StepFunQuota
     /// <summary>A compact Credit count for the card: 1.6B, 983M, 12.3K, or the plain number.</summary>
     private static string Compact(long value)
     {
-        var abs = Math.Abs(value);
+        var abs = Math.Abs((double)value);
         var (scale, suffix) = abs >= 1_000_000_000 ? (1_000_000_000d, "B")
             : abs >= 1_000_000 ? (1_000_000d, "M")
             : abs >= 1_000 ? (1_000d, "K") : (1d, "");
         if (suffix.Length == 0) return value.ToString(CultureInfo.InvariantCulture);
-        var number = value / scale;
-        return number.ToString(number == Math.Truncate(number) ? "0" : "0.0", CultureInfo.InvariantCulture) + suffix;
+        var number = Math.Round(value / scale, 1);
+        var promoted = false;
+        if (suffix == "M" && Math.Abs(number) >= 1000) { number /= 1000; suffix = "B"; promoted = true; }
+        else if (suffix == "K" && Math.Abs(number) >= 1000) { number /= 1000; suffix = "M"; promoted = true; }
+        return number.ToString(promoted || number != Math.Truncate(number) ? "0.0" : "0", CultureInfo.InvariantCulture) + suffix;
     }
 
     private static JsonElement? Prop(JsonElement? e, string name) =>

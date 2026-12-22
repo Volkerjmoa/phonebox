@@ -491,6 +491,37 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task ARefusedStepFunAccountKeyStaysRefusedAfterItIsClearedAndRestored()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = null }], Now + 1, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now + 60_000, default);
+
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "stepfun@work");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReplacementStepFunAccountKeyIsTriedAtOnce()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = PersonalKey }], Now + 1, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
     public async Task OnlyTheSelectedStepFunAccountIsAsked()
     {
         var path = Path.Combine(_root, "stepfun-scope.json");

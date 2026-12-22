@@ -25,8 +25,11 @@ public sealed partial class QuotaMonitor
         Parse = (body, _) => StepFunQuota.Parse(body) is { } r ? new KeyedReading(r.Limits, r.Plan, r.Extra) : null,
     };
 
+    /// <summary>The per-account refusal history shared with replacement readers when an Other-account key changes.</summary>
+    internal Dictionary<string, long>? StepFunRefusalStore { get; init; }
+
     private KeyedQuotaReader? _stepFunReader;
-    private KeyedQuotaReader StepFunReader => LazyInitializer.EnsureInitialized(ref _stepFunReader, () => new KeyedQuotaReader(StepFunSpec, () => Http, () => StepFunKeySource(), IsStepFunEnabled, log));
+    private KeyedQuotaReader StepFunReader => LazyInitializer.EnsureInitialized(ref _stepFunReader, () => new KeyedQuotaReader(StepFunSpec, () => Http, () => StepFunKeySource(), IsStepFunEnabled, log, StepFunRefusalStore));
     private QuotaProvider? _stepfun { get => _stepFunReader?.Current; set => StepFunReader.Current = value; }
 
     /// <summary>StepFun is polled only while an enabled page shows its quotas. Unit tests without a config poll it.</summary>

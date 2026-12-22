@@ -122,6 +122,16 @@ public sealed class StepFunQuotaTests
     }
 
     [Fact]
+    public void CreditSuffixPromotesAfterRounding()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[{"type":"subscription","total":"1000000000","remaining":"999960000"}]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Contains("1.0B credits left", reading!.Value.Extra, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void BadBodiesAreNotReadings()
     {
         Assert.Null(StepFunQuota.Parse("not json"));

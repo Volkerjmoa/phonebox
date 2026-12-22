@@ -58,8 +58,10 @@ internal sealed record KeyedQuotaSpec
 /// provider is hidden (put back only under the same key and address). The key is sent only to the spec's address and is
 /// never written into the reading or the log.
 /// </summary>
-internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> http, Func<string?> keySource, Func<bool> enabled, ILogger log)
+internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> http, Func<string?> keySource, Func<bool> enabled, ILogger log, Dictionary<string, long>? refusedStore = null)
 {
+    private readonly Dictionary<string, long> _refused = refusedStore ?? new();
+
     internal const int OfflineRetries = 3;
     private const long KeyRecheckMs = 60_000;
     private const long RefusedRetryMs = 1_800_000;
@@ -72,7 +74,6 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
     private long _nextAt;
     private int _failures;
     private int _offline;
-    private readonly Dictionary<string, long> _refused = new();
     /// <summary>
     /// The card while no page shows this provider, with the fingerprint of the key and address it was read with: put back
     /// when one does again before the next check is due, but only if the key and address are still the same.

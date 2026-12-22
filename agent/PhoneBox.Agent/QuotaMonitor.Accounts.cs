@@ -14,6 +14,7 @@ public sealed partial class QuotaMonitor
 {
     private readonly Dictionary<string, QuotaMonitor> _extraAccounts = [];
     private readonly Dictionary<string, string?> _extraAccountKeys = []; // the key or path each reader was made with
+    private readonly Dictionary<string, Dictionary<string, long>> _extraStepFunRefusals = []; // per account, across reader replacement
     private volatile IReadOnlyList<QuotaProvider> _extraAccountView = [];
 
     /// <summary>
@@ -53,6 +54,12 @@ public sealed partial class QuotaMonitor
             var credential = pathAccount ? a.Path : a.ApiKey;
             if (!_extraAccounts.TryGetValue(key, out var m) || !_extraAccountKeys.TryGetValue(key, out var made) || !string.Equals(made, credential, StringComparison.Ordinal))
             {
+                Dictionary<string, long>? stepFunRefusals = null;
+                if (a.Provider == "stepfun")
+                {
+                    if (!_extraStepFunRefusals.TryGetValue(key, out stepFunRefusals))
+                        _extraStepFunRefusals[key] = stepFunRefusals = new();
+                }
                 // each reader asks its own provider with the key or the folder/file of this account
                 m = a.Provider switch
                 {
@@ -68,7 +75,7 @@ public sealed partial class QuotaMonitor
                     },
                     "opencodego" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, OpenCodeGoKeySource = () => a.ApiKey },
                     "kimi" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, KimiKeySource = () => a.ApiKey },
-                    "stepfun" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, StepFunKeySource = () => a.ApiKey },
+                    "stepfun" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, StepFunKeySource = () => a.ApiKey, StepFunRefusalStore = stepFunRefusals },
                     "cline" => new QuotaMonitor(log)
                     {
                         HttpHandler = HttpHandler,
@@ -110,6 +117,7 @@ public sealed partial class QuotaMonitor
         {
             _extraAccounts.Remove(gone);
             _extraAccountKeys.Remove(gone);
+            _extraStepFunRefusals.Remove(gone);
         }
         _extraAccountView = view
             .Where(x => StillConfigured(x.Account) && IsAccountEnabled(x.Account))
