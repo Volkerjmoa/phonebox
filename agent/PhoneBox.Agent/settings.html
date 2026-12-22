@@ -5867,6 +5867,11 @@ function renderTrueNas() {
       placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
     const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
+    // NAS type selector: TrueNAS, QNAP, Synology
+    const nasType = p.type || 'truenas';
+    const type = h('select', { 'aria-label': t('s.truenas.type'), title: t('s.truenas.type'), style: { flex: '0 0 auto' },
+      onchange: (e) => { p.type = e.target.value; edited(); changed(); renderTrueNas(); } },
+      ...[['truenas', 'TrueNAS'], ['qnap', 'QNAP'], ['synology', 'Synology']].map(([v, l]) => h('option', { value: v, selected: nasType === v }, l)));
     const state = h('span', { class: 'hint truenas-state', role: 'status' });
     const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
     const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
@@ -5897,7 +5902,7 @@ function renderTrueNas() {
       if (run === testRun && row.isConnected) state.textContent = text;
     };
     const row = h('div', { class: 'ha-row truenas-server' },
-      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, type, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
         text('username', t('s.truenas.user'), '1 1 100px', 32), key,
         h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
@@ -5910,7 +5915,7 @@ function renderTrueNas() {
 $('truenasAdd').onclick = () => {
   const rows = cfg.trueNas.servers ??= [];
   if (rows.length >= TRUENAS_MAX) return;
-  rows.push({ name: '', host: '', port: 443, username: '' });
+  rows.push({ name: '', type: 'truenas', host: '', port: 443, username: '' });
   renderTrueNas();
   $('truenasServers').querySelector('.truenas-server:last-child input')?.focus();
   changed();

@@ -5,26 +5,27 @@ using System.Text.Json.Serialization;
 namespace PhoneBox.Agent;
 
 /// <summary>
-/// One TrueNAS SCALE server on the local network, read through its JSON-RPC API over a secure WebSocket
-/// (<c>wss://host:port/api/current</c>). The agent logs in with an API key of a read-only user and calls only methods that
-/// read; it never changes anything on the server. The address, the user name, the key and the pin stay on this computer:
-/// the phone gets the name only.
+/// One NAS server on the local network, read through its API. The agent logs in with an API key of a read-only user and
+/// calls only methods that read; it never changes anything on the server. The address, the user name, the key and the pin
+/// stay on this computer: the phone gets the name only.
 /// </summary>
 public sealed class TrueNasServer
 {
-    /// <summary>The name on the phone, and what a TrueNAS widget's "Server" option matches.</summary>
+    /// <summary>The NAS type: "truenas", "qnap" or "synology".</summary>
+    public string? Type { get; set; }
+    /// <summary>The name on the phone, and what a NAS widget's "Server" option matches.</summary>
     public string? Name { get; set; }
     /// <summary>The server's IP address or host name on the local network.</summary>
     public string? Host { get; set; }
-    /// <summary>The web interface's HTTPS port: 443 unless it was changed in System › General Settings › GUI.</summary>
+    /// <summary>The web interface's HTTPS port: 443 unless it was changed.</summary>
     [JsonConverter(typeof(TrueNasPortJsonConverter))]
     public int Port { get; set; } = TrueNasConfig.DefaultPort;
-    /// <summary>The TrueNAS user the API key belongs to: TrueNAS 25.04 asks for both when logging in with a key.</summary>
+    /// <summary>The NAS user the API key belongs to.</summary>
     public string? Username { get; set; }
     /// <summary>The API key. Write-only: Settings gets "apiKeySet" instead.</summary>
     public string? ApiKey { get; set; }
     /// <summary>
-    /// The SHA-256 fingerprint of the server's certificate. A NAS usually has its self-signed "truenas_default" certificate,
+    /// The SHA-256 fingerprint of the server's certificate. A NAS usually has its self-signed certificate,
     /// which no system trust store can vouch for, so it is pinned: Settings › Test reads it from the server once and fills
     /// it in. The agent never sends the key without one.
     /// </summary>
@@ -86,6 +87,7 @@ public sealed class TrueNasConfig
         if (host is null || (System.Net.IPAddress.TryParse(host, out var ip) && !KlipperConfig.IsLocal(ip))) return null;
         return new TrueNasServer
         {
+            Type = s.Type is "qnap" or "synology" ? s.Type : "truenas",
             Name = Clean(s.Name, MaxName),
             Host = host,
             Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
