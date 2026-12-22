@@ -28,6 +28,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         bound = this
         PhoneMediaMonitor.sync(applicationContext) // the phone's own music for the Now playing widget, when its switch is on
         if (BridgePrefs.badgesEnabled(this)) AppBadges.seed(this)
+        noteRingingCalls() // the calls already ringing are noted, not opened
         seedRunningCalls() // only with the notification switch on: the phone's music alone must not read any notification (PRIVACY.md)
     }
 
@@ -43,6 +44,11 @@ class PhoneNotificationListener : NotificationListenerService() {
                 ?.map { it.key ?: "${it.packageName}|${it.id}|${it.tag}" }.orEmpty()
             onCalls { callLifetimes.seed(running, System.currentTimeMillis()) }
         } catch (_: Exception) {}
+    }
+
+    private fun noteRingingCalls() {
+        if (!BridgePrefs.callScreenEnabled(this)) return
+        try { CallScreen.seed(activeNotifications) } catch (_: Exception) {}
     }
 
     private fun isLifetimeCall(pkg: String, n: Notification?): Boolean =
@@ -81,8 +87,7 @@ class PhoneNotificationListener : NotificationListenerService() {
         if (bound === this) bound = null
         PhoneMediaMonitor.stop()
         AppBadges.clear()
-        CallScreen.clear()
-        clearCallState()
+        clearCallState() // the call screen keeps its calls: connecting again replaces them with the ones still there
         super.onDestroy()
     }
 
@@ -91,7 +96,6 @@ class PhoneNotificationListener : NotificationListenerService() {
         if (bound === this) bound = null
         PhoneMediaMonitor.stop()
         AppBadges.clear() // removals are not heard from here on; connecting again counts anew
-        CallScreen.clear()
         clearCallState()
         // Android may drop the listener; ask to be bound again while a switch that needs it is on
         if (Build.VERSION.SDK_INT >= 24 && (BridgePrefs.notificationsEnabled(this) || BridgePrefs.phoneMediaEnabled(this) || BridgePrefs.badgesEnabled(this) ||
@@ -223,6 +227,9 @@ class PhoneNotificationListener : NotificationListenerService() {
 
         /** The notification switch was turned on while the listener was already bound (for the phone's music): note the calls in progress. */
         fun seedCalls() { bound?.seedRunningCalls() }
+
+        /** The call-screen option was turned on while the listener was already bound: note the calls already ringing. */
+        fun seedCallScreen() { bound?.noteRingingCalls() }
 
         /** The badge switch was turned on while the listener was already bound (for another switch): count what is in the shade. */
         fun seedBadges() { bound?.let { AppBadges.seed(it) } }

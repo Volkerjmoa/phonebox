@@ -68,8 +68,8 @@ object BridgePrefs {
     fun setCallScreenEnabled(context: Context, on: Boolean) {
         if (callScreenEnabled(context) == on) return // the panel sends it at every config load
         prefs(context).edit().putBoolean("callScreen", on).apply()
-        if (!on) CallScreen.clear()
         BridgeEntryPoints.update(context)
+        if (on) PhoneNotificationListener.seedCallScreen() else CallScreen.clear()
     }
 
     /** The user-selected phone media player package (stays pinned until unpinned or another is picked), or "". */

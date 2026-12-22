@@ -780,7 +780,8 @@ public sealed class DisplayConfig
     /// <summary>The panel is the phone's home app: it starts after a reboot and Home returns to it.</summary>
     public bool HomeScreen { get; set; }
     /// <summary>Open an app's call screen when it rings while the panel is in front (#2112): Android does that by itself only
-    /// with the screen off or locked. Needs Notification access on the phone. Off by default.</summary>
+    /// with the screen off or locked. Needs Notification access on the phone. Off by default; a malformed value reads as off.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool CallScreen { get; set; }
 
     /// <summary>Over USB, turn off Android's screen saver (it starts on the dock / charger) and keep the phone awake while it is plugged in.</summary>

@@ -39,15 +39,36 @@ class CallScreenTest {
         assertEquals(Pick.FULL_SCREEN, pick(dialer = null))
     }
 
+    private val telegram = "0|org.telegram.messenger|1|null|10123"
+    private val atok = "0|com.atok|7|call|10200"
+
     @Test
     fun aCallOpensOncePerKeyUntilItsNotificationGoes() {
         val keys = CallScreenKeys()
-        assertTrue(keys.firstTime("0|org.telegram.messenger|1|null|10123"))
-        assertFalse(keys.firstTime("0|org.telegram.messenger|1|null|10123")) // an update while it rings, or the user closed it
-        assertTrue(keys.firstTime("0|com.atok|7|call|10200"))
-        keys.forget("0|org.telegram.messenger|1|null|10123")
-        assertTrue(keys.firstTime("0|org.telegram.messenger|1|null|10123")) // the next call
+        assertTrue(keys.open(telegram, inFront = true))
+        assertFalse(keys.open(telegram, inFront = true)) // an update while it rings, or the user closed it
+        assertTrue(keys.open(atok, inFront = true))
+        keys.forget(telegram)
+        assertTrue(keys.open(telegram, inFront = true)) // the next call
         keys.clear()
-        assertTrue(keys.firstTime("0|com.atok|7|call|10200"))
+        assertTrue(keys.open(atok, inFront = true))
+    }
+
+    @Test
+    fun aCallNotedWhileThePanelWasAwayDoesNotOpenOnReturn() {
+        val keys = CallScreenKeys()
+        assertFalse(keys.open(telegram, inFront = false)) // rang while another app was in front
+        assertFalse(keys.open(telegram, inFront = true))  // answered elsewhere; an update arrives back on the panel
+        keys.forget(telegram)
+        assertTrue(keys.open(telegram, inFront = true))   // the next call
+    }
+
+    @Test
+    fun theCallsAlreadyThereAreNotedAndTheOnesGoneAreForgotten() {
+        val keys = CallScreenKeys()
+        assertTrue(keys.open(atok, inFront = true))
+        keys.replace(listOf(telegram)) // the listener connects again: only Telegram's call is still in the shade
+        assertFalse(keys.open(telegram, inFront = true))
+        assertTrue(keys.open(atok, inFront = true)) // went away while disconnected: a new call
     }
 }

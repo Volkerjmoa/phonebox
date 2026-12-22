@@ -21,9 +21,13 @@ object CallScreen {
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val keys = CallScreenKeys()
 
-    /** Called for every posted notification; does nothing unless the switch is on and the panel is in front. */
+    /**
+     * Called for every posted notification; does nothing unless the option is on. A ringing call is noted whether or not the
+     * panel is in front, and opened only if it is at that moment: a call that began elsewhere does not jump up later, when an
+     * update of its notification arrives after the user came back to the panel.
+     */
     fun posted(context: Context, sbn: StatusBarNotification, ranking: NotificationListenerService.RankingMap?, dialer: () -> String?) {
-        if (!BridgePrefs.callScreenEnabled(context) || !MainActivity.panelInFront) return
+        if (!BridgePrefs.callScreenEnabled(context)) return
         val n = sbn.notification ?: return
         if (n.category != Notification.CATEGORY_CALL) return // cheap first: almost every notification stops here
         val pick = pick(
@@ -33,14 +37,31 @@ object CallScreen {
             importanceHigh = importanceHigh(sbn, n, ranking),
         )
         val intent = when (pick) { Pick.FULL_SCREEN -> n.fullScreenIntent; Pick.CONTENT -> n.contentIntent; Pick.NONE -> null } ?: return
-        if (!keys.firstTime(keyOf(sbn))) return // apps update the notification while it rings; a call closed by the user stays closed
-        main.post { if (MainActivity.panelInFront) send(intent) }
+        val key = keyOf(sbn)
+        val app = context.applicationContext
+        // on the main thread, in order with the removals, the clear and the seed, and in the same step as the check that the
+        // panel is in front: apps update the notification while it rings, and a call closed by the user stays closed
+        main.post { if (BridgePrefs.callScreenEnabled(app) && keys.open(key, MainActivity.panelInFront)) send(intent) }
     }
 
     /** The call notification went away: the next call under the same key is a new call. */
-    fun removed(sbn: StatusBarNotification) = keys.forget(keyOf(sbn))
+    fun removed(sbn: StatusBarNotification) {
+        val key = keyOf(sbn)
+        main.post { keys.forget(key) }
+    }
 
-    fun clear() = keys.clear()
+    /** The option was turned off: forget the calls (anything still queued checks the option before it opens). */
+    fun clear() { main.post { keys.clear() } }
+
+    /**
+     * Notes the calls already in the shade without opening them, when the listener connects or the option is turned on: these
+     * calls began before they could be noted. Replaces what was kept, so a call that went away while the listener was
+     * disconnected is forgotten and one that is still there stays closed.
+     */
+    fun seed(active: Array<StatusBarNotification>?) {
+        val calls = active.orEmpty().filter { it.notification?.category == Notification.CATEGORY_CALL }.map { keyOf(it) }
+        main.post { keys.replace(calls) }
+    }
 
     enum class Pick { NONE, FULL_SCREEN, CONTENT }
 
@@ -83,11 +104,13 @@ object CallScreen {
     }
 }
 
-/** The calls already opened, by notification key: each is opened once until its notification goes away. */
+/** The calls already seen, by notification key: each is opened at most once, the first time it is seen, until its notification goes away. */
 class CallScreenKeys {
-    private val opened = HashSet<String>()
+    private val seen = HashSet<String>()
 
-    @Synchronized fun firstTime(key: String): Boolean = opened.add(key)
-    @Synchronized fun forget(key: String) { opened.remove(key) }
-    @Synchronized fun clear() = opened.clear()
+    /** Notes [key] and says whether to open it: only the first time it is seen, and only if the panel [inFront] then. */
+    @Synchronized fun open(key: String, inFront: Boolean): Boolean = seen.add(key) && inFront
+    @Synchronized fun forget(key: String) { seen.remove(key) }
+    @Synchronized fun clear() = seen.clear()
+    @Synchronized fun replace(keys: Collection<String>) { seen.clear(); seen.addAll(keys) }
 }
