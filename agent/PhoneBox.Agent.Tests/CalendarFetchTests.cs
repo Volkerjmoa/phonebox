@@ -14,8 +14,12 @@ public sealed class CalendarFetchTests : IDisposable
     public CalendarFetchTests() => Directory.CreateDirectory(_dir);
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    private CalendarMonitor Monitor(HttpMessageHandler? handler = null) =>
-        new(new ConfigStore(Path.Combine(_dir, "config.json")), NullLogger<CalendarMonitor>.Instance) { Handler = handler };
+    private CalendarMonitor Monitor(HttpMessageHandler? handler = null, TimeSpan? processingBudget = null) =>
+        new(new ConfigStore(Path.Combine(_dir, "config.json")), NullLogger<CalendarMonitor>.Instance)
+        {
+            Handler = handler,
+            ProcessingBudget = processingBudget ?? CalendarMonitor.DefaultProcessingBudget,
+        };
 
     private const string Ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
 
@@ -88,6 +92,33 @@ public sealed class CalendarFetchTests : IDisposable
         var text = await monitor.FetchAsync("https://calendar.google.com/calendar/ical/x/private-y/basic.ics", CancellationToken.None);
         var events = PhoneBox.Agent.Ics.Parse(text, now.Date.AddDays(-1), now.Date.AddDays(15), TimeZoneInfo.Utc).ToList();
         Assert.Contains(events, e => e.Title == "Upcoming meeting");
+    }
+
+    [Fact]
+    public async Task ASlowFeedIsCutShortSoTheOtherCalendarsStillRefresh()
+    {
+        // a large feed whose parse outlasts the processing budget must not hold the loop or the healthy calendar's events
+        var now = DateTime.UtcNow;
+        var slow = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+        for (var day = 0; slow.Length < 10 * 1024 * 1024; day++)
+            slow.Append($"BEGIN:VEVENT\r\nUID:old{day}\r\nDTSTART:{now.AddDays(-day - 3):yyyyMMdd'T'HHmmss'Z'}\r\nSUMMARY:Old event {day}\r\nEND:VEVENT\r\n");
+        slow.Append("END:VCALENDAR\r\n");
+        var healthy = $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:soon\r\nDTSTART:{now.AddDays(1):yyyyMMdd'T'HHmmss'Z'}\r\nSUMMARY:Healthy meeting\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        var slowFeed = slow.ToString();
+        var handler = new FeedHttpTests.Fake(req => new HttpResponseMessage(HttpStatusCode.OK)
+        {
+            Content = new StringContent(req.RequestUri!.Host == "slow.example" ? slowFeed : healthy, Encoding.UTF8, "text/calendar"),
+        });
+        using var monitor = Monitor(handler, TimeSpan.FromMilliseconds(10));
+        await monitor.Refresh(
+        [
+            new CalendarSource { Name = "Slow", Url = "https://slow.example/a.ics" },
+            new CalendarSource { Name = "Healthy", Url = "https://healthy.example/b.ics" },
+        ], CancellationToken.None);
+        var snap = monitor.Snapshot();
+        Assert.Contains(snap.Events, e => e.Title == "Healthy meeting");
+        var error = Assert.Single(snap.Errors);
+        Assert.StartsWith("Slow: the feed took longer than", error);
     }
 
     [Fact]
