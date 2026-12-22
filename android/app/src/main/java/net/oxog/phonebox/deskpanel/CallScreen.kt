@@ -33,7 +33,7 @@ object CallScreen {
         if (n.category != Notification.CATEGORY_CALL) return // cheap first: almost every notification stops here
         val pick = pick(
             pkg = sbn.packageName, own = context.packageName, dialer = dialer(), category = n.category,
-            callType = n.extras?.getInt("android.callType", 0) ?: 0,
+            callType = callType(n),
             hasFullScreen = n.fullScreenIntent != null, hasContent = n.contentIntent != null,
             importanceHigh = importanceHigh(sbn, n, ranking),
         )
@@ -47,13 +47,17 @@ object CallScreen {
         // panel is in front: apps update the notification while it rings, and a call closed by the user stays closed
         main.post {
             if (!BridgePrefs.callScreenEnabled(app) || !keys.open(key, MainActivity.panelInFront)) return@post
-            // the call may have been declined or ended since it was posted (its removal is queued behind this): not opened then
-            if (stillPosted(listener, key)) send(intent) else keys.forget(key)
+            // the call may have been declined or ended since it was posted (its removal is queued behind this), or answered: not
+            // opened then. An answered one stays noted, so a later update does not open it either.
+            val now = current(listener, key)
+            if (now == null) keys.forget(key) else if (callType(now) != CALL_TYPE_ONGOING) send(intent)
         }
     }
 
-    private fun stillPosted(listener: NotificationListenerService, key: String): Boolean =
-        try { listener.activeNotifications?.any { keyOf(it) == key } == true } catch (_: Exception) { false }
+    private fun current(listener: NotificationListenerService, key: String): Notification? =
+        try { listener.activeNotifications?.firstOrNull { keyOf(it) == key }?.notification } catch (_: Exception) { null }
+
+    private fun callType(n: Notification): Int = n.extras?.getInt("android.callType", 0) ?: 0
 
     /** The call notification went away: the next call under the same key is a new call. */
     fun removed(sbn: StatusBarNotification) {
