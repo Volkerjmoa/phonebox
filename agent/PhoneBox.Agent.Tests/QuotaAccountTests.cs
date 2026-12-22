@@ -658,6 +658,37 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AClineAccountMovedToAnotherFolderWhileItsBalanceIsAskedDoesNotAskTheOldPlan()
+    {
+        var folder = Path.Combine(_root, "cline-moved");
+        var settings = Directory.CreateDirectory(Path.Combine(folder, "settings")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(settings, "providers.json"), ClineSignIn);
+        var replacement = Path.Combine(_root, "cline-replacement");
+        var path = Path.Combine(_root, "cline-moved.json");
+        const string page = """{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["cline"]}}]}""";
+        await File.WriteAllTextAsync(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(folder)}}}}]}""");
+        var store = new ConfigStore(path);
+        var account = Assert.Single(store.GetLive().Config.QuotaAccounts);
+        Assert.Equal(folder, account.Path);
+        var http = new Script();
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+        http.Reply = r =>
+        {
+            if (!r.RequestUri!.AbsolutePath.EndsWith("/balance")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            // the same row now points at another folder: the old reader must not use its token for the plan lookup
+            File.WriteAllText(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(replacement)}}}}]}""");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            return Json("""{"success":true,"data":{"balance":12400000,"userId":"usr-01TEST"}}""");
+        };
+
+        await agent.ExtraAccountsTickAsync([account], Now, default);
+
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "cline@work");
+        var url = Assert.Single(http.Urls);
+        Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task AClineAccountRemovedWhileItsBalanceIsAskedDoesNotAskThePlan()
     {
         var folder = Path.Combine(_root, "cline-removed");

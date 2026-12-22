@@ -79,7 +79,7 @@ public sealed partial class QuotaMonitor
                         ClineStillWanted = () =>
                         {
                             var current = CurrentAccount(a);
-                            return current is not null && IsAccountEnabled(current) && StillConfigured(current);
+                            return current is not null && IsAccountEnabled(current) && StillConfigured(a);
                         },
                     },
                     "commandcode" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, CommandCodeStatePath = CommandCodeQuota.ResolveStatePath(a.Path) },

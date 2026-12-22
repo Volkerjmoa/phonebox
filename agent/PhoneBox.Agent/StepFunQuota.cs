@@ -67,7 +67,7 @@ internal static class StepFunQuota
                 if (percent is not { } p || !double.IsFinite(p))
                 {
                     if (Int(item, "total") is not { } total || total <= 0 || Int(item, "remaining") is not { } left) continue;
-                    p = (total - left) * 100.0 / total;
+                    p = (total - (double)left) * 100.0 / total;
                 }
                 var used = Math.Clamp(p, 0, 100);
                 var type = Str(item, "type");
@@ -75,7 +75,8 @@ internal static class StepFunQuota
                 var resets = Timestamp(item, "resets_at_ms");
                 found.Add(new QuotaLimit(label, used, resets, null,
                     used >= 95 ? "critical" : used >= 80 ? "warning" : "normal"));
-                remaining ??= Int(item, "remaining");
+                var count = Int(item, "remaining");
+                if (count is { } value && value != long.MinValue) remaining ??= value;
                 expiresAt ??= Timestamp(item, "expires_at_ms");
             }
             if (found.Count == 0) return null;

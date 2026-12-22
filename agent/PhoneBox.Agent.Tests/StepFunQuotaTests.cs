@@ -101,6 +101,27 @@ public sealed class StepFunQuotaTests
     }
 
     [Fact]
+    public void TheFallbackShareCannotOverflowLongArithmetic()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[{"type":"subscription","total":"1","remaining":"-9223372036854775808"}]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Equal(100, Assert.Single(reading!.Value.Limits).Percent, 6);
+    }
+
+    [Fact]
+    public void TheMinimumLongRemainingCountIsMissingButTheBucketIsShown()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"-9223372036854775808","used_percent":25}]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Equal(25, Assert.Single(reading!.Value.Limits).Percent, 6);
+        Assert.Null(reading.Value.Extra);
+    }
+
+    [Fact]
     public void BadBodiesAreNotReadings()
     {
         Assert.Null(StepFunQuota.Parse("not json"));
