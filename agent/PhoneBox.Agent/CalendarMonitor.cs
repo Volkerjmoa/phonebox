@@ -194,8 +194,10 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         else processing.Cancel(); // at once, not whenever a timer gets to run
         try
         {
-            return Ics.Parse(text, from, to, TimeZoneInfo.Local, processing.Token)
+            var parsed = Ics.Parse(text, from, to, TimeZoneInfo.Local, processing.Token)
                 .Select(e => e with { Calendar = name, Color = color ?? "#60a5fa", Source = source }).ToList();
+            processing.Token.ThrowIfCancellationRequested(); // the budget may have run out in the last event
+            return parsed;
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
@@ -357,13 +359,14 @@ public static class Ics
         var interval = int.TryParse(r.GetValueOrDefault("INTERVAL"), out var iv) && iv > 0 ? iv : 1;
         var count = int.TryParse(r.GetValueOrDefault("COUNT"), out var c) ? c : int.MaxValue;
         DateTime? until = r.TryGetValue("UNTIL", out var u) && ToUtc(new Prop("UNTIL", [], u), out _, localZone) is { } ut ? ut : null;
-        // each list holds a value once and only days that exist: a rule repeating them by the million would otherwise keep
-        // one period busy for hours, between two looks at the cancellation token
-        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value).Distinct().ToList() : [];
-        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= -31 and <= 31 and not 0).Distinct().ToList() : [];
+        // each list holds a value once, and every value no period has becomes one that matches nothing (the 0th, the 54th
+        // weekday): a rule listing them by the million would otherwise keep one period busy for hours, between two looks at
+        // the cancellation token. They are not dropped, as an empty list means no filter and would repeat every day.
+        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value is var (nth, day) && nth is >= -53 and <= 53 ? (nth, day) : (54, x.Value.Item2)).Distinct().ToList() : [];
+        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).Select(n => n is >= -31 and <= 31 ? n : 0).Distinct().ToList() : [];
         var byMonth = r.TryGetValue("BYMONTH", out var bm) ? bm.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= 1 and <= 12).Distinct().ToList() : [];
         var wkst = r.TryGetValue("WKST", out var ws) && ParseDay(ws) is { Item1: 0 } start ? start.Item2 : DayOfWeek.Monday;
-        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= -366 and <= 366 and not 0).Distinct().ToList() : [];
+        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).Select(n => n is >= -366 and <= 366 ? n : 0).Distinct().ToList() : [];
         var yearDayFilters = (byDay.Count > 0 || byMonthDay.Count > 0)
             && !r.ContainsKey("BYWEEKNO") && !r.ContainsKey("BYYEARDAY");
 
@@ -412,7 +415,7 @@ public static class Ics
             if (bySetPos.Count > 0)
             {
                 var all = set;
-                set = bySetPos.Select(p => p > 0 ? p - 1 : all.Count + p).Where(i => i >= 0 && i < all.Count).Distinct().Order().Select(i => all[i]).ToList();
+                set = bySetPos.Select(p => p > 0 ? p - 1 : p < 0 ? all.Count + p : -1).Where(i => i >= 0 && i < all.Count).Distinct().Order().Select(i => all[i]).ToList();
             }
             var any = false;
             foreach (var l in set)

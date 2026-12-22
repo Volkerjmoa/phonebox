@@ -133,6 +133,33 @@ public sealed class CalendarFetchTests : IDisposable
     }
 
     [Fact]
+    public async Task ARuleWithEveryOrdinalThereIsDoesNotHoldTheLoop()
+    {
+        // each one different, so taking the repeats out does not help
+        var now = DateTime.UtcNow;
+        var rule = $"RRULE:FREQ=MONTHLY;BYDAY={string.Join(',', Enumerable.Range(1, 1_000_000).Select(n => n + "MO"))}";
+        var ics = $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:{now.AddYears(-1):yyyyMMdd'T'HHmmss'Z'}\r\n{rule}\r\nSUMMARY:Mondays\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var events = await Task.Run(() => PhoneBox.Agent.Ics.Parse(ics, now, now.AddDays(7), TimeZoneInfo.Utc, stop.Token).ToList()).WaitAsync(TimeSpan.FromSeconds(40));
+        Assert.Equal("Mondays", Assert.Single(events).Title);
+    }
+
+    [Theory] // a filter whose every value is impossible matches no day; it is not the same as no filter
+    [InlineData("FREQ=DAILY;BYMONTHDAY=40")]
+    [InlineData("FREQ=MONTHLY;BYMONTHDAY=-40")]
+    [InlineData("FREQ=YEARLY;BYMONTHDAY=40")]
+    [InlineData("FREQ=MONTHLY;BYDAY=60MO")]
+    [InlineData("FREQ=YEARLY;BYDAY=60MO")]
+    [InlineData("FREQ=DAILY;BYSETPOS=400")]
+    [InlineData("FREQ=DAILY;BYSETPOS=-400")]
+    public void AFilterWithOnlyImpossibleValuesGivesNoEvents(string rule)
+    {
+        var from = new DateTime(2026, 12, 1, 0, 0, 0, DateTimeKind.Utc);
+        var ics = $"BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:20251201T090000Z\r\nRRULE:{rule}\r\nSUMMARY:x\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        Assert.Empty(PhoneBox.Agent.Ics.Parse(ics, from, from.AddDays(60)));
+    }
+
+    [Fact]
     public async Task EachRequestCarriesOneUserAgent()
     {
         var agents = new List<string>();
