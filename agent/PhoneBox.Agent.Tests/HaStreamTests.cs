@@ -207,11 +207,12 @@ public sealed class HaStreamTests : IAsyncDisposable
     {
         var ha = Client();
         ha.Stream.FirstWait = TimeSpan.FromMilliseconds(150);
-        _fake.SnapshotDelay = TimeSpan.FromMilliseconds(600);
+        // sent when the test says so, not after a time: on a busy machine the first wait can end later than any fixed delay
+        var send = _fake.SnapshotGate = new(TaskCreationOptions.RunContinuationsAsynchronously);
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
         Assert.Equal(1, _fake.ListReads);
-        await Until(() => _fake.SnapshotsSent > 0);
-        await Task.Delay(50);
+        send.SetResult();
+        await Until(() => ha.Stream.Current);
         await States(ha, "light.desk");
         await States(ha, "light.desk");
         Assert.Equal(1, _fake.ListReads);
@@ -470,6 +471,7 @@ public sealed class HaStreamTests : IAsyncDisposable
 
         public volatile bool BlockSockets, Refuse, MutePongs, Down, NoSnapshot;
         public TimeSpan SnapshotDelay;
+        public volatile TaskCompletionSource? SnapshotGate;
         public string SocketToken = "secret";
 
         public FakeHa()
@@ -608,6 +610,7 @@ public sealed class HaStreamTests : IAsyncDisposable
                         if (NoSnapshot) break;
                         var ids = m["entity_ids"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
                         if (SnapshotDelay > TimeSpan.Zero) await Task.Delay(SnapshotDelay);
+                        if (SnapshotGate is { } gate) await Task.WhenAny(gate.Task, Task.Delay(TimeSpan.FromSeconds(10)));
                         string snapshot;
                         lock (_gate)
                         {
