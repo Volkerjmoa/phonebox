@@ -3,17 +3,18 @@
 // pill of their own.
 const { test, expect } = require('@playwright/test');
 
-async function layout(page, display = {}) {
+async function layout(page, display = {}, stackAppearance = undefined) {
   await page.setViewportSize({ width: 900, height: 520 });
   await page.goto('/panel/style.css');
-  await page.evaluate((display) => {
+  await page.evaluate(({ display, stackAppearance }) => {
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display,
       pages: [{ id: 'test', title: 'Test', enabled: true, widgets: [
         { id: 's', type: 'stack', x: 0, y: 0, w: 4, h: 3,
+          ...(stackAppearance ? { appearance: stackAppearance } : {}),
           options: { interval: 0, widgets: [{ id: 'a', type: 'stat', options: { metric: 'cpu' } }, { id: 'b', type: 'clock' }] } },
       ] }] }));
-  }, display);
+  }, { display, stackAppearance });
   await page.goto('/panel/');
   await expect(page.locator('.w-stack .stack-item.active > .w')).toBeVisible();
 }
@@ -46,6 +47,22 @@ for (const theme of ['dark', 'white', 'depth', 'neumorphism']) {
     await expect(page.locator('.w-stack .stack-dot')).toHaveCount(2);
   });
 }
+
+// a shadow chosen in Appearance, for every card or for the stack, is the stack's frame, not a second one inside it
+for (const [name, display, own] of [['every card', { appearance: { shadow: true } }, undefined], ['the stack', {}, { shadow: true }],
+  ['every card, neumorphism', { theme: 'neumorphism', appearance: { shadow: true } }, undefined]]) {
+  test(`a shadow from Appearance stays on the stack's card (${name})`, async ({ page }) => {
+    await layout(page, display, own);
+    const f = await frames(page);
+    expect(f.outer.shadow).not.toBe('none');
+    expect(f.inner.shadow).toBe('none');
+  });
+}
+
+test('the dots keep a halo of the background colour, so they read over a photo', async ({ page }) => {
+  await layout(page);
+  expect(await page.locator('.w-stack .stack-dots').evaluate((el) => getComputedStyle(el).filter)).toContain('drop-shadow');
+});
 
 test('a paused stack still says so: the dots get the amber outline', async ({ page }) => {
   await layout(page);

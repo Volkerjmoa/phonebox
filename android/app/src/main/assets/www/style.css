@@ -2910,8 +2910,10 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   padding: 3px 7px;
   border: 1px solid transparent;
   border-radius: 999px;
-  /* part of the card, not a pill of its own on top of it (#2201): the dots take the card's text colour */
+  /* part of the card, not a pill of its own on top of it (#2201): the dots take the card's text colour, with a thin halo
+     of the theme's background so they still read over a photo or an image card that fills the stack */
   color: var(--text);
+  filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 1px var(--bg));
   z-index: 10;
   pointer-events: auto;
 }
