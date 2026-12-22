@@ -179,10 +179,15 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // the switch rides down to the reader: a title is the chat's own words, so it is
                 // read only while you share them (see ReadWorkBuddy). Both editions are read
                 // under the one switch; a chat belongs to the edition whose own files answer.
-                var wbTitles = config!.Get().WorkBuddy.ShareSessionTitles;
-                try { list.AddRange(ReadWorkBuddy(titles: wbTitles)); }
+                var wb = config!.Get().WorkBuddy;
+                var wbTitles = wb.ShareSessionTitles;
+                // The context token count is another number read from the same transcript tail as
+                // the usage card, so it rides ShowUsage rather than a switch of its own: no rows,
+                // no tail, no number. It is drawn through each row's own details, like Pi's.
+                var wbUsage = wb.ShowUsage;
+                try { list.AddRange(ReadWorkBuddy(titles: wbTitles, showUsage: wbUsage)); }
                 catch (Exception ex) { log.LogDebug("workbuddy sessions: {Kind}", ex.GetType().Name); }
-                try { list.AddRange(ReadWorkBuddy(titles: wbTitles, edition: WorkBuddyEdition.Global)); }
+                try { list.AddRange(ReadWorkBuddy(titles: wbTitles, showUsage: wbUsage, edition: WorkBuddyEdition.Global)); }
                 catch (Exception ex) { log.LogDebug("workbuddy-ai sessions: {Kind}", ex.GetType().Name); }
             }
             // OpenCode sessions are off until Settings › General › "Show OpenCode sessions" is enabled; while off,
@@ -441,7 +446,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// heartbeat's word (busy, or unknown on a quiet one) standing.
     /// </summary>
     internal static IEnumerable<AgentSession> ReadWorkBuddy(string? homeDir = null, Func<int, bool>? isAlive = null, long? nowMs = null, bool titles = false,
-        WorkBuddyEdition? edition = null)
+        WorkBuddyEdition? edition = null, bool showUsage = false)
     {
         edition ??= WorkBuddyEdition.Cn;
         var home = homeDir ?? Home;
@@ -456,7 +461,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             seen.Add(session.Id[edition.IdPrefix.Length..]);
             yield return session;
         }
-        foreach (var session in ReadWorkBuddyTranscripts(home, now, seen, titles, edition))
+        foreach (var session in ReadWorkBuddyTranscripts(home, now, seen, titles, edition, showUsage))
             yield return session;
     }
 
@@ -609,7 +614,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     // and parse. Only the answer is cached, never the record itself, and a row's busy/idle are still judged on the
     // file's write time every frame. 512 is far more chats than one machine keeps inside the three-hour window; past
     // that the cache is cleared whole, which re-parses at most the fresh chats once — cheaper than evicting entries.
-    private static readonly ConcurrentDictionary<string, ((long Length, long Ticks) Stamp, string? Cwd, bool Oversized, (long At, bool Ok)? EndedAt, string? AiTitle)> WorkBuddyTailCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, ((long Length, long Ticks) Stamp, string? Cwd, bool Oversized, (long At, bool Ok)? EndedAt, string? AiTitle, long? ContextTokens)> WorkBuddyTailCache = new(StringComparer.Ordinal);
     private const int MaxWorkBuddyTailCacheEntries = 512;
 
     /// <summary>
@@ -630,7 +635,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// else — a tool call still open, a user message awaiting its reply, a transcript written within
     /// the last 90 s — reads busy. Nothing in the file is sent except what a row already carries.
     /// </summary>
-    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(string home, long now, HashSet<string> skip, bool titles, WorkBuddyEdition edition)
+    private static IEnumerable<AgentSession> ReadWorkBuddyTranscripts(string home, long now, HashSet<string> skip, bool titles, WorkBuddyEdition edition, bool showUsage = false)
     {
         var root = Path.Combine(home, edition.Folder, "projects");
         if (!Directory.Exists(root)) yield break;
@@ -675,23 +680,26 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var oversized = false;
                 (long At, bool Ok)? endedAt;
                 string? aiTitle;
+                long? contextTokens;
                 if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
                 {
                     cwd = cached.Cwd;
                     oversized = cached.Oversized;
                     endedAt = cached.EndedAt;
                     aiTitle = cached.AiTitle;
+                    contextTokens = cached.ContextTokens;
                 }
                 else
                 {
-                    // the tail is read only for the name, and a false answer with the tail cap not
-                    // exceeded is a file with no record in it at all — that chat is skipped as
-                    // before; a record that outran the cap still makes a row, named by the
-                    // workspace folder, so only the first kind of false is dropped here.
+                    // the tail is read only for the name and the newest context token count, and a
+                    // false answer with the tail cap not exceeded is a file with no record in it at
+                    // all — that chat is skipped as before; a record that outran the cap still makes
+                    // a row, named by the workspace folder, so only the first kind of false is dropped.
                     // The reader owns its document and disposes it before returning: the caller
-                    // never sees it, so no return path can leak one.
-                    if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out cwd, out oversized, out endedAt, out aiTitle)) continue;
-                    WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, aiTitle);
+                    // never sees it, so no return path can leak one. The count comes from the tail
+                    // already in memory — no second read, and no widening of the 64 KiB window.
+                    if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out cwd, out oversized, out endedAt, out aiTitle, out contextTokens)) continue;
+                    WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, aiTitle, contextTokens);
                     if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
                 }
                 // A record that outran the tail cap is never decoded, so there is no cwd for it: the
@@ -755,6 +763,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     // Only a finished turn takes its Since from its own end.
                     WaitingFor: null, Since: since, StartedAt: 0,
                     Outcome: turnEnded ? (endOk ? "completed" : "failed") : null,
+                    // FR-10, narrowed: the context count is the newest context-usage record in the
+                    // tail, shown as Context the way Pi's last-input count is. It rides ShowUsage
+                    // (the number's own switch) and stays null for an oversized tail, whose records
+                    // were never decoded. No window size, percent, category or warning is invented.
+                    LastInputTokens: showUsage && !oversized ? contextTokens : null,
                     // no pid: this reader never saw the process, and a made-up one would be checked against a
                     // stranger's process (see ProcessMonitor, which names a process by the rows' pids).
                     // The row also carries no Recent flag: the status files' flag means "the feed
@@ -849,9 +862,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 // the read is shared with the transcript rows and the titles:
                 // the whole answer (cwd, oversized, title) is kept, so a
                 // half-cached entry never misnames a chat this frame or a later one
-                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title))
+                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title, out var contextTokens))
                     return null;
-                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title);
+                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title, contextTokens);
                 if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
                 return TurnWord(endedAt);
             }
@@ -970,14 +983,19 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// whatever unit the record itself wrote (see <see cref="TranscriptStampMs"/>); null while the
     /// end says nothing about a turn (a tool call still open, a user message awaiting its reply, or
     /// a file too young to judge).</param>
+    /// <param name="contextTokens">The newest <c>contextTokens</c> in the 64 KiB tail read here, or null.
+    /// Taken from the text already in memory, never from a second read or a wider window; the caller
+    /// decides whether to put it on a row.</param>
     /// <returns>True when a whole record was found (whether or not it was decoded); false when the
     /// file held none, or the file could not be read.</returns>
-    private static bool ReadWorkBuddyTranscriptTail(string path, long length, out string? cwd, out bool exceeded, out (long At, bool Ok)? endedAt, out string? aiTitle)
+    private static bool ReadWorkBuddyTranscriptTail(string path, long length, out string? cwd, out bool exceeded, out (long At, bool Ok)? endedAt, out string? aiTitle,
+        out long? contextTokens)
     {
         cwd = null;
         exceeded = false;
         endedAt = null;
         aiTitle = null;
+        contextTokens = null;
         var found = false;
         string? turnSeen = null;
         var take = (int)Math.Min(length, WorkBuddyTranscriptTailBytes);
@@ -1001,6 +1019,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
 
             var text = Encoding.UTF8.GetString(bytes);
+            // FR-10: the context count comes from this same tail, already in memory — no second
+            // read and no widening of the window for it. An older record beyond the 64 KiB tail
+            // is not this row's context, even if the name search below widens its own window.
+            if (take <= WorkBuddyTranscriptTailBytes)
+                contextTokens ??= WorkBuddyContextMonitor.NewestContextTokens(text);
             var lines = text.Split('\n');
             // the first line of a tail taken from the middle of the file is a fragment: never parse it
             var start = take < length ? 1 : 0;
@@ -1157,9 +1180,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
                 if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
                     return cached.AiTitle;
-                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var ended, out var title))
+                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var ended, out var title, out var contextTokens))
                     return null;
-                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, ended, title);
+                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, ended, title, contextTokens);
                 if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
                 return title;
             }
