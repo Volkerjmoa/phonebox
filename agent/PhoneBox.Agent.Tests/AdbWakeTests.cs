@@ -292,16 +292,15 @@ public sealed class AdbWakeTests : IDisposable
     }
 
     /// <summary>
-    /// The other path to an unlocked screen: the follow-the-computer-lock setting, which exists on macOS only (the
-    /// code asks OperatingSystem.IsMacOS()), so on Windows it cannot wake anything and the wake-and-unlock switch
-    /// above is the only unlock there is here. What that means for a computer that sleeps with the phone locked is the
-    /// question the review asked, and the answer for the phone this was written for is the test above.
+    /// The other path to an unlocked screen: the follow-the-computer-lock setting, which runs on macOS and Linux (the
+    /// code checks OperatingSystem.IsMacOS() / OperatingSystem.IsLinux()), so on Windows it cannot wake anything and
+    /// the wake-and-unlock switch above is the only unlock there is here.
     /// </summary>
     [Fact]
     public async Task WakeOnUnlockIsNotTiedToFollowingTheComputerLock()
     {
-        // on macOS following the computer lock takes its own branch (SyncSessionAsync), not the open-on-connect one
-        if (OperatingSystem.IsMacOS()) return;
+        // on macOS and Linux following the computer lock takes its own branch (SyncSessionAsync), not the open-on-connect one
+        if (OperatingSystem.IsMacOS() || OperatingSystem.IsLinux()) return;
         var fake = FakeAdb(MiuiLocked);
         var calls = await RunUntil(fake, Settings(fake, false, followComputerLock: true),
             c => c.Contains("-s FAKE1 shell am start -n net.oxog.phonebox.deskpanel/.MainActivity"));
