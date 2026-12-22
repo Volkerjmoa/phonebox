@@ -43,8 +43,7 @@ public sealed partial class QuotaMonitor
         var print = key is null ? null : Fingerprint(key);
         if (!string.Equals(print, _stepFunKeyPrint, StringComparison.Ordinal))
         {
-            _stepFunReader = null;
-            _stepfun = null;
+            StepFunReader.ResetForCredentialChange();
             _stepFunKeyPrint = print;
         }
         return StepFunReader.TickAsync(nowMs, ct);

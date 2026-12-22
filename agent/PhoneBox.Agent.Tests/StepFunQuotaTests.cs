@@ -132,6 +132,43 @@ public sealed class StepFunQuotaTests
     }
 
     [Fact]
+    public void SeveralBucketsUseThePlanExpiryAndNoCredits()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"plan":{"name":"Token Plan","subscription":{"expires_at_ms":1900000000000}},
+             "quota":{"credit_buckets":[
+               {"type":"subscription","total":"1000","remaining":"900","used_percent":10},
+               {"type":"bonus","total":"500","remaining":"100","used_percent":80}
+             ]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Equal(2, reading!.Value.Limits.Count);
+        Assert.Contains("until ", reading.Value.Extra, StringComparison.Ordinal);
+        Assert.DoesNotContain("credits", reading.Value.Extra, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
+    public void AnOutOfRangeResetIsMissing()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25,"resets_at_ms":1e30}]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Null(Assert.Single(reading!.Value.Limits).ResetsAt);
+    }
+
+    [Fact]
+    public void AnOutOfRangeExpiryIsMissing()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"plan":{"name":"Token Plan","subscription":{"expires_at_ms":1e30}},
+             "quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25,"expires_at_ms":1e30}]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Equal("750 credits left", reading!.Value.Extra);
+    }
+
+    [Fact]
     public void ABucketWithoutANumberIsLeftOut()
     {
         var reading = StepFunQuota.Parse("""
@@ -260,5 +297,26 @@ public sealed class StepFunQuotaTests
         Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
         await agent.StepFunTickAsync(Now + 60_000, default);
         Assert.Single(http.Urls);
+    }
+
+    [Fact]
+    public async Task ClearingAndRestoringARefusedKeyKeepsThePause()
+    {
+        var key = Key;
+        var http = new Script();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var agent = new QuotaMonitor(new ListLog()) { StepFunKeySource = () => key, HttpHandler = http };
+        await agent.StepFunTickAsync(Now, default);
+        Assert.Single(http.Urls);
+
+        key = null;
+        await agent.StepFunTickAsync(Now + 1_000, default);
+        Assert.Single(http.Urls);
+
+        key = Key;
+        await agent.StepFunTickAsync(Now + 2_000, default);
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 2_000), p => p.Id == "stepfun");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
     }
 }

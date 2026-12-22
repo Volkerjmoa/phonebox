@@ -144,7 +144,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   MiniMax Code sessions ([#1522](https://github.com/ersinkoc/phonebox/issues/1522) [#1523](https://github.com/ersinkoc/phonebox/pull/1523)) and the MiniMax Token Plan ([#1518](https://github.com/ersinkoc/phonebox/issues/1518) [#1519](https://github.com/ersinkoc/phonebox/pull/1519)); the Z.ai coding plan
   ([#1516](https://github.com/ersinkoc/phonebox/issues/1516)) has landed. Read-only, keys write-only and never on the phone, and a session title only where the tool
   wrote one (no first-prompt fallback). They touch the same lists, so they merge one at a time.
-- **StepFun Step Plan quota** ([#2237](https://github.com/ersinkoc/phonebox/issues/2237), accepted 2026-12-22): read-only Credit usage from `api.stepfun.com/step_plan/v1/usage`, off by default, with a write-only Settings key or `STEP_API_KEY`, on the existing quota widgets and under **Other accounts**; [#2242](https://github.com/ersinkoc/phonebox/pull/2242) in review, no CHANGELOG or version edits.
 - **Bambu Lab printer camera** ([#1553](https://github.com/ersinkoc/phonebox/issues/1553), [#1554](https://github.com/ersinkoc/phonebox/pull/1554)): snapshot or live picture only while the widget is shown, the
   access code sent only to a printer address checked as local.
 - **Gitea widget** ([#1528](https://github.com/ersinkoc/phonebox/issues/1528), [#1529](https://github.com/ersinkoc/phonebox/pull/1529)): review requests, your pull requests and notifications from your own server,

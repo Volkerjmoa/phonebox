@@ -87,6 +87,17 @@ internal sealed class KeyedQuotaReader(KeyedQuotaSpec spec, Func<HttpClient> htt
     public QuotaProvider? Current { get => _current; set => _current = value; }
     private volatile QuotaProvider? _current;
 
+    /// <summary>Drops the visible and parked readings and the schedule for a changed credential, keeping per-key refusals.</summary>
+    internal void ResetForCredentialChange()
+    {
+        _current = null;
+        _parked = null;
+        _shownPrint = null;
+        _nextAt = 0;
+        _failures = 0;
+        _offline = 0;
+    }
+
     /// <summary>One pass of the usage loop. Nothing is read or sent while the provider is not shown.</summary>
     public async Task TickAsync(long nowMs, CancellationToken ct)
     {

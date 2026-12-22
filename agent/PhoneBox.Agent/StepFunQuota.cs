@@ -72,19 +72,25 @@ internal static class StepFunQuota
                 var used = Math.Clamp(p, 0, 100);
                 var type = Str(item, "type");
                 var label = string.IsNullOrWhiteSpace(type) ? "Credit" : char.ToUpperInvariant(type.Trim()[0]) + type.Trim()[1..];
-                var resets = Num(item, "resets_at_ms");
-                found.Add(new QuotaLimit(label, used, resets is > 0 ? (long)resets : null, null,
+                var resets = Timestamp(item, "resets_at_ms");
+                found.Add(new QuotaLimit(label, used, resets, null,
                     used >= 95 ? "critical" : used >= 80 ? "warning" : "normal"));
                 remaining ??= Int(item, "remaining");
-                expiresAt ??= Positive(item, "expires_at_ms");
+                expiresAt ??= Timestamp(item, "expires_at_ms");
             }
             if (found.Count == 0) return null;
+            if (found.Count > 1)
+            {
+                // One remaining count cannot describe several buckets. Keep only the plan's own expiry below.
+                remaining = null;
+                expiresAt = null;
+            }
 
             var planNode = Prop(root, "plan");
             var plan = planNode is { ValueKind: JsonValueKind.Object } pl ? Str(pl, "name") : null;
             expiresAt ??= planNode is { ValueKind: JsonValueKind.Object } p2
                 && Prop(p2, "subscription") is { ValueKind: JsonValueKind.Object } sub
-                ? Positive(sub, "expires_at_ms") : null;
+                ? Timestamp(sub, "expires_at_ms") : null;
 
             string? extra = null;
             if (remaining is { } leftCredits) extra = Compact(leftCredits) + " credits left";
@@ -120,8 +126,13 @@ internal static class StepFunQuota
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number
             && v.TryGetDouble(out var d) && double.IsFinite(d) ? d : null;
 
-    private static long? Positive(JsonElement e, string name) =>
-        Num(e, name) is { } n && n > 0 ? (long)n : null;
+    private static long? Timestamp(JsonElement e, string name)
+    {
+        if (Num(e, name) is not { } n || n <= 0) return null;
+        var min = DateTimeOffset.MinValue.ToUnixTimeMilliseconds();
+        var max = DateTimeOffset.MaxValue.ToUnixTimeMilliseconds();
+        return n >= min && n <= max ? (long)n : null;
+    }
 
     private static long? Int(JsonElement e, string name)
     {

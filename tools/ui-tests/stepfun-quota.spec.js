@@ -12,7 +12,7 @@ const QUOTAS = {
 };
 
 /** A panel with one AI quotas widget and the given shared list (`undefined` = no codexBar key at all). */
-async function panel(page, options, shared, width = 12) {
+async function panel(page, options, shared, width = 12, quotas = QUOTAS) {
   await page.goto('/panel/style.css');
   await page.evaluate(({ options, shared, width }) => {
     localStorage.clear();
@@ -27,7 +27,7 @@ async function panel(page, options, shared, width = 12) {
     const { D, emit } = await import('/panel/main.js');
     D.quotas = q;
     emit('quotas');
-  }, QUOTAS);
+  }, quotas);
 }
 
 const cards = (page) => page.locator('.w-quotas .q-card:not(.q-overview-card) .q-name');
@@ -57,13 +57,27 @@ test('a long plan name is ellipsized on a narrow card', async ({ page }) => {
     const style = getComputedStyle(plan);
     return {
       planClient: plan.clientWidth,
+      planScroll: plan.scrollWidth,
       planOverflow: style.overflow,
       planEllipsis: style.textOverflow,
       nameClient: name.clientWidth,
     };
   });
   expect(layout.planClient).toBeGreaterThan(0);
+  expect(layout.planScroll).toBeGreaterThan(layout.planClient);
   expect(layout.planOverflow).toBe('hidden');
   expect(layout.planEllipsis).toBe('ellipsis');
   expect(layout.nameClient).toBeGreaterThan(0);
+});
+
+test('a short plan name stays whole on a narrow card', async ({ page }) => {
+  const shortQuotas = {
+    providers: [{ id: 'stepfun', name: 'StepFun', plan: 'Max', updatedAt: NOW,
+      limits: [{ label: 'Subscription', percent: 38.5625, resetsAt: null }] }],
+  };
+  await panel(page, { providers: ['stepfun'] }, ['claude'], 4, shortQuotas);
+  const plan = page.locator('.w-quotas .q-card .q-plan');
+  const layout = await plan.evaluate((el) => ({ client: el.clientWidth, scroll: el.scrollWidth }));
+  expect(layout.client).toBeGreaterThan(0);
+  expect(layout.scroll).toBeLessThanOrEqual(layout.client);
 });
