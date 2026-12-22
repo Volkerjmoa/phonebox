@@ -45,7 +45,7 @@ public sealed class DiskVolumeTests
     public void OnlyTheSystemVolumeCarriesTheMark()
     {
         var web = new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web);
-        Assert.Equal("""{"name":"D:","usedGb":1,"totalGb":2,"isSystem":true}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("D:", 1, 2, true), web));
-        Assert.Equal("""{"name":"E:","usedGb":1,"totalGb":2}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("E:", 1, 2), web));
+        Assert.Equal("""{"name":"D:","id":"D:\\","usedGb":1,"totalGb":2,"isSystem":true}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("D:", "D:\\", 1, 2, true), web));
+        Assert.Equal("""{"name":"E:","id":"E:\\","usedGb":1,"totalGb":2}""", System.Text.Json.JsonSerializer.Serialize(new DiskInfo("E:", "E:\\", 1, 2), web));
     }
 }

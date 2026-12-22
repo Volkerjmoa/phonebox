@@ -4150,11 +4150,16 @@ function optionField(w, o, onValChange, stack) {
       let selected = typeof v === 'string' ? v : '';
       const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
       const fill = (disks) => {
-        const names = (disks || []).map((d) => d.name);
-        const system = (disks || []).find((d) => d.isSystem === true)?.name;
-        select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system})` : t('s.drive.system')),
-          ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
-          ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
+        const byId = new Map();
+        (disks || []).forEach((d) => {
+          const key = d.id || d.name;
+          byId.set(key, d);
+          if (d.id && d.id !== d.name) byId.set(d.name, d);
+        });
+        const system = (disks || []).find((d) => d.isSystem === true);
+        select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system.name})` : t('s.drive.system')),
+          ...(disks || []).map((d) => h('option', { value: d.id || d.name, selected: (d.id || d.name) === selected }, d.name)),
+          ...(selected && !byId.has(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
       };
       let seq = 0;
       const load = async () => {

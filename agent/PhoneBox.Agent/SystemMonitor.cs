@@ -20,8 +20,10 @@ public sealed record GpuInfo(string Name, double? Util, double? Temp, double? Po
     double? SharedUsed = null, double? SharedTotal = null, double? PowerPct = null, double? FanRpm = null,
     double? TempMax = null, string? Driver = null);
 
-/// <summary>IsSystem marks the volume the operating system runs from (only sent when true).</summary>
-public sealed record DiskInfo(string Name, double UsedGb, double TotalGb,
+/// <summary>IsSystem marks the volume the operating system runs from (only sent when true). Id is the full mount
+/// path (or Windows root such as "C:\") and is the volume's stable identity; Name is the short display label
+/// (the last path segment on Linux, e.g. both /mnt/sdb and /media/alice/sdb show as "sdb" but keep distinct ids).</summary>
+public sealed record DiskInfo(string Name, string Id, double UsedGb, double TotalGb,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSystem = false);
 
 public sealed record CpuCoreReading(int Number, double? Temperature, double? ClockMhz, double? Load);
@@ -948,7 +950,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         if (!OperatingSystem.IsWindows()) read = read.DistinctBy(v => (v.Total, v.Free / (1L << 30)));
         var systemRoot = SystemRoot();
         return read
-            .Select(v => new DiskInfo(DiskLabel(v.Name), Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb),
+            .Select(v => new DiskInfo(DiskLabel(v.Name), v.Name, Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb),
                 IsSystemVolume(v.Name, systemRoot)))
             .Take(MaxDisks)
             .ToList();

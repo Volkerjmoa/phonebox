@@ -46,7 +46,7 @@ test('the Drive option picks the disk, and a drive that is gone shows no data in
   await expect(chart.locator('.s-name')).toHaveText('D:');
   await expect(chart.locator('.s-main b')).toHaveText('73');
 
-  await report(page, [{ name: 'C:', usedGb: 500, totalGb: 1000 }]);
+  await report(page, [{ name: 'C:', id: 'C:\\', usedGb: 500, totalGb: 1000 }]);
   await expect(tile.locator('.t-val b')).toHaveText('—');
   await expect(tile.locator('.t-sub')).toHaveText('No disk data');
   await expect(tile.locator('.t-label')).toHaveText('DISK');
@@ -54,7 +54,7 @@ test('the Drive option picks the disk, and a drive that is gone shows no data in
 
 test('the system drive is the one the agent marks, even when it is not C:', async ({ page }) => {
   await show(page, [{ id: 'disk', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'disk' } }]);
-  await report(page, [{ name: 'C:', usedGb: 900, totalGb: 1000 }, { name: 'D:', usedGb: 250, totalGb: 500, isSystem: true }]);
+  await report(page, [{ name: 'C:', id: 'C:\\', usedGb: 900, totalGb: 1000 }, { name: 'D:', id: 'D:\\', usedGb: 250, totalGb: 500, isSystem: true }]);
   const tile = page.locator('.w-stat');
   await expect(tile.locator('.t-label')).toHaveText('DISK · D:');
   await expect(tile.locator('.t-val')).toHaveText('50%');
@@ -63,7 +63,7 @@ test('the system drive is the one the agent marks, even when it is not C:', asyn
 
 test('without the mark (an older agent), the system drive is /, and the label stays plain', async ({ page }) => {
   await show(page, [{ id: 'disk', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'disk' } }]);
-  await report(page, [{ name: 'home', usedGb: 90, totalGb: 100 }, { name: '/', usedGb: 120, totalGb: 480 }]);
+  await report(page, [{ name: 'home', id: '/home', usedGb: 90, totalGb: 100 }, { name: '/', id: '/', usedGb: 120, totalGb: 480 }]);
   const tile = page.locator('.w-stat');
   await expect(tile.locator('.t-val')).toHaveText('25%');
   await expect(tile.locator('.t-sub')).toHaveText('120 / 480 GB');
@@ -93,7 +93,7 @@ test('the widget editor offers the Drive picker with the system drive and the li
   await expect(drive.locator('option')).toHaveText(['System drive (C:)', 'C:', 'D:', 'E:']);
   await expect(drive).toHaveValue('');
   await drive.selectOption('D:');
-  await expect.poll(() => page.evaluate(() => curPage().widgets[selWidget].options)).toMatchObject({ metric: 'disk', drive: 'D:' });
+  await expect.poll(() => page.evaluate(() => curPage().widgets[selWidget].options)).toMatchObject({ metric: 'disk', drive: 'D:\\' });
 });
 
 test('every language has the disk metric strings', async ({ page }) => {
@@ -114,37 +114,37 @@ test('a drive that leaves the list drops its history so returning later starts f
     { id: 'c', type: 'chart', x: 0, y: 0, w: 6, h: 3, options: { metrics: ['disk'], drive: 'E:' } },
   ]);
   await report(page, [
-    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
-    { name: 'E:', usedGb: 800, totalGb: 1000 },
+    { name: 'C:', id: 'C:\\', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', id: 'E:\\', usedGb: 800, totalGb: 1000 },
   ]);
   await report(page, [
-    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
-    { name: 'E:', usedGb: 850, totalGb: 1000 },
+    { name: 'C:', id: 'C:\\', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', id: 'E:\\', usedGb: 850, totalGb: 1000 },
   ]);
   const before = await page.evaluate(async () => {
     const m = await import('/panel/main.js');
-    return { e: m.hist[m.diskHistKey('E:')], c: m.hist[m.diskHistKey('C:')] };
+    return { e: m.hist[m.diskHistKey('E:\\')], c: m.hist[m.diskHistKey('C:\\')] };
   });
   expect(before.e.slice(-2)).toEqual([80, 85]);
   expect(before.c.length).toBeGreaterThan(0);
 
   // E: is disconnected: its series must be dropped while C: stays
-  await report(page, [{ name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true }]);
+  await report(page, [{ name: 'C:', id: 'C:\\', usedGb: 500, totalGb: 1000, isSystem: true }]);
   const whileGone = await page.evaluate(async () => {
     const m = await import('/panel/main.js');
-    return { hasE: Object.prototype.hasOwnProperty.call(m.hist, m.diskHistKey('E:')), cLen: m.hist[m.diskHistKey('C:')].length };
+    return { hasE: Object.prototype.hasOwnProperty.call(m.hist, m.diskHistKey('E:\\')), cLen: m.hist[m.diskHistKey('C:\\')].length };
   });
   expect(whileGone.hasE).toBe(false);
   expect(whileGone.cLen).toBeGreaterThan(0);
 
   // E: comes back later at 20%: its history must only hold the fresh reading, never the old 80/85
   await report(page, [
-    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
-    { name: 'E:', usedGb: 200, totalGb: 1000 },
+    { name: 'C:', id: 'C:\\', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', id: 'E:\\', usedGb: 200, totalGb: 1000 },
   ]);
   const after = await page.evaluate(async () => {
     const m = await import('/panel/main.js');
-    return m.hist[m.diskHistKey('E:')];
+    return m.hist[m.diskHistKey('E:\\')];
   });
   expect(after).toEqual([20]);
 });
