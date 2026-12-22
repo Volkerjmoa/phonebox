@@ -27,17 +27,27 @@ internal static class VolumeIdentity
 
     /// <summary>
     /// Each mount point in /proc/self/mountinfo and its device (major:minor, the 3rd field; the mount point is the 5th,
-    /// with space, tab, newline and backslash escaped in octal). A mount point mounted over again keeps the last one,
-    /// the one that is visible.
+    /// with space, tab, newline and backslash escaped in octal). A point mounted over again lists every mount there; the
+    /// visible one is the mount no other mount at the same point sits on (the 2nd field, the parent, says which). The
+    /// records' order doesn't tell: a mount moved over a newer one comes first. A point where that names no single mount
+    /// is left out, so its size decides.
     /// </summary>
     internal static Dictionary<string, string> MountDevices(string mountinfo)
     {
-        var devices = new Dictionary<string, string>(StringComparer.Ordinal);
+        var byPoint = new Dictionary<string, List<(string Id, string Parent, string Dev)>>(StringComparer.Ordinal);
         foreach (var line in mountinfo.Split('\n'))
         {
             var f = line.Split(' ');
             if (f.Length < 5 || !f[2].Contains(':')) continue;
-            devices[Unescape(f[4])] = f[2];
+            var point = Unescape(f[4]);
+            if (!byPoint.TryGetValue(point, out var mounts)) byPoint[point] = mounts = [];
+            mounts.Add((f[0], f[1], f[2]));
+        }
+        var devices = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (point, mounts) in byPoint)
+        {
+            var top = mounts.Where(m => !mounts.Any(o => o.Parent == m.Id)).ToList();
+            if (top.Count == 1) devices[point] = top[0].Dev;
         }
         return devices;
     }

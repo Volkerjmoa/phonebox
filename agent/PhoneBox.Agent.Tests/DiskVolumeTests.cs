@@ -116,6 +116,17 @@ public sealed class DiskVolumeTests
         var devices = VolumeIdentity.MountDevices(MountInfo + "\n41 30 8:65 / /mnt/backup rw - ext4 /dev/sdf1 rw\n");
         Assert.Equal("8:49", devices["/media/ana/My Disk"]);
         Assert.Equal("8:65", devices["/mnt/backup"]);
+        // a mount moved over a newer one: its record comes first, and it is still the visible one (#2255)
+        var moved = VolumeIdentity.MountDevices("""
+            22 1 259:2 / / rw - ext4 /dev/nvme0n1p2 rw
+            20 22 8:17 / /mnt/b rw - ext4 /dev/sdb1 rw
+            50 22 8:33 / /mnt/b rw - ext4 /dev/sdc1 rw
+            51 22 8:33 / /mnt/c rw - ext4 /dev/sdc1 rw
+            """.Replace("20 22 8:17", "20 50 8:17"));
+        Assert.Equal("8:17", moved["/mnt/b"]);
+        Assert.Equal("8:33", moved["/mnt/c"]);
+        // two mounts at one point that name no single top (a broken record): left to the size
+        Assert.False(VolumeIdentity.MountDevices("30 22 8:17 / /mnt/x rw - ext4 a rw\n31 22 8:33 / /mnt/x rw - ext4 b rw").ContainsKey("/mnt/x"));
         Assert.Equal(@"a\b c", VolumeIdentity.Unescape(@"a\134b\040c"));
         Assert.Equal(@"end\04", VolumeIdentity.Unescape(@"end\04")); // cut short: kept as it is
     }
