@@ -138,7 +138,7 @@ public sealed class UnraidTests : IDisposable
         Assert.Null(UnraidReport.Info(Json("""{ "os": { "uptime": "yesterday" } }"""), 0)!.UptimeSec);
     }
 
-    [Fact(DisplayName = "Docker: names without the '/', health only from the status text, the state and autostart")]
+    [Fact(DisplayName = "Docker: names without the '/', health and times only from the status text, the state and autostart")]
     public void Containers()
     {
         var list = UnraidReport.Containers(Part("recorded", "docker"))!;
@@ -150,13 +150,35 @@ public sealed class UnraidTests : IDisposable
         Assert.All(list.Where(c => c.Healthy == false), c => Assert.Equal("RUNNING", c.State));
         Assert.Equal(("EXITED", (bool?)null), list.Where(c => c.State != "RUNNING").Select(c => (c.State, c.Healthy)).Single());
         Assert.Equal(4, list.Count(c => c.AutoStart == false));
+        // "Up 2 days", with or without a health, and "Up 47 hours"; the one stopped, "Exited (137) 9 days ago"
+        Assert.Equal(17, list.Count(c => c.UpSec == 2 * 86_400));
+        Assert.Equal(3, list.Count(c => c.UpSec == 47 * 3600));
+        Assert.Equal(((long?)null, (long?)(9 * 86_400), (int?)137), list.Where(c => c.State == "EXITED").Select(c => (c.UpSec, c.StoppedSec, c.ExitCode)).Single());
+        Assert.All(list.Where(c => c.State == "RUNNING"), c => Assert.Null(c.StoppedSec));
 
         var odd = UnraidReport.Containers(Json("""
             { "containers": [ { "names": [], "state": "RUNNING" }, { "names": ["/a"], "status": "Up 5 seconds (health: starting)" }, 7 ] }
             """))!;
-        Assert.Equal(new UnraidContainer("a", "UNKNOWN", null, null), odd.Single());
+        Assert.Equal(new UnraidContainer("a", "UNKNOWN", null, null, 5), odd.Single());
         Assert.Null(UnraidReport.Containers(Json("""{ "containers": null }""")));
     }
+
+    [Theory(DisplayName = "Docker's status text: how long up, or how long ago stopped and with which code; nothing else")]
+    [InlineData("Up 2 days (healthy)", 172_800L, null, null)]
+    [InlineData("Up About an hour", 3600L, null, null)]
+    [InlineData("Up Less than a second", 0L, null, null)]
+    [InlineData("Up About a minute (health: starting)", 60L, null, null)]
+    [InlineData("Up 3 months (Paused)", 7_776_000L, null, null)]
+    [InlineData("Up 2 years", 63_072_000L, null, null)]
+    [InlineData("Exited (0) 2 weeks ago", null, 1_209_600L, 0)]
+    [InlineData("Exited (137) 1 second ago", null, 1L, 137)]
+    [InlineData("Exited (-1) About an hour ago", null, 3600L, -1)]
+    [InlineData("Created", null, null, null)]
+    [InlineData("Restarting (1) 5 seconds ago", null, null, null)]
+    [InlineData("Up for a while", null, null, null)]
+    [InlineData("", null, null, null)]
+    public void Since(string status, long? up, long? stopped, int? code) =>
+        Assert.Equal((up, stopped, code), UnraidReport.Since(status));
 
     [Fact(DisplayName = "Notifications: the unread counts; the warnings and alerts, the alerts first, never an info")]
     public void Notifications()
@@ -214,6 +236,7 @@ public sealed class UnraidTests : IDisposable
         Assert.DoesNotContain("docker", pools);
         var overview = UnraidReport.Query(TrueNasMonitor.Views.Overview);
         Assert.Contains("notifications { overview { unread", overview);
+        Assert.Contains("docker { containers {", overview); // the overview counts the containers
         Assert.DoesNotContain("warningsAndAlerts", overview);
         Assert.Contains("warningsAndAlerts", UnraidReport.Query(TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Overview));
         var all = UnraidReport.Query(TrueNasMonitor.Views.Overview | TrueNasMonitor.Views.Pools | TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Disks | TrueNasMonitor.Views.Docker);
@@ -419,6 +442,7 @@ public sealed class UnraidTests : IDisposable
             var phone = JsonSerializer.Serialize(new { enabled = true, servers = TrueNasMonitor.Snapshot(store.Get().TrueNas, truenas, monitor) }, JsonSerializerOptions.Web);
             Assert.Contains("\"type\":\"truenas\"", phone);
             Assert.Contains("\"type\":\"unraid\"", phone);
+            Assert.Contains("\"upSec\":172800", phone); // how long each container has been up, as Docker counted it
             Assert.True(phone.IndexOf("\"name\":\"NAS\"", StringComparison.Ordinal) < phone.IndexOf("\"name\":\"Tower\"", StringComparison.Ordinal)); // the settings' order
             Assert.Contains("\"docker\":[", phone);
             foreach (var secret in new[] { "127.0.0.1", "192.168.1.85", FakeUnraid.Key, "1-key", nas.Fingerprint, new string('c', 64), "\"pb\"" })

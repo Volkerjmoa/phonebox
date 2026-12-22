@@ -1135,6 +1135,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Log",
       "s.kiosk.pin": "Připnutí panelu: Domovská stránka a nedávné zůstávají na něm (Android se jednou zeptá; podržte Zpět a Přehled společně pro odpojení)",
       "s.kiosk.homeScreen": "Použijte panel jako domovskou obrazovku telefonu: začíná po restartu a Home se vrátí k němu (vypněte, abyste získali spouštěč zpět)",
+      "s.kiosk.callScreen": "Otevřít obrazovku hovoru, když zvoní aplikace v telefonu: internetový hovor (Telegram, WhatsApp a další aplikace pro volání) se otevře přes panel, místo aby zůstal jen oznámením (vyžaduje přístup k oznámením v telefonu)",
       "s.kiosk.keepAwake": "Udržujte telefon vzhůru: vypněte spořič obrazovky Android (začíná na nabíječce) a udržujte obrazovku zapnutou, když je připojena (nastavte nad USB)",
       "s.kiosk.openOnConnect": "Otevřete PhoneBox, když je telefon připojen: probuďte telefon a přiveďte panel dopředu pokaždé, když se připojí přes USB (vypněte jej, abyste ho otevřeli sami, pro telefon, který také používáte k testování aplikací)",
       "s.kiosk.followLock": "Postupujte podle zámku počítače: vypněte obrazovku telefonu, když macOS zamkne; probuďte jej a otevřete PhoneBox, když macOS odemkne (vyžaduje ADB; ručně odemkněte telefony zabezpečené PIN nebo heslem)",

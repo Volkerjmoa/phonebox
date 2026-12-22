@@ -1135,6 +1135,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Log",
       "s.kiosk.pin": "Pin panel: Home dan Recent tetap di panel (Android bertanya sekali; tahan Back dan Overview bersama untuk unpin)",
       "s.kiosk.homeScreen": "Gunakan panel sebagai layar utama telepon: ia dimulai setelah restart dan Home kembali ke layar utama (matikan untuk mendapatkan peluncuran Anda kembali)",
+      "s.kiosk.callScreen": "Buka layar panggilan saat aplikasi di ponsel berdering: panggilan internet (Telegram, WhatsApp, dan aplikasi panggilan lain) terbuka di atas panel alih-alih tetap menjadi notifikasi (memerlukan akses notifikasi di ponsel)",
       "s.kiosk.keepAwake": "Jaga telepon tetap hidup: matikan screen saver Android (diawali pada pengisi daya) dan jaga layar menyala saat tersambung (set di atas USB )",
       "s.kiosk.openOnConnect": "Buka PhoneBox ketika ponsel tersambung: bangunkan ponsel dan bawa panel ke depan setiap kali ia terhubung melalui USB (matikan untuk membukanya sendiri, untuk ponsel yang juga Anda gunakan untuk pengujian aplikasi)",
       "s.kiosk.followLock": "Ikuti kunci komputer: matikan layar ponsel ketika macOS mengunci; bangun dan buka PhoneBox saat macOS membuka (ADB diperlukan; buka telepon yang dilindungi oleh PIN atau sandi secara manual)",

@@ -422,9 +422,11 @@ never written to the log or sent to the phone.
 
 **Kimi for Coding quotas** are off by default. Paste the API key of your Kimi for Coding plan in **Kimi for Coding API key** below **Settings > General > AI quotas & CodexBar**, or set the `KIMI_CODE_API_KEY` environment variable (on Windows, `setx KIMI_CODE_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `KIMI_CODE_API_KEY` set; then restart it after changing or removing the key). Then tick **Kimi for Coding** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.kimi.com/coding/v1/usages` every 3 minutes, only while an enabled page shows Kimi quotas. The card shows the 5-hour, weekly and monthly windows already used, with the reset time. The key is never written to the log or sent to the phone.
 
+**StepFun quotas** are off by default. Paste the API key of your StepFun Step Plan in **StepFun API key** below **Settings > General > AI quotas & CodexBar**, or set the `STEP_API_KEY` environment variable (on Windows, `setx STEP_API_KEY "<key>"` is enough: the agent also reads the variable saved for your user, without a restart, unless the agent itself started with `STEP_API_KEY` set; then restart it after changing or removing the key). Then tick **StepFun** in that list (or pick it in a widget): a saved key alone does not show the card. The key is write-only: the page never shows it again, and **Remove the saved key** clears it. PhoneBox asks `api.stepfun.com/step_plan/v1/usage` every 3 minutes, only while an enabled page shows StepFun quotas. The card shows the plan name, the share of each credit bucket already used, the credits left and the reset or expiry time. The key is never written to the log or sent to the phone.
+
 **Other accounts** keep more than one account of a provider. Add them in **Settings › General › AI quotas & CodexBar ›
 Other accounts**: pick the provider, name the account (the card reads "Z.ai · work") and either paste that account's
-API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding) or type the folder or file
+API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding, StepFun) or type the folder or file
 of its sign-in (Cline: its CLI data folder holding settings/providers.json, or its providers.json; Command Code: its
 app-state.json, or the folder that holds it). A key is write-only like the provider's own key: the page never shows it
 again; leaving the field untouched keeps the saved key, and clearing it removes the key. Every account gets a card of
@@ -836,7 +838,8 @@ section.
   vibration, including the **Completion vibration pattern** and **Completion vibration strength** in Display.
   Android phones can play the selected pattern at their normal strength, with adjustable strength on compatible models.
   Display also controls the message when a session finishes and how long it stays (3 to 30 seconds, or until tapped), volume-key paging and brightness that follows the room (light sensor); [OLED burn-in protection](#appearance); [page switching](#rules) (home page, countdown, back home after);
-  kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, keep the phone
+  kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, open an app's call screen
+  when it rings over the panel (internet calls such as Telegram or WhatsApp; needs Notification access on the phone), keep the phone
   awake on the charger (or let it sleep when the computer is gone: [power standby](#power-standby)), open the
   panel when the phone is plugged in, which you can turn off for a phone you also
   use for app testing; no root needed); on macOS, optionally follow the computer lock (sleep the phone on lock,

@@ -1119,6 +1119,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Jurnal",
       "s.kiosk.pin": "Fixează panoul: Ecranul de pornire și Recente rămân pe el (Android cere o singură dată; ține apăsate împreună Înapoi și Prezentare generală ca să-l anulezi)",
       "s.kiosk.homeScreen": "Folosește panoul ca ecran de pornire al telefonului: pornește după o repornire și butonul Acasă revine la el (dezactivează ca să-ți recuperezi launcherul)",
+      "s.kiosk.callScreen": "Deschide ecranul de apel când sună o aplicație de pe telefon: un apel prin internet (Telegram, WhatsApp și alte aplicații de apel) se deschide peste panou în loc să rămână o notificare (necesită acces la notificări pe telefon)",
       "s.kiosk.keepAwake": "Ține telefonul treaz: dezactivează screensaverul Android (pornește când telefonul e la încărcat) și ține ecranul aprins cât timp e conectat (setat prin USB)",
       "s.kiosk.openOnConnect": "Deschide PhoneBox când telefonul este conectat: trezește telefonul și adu panoul în prim-plan ori de câte ori se conectează prin USB (dezactivează ca să-l deschizi singur, pentru un telefon pe care îl folosești și la testarea aplicațiilor)",
       "s.kiosk.followLock": "Urmează blocarea computerului: stinge ecranul telefonului când macOS se blochează; trezește-l și deschide PhoneBox când macOS se deblochează (necesită ADB; telefoanele protejate cu PIN sau parolă se deblochează manual)",

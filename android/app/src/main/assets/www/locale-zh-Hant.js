@@ -1135,6 +1135,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "記錄",
       "s.kiosk.pin": "固定面板: 主頁和最近使用的程式保留在它上 (Android 提問一次;按住回到和概述一起解除固定)",
       "s.kiosk.homeScreen": "使用面板作為手機的主螢幕: 它在重新啟動後開始, Home 返回到它 (關閉以恢復發射器)",
+      "s.kiosk.callScreen": "手機上的應用程式來電時開啟通話畫面：網路電話（Telegram、WhatsApp 等通話應用程式）會在面板上方開啟，而不只是顯示為通知（需要在手機上授予通知存取權）",
       "s.kiosk.keepAwake": "保持手機處於待機狀態 ： 關掉 Android的屏保 (它開始在充電器上) 並保持螢幕開啟,而插入 (設定 USB)",
       "s.kiosk.openOnConnect": "電話插入時打開 PhoneBox: 每當連接到 USB 時, 喚醒電話並將面板帶到前方 (關閉以自行打開它, 對於你也用來測試應用程式的電話)",
       "s.kiosk.followLock": "遵循電腦鎖定: 在 macOS 鎖定時關閉手機螢幕; 在 macOS 解鎖時啟動並打開 PhoneBox (需要 ADB; 手動解鎖 PIN 或密碼保護的手機)",

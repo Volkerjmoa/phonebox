@@ -476,6 +476,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.adv.log": "Günlük",
       "s.kiosk.pin": "Paneli sabitle: Ana ekran ve Son uygulamalar tuşları paneli kapatmaz (Android bir kez sorar; sabitlemeyi kaldırmak için Geri ve Son uygulamalar tuşlarını birlikte basılı tutun)",
       "s.kiosk.homeScreen": "Paneli telefonun ana ekranı olarak kullan: yeniden başlatmadan sonra açılır ve Ana ekran tuşu panele döner (eski başlatıcınızı geri almak için kapatın)",
+      "s.kiosk.callScreen": "Telefondaki bir uygulama çaldığında arama ekranını aç: İnternet araması (Telegram, WhatsApp ve diğer arama uygulamaları) bildirim olarak kalmak yerine panelin üzerinde açılır (telefonda bildirim erişimi gerekir)",
       "s.kiosk.keepAwake": "Telefonu uyanık tut: Android ekran koruyucusunu kapat (şarjdayken başlar) ve şarja takılıyken ekranı açık tut (USB üzerinden ayarlanır)",
       "s.kiosk.openOnConnect": "Telefon takılınca PhoneBox'ı aç: telefon USB ile her bağlandığında onu uyandır ve paneli öne getir (uygulama testi için de kullandığınız bir telefonda, kendiniz açmak isterseniz kapatın)",
       "s.kiosk.followLock": "Bilgisayar kilidini izle: macOS kilitlenince telefon ekranını kapat; macOS kilidi açılınca telefonu uyandırıp PhoneBox'ı aç (ADB gerekir; PIN veya parolayla korunan telefonların kilidini kendiniz açın)",

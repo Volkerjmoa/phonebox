@@ -476,6 +476,72 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AStepFunAccountIsAskedWithItsOwnKeyAndGetsACardOfItsOwn()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.Equal("StepFun · work", card.Name);
+        Assert.Single(card.Limits);
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Contains("api.stepfun.com", Assert.Single(http.Urls));
+    }
+
+    [Fact]
+    public async Task ARefusedStepFunAccountKeyStaysRefusedAfterItIsClearedAndRestored()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = null }], Now + 1, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now + 60_000, default);
+
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "stepfun@work");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReplacementStepFunAccountKeyIsTriedAtOnce()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "stepfun", Label = "work", ApiKey = PersonalKey }], Now + 1, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
+    public async Task OnlyTheSelectedStepFunAccountIsAsked()
+    {
+        var path = Path.Combine(_root, "stepfun-scope.json");
+        await File.WriteAllTextAsync(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["stepfun@work"]}}]}],
+             "quotaAccounts":[{"provider":"stepfun","label":"work","apiKey":"fixture-work-key"},{"provider":"stepfun","label":"personal","apiKey":"fixture-personal-key"}]}
+            """);
+        var store = new ConfigStore(path);
+        var http = new Script();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "stepfun@personal");
+    }
+
+    [Fact]
     public async Task AClineAccountReadsTheSignInAtItsOwnFolder()
     {
         var dir = Directory.CreateDirectory(Path.Combine(_root, "cline-work", "settings")).FullName;
@@ -620,6 +686,37 @@ public sealed class QuotaAccountTests : IDisposable
     {
         var c = SavedConfig("""{"quotaAccounts":[{"provider":"cline","label":"work","path":".cline/data"}]}""");
         Assert.Equal(".cline/data", Assert.Single(c.QuotaAccounts).Path);
+    }
+
+    [Fact]
+    public async Task AClineAccountMovedToAnotherFolderWhileItsBalanceIsAskedDoesNotAskTheOldPlan()
+    {
+        var folder = Path.Combine(_root, "cline-moved");
+        var settings = Directory.CreateDirectory(Path.Combine(folder, "settings")).FullName;
+        await File.WriteAllTextAsync(Path.Combine(settings, "providers.json"), ClineSignIn);
+        var replacement = Path.Combine(_root, "cline-replacement");
+        var path = Path.Combine(_root, "cline-moved.json");
+        const string page = """{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["cline"]}}]}""";
+        await File.WriteAllTextAsync(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(folder)}}}}]}""");
+        var store = new ConfigStore(path);
+        var account = Assert.Single(store.GetLive().Config.QuotaAccounts);
+        Assert.Equal(folder, account.Path);
+        var http = new Script();
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+        http.Reply = r =>
+        {
+            if (!r.RequestUri!.AbsolutePath.EndsWith("/balance")) return new HttpResponseMessage(HttpStatusCode.NotFound);
+            // the same row now points at another folder: the old reader must not use its token for the plan lookup
+            File.WriteAllText(path, $$$"""{"pages":[{{{page}}}],"quotaAccounts":[{"provider":"cline","label":"work","id":"acct-work","path":{{{JsonSerializer.Serialize(replacement)}}}}]}""");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(1));
+            return Json("""{"success":true,"data":{"balance":12400000,"userId":"usr-01TEST"}}""");
+        };
+
+        await agent.ExtraAccountsTickAsync([account], Now, default);
+
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "cline@work");
+        var url = Assert.Single(http.Urls);
+        Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
     }
 
     [Fact]
