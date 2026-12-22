@@ -567,8 +567,9 @@ With some monitors and graphics drivers, Windows' own DDC/CI read of a monitor's
 widget is on an enabled page. When the computer restarts in the middle of a DDC/CI call, the agent turns DDC/CI off at
 its next start and writes why in `agent.log`: the Display brightness widget then shows no level, and turning the screens
 off from the phone covers them with a black window instead. To try DDC/CI again, for example after a driver update,
-delete `ddc-off` in `%LOCALAPPDATA%\PhoneBox` and restart the agent. Removing the Display brightness widget also keeps
-DDC/CI quiet.
+delete `ddc-off` in `%LOCALAPPDATA%\PhoneBox` and restart the agent. Removing the Display brightness widget stops the
+brightness reads only: a key that turns the screens off still writes DDC/CI, so keep `ddc-off` to avoid DDC/CI
+altogether.
 </details>
 
 <details><summary><b>Some widgets show "—" or "No data".</b></summary>
