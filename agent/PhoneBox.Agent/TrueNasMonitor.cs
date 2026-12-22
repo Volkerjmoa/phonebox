@@ -16,7 +16,10 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed record TrueNasServerStatus(string Name, string Type, string State, string? ErrorKind, long? Updated,
     TrueNasInfo? Info, IReadOnlyList<TrueNasPool>? Pools, TrueNasPool? Boot, TrueNasLive? Live,
-    IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null);
+    IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null, TrueNasAlertCount? AlertCount = null);
+
+/// <summary>How many alerts need a look (WARNING and worse) and how many only inform: all of them, not just the ones listed.</summary>
+public sealed record TrueNasAlertCount(int Look, int Notices);
 
 /// <summary>
 /// One alert from <c>alert.list</c> that is not dismissed: its level (INFO to EMERGENCY), its class, the text TrueNAS
@@ -175,7 +178,18 @@ internal static class TrueNasReport
     private static readonly string[] Levels = ["EMERGENCY", "ALERT", "CRITICAL", "ERROR", "WARNING", "NOTICE", "INFO"];
 
     /// <summary>The alerts from <c>alert.list</c> that are not dismissed, the most severe first, then the newest; at most 20.</summary>
-    internal static List<TrueNasAlert> Alerts(JsonElement list)
+    internal static List<TrueNasAlert> Alerts(JsonElement list) =>
+        AllAlerts(list).OrderBy(a => Array.IndexOf(Levels, a.Level)).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
+
+    /// <summary>The counts for the overview, over every alert that is not dismissed: the list stops at 20.</summary>
+    internal static TrueNasAlertCount AlertCount(JsonElement list)
+    {
+        var all = AllAlerts(list);
+        var notices = all.Count(a => a.Level is "NOTICE" or "INFO");
+        return new TrueNasAlertCount(all.Count - notices, notices);
+    }
+
+    private static List<TrueNasAlert> AllAlerts(JsonElement list)
     {
         var alerts = new List<TrueNasAlert>();
         if (list.ValueKind != JsonValueKind.Array) return alerts;
@@ -186,7 +200,7 @@ internal static class TrueNasReport
             alerts.Add(new TrueNasAlert(level, Text(a, "klass", 64), Text(a, "formatted", 400) ?? Text(a, "text", 400),
                 Date(a, "last_occurrence") ?? Date(a, "datetime")));
         }
-        return alerts.OrderBy(a => Array.IndexOf(Levels, a.Level)).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
+        return alerts;
     }
 
     /// <summary>
@@ -550,6 +564,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         public volatile TrueNasPool? Boot;
         public volatile TrueNasLive? Live;
         public volatile IReadOnlyList<TrueNasAlert>? Alerts;
+        public volatile TrueNasAlertCount? AlertCount;
         public volatile IReadOnlyList<TrueNasDisk>? Disks;
     }
 
@@ -589,7 +604,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         var at = Interlocked.Read(ref link.Updated);
         var live = link.Live is { } l && now - l.At <= LiveStale.TotalMilliseconds ? l : null;
         return new TrueNasServerStatus(s.Name!, type, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
-            link.Alerts, link.Disks);
+            link.Alerts, link.Disks, link.AlertCount);
     }
 
     /// <summary>
@@ -787,8 +802,13 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         catch (TrueNasFailure f) when (Optional(f)) { /* a key whose role may not read it sees no boot pool; the rest still shows */ }
         if (ReadsAlerts(link.Shows))
         {
-            try { link.Alerts = TrueNasReport.Alerts(await rpc.CallAsync("alert.list", [], ct)); }
-            catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; }
+            try
+            {
+                var alerts = await rpc.CallAsync("alert.list", [], ct);
+                link.Alerts = TrueNasReport.Alerts(alerts);
+                link.AlertCount = TrueNasReport.AlertCount(alerts);
+            }
+            catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; link.AlertCount = null; }
         }
         if (ReadsDisks(link.Shows) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
         {

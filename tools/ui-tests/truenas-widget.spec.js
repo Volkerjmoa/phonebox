@@ -255,6 +255,9 @@ async function changeUnraid(page, kind) {
         Object.assign(s, { notices: null, alerts: null, unanswered: { notifications: kind === 'notificationsRole' ? 'role' : 'other' } });
       if (kind === 'dockerRole') Object.assign(s, { docker: null, unanswered: { docker: 'role' } });
       if (kind === 'dockerOff') s.docker = null;
+      if (kind === 'dockerOther') Object.assign(s, { docker: null, unanswered: { docker: 'other' } });
+      if (kind === 'dockerNone') s.docker = [];
+      if (kind === 'dockerLong') s.docker = [14, 56, 90, 720, 730].map((days, i) => ({ name: 'c' + i, state: 'RUNNING', healthy: null, autoStart: true, upSec: days * 86400 }));
     };
     const changed = async (input, init) => {
       const res = await demo(input, init);
@@ -323,6 +326,58 @@ test('the Unraid pools view shows the array with its disks and last parity check
   await expect(cache.locator('.tn-tag')).toHaveText('OK');
   await expect(cache.locator('.tn-l1')).toHaveText('312 GB of 980 GB');
   await expect(cache.locator('.kp-info')).toHaveText('2 disks');
+});
+
+test('the Unraid overview: Docker that did not answer says so', async ({ page }) => {
+  await changeUnraid(page, 'dockerOther');
+  await open(page, unraid());
+  const panel = page.locator('.w-truenas .tn-meter.docker');
+  await expect(panel.locator('.tn-v')).toHaveText('—');
+  await expect(panel.locator('.tn-why')).toHaveText('Docker did not answer. Check that Docker is enabled on the server.');
+});
+
+test('the Unraid overview: a server with no container has no Docker panel', async ({ page }) => {
+  await changeUnraid(page, 'dockerNone');
+  await open(page, unraid());
+  await expect(page.locator('.w-truenas .tn-meter')).toHaveCount(3);
+  await expect(page.locator('.w-truenas .tn-meter.docker')).toHaveCount(0);
+});
+
+test('the Unraid Docker view keeps the unit Docker gave: weeks, months and years too', async ({ page }) => {
+  await changeUnraid(page, 'dockerLong');
+  await open(page, unraid('docker'));
+  await expect(page.locator('.w-truenas .tn-app .kp-info')).toHaveText(['Up 2 wks', 'Up 8 wks', 'Up 3 mths', 'Up 24 mths', 'Up 2 yrs']);
+});
+
+/** Holds the demo's TrueNAS figures still, only their time moving on, and counts 21 alerts where the list has fewer. */
+async function steady(page) {
+  await page.addInitScript(() => {
+    const native = window.fetch;
+    let demo = null, at = 0;
+    const changed = async (input, init) => {
+      const res = await demo(input, init);
+      if (!new URL(typeof input === 'string' ? input : input.url, location.href).pathname.endsWith('/api/truenas')) return res;
+      const body = await res.json();
+      at ||= Date.now();
+      at += 1000;
+      for (const s of body.servers || []) if (s.live) Object.assign(s, { live: { ...s.live, cpu: 20, cpuTemp: 50, rx: 1000, tx: 1000, at }, alertCount: { look: 21, notices: 3 } });
+      return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
+    };
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => (demo ? changed : native), set: (f) => { demo = f; } });
+  });
+}
+
+test('the overview counts every alert, and its lines move on when the figures stay the same', async ({ page }) => {
+  await steady(page);
+  await open(page, config(big()));
+  const card = page.locator('.w-truenas .tn-card');
+  await expect(card.locator('.tn-meter.alerts .tn-v')).toHaveText('21');
+  await expect(card.locator('.tn-meter.alerts .tn-s')).toHaveText('3 notices');
+  const line = card.locator('.tn-meter.cpu .tn-line');
+  const points = async () => ((await line.count()) ? (await line.getAttribute('d')).split('L').length : 0);
+  await expect.poll(points, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
+  const before = await points();
+  await expect.poll(points, { timeout: 12_000 }).toBeGreaterThan(before);
 });
 
 test('the Unraid alerts, disks and Docker views', async ({ page }) => {

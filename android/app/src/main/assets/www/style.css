@@ -2340,6 +2340,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-pips > i.unk { background: var(--muted); }
 .tn-pips > i.sleep { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ok); }
 .tn-meter .tn-pips { gap: 3px; }
+.tn-s.tn-why { white-space: normal; }
 .tn-s.err { display: flex; align-items: center; gap: .3em; color: var(--err); font-weight: 600; }
 .tn-s.err > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .w-truenas .tn-s.err .tn-ico { width: 1.05em; height: 1.05em; color: inherit; }

@@ -246,6 +246,17 @@ public sealed class TrueNasTests : IDisposable
         // a level TrueNAS might add later counts as INFO; anything not an object is skipped
         var odd = TrueNasReport.Alerts(JsonDocument.Parse("""[1, {"level": "LOUD", "formatted": "x"}]""").RootElement);
         Assert.Equal("INFO", Assert.Single(odd).Level);
+        Assert.Equal(new TrueNasAlertCount(2, 0), TrueNasReport.AlertCount(Answer("alert.list")));
+    }
+
+    [Fact(DisplayName = "alert.list: the list stops at 20, the counts do not, and leave the dismissed ones out")]
+    public void CountsEveryAlert()
+    {
+        var rows = Enumerable.Repeat("""{"level": "WARNING", "formatted": "w"}""", 21)
+            .Append("""{"level": "NOTICE", "formatted": "n"}""").Append("""{"level": "ERROR", "formatted": "e", "dismissed": true}""");
+        var list = JsonDocument.Parse("[" + string.Join(",", rows) + "]").RootElement;
+        Assert.Equal(20, TrueNasReport.Alerts(list).Count);
+        Assert.Equal(new TrueNasAlertCount(21, 1), TrueNasReport.AlertCount(list));
     }
 
     [Fact(DisplayName = "Disks: the stored disktemp graph matched to each disk, without its identifier or serial")]
@@ -462,7 +473,7 @@ public sealed class TrueNasTests : IDisposable
 
             // an overview: the live feed comes in, and the alerts and the disks it counts; never a SMART query
             Assert.Null(store.Save(Config("overview")));
-            await Until(() => monitor.Snapshot().Single() is { Live.Cpu: 12.6, Alerts.Count: 2, Disks.Count: 3 });
+            await Until(() => monitor.Snapshot().Single() is { Live.Cpu: 12.6, Alerts.Count: 2, AlertCount.Look: 2, Disks.Count: 3 });
             Assert.Contains("core.subscribe", nas.Methods);
             Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);
             Assert.DoesNotContain("disk.temperatures", nas.Methods);

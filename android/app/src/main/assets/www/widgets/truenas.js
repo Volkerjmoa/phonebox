@@ -230,7 +230,9 @@ function overview(s, past = []) {
   const known = (s.pools || []).filter((p) => p.used != null && p.size > 0);
   const used = known.reduce((n, p) => n + p.used, 0), total = known.reduce((n, p) => n + p.size, 0);
   const space = total ? pct(used, total) : null, full = space != null && space >= FULL;
-  const look = s.alerts ? s.alerts.filter((a) => LEVEL[a.level]) : null, notices = s.alerts ? s.alerts.length - look.length : 0;
+  // the agent counts every alert; its list stops at 20 (an older agent sends only the list)
+  const look = s.alerts ? s.alerts.filter((a) => LEVEL[a.level]) : null;
+  const looks = s.alertCount?.look ?? look?.length, notices = s.alertCount?.notices ?? (look ? s.alerts.length - look.length : 0);
   const disks = s.disks || [], heats = disks.map(tClass);
   const temps = disks.map((d) => d.temp).filter((c) => c != null), hottest = temps.length ? Math.max(...temps) : null;
   const shared = [
@@ -239,7 +241,7 @@ function overview(s, past = []) {
       space != null ? opt(gauge(space, full ? 'warn' : 'ok'), 6) : null,
       opt(h('span', 'tn-s', total ? t('w.truenas.usedOf', { used: size(used), total: size(total) }) : '\u00a0'), 6)),
     blk('tn-meter alerts' + (look?.some((a) => LEVEL[a.level] === 'err') ? ' err' : look?.length ? ' warn' : ''), 1, top('bell', t('w.truenas.unraid.alerts')),
-      big(look ? String(look.length) : '—'), opt(h('span', 'tn-s', notices ? t('w.truenas.unraid.info', { n: notices }) : '\u00a0'), 6)),
+      big(looks != null ? String(looks) : '—'), opt(h('span', 'tn-s', notices ? t('w.truenas.unraid.info', { n: notices }) : '\u00a0'), 6)),
     blk('tn-meter disks' + (heats.includes('err') ? ' err' : heats.includes('warn') ? ' warn' : ''), 1, top('thermometer', t('w.truenas.unraid.disks')),
       big(deg(hottest)), opt(h('span', 'tn-s', disks.length ? t('w.truenas.unraid.diskCount', { n: disks.length }) : '\u00a0'), 6), opt(pips(heats), 7)),
   ];
@@ -439,7 +441,7 @@ function uOverview(s) {
     blk('tn-meter disks' + warmth(disks), 1, top('thermometer', t('w.truenas.unraid.disks')), big(deg(hottest)),
       opt(h('span', 'tn-s', !disks.length ? '\u00a0' : down ? t('w.truenas.unraid.spunDownOf', { n: down, total: disks.length }) : t('w.truenas.unraid.diskCount', { n: disks.length })), 6),
       opt(pips(disks.map(pip)), 7)),
-    dockerPanel(s.docker),
+    dockerPanel(s.docker, s.unanswered?.docker),
     ...panels));
   return card(rows);
 }
@@ -533,9 +535,13 @@ function uDisks(s) {
 /**
  * The overview's count of the containers: how many run of how many there are, then how many are unhealthy, in red under
  * the count (beside the title it would push the title out of a narrow panel), and one dot each in the order and colours
- * of the Docker view; none when Docker did not answer.
+ * of the Docker view. When the agent says Docker did not answer, the panel says so; with no container there is none.
  */
-function dockerPanel(list) {
+function dockerPanel(list, why) {
+  if (!list && why) {
+    return blk('tn-meter docker', 2, top('container', 'Docker'), h('b', 'tn-v', '—'),
+      opt(h('span', 'tn-s tn-why', why === 'role' ? err('role', 'unraid') : t('w.truenas.unraid.noDocker')), 6));
+  }
   if (!list?.length) return null;
   const sick = list.filter((c) => c.healthy === false).length, run = list.filter((c) => c.state === 'RUNNING').length;
   const cls = sick ? ' err' : list.some((c) => rank(c) === 1) ? ' warn' : '';
@@ -546,12 +552,15 @@ function dockerPanel(list) {
 }
 
 /**
- * A time Docker gave rounded to one unit, said in that one unit in the panel's language ("47 h", "2 j"): seconds under a
- * minute, minutes under an hour, hours under two days, else days, as Docker counts them.
+ * A time Docker gave rounded to one unit, said in that same unit in the panel's language ("47h", "2j", "3 mths"). The
+ * steps are Docker's own: hours up to two days, days up to two weeks, weeks up to two months, months up to two years. The
+ * long units are not in their narrow form, where a month reads as a minute ("3m").
  */
+const DOCKER_UNITS = [[60, 1, 'second'], [3600, 60, 'minute'], [172_800, 3600, 'hour'], [1_209_600, 86_400, 'day'],
+  [5_184_000, 604_800, 'week'], [63_072_000, 2_592_000, 'month'], [Infinity, 31_536_000, 'year']];
 function rough(sec) {
-  const [n, unit] = sec < 60 ? [sec, 'second'] : sec < 3600 ? [Math.round(sec / 60), 'minute'] : sec < 172_800 ? [Math.round(sec / 3600), 'hour'] : [Math.round(sec / 86_400), 'day'];
-  try { return new Intl.NumberFormat(LOCALE, { style: 'unit', unit, unitDisplay: 'narrow' }).format(n); } catch { return n + ' ' + unit[0]; }
+  const [, size, unit] = DOCKER_UNITS.find(([under]) => sec < under), n = Math.round(sec / size);
+  try { return new Intl.NumberFormat(LOCALE, { style: 'unit', unit, unitDisplay: size > 86_400 ? 'short' : 'narrow' }).format(n); } catch { return n + ' ' + unit; }
 }
 
 /** Trouble first: unhealthy, then stopped though set to start on its own, then paused; then running, then stopped. */
@@ -606,15 +615,17 @@ W.truenas = {
     const render = () => {
       // the times of the answer and of each read change on every poll: the minute stands in for them, so an unchanged
       // server is not rebuilt every 5 s, and the uptime and the scrub's age still move on
-      const key = JSON.stringify([data, failed, o.show, o.server, Math.floor(Date.now() / 60000)],
+      const servers = data?.servers || [];
+      const want = String(o.server || '').trim().toLowerCase();
+      const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
+      // a TrueNAS overview's lines move on with each reading, also one with the same figures
+      const seen = s && !['pools', 'alerts', 'disks'].includes(o.show) ? past.get(s.name)?.at(-1)?.at : null;
+      const key = JSON.stringify([data, failed, o.show, o.server, seen, Math.floor(Date.now() / 60000)],
         (k, v) => (k === 'at' || k === 'updated' || k === 'uptimeAt' ? undefined : v));
       if (key === lastKey) return;
       lastKey = key;
       if (!data) { box.replaceChildren(h('div', 'empty', t(failed ? 'w.unavailable' : 'w.loading'))); return; }
       if (!data.enabled) { box.replaceChildren(h('div', 'empty', t('w.truenas.turnOn'))); return; }
-      const servers = data.servers || [];
-      const want = String(o.server || '').trim().toLowerCase();
-      const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
       if (!s) { box.replaceChildren(h('div', 'empty', t(want ? 'w.truenas.notFound' : 'w.truenas.none'))); return; }
       // the type picks the drawing; Docker is an Unraid view, and anything else a view does not know is the overview
       view = s.type === 'unraid'
