@@ -30,6 +30,33 @@ public sealed class CodexQuotaTests : IDisposable
         return path;
     }
 
+    private static string EnterpriseReading =>
+        """{"timestamp":"2026-11-16T10:00:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"individual_limit":{"unit":"credits","limit":"35.00","used":"0.35","remaining_percent":99,"resets_at":4102444800}}}}""";
+
+    [Fact]
+    public void AnEnterpriseIndividualLimitShowsAsAMonthlyLimit()
+    {
+        Log("{\"type\":\"session_meta\"}", EnterpriseReading + "\n");
+        var agent = Agent();
+        agent.CodexTick();
+        Assert.Null(Codex(agent).Error);
+        Assert.Equal("Monthly", Codex(agent).Limits[0].Label);
+        Assert.Equal(1, Codex(agent).Limits[0].Percent);
+    }
+
+    [Fact]
+    public void AnIndividualLimitJoinsTheSessionWindows()
+    {
+        Log("{\"type\":\"session_meta\"}", Reading(12),
+            """{"timestamp":"2026-11-16T10:01:00Z","type":"event_msg","payload":{"type":"token_count","rate_limits":{"primary":{"used_percent":12,"window_minutes":300,"resets_at":4102444800},"individual_limit":{"remaining_percent":60,"resets_at":4102444800}}}}""" + "\n");
+        var agent = Agent();
+        agent.CodexTick();
+        Assert.Null(Codex(agent).Error);
+        Assert.Equal(2, Codex(agent).Limits.Count);
+        Assert.Equal("Monthly", Codex(agent).Limits[1].Label);
+        Assert.Equal(40, Codex(agent).Limits[1].Percent);
+    }
+
     private static QuotaProvider Codex(QuotaMonitor agent) => Assert.Single(agent.Snapshot(), p => p.Id == "codex");
 
     [Fact]
