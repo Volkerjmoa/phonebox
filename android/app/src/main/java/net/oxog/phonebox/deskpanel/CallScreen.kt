@@ -55,12 +55,15 @@ object CallScreen {
 
     /**
      * Notes the calls already in the shade without opening them, when the listener connects or the option is turned on: these
-     * calls began before they could be noted. Replaces what was kept, so a call that went away while the listener was
-     * disconnected is forgotten and one that is still there stays closed.
+     * calls began before they could be noted. Read and installed in one main-thread task, in order with the opens; until it
+     * has run, nothing opens ([CallScreenKeys.open]). Replaces what was kept, so a call that went away while the listener
+     * was disconnected is forgotten and one that is still there stays closed.
      */
-    fun seed(active: Array<StatusBarNotification>?) {
-        val calls = active.orEmpty().filter { it.notification?.category == Notification.CATEGORY_CALL }.map { keyOf(it) }
-        main.post { keys.replace(calls) }
+    fun seed(listener: NotificationListenerService) {
+        main.post {
+            val active = try { listener.activeNotifications } catch (_: Exception) { null }
+            keys.replace(active.orEmpty().filter { it.notification?.category == Notification.CATEGORY_CALL }.map { keyOf(it) })
+        }
     }
 
     enum class Pick { NONE, FULL_SCREEN, CONTENT }
@@ -73,7 +76,8 @@ object CallScreen {
     fun pick(pkg: String, own: String, dialer: String?, category: String?, callType: Int,
              hasFullScreen: Boolean, hasContent: Boolean, importanceHigh: Boolean): Pick {
         if (category != Notification.CATEGORY_CALL) return Pick.NONE
-        if (pkg == own || pkg == dialer || pkg in NotificationFilter.IN_CALL_UIS) return Pick.NONE
+        // a dialer that cannot be named (Android 5, or the lookup failed) might be this call's: leave every call to Android then
+        if (dialer == null || pkg == own || pkg == dialer || pkg in NotificationFilter.IN_CALL_UIS) return Pick.NONE
         if (callType == CALL_TYPE_ONGOING) return Pick.NONE
         if (!importanceHigh) return Pick.NONE
         return when { hasFullScreen -> Pick.FULL_SCREEN; hasContent -> Pick.CONTENT; else -> Pick.NONE }
@@ -104,13 +108,18 @@ object CallScreen {
     }
 }
 
-/** The calls already seen, by notification key: each is opened at most once, the first time it is seen, until its notification goes away. */
+/**
+ * The calls already seen, by notification key: each is opened at most once, the first time it is seen, until its notification
+ * goes away. Nothing opens before the calls already in the shade are installed ([replace]): a call ringing before that is only
+ * noted, as the snapshot would have noted it.
+ */
 class CallScreenKeys {
     private val seen = HashSet<String>()
+    private var ready = false
 
     /** Notes [key] and says whether to open it: only the first time it is seen, and only if the panel [inFront] then. */
-    @Synchronized fun open(key: String, inFront: Boolean): Boolean = seen.add(key) && inFront
+    @Synchronized fun open(key: String, inFront: Boolean): Boolean = seen.add(key) && inFront && ready
     @Synchronized fun forget(key: String) { seen.remove(key) }
-    @Synchronized fun clear() = seen.clear()
-    @Synchronized fun replace(keys: Collection<String>) { seen.clear(); seen.addAll(keys) }
+    @Synchronized fun clear() { seen.clear(); ready = false }
+    @Synchronized fun replace(keys: Collection<String>) { seen.clear(); seen.addAll(keys); ready = true }
 }

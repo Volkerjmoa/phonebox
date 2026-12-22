@@ -48,7 +48,7 @@ class PhoneNotificationListener : NotificationListenerService() {
 
     private fun noteRingingCalls() {
         if (!BridgePrefs.callScreenEnabled(this)) return
-        try { CallScreen.seed(activeNotifications) } catch (_: Exception) {}
+        CallScreen.seed(this)
     }
 
     private fun isLifetimeCall(pkg: String, n: Notification?): Boolean =
