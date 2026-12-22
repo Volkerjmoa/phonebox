@@ -112,6 +112,52 @@ public sealed class StepFunQuotaTests
     }
 
     [Fact]
+    public void SeveralBucketsAreShownSeparatelyUpToFour()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[
+              {"type":"subscription","total":"1000","remaining":"900","used_percent":10},
+              {"type":"bonus","total":"500","remaining":"250","used_percent":50},
+              {"type":"promotional","total":"200","remaining":"100","used_percent":50},
+              {"type":"addon","total":"100","remaining":"25","used_percent":75},
+              {"type":"extra","total":"1000","remaining":"500","used_percent":50}
+            ]}}
+            """);
+        Assert.NotNull(reading);
+        Assert.Collection(reading!.Value.Limits,
+            l => { Assert.Equal("Subscription", l.Label); Assert.Equal(10, l.Percent, 6); },
+            l => { Assert.Equal("Bonus", l.Label); Assert.Equal(50, l.Percent, 6); },
+            l => { Assert.Equal("Promotional", l.Label); Assert.Equal(50, l.Percent, 6); },
+            l => { Assert.Equal("Addon", l.Label); Assert.Equal(75, l.Percent, 6); });
+    }
+
+    [Fact]
+    public void ABucketWithoutANumberIsLeftOut()
+    {
+        var reading = StepFunQuota.Parse("""
+            {"quota":{"credit_buckets":[
+              {"type":"empty"},
+              {"type":"subscription","total":"1000","remaining":"750","used_percent":25}
+            ]}}
+            """);
+        Assert.NotNull(reading);
+        var limit = Assert.Single(reading!.Value.Limits);
+        Assert.Equal("Subscription", limit.Label);
+        Assert.Equal(25, limit.Percent, 6);
+    }
+
+    [Fact]
+    public void ExpiryIsShownInWordsAndIsNotAReset()
+    {
+        var reading = StepFunQuota.Parse(UsageBody);
+        Assert.NotNull(reading);
+        var limit = Assert.Single(reading!.Value.Limits);
+        Assert.Null(limit.ResetsAt);
+        Assert.Null(limit.WindowSec);
+        Assert.Contains("until ", reading.Value.Extra, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void TheSettingsPageNeverSeesTheKeyAndASaveWithoutItKeepsIt()
     {
         var stored = new AgentConfig { StepFun = new StepFunConfig { ApiKey = "secret" } };

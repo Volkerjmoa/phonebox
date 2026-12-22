@@ -1854,7 +1854,7 @@ public sealed class StepFunConfig
 public sealed class QuotaAccount
 {
     /// <summary>The providers that can have more than one account.</summary>
-    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "cline", "commandcode"];
+    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "stepfun", "cline", "commandcode"];
 
     /// <summary>The providers whose account holds a folder or file of its sign-in instead of an API key.</summary>
     public static readonly string[] PathProviders = ["cline", "commandcode"];
@@ -1867,6 +1867,7 @@ public sealed class QuotaAccount
         ["minimax"] = "MiniMax",
         ["opencodego"] = "OpenCode Go",
         ["kimi"] = "Kimi",
+        ["stepfun"] = "StepFun",
         ["cline"] = "Cline",
         ["commandcode"] = "Command Code",
     };

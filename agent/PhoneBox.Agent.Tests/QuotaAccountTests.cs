@@ -476,6 +476,21 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task AStepFunAccountIsAskedWithItsOwnKeyAndGetsACardOfItsOwn()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "stepfun", Label = "work", ApiKey = WorkKey }], Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.Equal("StepFun · work", card.Name);
+        Assert.Single(card.Limits);
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Contains("api.stepfun.com", Assert.Single(http.Urls));
+    }
+
+    [Fact]
     public async Task AClineAccountReadsTheSignInAtItsOwnFolder()
     {
         var dir = Directory.CreateDirectory(Path.Combine(_root, "cline-work", "settings")).FullName;

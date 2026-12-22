@@ -61,6 +61,7 @@ internal static class StepFunQuota
             long? expiresAt = null;
             foreach (var item in buckets.EnumerateArray())
             {
+                if (found.Count >= 4) break;
                 if (item.ValueKind != JsonValueKind.Object) continue;
                 var percent = Num(item, "used_percent");
                 if (percent is not { } p || !double.IsFinite(p))

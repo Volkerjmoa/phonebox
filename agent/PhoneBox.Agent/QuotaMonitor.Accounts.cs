@@ -2,7 +2,7 @@ namespace PhoneBox.Agent;
 
 /// <summary>
 /// The other accounts of a provider: the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token
-/// Plan, OpenCode Go, Kimi for Coding) and the ones read from a sign-in folder or file (Cline, Command Code).
+/// Plan, OpenCode Go, Kimi for Coding, StepFun) and the ones read from a sign-in folder or file (Cline, Command Code).
 /// <para>
 /// Each account is read by a monitor of its own (its own key or file, schedule, back-off and reading), so that one
 /// account that is refused or rate limited never stands in for another. Its card is the provider's card with the
@@ -68,6 +68,7 @@ public sealed partial class QuotaMonitor
                     },
                     "opencodego" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, OpenCodeGoKeySource = () => a.ApiKey },
                     "kimi" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, KimiKeySource = () => a.ApiKey },
+                    "stepfun" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, StepFunKeySource = () => a.ApiKey },
                     "cline" => new QuotaMonitor(log)
                     {
                         HttpHandler = HttpHandler,
@@ -134,6 +135,7 @@ public sealed partial class QuotaMonitor
         "minimax" => m.MiniMaxTickAsync(nowMs, ct),
         "opencodego" => m.OpenCodeGoTickAsync(nowMs, ct),
         "kimi" => m.KimiTickAsync(nowMs, ct),
+        "stepfun" => m.StepFunTickAsync(nowMs, ct),
         "cline" => m.ClineTickAsync(nowMs, ct),
         "commandcode" => m.CommandCodeTickAsync(nowMs, ct),
         _ => Task.CompletedTask,
@@ -147,6 +149,7 @@ public sealed partial class QuotaMonitor
         "minimax" => m._minimax,
         "opencodego" => m._openCodeGo,
         "kimi" => m._kimi,
+        "stepfun" => m._stepfun,
         "cline" => m._cline,
         "commandcode" => m._commandCode,
         _ => null,
@@ -160,6 +163,7 @@ public sealed partial class QuotaMonitor
         "minimax" => IsMiniMaxEnabled(),
         "opencodego" => IsOpenCodeGoEnabled(),
         "kimi" => IsKimiEnabled(),
+        "stepfun" => IsStepFunEnabled(),
         "cline" => IsClineEnabled(),
         "commandcode" => IsCommandCodeEnabled(),
         _ => false,

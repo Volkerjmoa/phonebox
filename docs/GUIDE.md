@@ -426,7 +426,7 @@ never written to the log or sent to the phone.
 
 **Other accounts** keep more than one account of a provider. Add them in **Settings › General › AI quotas & CodexBar ›
 Other accounts**: pick the provider, name the account (the card reads "Z.ai · work") and either paste that account's
-API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding) or type the folder or file
+API key (Z.ai, Ollama Cloud, the MiniMax Token Plan, OpenCode Go, Kimi for Coding, StepFun) or type the folder or file
 of its sign-in (Cline: its CLI data folder holding settings/providers.json, or its providers.json; Command Code: its
 app-state.json, or the folder that holds it). A key is write-only like the provider's own key: the page never shows it
 again; leaving the field untouched keeps the saved key, and clearing it removes the key. Every account gets a card of

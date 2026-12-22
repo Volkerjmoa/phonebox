@@ -6,21 +6,21 @@ const NOW = Date.now();
 const QUOTAS = {
   providers: [
     { id: 'claude', name: 'Claude', plan: 'Max', updatedAt: NOW, limits: [{ label: '5 hour', percent: 40, resetsAt: NOW + 3600_000 }] },
-    { id: 'stepfun', name: 'StepFun', plan: 'Token-Plus', updatedAt: NOW, extra: '983M credits left · until 31 Jan',
+    { id: 'stepfun', name: 'StepFun', plan: 'Token-Plus-月付-官方原价', updatedAt: NOW, extra: '983M credits left · until 31 Jan',
       limits: [{ label: 'Subscription', percent: 38.5625, resetsAt: null }] },
   ],
 };
 
 /** A panel with one AI quotas widget and the given shared list (`undefined` = no codexBar key at all). */
-async function panel(page, options, shared) {
+async function panel(page, options, shared, width = 12) {
   await page.goto('/panel/style.css');
-  await page.evaluate(({ options, shared }) => {
+  await page.evaluate(({ options, shared, width }) => {
     localStorage.clear();
     const cfg = { night: { enabled: false }, rules: [], shortcuts: [], display: { idleReturnSec: 0 },
-      pages: [{ id: 'p', title: 'P', widgets: [{ id: 'w', x: 0, y: 0, w: 12, h: 6, type: 'quotas', options: { rotate: false, pageSize: 0, ...options } }] }] };
+      pages: [{ id: 'p', title: 'P', widgets: [{ id: 'w', x: 0, y: 0, w: width, h: 6, type: 'quotas', options: { rotate: false, pageSize: 0, ...options } }] }] };
     if (shared !== undefined) cfg.codexBar = { providers: shared, rotate: false, pageSize: 0, rotateInterval: 8 };
     localStorage.setItem('pb-demo-config', JSON.stringify(cfg));
-  }, { options, shared });
+  }, { options, shared, width });
   await page.goto('/panel/');
   await expect(page.locator('.w-quotas')).toHaveCount(1);
   await page.evaluate(async (q) => {
@@ -45,4 +45,25 @@ test('a widget that picks StepFun shows its card', async ({ page }) => {
 test('the shared list can pick StepFun too', async ({ page }) => {
   await panel(page, {}, ['claude', 'stepfun']);
   await expect(cards(page)).toHaveText(['Claude', 'StepFun']);
+});
+
+test('a long plan name is ellipsized on a narrow card', async ({ page }) => {
+  await panel(page, { providers: ['stepfun'] }, ['claude'], 4);
+  const card = page.locator('.w-quotas .q-card').filter({ hasText: 'StepFun' });
+  await expect(card).toHaveCount(1);
+  const layout = await card.evaluate((el) => {
+    const plan = el.querySelector('.q-plan');
+    const name = el.querySelector('.q-name');
+    const style = getComputedStyle(plan);
+    return {
+      planClient: plan.clientWidth,
+      planOverflow: style.overflow,
+      planEllipsis: style.textOverflow,
+      nameClient: name.clientWidth,
+    };
+  });
+  expect(layout.planClient).toBeGreaterThan(0);
+  expect(layout.planOverflow).toBe('hidden');
+  expect(layout.planEllipsis).toBe('ellipsis');
+  expect(layout.nameClient).toBeGreaterThan(0);
 });
