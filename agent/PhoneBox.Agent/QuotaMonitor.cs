@@ -32,8 +32,9 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///  - Codex: live account quota through the signed-in Codex CLI app-server, with local session logs as fallback.
 ///  - Copilot: api.github.com/copilot_internal/user with the GitHub CLI sign-in, only while opted in and shown.
 ///  - Antigravity: a running local server, or the signed-in agy CLI's structured /usage command.
-///  - Grok: cli-chat-proxy.grok.com with the bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
-///    The token is only read and never refreshed; the Grok CLI refreshes it itself.
+///  - Grok: cli-chat-proxy.grok.com with a live xAI bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
+///    A Grok Build cursor::session is not sent there; the quota is read with grok usage --json instead.
+///    Tokens are only read and never refreshed; the Grok CLI refreshes them itself.
 ///  - Ollama: ollama.com/api/balance with the API key in OLLAMA_API_KEY, only while a page shows Ollama quotas.
 ///  - Z.ai: api.z.ai/api/monitor/usage/quota/limit with the API key in ZAI_API_KEY, only while a page shows Z.ai quotas.
 ///  - MiniMax: the Token Plan usage endpoint of the key's own site (MINIMAX_API_KEY, or MINIMAX_CN_API_KEY for the

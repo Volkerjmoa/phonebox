@@ -747,7 +747,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.w.followProviders": "ใช้ผู้ให้บริการ AI ของฉัน",
       "s.w.followProvidersHint": "แสดงบริการที่เลือกไว้ใน “บริการ AI ที่ติดตาม” ในการตั้งค่า ยกเลิกการเลือกเพื่อเลือกเองสำหรับวิดเจ็ตนี้",
       "s.quotas.rotate": "หมุนตัวจัดหาอัตโนมัติ",
-      "s.quotas.grokHint": "Grok ใช้การลงชื่อเข้าใช้ Grok CLI บนคอมพิวเตอร์เครื่องนี้ (grok login) PhoneBox อ่านโทเค็นนั้นโดยไม่รีเฟรช และถาม Grok เฉพาะตอนที่หน้าซึ่งเปิดใช้งานแสดงโควตาของ Grok",
+      "s.quotas.grokHint": "Grok ใช้การลงชื่อเข้าใช้ Grok CLI บนคอมพิวเตอร์เครื่องนี้ (grok login) PhoneBox อ่านโทเค็น xAI ที่ยังใช้ได้โดยไม่รีเฟรช หรือถาม grok usage เมื่อลงชื่อเข้าใช้แบบ Grok Build และทำเช่นนั้นเฉพาะตอนที่หน้าซึ่งเปิดใช้งานแสดงโควตาของ Grok",
       "s.quotas.vibeHint": "Mistral Vibe ใช้การลงชื่อเข้าใช้ Vibe CLI บนคอมพิวเตอร์เครื่องนี้ (vibe --setup หรือ MISTRAL_API_KEY) PhoneBox อ่านคีย์นั้นโดยไม่รีเฟรช และถาม api.mistral.ai เฉพาะตอนที่หน้าที่เปิดใช้งานแสดงโควตาของ Vibe",
       "s.quotas.pageSize": "จำนวนไพ่ในแต่ละครั้ง",
       "s.quotas.pageSizeHint": "แสดงทั้งหมด",

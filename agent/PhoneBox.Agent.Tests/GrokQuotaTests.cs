@@ -31,8 +31,37 @@ public sealed class GrokQuotaTests : IDisposable
     {
         var http = new Script();
         var log = new ListLog();
-        return (new QuotaMonitor(log) { GrokAuthPath = Path.Combine(_root, "auth.json"), HttpHandler = http }, http, log);
+        return (new QuotaMonitor(log)
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = http,
+            GrokUsageRun = _ => throw new InvalidOperationException("the Grok CLI was started"),
+        }, http, log);
     }
+
+    private const string UsageJson = """
+        {
+          "status": "ok",
+          "plan": "Premium",
+          "period": "weekly",
+          "usedPercent": 69.03575297941495,
+          "resetsAt": "2026-12-22T17:22:21Z",
+          "payAsYouGo": { "mode": "unlimited", "usedCents": 0 },
+          "partialFailure": null
+        }
+        """;
+
+    private const string UnifiedSession = """
+        {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc","email":"person@example.test","oidc_issuer":"https://cursor.com"}
+        """;
+
+    private QuotaMonitor AgentWithCli(Script http, ListLog log, string output, int exitCode = 0) =>
+        new(log)
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = http,
+            GrokUsageRun = _ => Task.FromResult(new ToolProcess.Result(exitCode, output, "")),
+        };
 
     [Fact]
     public void SuperGrokEntryBeatsTheLegacyOneAndRejectsManagementKeys()
@@ -207,6 +236,109 @@ public sealed class GrokQuotaTests : IDisposable
     }
 
     [Fact]
+    public void UnifiedSessionIsDetectedAndUsageJsonBecomesAWeeklyCard()
+    {
+        var mixed = """
+            {
+              "https://auth.x.ai::fixture": {"key":"fixture-bearer","expires_at":"2020-01-01T00:00:00Z","auth_mode":"oidc"},
+              "cursor::session": {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc","oidc_issuer":"https://cursor.com"}
+            }
+            """;
+        Assert.Equal(GrokQuota.AuthKind.Expired, GrokQuota.ReadAuth(mixed, Now).Kind);
+        Assert.True(GrokQuota.HasUnifiedSession(mixed, Now));
+        Assert.False(GrokQuota.HasUnifiedSession("""{"cursor::session":{"key":"xai-management","expires_at":"2027-02-03T10:18:13Z"}}""", Now));
+        Assert.False(GrokQuota.HasUnifiedSession("""{"cursor::session":{"key":"cursor-session-bearer","expires_at":"2020-01-01T00:00:00Z"}}""", Now));
+
+        var reading = GrokQuota.ParseUsage(UsageJson, Now);
+        Assert.NotNull(reading);
+        Assert.Equal(69.03575297941495, reading.Value.Percent);
+        Assert.Equal("Weekly", reading.Value.Label);
+        Assert.Equal(7 * 86400L, reading.Value.WindowSec);
+        Assert.Equal(At("2026-12-22T17:22:21Z"), reading.Value.ResetsAt);
+        Assert.Equal("Premium", reading.Value.Tier);
+        Assert.Null(reading.Value.Extra);
+        Assert.False(reading.Value.HasPrepaid);
+        Assert.Null(GrokQuota.ParseUsage("""{"status":"error","usedPercent":10}""", Now));
+    }
+
+    [Fact]
+    public async Task AnExpiredXaiSignInUsesTheCliWhenAUnifiedSessionIsLive()
+    {
+        WriteAuth("""
+            {
+              "https://auth.x.ai::fixture": {"key":"fixture-bearer","expires_at":"2020-01-01T00:00:00Z","auth_mode":"oidc","email":"person@example.test"},
+              "cursor::session": {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc","email":"person@example.test","oidc_issuer":"https://cursor.com"}
+            }
+            """);
+        var http = new Script { Reply = _ => throw new InvalidOperationException("the expired token was sent") };
+        var log = new ListLog();
+        var agent = AgentWithCli(http, log, UsageJson);
+        await agent.GrokTickAsync(Now, default);
+
+        Assert.Empty(http.Urls);
+        var grok = Assert.Single(agent.Snapshot(Now), p => p.Id == "grok");
+        Assert.Equal("Premium", grok.Plan);
+        Assert.Equal("Weekly", Assert.Single(grok.Limits).Label);
+        Assert.Equal(69.0, Math.Round(grok.Limits[0].Percent, 1));
+        Assert.Null(grok.Error);
+        var published = JsonSerializer.Serialize(agent.Snapshot(Now), ConfigStore.WriteOpts);
+        Assert.DoesNotContain("cursor-session-bearer", published, StringComparison.Ordinal);
+        Assert.DoesNotContain("fixture-bearer", published, StringComparison.Ordinal);
+        Assert.DoesNotContain("person@example.test", published, StringComparison.Ordinal);
+        Assert.DoesNotContain(log.Lines, line => line.Contains("cursor-session-bearer", StringComparison.Ordinal));
+        Assert.DoesNotContain(log.Lines, line => line.Contains("fixture-bearer", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public async Task AUnifiedSessionAloneUsesTheCli()
+    {
+        WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
+        var http = new Script { Reply = _ => throw new InvalidOperationException("a billing request was sent") };
+        var agent = AgentWithCli(http, new ListLog(), UsageJson);
+        await agent.GrokTickAsync(Now, default);
+        Assert.Empty(http.Urls);
+        Assert.Equal(69.0, Math.Round(Assert.Single(Assert.Single(agent.Snapshot(Now), p => p.Id == "grok").Limits).Percent, 1));
+    }
+
+    [Fact]
+    public async Task ALiveXaiSignInDoesNotStartTheCli()
+    {
+        WriteAuth("""
+            {
+              "https://auth.x.ai::fixture": {"key":"fixture-bearer","expires_at":"2026-12-01T00:00:00Z","auth_mode":"oidc"},
+              "cursor::session": {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc"}
+            }
+            """);
+        var (agent, http, _) = Agent();
+        http.Reply = req => req.RequestUri!.AbsolutePath.EndsWith("/settings", StringComparison.Ordinal)
+            ? Json("""{"subscription_tier_display":"SuperGrok"}""")
+            : Json("""{"config":{"creditUsagePercent":10}}""");
+        await agent.GrokTickAsync(Now, default);
+        Assert.NotEmpty(http.Urls);
+        Assert.All(http.Tokens, t => Assert.Equal(Token, t));
+        Assert.Equal(10, Assert.Single(Assert.Single(agent.Snapshot(Now), p => p.Id == "grok").Limits).Percent);
+    }
+
+    [Fact]
+    public async Task ARefusedXaiSignInFallsBackToTheCliWhenAUnifiedSessionIsLive()
+    {
+        WriteAuth("""
+            {
+              "https://auth.x.ai::fixture": {"key":"fixture-bearer","expires_at":"2026-12-01T00:00:00Z","auth_mode":"oidc"},
+              "cursor::session": {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc"}
+            }
+            """);
+        var http = new Script { Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) };
+        var agent = AgentWithCli(http, new ListLog(), UsageJson);
+        await agent.GrokTickAsync(Now, default);
+        Assert.Single(http.Urls);
+        Assert.All(http.Tokens, t => Assert.Equal(Token, t));
+        var grok = Assert.Single(agent.Snapshot(Now), p => p.Id == "grok");
+        Assert.Null(grok.Error);
+        Assert.Equal(69.0, Math.Round(Assert.Single(grok.Limits).Percent, 1));
+    }
+
+    [Fact]
     public async Task ARefusalIsNotLoggedAndTheSameTokenIsNotSentAgain()
     {
         WriteReady();
@@ -279,7 +411,12 @@ public sealed class GrokQuotaTests : IDisposable
         var path = Path.Combine(_root, "config.json");
         File.WriteAllText(path, config);
         var http = new Script { Reply = _ => Json(Credits) };
-        return (new QuotaMonitor(new ConfigStore(path), new ListLog()) { GrokAuthPath = Path.Combine(_root, "auth.json"), HttpHandler = http }, http);
+        return (new QuotaMonitor(new ConfigStore(path), new ListLog())
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = http,
+            GrokUsageRun = _ => throw new InvalidOperationException("the Grok CLI was started"),
+        }, http);
     }
 
     // A second, enabled page without quotas: the agent re-enables the first page when every page is off.

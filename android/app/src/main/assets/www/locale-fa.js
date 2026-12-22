@@ -742,7 +742,7 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.w.followProviders": "پیروی از ارائه‌دهندگان هوش مصنوعی من",
       "s.w.followProvidersHint": "سرویس‌های تیک‌خورده زیر «سرویس‌های هوش مصنوعی تحت نظر» در تنظیمات را نشان می‌دهد. برای انتخاب اختصاصی همین ویجت تیک را بردارید.",
       "s.quotas.rotate": "چرخش خودکار بین ارائه‌دهندگان",
-      "s.quotas.grokHint": "Grok از ورود Grok CLI روی این رایانه (grok login) استفاده می‌کند. PhoneBox آن توکن را بدون تازه‌سازی می‌خواند و فقط زمانی از Grok می‌پرسد که صفحه فعالی سهمیه Grok را نشان دهد.",
+      "s.quotas.grokHint": "Grok از ورود Grok CLI روی این رایانه (grok login) استفاده می‌کند. PhoneBox توکن معتبر xAI را بدون تازه‌سازی می‌خواند، یا برای ورود Grok Build از grok usage می‌پرسد، و این کار را فقط وقتی انجام می‌دهد که صفحه فعالی سهمیه Grok را نشان دهد.",
       "s.quotas.vibeHint": "Mistral Vibe از ورود Vibe CLI روی این رایانه (vibe --setup یا MISTRAL_API_KEY) استفاده می‌کند. PhoneBox آن کلید را بدون تازه‌سازی می‌خواند و فقط زمانی از api.mistral.ai می‌پرسد که صفحه فعالی سهمیه Vibe را نشان دهد.",
       "s.quotas.pageSize": "تعداد کارت هم‌زمان",
       "s.quotas.pageSizeHint": "0 = نمایش همه",
