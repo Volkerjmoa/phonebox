@@ -70,7 +70,7 @@ test('the dots keep a halo of the background colour, so they read over a photo',
     probe.remove();
     return { filter: getComputedStyle(el).filter, bg };
   });
-  expect(filter).toBe(`drop-shadow(${bg} 0px 0px 1px) drop-shadow(${bg} 0px 0px 1px)`);
+  expect(filter).toBe(`drop-shadow(${bg} 0px 0px 1px) drop-shadow(${bg} 0px 0px 2.5px)`);
 });
 
 test('a paused stack still says so: the dots get the amber outline', async ({ page }) => {
@@ -80,3 +80,41 @@ test('a paused stack still says so: the dots get the amber outline', async ({ pa
   await expect(dots).toHaveClass(/\bpaused\b/);
   expect(await dots.evaluate((el) => getComputedStyle(el).borderTopColor)).toBe('rgba(245, 158, 11, 0.55)');
 });
+
+// Over a card that fills the stack edge to edge, a near-white or a near-black photo (agent-171's review): the dots and
+// the pause icon take the text colour with a halo of the background colour, and those two contrast strongly, so
+// whichever the photo is, one of them stands out against it.
+const solid = (c) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40"><rect width="40" height="40" fill="${c}"/></svg>`);
+const luminance = (rgb) => {
+  const [r, g, b] = rgb.match(/[\d.]+/g).slice(0, 3).map((v) => { const c = Number(v) / 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a, b) => { const [x, y] = [luminance(a), luminance(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+
+for (const theme of ['dark', 'white']) {
+  for (const photo of ['#f7f7f7', '#070707']) {
+    test(`over a full-bleed photo (${photo}) the dots keep a contrasting edge (${theme})`, async ({ page }) => {
+      await page.setViewportSize({ width: 900, height: 520 });
+      await page.goto('/panel/style.css');
+      await page.evaluate((theme) => {
+        localStorage.clear();
+        localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { theme },
+          pages: [{ id: 'test', title: 'Test', enabled: true, widgets: [{ id: 's', type: 'stack', x: 0, y: 0, w: 4, h: 3,
+            options: { interval: 0, widgets: [{ id: 'p', type: 'photos', options: { interval: 3600 } }, { id: 'c', type: 'clock' }] } }] }] }));
+      }, theme);
+      await page.goto('/panel/');
+      await expect(page.locator('.w-stack .stack-item.active .pf-img').first()).toBeAttached();
+      await page.evaluate((src) => document.querySelectorAll('.w-stack .pf-img').forEach((img) => { img.src = src; }), solid(photo));
+      const dots = page.locator('.w-stack .stack-dots');
+      await expect(dots).toBeVisible();
+      await expect(page.locator('.w-stack .stack-dot.active')).toBeVisible();
+      await expect(page.locator('.w-stack .stack-pause')).toBeVisible();
+      const { color, filter } = await dots.evaluate((el) => ({ color: getComputedStyle(el).color, filter: getComputedStyle(el).filter }));
+      const halo = filter.match(/drop-shadow\((rgba?\([^)]*\))/)[1];
+      expect(contrast(color, halo)).toBeGreaterThanOrEqual(4.5);
+      // and one of the two stands out against this photo
+      const photoRgb = photo === '#f7f7f7' ? 'rgb(247, 247, 247)' : 'rgb(7, 7, 7)';
+      expect(Math.max(contrast(color, photoRgb), contrast(halo, photoRgb))).toBeGreaterThanOrEqual(4.5);
+    });
+  }
+}
