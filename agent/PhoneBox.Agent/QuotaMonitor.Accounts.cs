@@ -2,7 +2,7 @@ namespace PhoneBox.Agent;
 
 /// <summary>
 /// The other accounts of a provider: the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token
-/// Plan, OpenCode Go, Kimi for Coding, StepFun) and the ones read from a sign-in folder or file (Cline, Command Code).
+/// Plan, OpenCode Go, Kimi for Coding, StepFun, NaN Builders) and the ones read from a sign-in folder or file (Cline, Command Code).
 /// <para>
 /// Each account is read by a monitor of its own (its own key or file, schedule, back-off and reading), so that one
 /// account that is refused or rate limited never stands in for another. Its card is the provider's card with the
@@ -15,6 +15,7 @@ public sealed partial class QuotaMonitor
     private readonly Dictionary<string, QuotaMonitor> _extraAccounts = [];
     private readonly Dictionary<string, string?> _extraAccountKeys = []; // the key or path each reader was made with
     private readonly Dictionary<string, Dictionary<string, long>> _extraStepFunRefusals = []; // per account, across reader replacement
+    private readonly Dictionary<string, Dictionary<string, long>> _extraNanRefusals = []; // per account, across reader replacement
     private volatile IReadOnlyList<QuotaProvider> _extraAccountView = [];
 
     /// <summary>
@@ -60,6 +61,12 @@ public sealed partial class QuotaMonitor
                     if (!_extraStepFunRefusals.TryGetValue(key, out stepFunRefusals))
                         _extraStepFunRefusals[key] = stepFunRefusals = new();
                 }
+                Dictionary<string, long>? nanRefusals = null;
+                if (a.Provider == "nan")
+                {
+                    if (!_extraNanRefusals.TryGetValue(key, out nanRefusals))
+                        _extraNanRefusals[key] = nanRefusals = new();
+                }
                 // each reader asks its own provider with the key or the folder/file of this account
                 m = a.Provider switch
                 {
@@ -76,6 +83,7 @@ public sealed partial class QuotaMonitor
                     "opencodego" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, OpenCodeGoKeySource = () => a.ApiKey },
                     "kimi" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, KimiKeySource = () => a.ApiKey },
                     "stepfun" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, StepFunKeySource = () => a.ApiKey, StepFunRefusalStore = stepFunRefusals },
+                    "nan" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, NanKeySource = () => a.ApiKey, NanRefusalStore = nanRefusals },
                     "cline" => new QuotaMonitor(log)
                     {
                         HttpHandler = HttpHandler,
@@ -118,6 +126,7 @@ public sealed partial class QuotaMonitor
             _extraAccounts.Remove(gone);
             _extraAccountKeys.Remove(gone);
             _extraStepFunRefusals.Remove(gone);
+            _extraNanRefusals.Remove(gone);
         }
         _extraAccountView = view
             .Where(x => StillConfigured(x.Account) && IsAccountEnabled(x.Account))
@@ -167,6 +176,7 @@ public sealed partial class QuotaMonitor
         "opencodego" => m.OpenCodeGoTickAsync(nowMs, ct),
         "kimi" => m.KimiTickAsync(nowMs, ct),
         "stepfun" => m.StepFunTickAsync(nowMs, ct),
+        "nan" => m.NanTickAsync(nowMs, ct),
         "cline" => m.ClineTickAsync(nowMs, ct),
         "commandcode" => m.CommandCodeTickAsync(nowMs, ct),
         _ => Task.CompletedTask,
@@ -181,6 +191,7 @@ public sealed partial class QuotaMonitor
         "opencodego" => m._openCodeGo,
         "kimi" => m._kimi,
         "stepfun" => m._stepfun,
+        "nan" => m._nan,
         "cline" => m._cline,
         "commandcode" => m._commandCode,
         _ => null,

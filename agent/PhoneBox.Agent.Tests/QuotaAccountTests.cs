@@ -522,6 +522,72 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task ANanAccountIsAskedWithItsOwnKeyAndGetsACardOfItsOwn()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => Json("""{"credits":{"allowance":14000,"used":24.3,"remaining":13975.7,"period_end":"2026-12-16T10:00:00Z"}}""");
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "nan@work");
+        Assert.Equal("NaN Builders · work", card.Name);
+        Assert.Single(card.Limits);
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Contains("api.nan.builders", Assert.Single(http.Urls));
+    }
+
+    [Fact]
+    public async Task ARefusedNanAccountKeyStaysRefusedAfterItIsClearedAndRestored()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = null }], Now + 1, default);
+        Assert.Single(http.Urls);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now + 60_000, default);
+
+        Assert.Single(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "nan@work");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task AReplacementNanAccountKeyIsTriedAtOnce()
+    {
+        var (agent, http, log) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        var id = "acct-work";
+
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = WorkKey }], Now, default);
+        await agent.ExtraAccountsTickAsync([new QuotaAccount { Id = id, Provider = "nan", Label = "work", ApiKey = PersonalKey }], Now + 1, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+    }
+
+    [Fact]
+    public async Task OnlyTheSelectedNanAccountIsAsked()
+    {
+        var path = Path.Combine(_root, "nan-scope.json");
+        await File.WriteAllTextAsync(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["nan@work"]}}]}],
+             "quotaAccounts":[{"provider":"nan","label":"work","apiKey":"fixture-work-key"},{"provider":"nan","label":"personal","apiKey":"fixture-personal-key"}]}
+            """);
+        var store = new ConfigStore(path);
+        var http = new Script();
+        http.Reply = _ => Json("""{"credits":{"allowance":14000,"used":24.3,"remaining":13975.7,"period_end":"2026-12-16T10:00:00Z"}}""");
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Single(agent.Snapshot(Now), p => p.Id == "nan@work");
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "nan@personal");
+    }
+
+    [Fact]
     public async Task OnlyTheSelectedStepFunAccountIsAsked()
     {
         var path = Path.Combine(_root, "stepfun-scope.json");

@@ -135,6 +135,9 @@
   // StepFun Step Plan quotas: paste a StepFun API key in Settings > General > AI quotas & CodexBar,
   // write-only there; without one the agent uses the STEP_API_KEY environment variable
   "stepfun": { "apiKey": null },
+  // NaN Builders quotas: paste a NaN Builders API key in Settings > General > AI quotas & CodexBar,
+  // write-only there; without one the agent uses the NAN_API_KEY environment variable
+  "nan": { "apiKey": null },
   // MQTT broker (off by default; Settings › General › MQTT, see docs/MQTT.md). The agent connects, the phone never sees any of it.
   // "transport" is "tcp" or "websocket" (then "webSocketPath"). A broker with its own certificate is trusted only through "caFile" or
   // "pinnedFingerprint" (SHA-256); there is no way to skip the check. "password" is write-only in Settings. "willRetain" stays off

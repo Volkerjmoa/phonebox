@@ -176,6 +176,9 @@ public sealed class AgentConfig
     /// <summary>StepFun Step Plan quotas: the API key is write-only and stays on this computer (STEP_API_KEY is used without one).</summary>
     [JsonPropertyName("stepfun")]
     public StepFunConfig StepFun { get; set; } = new();
+    /// <summary>NaN Builders quotas: the API key is write-only and stays on this computer (NAN_API_KEY is used without one).</summary>
+    [JsonPropertyName("nan")]
+    public NanConfig Nan { get; set; } = new();
     /// <summary>
     /// The other accounts of the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token Plan):
     /// each one gets a card of its own, next to the provider's own card. The keys are write-only and stay on this
@@ -403,6 +406,13 @@ public sealed class AgentConfig
     /// StepFun is not in the default provider list, so this stays false until someone picks it.
     /// </summary>
     public bool ShowStepFunQuota() => ShowProviderQuota("stepfun");
+
+    /// <summary>
+    /// True when an enabled page (including enabled Smart Stack children) shows NaN Builders quotas: a Quotas or CodexBar
+    /// widget, or a Clock with its status line, whose providers include NaN Builders, or a Quota ring set to NaN Builders.
+    /// NaN Builders is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowNanQuota() => ShowProviderQuota("nan");
 
     /// <summary>
     /// True when an enabled page (including enabled Smart Stack children) shows Command Code quotas: a Quotas or CodexBar
@@ -1859,6 +1869,32 @@ public sealed class StepFunConfig
 }
 
 /// <summary>
+/// NaN Builders: the API key is write-only and stays on this computer (NAN_API_KEY is used without one). The quota is
+/// read from api.nan.builders, the documented host of the usage endpoint.
+/// </summary>
+public sealed class NanConfig
+{
+    public string? ApiKey { get; set; }
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the other keys.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["nan"] is not System.Text.Json.Nodes.JsonObject nan) return;
+        var set = nan["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        nan.Remove("apiKey");
+        nan["apiKeySet"] = set;
+    }
+
+    /// <summary>A save without a key (the page never had it) keeps the stored one; "" clears it.</summary>
+    internal static bool KeepApiKey(AgentConfig? proposed, NanConfig stored)
+    {
+        if (proposed?.Nan is not { ApiKey: null } nan || stored.ApiKey is null) return false;
+        nan.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
+/// <summary>
 /// Another account of an AI quota provider: a label for the card and either the account's API key (for the plans read
 /// with a key) or the folder/file of its sign-in (for Cline and Command Code). A key is write-only, like the provider's
 /// own key: Settings may write it, but never read it back.
@@ -1866,7 +1902,7 @@ public sealed class StepFunConfig
 public sealed class QuotaAccount
 {
     /// <summary>The providers that can have more than one account.</summary>
-    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "stepfun", "cline", "commandcode"];
+    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "stepfun", "nan", "cline", "commandcode"];
 
     /// <summary>The providers whose account holds a folder or file of its sign-in instead of an API key.</summary>
     public static readonly string[] PathProviders = ["cline", "commandcode"];
@@ -1880,6 +1916,7 @@ public sealed class QuotaAccount
         ["opencodego"] = "OpenCode Go",
         ["kimi"] = "Kimi",
         ["stepfun"] = "StepFun",
+        ["nan"] = "NaN Builders",
         ["cline"] = "Cline",
         ["commandcode"] = "Command Code",
     };
@@ -2101,6 +2138,7 @@ public sealed partial class ConfigStore(string path)
         kept |= OpenCodeGoConfig.KeepApiKey(proposed, current.OpenCodeGo);
         kept |= KimiConfig.KeepApiKey(proposed, current.Kimi);
         kept |= StepFunConfig.KeepApiKey(proposed, current.StepFun);
+        kept |= NanConfig.KeepApiKey(proposed, current.Nan);
         kept |= QuotaAccountsConfig.KeepApiKeys(proposed, current);
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
@@ -2432,9 +2470,9 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_stepfun, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
+        // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_stepfun, cb_nan, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
         // OpenCode's and Kilo's quotas come from CodexBar (codexbar usage --provider opencode / kilo) (#1295, #1964).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
@@ -2797,6 +2835,8 @@ public sealed partial class ConfigStore(string path)
         c.Kimi.ApiKey = string.IsNullOrWhiteSpace(c.Kimi.ApiKey) ? null : c.Kimi.ApiKey.Trim();
         c.StepFun ??= new();
         c.StepFun.ApiKey = string.IsNullOrWhiteSpace(c.StepFun.ApiKey) ? null : c.StepFun.ApiKey.Trim();
+        c.Nan ??= new();
+        c.Nan.ApiKey = string.IsNullOrWhiteSpace(c.Nan.ApiKey) ? null : c.Nan.ApiKey.Trim();
         if (string.IsNullOrWhiteSpace(c.Obs.Url)) c.Obs.Url = ObsConfig.DefaultUrl;
         c.HomeAssistant ??= new();
         c.HomeAssistant.Url = string.IsNullOrWhiteSpace(c.HomeAssistant.Url) ? null : c.HomeAssistant.Url.Trim().TrimEnd('/');
