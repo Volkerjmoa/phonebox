@@ -173,6 +173,9 @@ public sealed class AgentConfig
     /// <summary>Kimi for Coding quotas: the Kimi Code API key is write-only and stays on this computer (KIMI_CODE_API_KEY is used without one).</summary>
     [JsonPropertyName("kimi")]
     public KimiConfig Kimi { get; set; } = new();
+    /// <summary>StepFun Step Plan quotas: the API key is write-only and stays on this computer (STEP_API_KEY is used without one).</summary>
+    [JsonPropertyName("stepfun")]
+    public StepFunConfig StepFun { get; set; } = new();
     /// <summary>
     /// The other accounts of the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token Plan):
     /// each one gets a card of its own, next to the provider's own card. The keys are write-only and stay on this
@@ -393,6 +396,13 @@ public sealed class AgentConfig
     /// Kimi is not in the default provider list, so this stays false until someone picks it.
     /// </summary>
     public bool ShowKimiQuota() => ShowProviderQuota("kimi");
+
+    /// <summary>
+    /// True when an enabled page (including enabled Smart Stack children) shows StepFun quotas: a Quotas or CodexBar
+    /// widget, or a Clock with its status line, whose providers include StepFun, or a Quota ring set to StepFun.
+    /// StepFun is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowStepFunQuota() => ShowProviderQuota("stepfun");
 
     /// <summary>
     /// True when an enabled page (including enabled Smart Stack children) shows Command Code quotas: a Quotas or CodexBar
@@ -1811,6 +1821,32 @@ public sealed class KimiConfig
 }
 
 /// <summary>
+/// StepFun Step Plan: the API key is write-only and stays on this computer (STEP_API_KEY is used without one). The quota
+/// is read from api.stepfun.com, the documented host of the Step Plan usage endpoint.
+/// </summary>
+public sealed class StepFunConfig
+{
+    public string? ApiKey { get; set; }
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the other keys.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["stepfun"] is not System.Text.Json.Nodes.JsonObject stepfun) return;
+        var set = stepfun["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        stepfun.Remove("apiKey");
+        stepfun["apiKeySet"] = set;
+    }
+
+    /// <summary>A save without a key (the page never had it) keeps the stored one; "" clears it.</summary>
+    internal static bool KeepApiKey(AgentConfig? proposed, StepFunConfig stored)
+    {
+        if (proposed?.StepFun is not { ApiKey: null } stepfun || stored.ApiKey is null) return false;
+        stepfun.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
+/// <summary>
 /// Another account of an AI quota provider: a label for the card and either the account's API key (for the plans read
 /// with a key) or the folder/file of its sign-in (for Cline and Command Code). A key is write-only, like the provider's
 /// own key: Settings may write it, but never read it back.
@@ -2051,6 +2087,7 @@ public sealed partial class ConfigStore(string path)
         kept |= MiniMaxConfig.KeepApiKey(proposed, current.MiniMax);
         kept |= OpenCodeGoConfig.KeepApiKey(proposed, current.OpenCodeGo);
         kept |= KimiConfig.KeepApiKey(proposed, current.Kimi);
+        kept |= StepFunConfig.KeepApiKey(proposed, current.StepFun);
         kept |= QuotaAccountsConfig.KeepApiKeys(proposed, current);
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
@@ -2744,6 +2781,8 @@ public sealed partial class ConfigStore(string path)
         c.Kimi ??= new();
         // a key of only spaces is no key: a stored one was put back before Normalize, and "" removes it
         c.Kimi.ApiKey = string.IsNullOrWhiteSpace(c.Kimi.ApiKey) ? null : c.Kimi.ApiKey.Trim();
+        c.StepFun ??= new();
+        c.StepFun.ApiKey = string.IsNullOrWhiteSpace(c.StepFun.ApiKey) ? null : c.StepFun.ApiKey.Trim();
         if (string.IsNullOrWhiteSpace(c.Obs.Url)) c.Obs.Url = ObsConfig.DefaultUrl;
         c.HomeAssistant ??= new();
         c.HomeAssistant.Url = string.IsNullOrWhiteSpace(c.HomeAssistant.Url) ? null : c.HomeAssistant.Url.Trim().TrimEnd('/');

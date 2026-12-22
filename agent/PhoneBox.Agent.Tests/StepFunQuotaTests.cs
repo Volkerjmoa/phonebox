@@ -1,0 +1,192 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using PhoneBox.Agent;
+using Xunit;
+
+/// <summary>StepFun Step Plan usage from fixture JSON. These tests never call the network.</summary>
+public sealed class StepFunQuotaTests
+{
+    private const string Key = "fixture-stepfun-key";
+    private const long Now = 1_800_000_000_000L;
+
+    private const string UsageBody = """
+        {
+          "schema_version": 1,
+          "observed_at_ms": 1800000000000,
+          "plan": {
+            "state": "known", "family": "token", "name": "Token-Plus-月付-官方原价",
+            "subscription": { "id": "123456", "expires_at_ms": 1900000000000 }
+          },
+          "quota": {
+            "state": "known", "allowed": true, "reason": null, "windows": [],
+            "credit_buckets": [{
+              "type": "subscription",
+              "total": "1600000000", "remaining": "983000000",
+              "used_percent": 38.5625,
+              "resets_at_ms": null, "expires_at_ms": 1900000000000
+            }]
+          }
+        }
+        """;
+
+    private const string CountsOnlyBody = """
+        {
+          "plan": { "name": "Token Plan" },
+          "quota": {
+            "state": "known", "allowed": true,
+            "credit_buckets": [{ "type": "subscription", "total": "1000", "remaining": "250" }]
+          }
+        }
+        """;
+
+    private static HttpResponseMessage Json(string body)
+    {
+        var res = new HttpResponseMessage(HttpStatusCode.OK);
+        res.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        return res;
+    }
+
+    private sealed class Script : HttpMessageHandler
+    {
+        public List<string> Urls { get; } = [];
+        public Func<HttpRequestMessage, HttpResponseMessage> Reply { get; set; } = static _ => new HttpResponseMessage(HttpStatusCode.NotFound);
+
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+        {
+            Urls.Add(request.RequestUri!.AbsoluteUri);
+            return Task.FromResult(Reply(request));
+        }
+    }
+
+    private sealed class ListLog : ILogger<QuotaMonitor>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) { }
+    }
+
+    private (QuotaMonitor Agent, Script Http) Agent(string? key = Key)
+    {
+        var http = new Script();
+        return (new QuotaMonitor(new ListLog()) { StepFunKeySource = () => key, HttpHandler = http }, http);
+    }
+
+    [Fact]
+    public void TheCreditBucketGivesTheShareUsedThePlanAndTheRemaining()
+    {
+        var reading = StepFunQuota.Parse(UsageBody);
+        Assert.NotNull(reading);
+        Assert.Equal("Token-Plus-月付-官方原价", reading!.Value.Plan);
+        var limit = Assert.Single(reading.Value.Limits);
+        Assert.Equal("Subscription", limit.Label);
+        Assert.Equal(38.5625, limit.Percent, 6);
+        Assert.Null(limit.ResetsAt);
+        Assert.Null(limit.WindowSec);
+        Assert.Equal("normal", limit.Severity);
+        Assert.Contains("983M credits left", reading.Value.Extra, StringComparison.Ordinal);
+        Assert.Contains("until ", reading.Value.Extra, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FallsBackToTotalAndRemainingWhenThePercentageIsMissing()
+    {
+        var reading = StepFunQuota.Parse(CountsOnlyBody);
+        Assert.NotNull(reading);
+        Assert.Equal("Token Plan", reading!.Value.Plan);
+        var limit = Assert.Single(reading.Value.Limits);
+        Assert.Equal(75, limit.Percent, 6);
+        Assert.Contains("250 credits left", reading.Value.Extra, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void BadBodiesAreNotReadings()
+    {
+        Assert.Null(StepFunQuota.Parse("not json"));
+        Assert.Null(StepFunQuota.Parse("[]"));
+        Assert.Null(StepFunQuota.Parse("{}"));
+        Assert.Null(StepFunQuota.Parse("""{"quota":{}}"""));
+        Assert.Null(StepFunQuota.Parse("""{"quota":{"credit_buckets":[]}}"""));
+        Assert.Null(StepFunQuota.Parse("""{"quota":{"credit_buckets":[{"total":"0","remaining":"0"}]}}"""));
+    }
+
+    [Fact]
+    public void TheSettingsPageNeverSeesTheKeyAndASaveWithoutItKeepsIt()
+    {
+        var stored = new AgentConfig { StepFun = new StepFunConfig { ApiKey = "secret" } };
+        var proposed = new AgentConfig { StepFun = new StepFunConfig() };
+        Assert.True(StepFunConfig.KeepApiKey(proposed, stored.StepFun));
+        Assert.Equal("secret", proposed.StepFun.ApiKey);
+
+        var root = System.Text.Json.Nodes.JsonNode.Parse("""{"stepfun":{"apiKey":"secret"}}""")!.AsObject();
+        StepFunConfig.Redact(root);
+        Assert.Null(root["stepfun"]!["apiKey"]);
+        Assert.True(root["stepfun"]!["apiKeySet"]!.GetValue<bool>());
+
+        Assert.False(StepFunConfig.KeepApiKey(new AgentConfig { StepFun = new StepFunConfig { ApiKey = "" } }, stored.StepFun));
+    }
+
+    [Fact]
+    public async Task AKeyPublishesTheCardAndNeverTheKey()
+    {
+        var (agent, http) = Agent();
+        http.Reply = _ => Json(UsageBody);
+        await agent.StepFunTickAsync(Now, default);
+
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun");
+        Assert.Equal("StepFun", card.Name);
+        Assert.Equal("Token-Plus-月付-官方原价", card.Plan);
+        Assert.Null(card.Error);
+        Assert.Single(card.Limits);
+        Assert.Equal(["https://api.stepfun.com/step_plan/v1/usage"], http.Urls);
+        var published = JsonSerializer.Serialize(agent.Snapshot(Now), ConfigStore.WriteOpts);
+        Assert.DoesNotContain(Key, published, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ABlankEnvironmentValueIsNoValue()
+    {
+        Assert.Equal("key", StepFunQuota.FirstNonBlank("   ", "", " key "));
+        Assert.Null(StepFunQuota.FirstNonBlank(" ", null, ""));
+    }
+
+    [Fact]
+    public async Task A429WaitsForItsRetryAfter()
+    {
+        var (agent, http) = Agent();
+        http.Reply = _ =>
+        {
+            var res = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            res.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            return res;
+        };
+        await agent.StepFunTickAsync(Now, default);
+        await agent.StepFunTickAsync(Now + 60_000, default);
+        Assert.Single(http.Urls);
+        await agent.StepFunTickAsync(Now + 121_000, default);
+        Assert.Equal(2, http.Urls.Count);
+    }
+
+    [Fact]
+    public async Task NoKeySaysHowToSetOneAndSendsNothing()
+    {
+        var (agent, http) = Agent(null);
+        await agent.StepFunTickAsync(Now, default);
+        Assert.Empty(http.Urls);
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun");
+        Assert.Contains("API key", card.Error!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ARefusedKeyIsNotSentAgainForAWhile()
+    {
+        var (agent, http) = Agent();
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        await agent.StepFunTickAsync(Now, default);
+        var card = Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+        await agent.StepFunTickAsync(Now + 60_000, default);
+        Assert.Single(http.Urls);
+    }
+}

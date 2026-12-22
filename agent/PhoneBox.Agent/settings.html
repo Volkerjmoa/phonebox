@@ -1740,6 +1740,7 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_zai"> Z.ai</label>
             <label class="check"><input type="checkbox" id="cb_minimax"> MiniMax</label>
             <label class="check"><input type="checkbox" id="cb_kimi"> Kimi for Coding</label>
+            <label class="check"><input type="checkbox" id="cb_stepfun"> StepFun</label>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
@@ -1756,6 +1757,7 @@ codex</pre>
           <span class="hint" data-i18n="s.quotas.minimaxHint">MiniMax (off by default) needs a Token Plan subscription key (a pay-as-you-go API key is refused): create one at platform.minimax.io and paste it below, or set the MINIMAX_API_KEY environment variable (MINIMAX_CN_API_KEY for the China site). The key is write-only: this page never shows it again. PhoneBox asks minimax.io (minimaxi.com for a China key) only while an enabled page shows MiniMax quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.opencodeGoHint">OpenCode Go (off by default) needs the API key of your plan: paste it below, or set the OPENCODE_GO_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks opencode.ai only while an enabled page shows OpenCode Go quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.kimiHint">Kimi for Coding (off by default) needs a Kimi Code API key: paste it below, or set the KIMI_CODE_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.kimi.com only while an enabled page shows Kimi quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.stepfunHint">StepFun (off by default) needs a StepFun API key: paste it below, or set the STEP_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.stepfun.com only while an enabled page shows StepFun quotas, and never sends the key to the phone or the log.</span>
         </div>
         <div class="grid2" style="margin-top:8px">
           <div class="field"><label for="ollamaKey" data-i18n="s.quotas.ollamaKey">Ollama API key</label><input id="ollamaKey" type="password" autocomplete="new-password" spellcheck="false">
@@ -1768,6 +1770,8 @@ codex</pre>
             <button class="btn sm" id="opencodeGoKeyRemove" data-i18n="s.quotas.opencodeGoRemoveKey" hidden>Remove the saved key</button></div>
           <div class="field"><label for="kimiKey" data-i18n="s.quotas.kimiKey">Kimi for Coding API key</label><input id="kimiKey" type="password" autocomplete="new-password" spellcheck="false">
             <button class="btn sm" id="kimiKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="stepfunKey" data-i18n="s.quotas.stepfunKey">StepFun API key</label><input id="stepfunKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="stepfunKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
         </div>
         <div class="field" style="margin-top:10px">
           <label data-i18n="s.quotas.accountsTitle">Other accounts</label>
@@ -2071,6 +2075,7 @@ codex</pre>
 <script src="../panel/locale-zz-opencodego.js"></script>
 <script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
+<script src="../panel/locale-zz-stepfun.js"></script>
 <script src="../panel/locale-zz-cpu-clock.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
@@ -2559,7 +2564,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -5822,6 +5827,23 @@ $('kimiKey').oninput = () => {
   changed();
 };
 $('kimiKeyRemove').onclick = () => { markRemoving(cfg.kimi); cfg.kimi.apiKey = ''; $('kimiKey').value = ''; renderKimiKey(); changed(); };
+// StepFun: the API key is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderStepFunKey() {
+  cfg.stepfun ??= {};
+  const saved = !!cfg.stepfun.apiKeySet && cfg.stepfun.apiKey !== '';
+  if (cfg.stepfun.apiKeySet && cfg.stepfun.apiKey === '') markRemoving(cfg.stepfun);
+  $('stepfunKey').value = typeof cfg.stepfun.apiKey === 'string' ? cfg.stepfun.apiKey : '';
+  $('stepfunKey').placeholder = saved ? '••••••••' : '';
+  $('stepfunKeyRemove').hidden = !saved;
+}
+$('stepfunKey').oninput = () => {
+  if ($('stepfunKey').value) cfg.stepfun.apiKey = $('stepfunKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.stepfun.apiKeySet && cfg.stepfun.removing) cfg.stepfun.apiKey = '';
+  else delete cfg.stepfun.apiKey;
+  changed();
+};
+$('stepfunKeyRemove').onclick = () => { markRemoving(cfg.stepfun); cfg.stepfun.apiKey = ''; $('stepfunKey').value = ''; renderStepFunKey(); changed(); };
 // a token with scopes outside the manifest: the agent lists them in /api/slack/scopes (local only) once it has asked Slack about the token
 async function renderSlackScopes() {
   if (document.hidden || !cfg?.slack) return;
@@ -8781,6 +8803,7 @@ function bindForm() {
   renderMinimaxKey();
   renderOpenCodeGoKey();
   renderKimiKey();
+  renderStepFunKey();
   renderSlackScopes();
   renderClaudeDirs();
   renderQuotaAccounts();
