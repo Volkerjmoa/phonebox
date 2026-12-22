@@ -237,6 +237,28 @@ test('a small seek inside the filling word starts its fill again too, even while
   await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && Math.abs(r.el - (first.el + 150)) < 60; }, { timeout: 8000 }).toBe(true);
 });
 
+test('a small seek whose answer comes before the widget draws again still moves the fill', async ({ page }) => {
+  await showLyrics(page, { style: 'sing' });
+  const box = page.locator('.w-lyrics');
+  await page.evaluate(() => fetch('/agent/api/media/pause', { method: 'POST' }));
+  await expect(box).toHaveClass(/\brest\b/, { timeout: 5000 });
+  const read = () => page.evaluate(() => {
+    const e = document.querySelector('.w-lyrics .st .sw.now');
+    return e && { word: e.textContent, el: parseFloat(e.style.getPropertyValue('--el')) };
+  });
+  await page.evaluate(() => fetch('/agent/api/media/seek?ms=9000', { method: 'POST' }));
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === 'beneath' && r.el > 100; }, { timeout: 8000 }).toBe(true);
+  const first = await read();
+  // the seek and the player's reading of it in one go, with no redraw between them
+  await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    fetch('/agent/api/media/seek?ms=9150', { method: 'POST' });
+    m.seekMedia(9150);
+    m.applyState({ ...m.D.state, ts: Date.now(), media: { ...m.D.state.media, posMs: 9150, ageMs: 0 } });
+  });
+  await expect.poll(async () => { const r = await read(); return !!r && r.word === first.word && Math.abs(r.el - (first.el + 150)) < 60; }, { timeout: 4000 }).toBe(true);
+});
+
 test('a live recording of the song is looked up again, an album that arrives late is not', async ({ page }) => {
   await showLyrics(page, { style: 'sing' });
   await page.evaluate(() => {

@@ -80,6 +80,28 @@ public sealed class ClaudeQuotaScheduleTests : IDisposable
     }
 
     [Fact]
+    public async Task AnExtraFolderMarkedNoQuotaGetsNoCardAndNoRequestUntilItIsSwitchedBack()
+    {
+        var remote = Directory.CreateDirectory(Path.Combine(_dir, "remote")).FullName;
+        File.WriteAllText(Path.Combine(remote, ".credentials.json"), SignInJson("token-remote", _t0 + 3_600_000));
+        var work = Directory.CreateDirectory(Path.Combine(_dir, "work")).FullName;
+        File.WriteAllText(Path.Combine(work, ".credentials.json"), SignInJson("token-work", _t0 + 3_600_000));
+        _api.Respond(HttpStatusCode.OK, Usage);
+        var agent = Agent();
+
+        await agent.ExtraClaudeTickAsync([new() { Label = "remote", Dir = remote, NoQuota = true }, new() { Label = "work", Dir = work }], _t0, default);
+
+        var cards = agent.Snapshot();
+        Assert.DoesNotContain(cards, p => p.Id == "claude@remote"); // not even the "no sign-in" card
+        Assert.Single(cards, p => p.Id == "claude@work");
+        Assert.Equal(1, _api.Calls); // the folder kept out of the cards is never asked for its quota
+
+        // switched back: the card is there again, a typo'd folder included
+        await agent.ExtraClaudeTickAsync([new() { Label = "remote", Dir = Path.Combine(_dir, "missing") }], _t0 + 3 * Minute, default);
+        Assert.NotNull(Assert.Single(agent.Snapshot(), p => p.Id == "claude@remote").Error);
+    }
+
+    [Fact]
     public async Task AnExpiredOrMalformedExtraSignInShowsOnItsOwnCardAndIsNeverSent()
     {
         var old = Directory.CreateDirectory(Path.Combine(_dir, "old")).FullName;

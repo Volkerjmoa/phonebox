@@ -311,6 +311,19 @@ public sealed class SessionDetailsTests : IDisposable
     }
 
     [Fact]
+    public void AnExtraClaudeFolderKeptOutOfTheQuotaCardsStillShowsItsSessions()
+    {
+        var remote = Path.Combine(_root, "claude-remote");
+        Directory.CreateDirectory(Path.Combine(remote, "sessions"));
+        File.WriteAllText(Path.Combine(remote, "sessions", "4456.json"),
+            JsonSerializer.Serialize(new { pid = 4456, sessionId = "abcdef34-remote", cwd = "/srv/app", status = "idle" }));
+
+        var (rows, _) = _monitor.ReadExtraClaude([new() { Label = "remote", Dir = remote, NoQuota = true }], pid => pid == 4456);
+
+        Assert.Equal("claude:abcdef34-remote", Assert.Single(rows).Id);
+    }
+
+    [Fact]
     public void ExtraCodexHomesShowTheirSessionsMarkedWithTheirLabelAndIdsThatDontClash()
     {
         var file = Rollout();

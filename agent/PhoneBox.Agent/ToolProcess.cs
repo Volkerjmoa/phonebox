@@ -20,7 +20,7 @@ internal static class ToolProcess
         return found is null ? null : Path.GetFullPath(found);
     }
 
-    private static bool CanStart(string path)
+    internal static bool CanStart(string path)
     {
         if (!File.Exists(path)) return false;
         if (OperatingSystem.IsWindows()) return true;

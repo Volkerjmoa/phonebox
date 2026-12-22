@@ -127,6 +127,31 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     internal fun activePc(): Pc? = pcs.firstOrNull { it.id == activeId } ?: pcs.firstOrNull()
     internal fun getPinnedFactory(pin: String): SSLSocketFactory = pinnedFactory(pin)
 
+    /**
+     * The paired computers this phone is not showing: neither the active one nor, while the panel is served over USB, the
+     * one on the cable (the stored USB pin outlives the cable, so only the current route says it shows that computer).
+     * Asked over Wi-Fi only for the count of their waiting cards (#2169).
+     */
+    internal fun otherPcs(): List<Pc> {
+        // while the cable serves the panel, picking another computer does not move the panel off the cable (requests try
+        // USB first), so a banner's Switch could not keep its word: none is offered then
+        val list = if (route == Route.USB) emptyList() else {
+            val shown = setOfNotNull(activePc()?.id)
+            pcs.filter { pc -> shown.none { it.equals(pc.id, ignoreCase = true) } }
+        }
+        otherFactories.keys.retainAll(list.map { it.id }.toSet())
+        return list
+    }
+
+    /**
+     * `GET /api/approvals/waiting` on [pc], over Wi-Fi with its stored pin and key: the count of cards waiting there and,
+     * per card, only what the banner names. Null when it can't be reached. Never searches for the computer's address:
+     * that is the active computer's, and only while the panel is on screen. [keepGoing] is asked before each address, so
+     * a poll that is turned off (or paused) while one address times out starts no request at the next.
+     */
+    internal fun waitingOn(pc: Pc, keepGoing: () -> Boolean): Reply? =
+        wifi("GET", "/api/approvals/waiting", 4000, null, null, target = pc, keepGoing = keepGoing)
+
     /** The paired computers for the panel: [{"id", "name", "active"}], with "icon" and "color" when set on this phone. */
     fun pcsJson(): String {
         val active = activePc()?.id
@@ -394,6 +419,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
     @Volatile private var lastPair = 0L
     private val preferredHosts = PreferredWifiHosts()
     @Volatile private var factory: Pair<String, SSLSocketFactory>? = null
+    private val otherFactories = java.util.concurrent.ConcurrentHashMap<String, SSLSocketFactory>()
     @Volatile private var usbFactory: Pair<String, SSLSocketFactory>? = null // its own: the USB agent's pin may differ from the Wi-Fi PC's
 
     /** An open stream: its [route], the [reply] and which computer answered ([computer]: the certificate it was pinned to). */
@@ -624,7 +650,7 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
 
     /** Over Wi-Fi to the active computer, or to [target] when a caller must reach one particular computer. */
     private fun wifi(method: String, pathAndQuery: String, readTimeout: Int, body: ByteArray?, contentType: String?, target: Pc? = null,
-                     headers: Map<String, String> = emptyMap()): Reply? {
+                     headers: Map<String, String> = emptyMap(), keepGoing: () -> Boolean = { true }): Reply? {
         val pc = target ?: activePc() ?: return null
         val hosts = addresses(pc)
         val token = pc.token
@@ -636,9 +662,12 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             if (isActive) maybeDiscover(pc)
             return null
         }
-        // Reuse one socket factory per pinned certificate so HTTPS connections are kept alive between requests.
-        val f = factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
+        // Reuse one socket factory per pinned certificate so HTTPS connections are kept alive between requests. Another
+        // computer's (the waiting-card count, #2169) keeps its own, so asking it never drops the active one's connections.
+        val f = if (!isActive) otherFactories.getOrPut(pin) { pinnedFactory(pin) }
+            else factory?.takeIf { it.first == pin }?.second ?: pinnedFactory(pin).also { factory = pin to it }
         for (host in preferredHosts.order(pin, hosts)) {
+            if (!keepGoing()) return null
             try {
                 val c = URL("https://$host:$port$pathAndQuery").openConnection() as HttpsURLConnection
                 c.sslSocketFactory = f
@@ -721,7 +750,8 @@ class AgentLink(private val context: Context, private val onConnectedRouteChange
             return Reply(502, "application/json", ByteArrayInputStream("""{"error":"unexpected response"}""".toByteArray()))
         }
         val body = (if (code >= 400) c.errorStream else c.inputStream) ?: ByteArrayInputStream(ByteArray(0))
-        val headers = listOf("Content-Security-Policy", "X-Content-Type-Options")
+        // Date: the waiting-card count reads another computer's clock from it (#2169); the panel is passed only its own list
+        val headers = listOf("Content-Security-Policy", "X-Content-Type-Options", "Date")
             .mapNotNull { name -> c.getHeaderField(name)?.let { name to it } }.toMap()
         return Reply(code, c.contentType, body, headers)
     }

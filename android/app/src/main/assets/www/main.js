@@ -10,6 +10,8 @@ import { cardEditActive, cardEditCheck, cardEditRebuilt, exitCardEdit, startCard
 import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
+import { showFinishCard, closeTopFinishCard } from './finish-card.js';
+import { watchOtherPcs } from './other-pcs.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -95,7 +97,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -120,7 +122,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -269,7 +271,7 @@ function buzzCompletion() {
 }
 // One AudioContext for the whole panel: Chrome limits how many can be open, so a new one per chime would run out.
 // It is suspended a second after the last tone, so a panel that runs all day doesn't keep an audio output open.
-let chimeCtx = null, chimeIdle = 0;
+let chimeCtx = null, chimeIdle = 0, chimeSleepAt = 0;
 // A resumed context reports "running" before its output plays: on a slow phone the output
 // needs 0.3 to 0.4 s more, which swallowed a whole chime scheduled right away.
 const CHIME_RESUME_LEAD = 0.4;
@@ -285,11 +287,15 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
     if (!Ctx) return;
     if (!chimeCtx) chimeCtx = new Ctx();
     const ctx = chimeCtx;
+    // The output sleeps at the latest moment any sound asked for, so a chime right after a tap doesn't cut short the
+    // awake window the tap opened (TAP_AWAKE_SEC).
     const sleepAfter = (sec) => {
+      const now = performance.now();
+      chimeSleepAt = Math.max(chimeSleepAt, now + sec * 1000);
       clearTimeout(chimeIdle);
       chimeIdle = setTimeout(() => {
         try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-      }, sec * 1000);
+      }, chimeSleepAt - now);
     };
     const play = (lead) => {
       try {
@@ -315,10 +321,7 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
       // the night screen may have come on while it waited: it stays quiet then too
       if (!nightOn && performance.now() - asked < 3000) { play(CHIME_RESUME_LEAD); return; }
       // dropped: let the output sleep again, as it would have after the sound
-      clearTimeout(chimeIdle);
-      chimeIdle = setTimeout(() => {
-        try { if (ctx.state === 'running' && ctx.suspend) { const r = ctx.suspend(); if (r && r.catch) r.catch(() => {}); } } catch (_) {}
-      }, 1000);
+      sleepAfter(1);
     };
     const r = ctx.resume();
     if (r && r.then) r.then(resumed, () => {}); else resumed();
@@ -523,6 +526,7 @@ const ICONS = {
   'mail': 'M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2z|m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7',
   'mailbox': 'M22 17a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V9.5C2 7 4 5 6.5 5H18c2.2 0 4 1.8 4 4v8Z|M15 9L18 9L18 11|M6.5 5C9 5 11 7 11 9.5V17a2 2 0 0 1-2 2|M6 10L7 10',
   'message-square': 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z',
+  'minus': 'M5 12h14',
   'moon': 'M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z',
   'mouse': 'M12 2h0a7 7 0 0 1 7 7v6a7 7 0 0 1 -7 7h-0a7 7 0 0 1 -7 -7v-6a7 7 0 0 1 7 -7z|M12 6v4',
   'music': 'M9 18V5l12-2v13|M3 18a3 3 0 1 0 6 0a3 3 0 1 0 -6 0|M15 16a3 3 0 1 0 6 0a3 3 0 1 0 -6 0',
@@ -658,6 +662,8 @@ export function clockPeriod(date) {
     return fallback;
   }
 }
+/** A session tool's name as the Sessions widget and the finished card show it. */
+export const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
 export const fmtClock = (H, M, period = H < 12 ? 'AM' : 'PM') => (hour12() ? `${H % 12 || 12}:${pad(M)} ${period}` : `${pad(H)}:${pad(M)}`);
 const fmtNightClock = (d) => fmtClock(d.getHours(), d.getMinutes(), clockPeriod(d));
 // the night clock is sized by the screen's height, and also by its width for the characters it shows (style.css), so a
@@ -774,12 +780,60 @@ export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null, p
   if (!sticky) toastTimer = setTimeout(dismiss, Math.max(1, seconds) * 1000);
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const TOAST_LEVEL_INKS = { '--toast-ok': ['#bbf7d0', '#17613a'], '--toast-warn': ['#fde68a', '#825306'], '--toast-err': ['#fecaca', '#a3212a'] };
+const hexLuminance = (hex) => luminanceOf(cssColour(hex).map((c) => toLinear(c / 255)));
+function readableOn(bg, inks) {
+  const under = hexLuminance(bg);
+  const contrast = (ink) => { const over = hexLuminance(ink); return (Math.max(over, under) + 0.05) / (Math.min(over, under) + 0.05); };
+  return inks.find((ink) => contrast(ink) >= 4.5) || (contrast('#ffffff') >= contrast('#000000') ? '#ffffff' : '#000000');
+}
+function applyToastLook(d) {
+  const style = document.body.style;
+  const scaleVar = (name, size) => {
+    if (Number.isInteger(size) && size > 100 && size <= 200) style.setProperty(name, String(size / 100));
+    else style.removeProperty(name);
+  };
+  scaleVar('--toast-text-scale', d.toastTextSize);
+  scaleVar('--toast-scale', d.toastSize);
+  const bg = typeof d.toastBackground === 'string' && HEX_COLOR.test(d.toastBackground) ? d.toastBackground : null;
+  const ownFg = typeof d.toastTextColor === 'string' && HEX_COLOR.test(d.toastTextColor) ? d.toastTextColor : null;
+  const fg = ownFg || (bg && readableOn(bg, ['#eef2f6', '#14181e']));
+  for (const [name, inks] of Object.entries(TOAST_LEVEL_INKS)) {
+    if (bg) style.setProperty(name, readableOn(bg, inks)); else style.removeProperty(name);
+  }
+  if (bg) style.setProperty('--toast-bg', bg); else style.removeProperty('--toast-bg');
+  if (fg) style.setProperty('--toast-fg', fg); else style.removeProperty('--toast-fg');
+  document.body.classList.toggle('toast-wrap', !!style.getPropertyValue('--toast-text-scale'));
+  document.body.classList.toggle('toast-bg', !!bg);
+  document.body.classList.toggle('toast-fg', !!fg);
+}
+
 // How long a finished-session toast stays (#1164): Settings › Display, 3 to 30 seconds, or 0 for "until tapped".
 // Only the finished toasts follow it: a session that needs input, a failure or a notification keeps its own timing.
 function finishToastSeconds() {
   const s = Number(cfg.display?.finishToastSec);
   if (s === 0) return Infinity;
   return Number.isFinite(s) ? Math.min(30, Math.max(3, s)) : 3;
+}
+
+// Settings › Display › Finished message (#2076): the banner (the toast) or a full-screen card. The card takes the
+// finished, needs-input and failed messages of a session, each with the time its toast has (the finished one follows
+// "How long the finished message stays", the others keep the toast's own 2.6 s); every other toast stays a toast.
+// an enlarged camera (the computer's desktop, its keyboard maybe in use) keeps the banner under it, as before
+const finishCard = () => cfg.display?.finishStyle === 'card' && !document.querySelector('.cam-big');
+function sessionCard(s, kind, state, detail, say, seconds = 2.6) {
+  const now = new Date();
+  showFinishCard({
+    kind,
+    pic: icon({ ok: 'check', wait: 'warn', err: 'err' }[kind]),
+    meta: [s.tool ? toolTitle(s.tool) : '', fmtClock(now.getHours(), now.getMinutes())].filter(Boolean).join(' · '),
+    name: s.name || '',
+    state,
+    detail,
+    say,
+    seconds,
+  });
 }
 
 /**
@@ -934,11 +988,11 @@ const memText = (m) => `${r1(m.used)} / ${Math.round(m.total)} ${tp('GB')}`;
 export const gpuPower = (g) => (g?.power != null ? `${Math.round(g.power)} ${tp("W")}` : g?.powerPct != null ? tpv('{n}% power', { n: Math.round(g.powerPct) }) : null);
 /** The fan: its duty in percent when the card reports one, otherwise its speed. */
 export const gpuFan = (g) => (g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null);
-// The agent and the phone report sensor temperatures in °C. They follow the same unit setting as the weather (Settings ›
-// General › Weather › Temperature unit), converted only where the number is drawn: history, scales and warning
-// thresholds stay in °C, so a gauge fills and turns red at the same heat in either unit and a unit switch never leaves
-// a chart with two scales in it.
-const fahrenheit = () => cfg.weather?.unit === 'fahrenheit';
+// Convert only at display time. Sensor history, gauge scales and warning thresholds stay in °C.
+const fahrenheit = () => {
+  const unit = cfg.display?.sensorTemperatureUnit;
+  return unit === 'celsius' || unit === 'fahrenheit' ? unit === 'fahrenheit' : cfg.weather?.unit === 'fahrenheit';
+};
 /** A sensor temperature (°C) rounded in the configured unit. */
 export const pcDeg = (c) => Math.round(fahrenheit() ? c * 9 / 5 + 32 : c);
 /** The configured unit's symbol: °C or °F. */
@@ -950,6 +1004,8 @@ export const cpuSensors = (pc) => [pc?.cpuTemp != null ? degText(pc.cpuTemp) : n
   pc?.cpuPower != null ? `${Math.round(pc.cpuPower)} ${tp('W')}` : null].filter(Boolean).join(' · ');
 export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
 
+/** A disk's unique id: the agent's full path when it sends one, else its (short) name — an older agent's only key. */
+export const diskId = (d) => (typeof d?.id === 'string' && d.id ? d.id : typeof d?.name === 'string' ? d.name : null);
 /**
  * The disk a widget's Drive option names, from pc.disks. Empty is the system drive, the one the agent marks isSystem
  * (Windows' own drive, whatever its letter; "/" elsewhere). An agent from before that mark: "/", else C:, else the
@@ -957,11 +1013,12 @@ export const netMax = () => Math.max(1, ...hist.down, ...hist.up) * 1.15;
  */
 export function diskOf(s, drive) {
   const disks = Array.isArray(s?.pc?.disks) ? s.pc.disks.filter((d) => d && typeof d.name === 'string' && d.totalGb > 0) : [];
-  if (typeof drive === 'string' && drive) return disks.find((d) => d.name === drive) || null;
+  // a saved drive is an id; a config saved against an older agent holds the name, which still matches when unique
+  if (typeof drive === 'string' && drive) return disks.find((d) => diskId(d) === drive) || disks.find((d) => d.name === drive) || null;
   return disks.find((d) => d.isSystem === true) || disks.find((d) => d.name === '/') || disks.find((d) => /^c:$/i.test(d.name)) || disks[0] || null;
 }
 const diskPct = (d) => (d && Number.isFinite(d.usedGb) ? Math.min(100, Math.max(0, (d.usedGb / d.totalGb) * 100)) : null);
-export const diskHistKey = (name) => 'disk:' + name;
+export const diskHistKey = (disk) => 'disk:' + (typeof disk === 'string' ? disk : diskId(disk) || '');
 /** The disk usage metric for one drive (see diskOf); METRICS.disk is the system drive's. */
 export function diskMetric(drive) {
   const pick = (s) => diskOf(s, drive);
@@ -972,7 +1029,7 @@ export function diskMetric(drive) {
     title: (s) => { const d = pick(s); return d && d.name !== '/' ? d.name : ''; },
     get hist() {
       const d = pick(D.state);
-      const k = diskHistKey(d ? d.name : '');
+      const k = diskHistKey(d);
       if (!hist[k]) hist[k] = [];
       return k;
     } };
@@ -1585,6 +1642,9 @@ export function mediaFrom(prev, m) {
         ? { ...next, posMs: prev.posMs, at: prev.at, hold: prev.hold, seek: prev.seek }
         : { ...next, posMs: target, at: now, hold: prev.hold, seek: prev.seek };
     }
+    // the sample has the new position: the hold ends, but the seek's mark stays for this one reading, or a widget that
+    // has not drawn since the seek would never see that there was one
+    next.seek = prev.seek;
   }
   if (!prev || !prev.playing || !m.playing || prev.title !== m.title || prev.app !== m.app || prev.durMs !== m.durMs || mediaRate(prev) !== mediaRate(next)) return next;
   const shown = mediaPosMs(prev, now);
@@ -2214,12 +2274,18 @@ export function notifyTransitions(sessions, changes = null) {
     }
     if (workLoaded && (codexFinished || (s.tool !== 'codex' && becameIdle))) {
       buzzCompletion();
-      if (cfg.display?.finishToast !== false) toast(t('panel.sessionFinished', { name: s.name }), 'ok', '', finishToastSeconds());
+      if (cfg.display?.finishToast !== false) {
+        const done = t('panel.sessionFinished', { name: s.name });
+        if (finishCard()) sessionCard(s, 'ok', t('panel.card.finished'), '', done, finishToastSeconds());
+        else toast(done, 'ok', '', finishToastSeconds());
+      }
       finished++;
     } else if (workLoaded && before && before !== s.status) {
       if (s.status === 'waiting') {
         buzz('0,90,90,90,90,160');
-        toast(s.waitingFor || t('panel.needsInput'), 'err', s.name);
+        const what = s.waitingFor || t('panel.needsInput');
+        if (finishCard()) sessionCard(s, 'wait', t('panel.card.needsInput'), s.waitingFor || '', s.name + ': ' + what);
+        else toast(what, 'err', s.name);
       }
       // WorkBuddy has no idle: its busy turn ends as completed, stopped or failed. A failed turn
       // reads as a failure (the error buzz and toast, shown like a waiting prompt even with the
@@ -2227,7 +2293,8 @@ export function notifyTransitions(sessions, changes = null) {
       // shows it, and a lost feed is not a finished turn.
       else if (s.tool === 'workbuddy' && before === 'busy' && s.status === 'failed') {
         buzz('0,90,90,90,90,160');
-        toast(t('sess.failed'), 'err', s.name);
+        if (finishCard()) sessionCard(s, 'err', t('sess.failed'), '', s.name + ': ' + t('sess.failed'));
+        else toast(t('sess.failed'), 'err', s.name);
       } else if (s.tool === 'workbuddy' && before === 'busy' && (s.status === 'completed' || s.status === 'stopped')) {
         buzzCompletion();
         // the turn's own record of what it touched: "changed 3 files · +127 −40" says whether it is worth a look,
@@ -2244,7 +2311,9 @@ export function notifyTransitions(sessions, changes = null) {
           // the names the agent sent ride along unwrapped in the greeting: the tap is offered only when there is
           // something to open, and the file list is a second reading of the same record, not a second toast
           const files = (c?.names || []).filter((f) => f && f.name);
-          toast(line, 'ok', '', finishToastSeconds(), files.length ? () => toastChanges(line, files, c.files) : null);
+          // the card shows the change line under the state; the list of files stays with the banner's tap
+          if (finishCard()) sessionCard(s, 'ok', t('panel.card.finished'), detail, line, finishToastSeconds());
+          else toast(line, 'ok', '', finishToastSeconds(), files.length ? () => toastChanges(line, files, c.files) : null);
         }
         finished++;
       }
@@ -2644,12 +2713,12 @@ export function renderApproval() {
   $('apAllow').hidden = $('apDeny').hidden = asking;
   // "Got it" is for questions answered at the PC (Claude's, or OpenCode forms with nothing to tap); a card that
   // carries its own answers answers them right here, so the extra button would only crowd the row.
-  // A reply card (a finished Claude Code turn) keeps its text field and offers Done next to it, which ends the turn
-  // at once instead of at the end of the countdown.
+  // A reply card with choices sends the answer on tap, so dismissing it skips the question.
+  // A finished Claude Code turn has no choices and keeps Done to end the turn early.
   const reply = asking && !!a.reply;
   $('apSkip').hidden = !asking || (!reply && (options.length > 0 || !!a.custom));
   // the key too, so a language change while the card is up keeps the right label
-  $('apSkip').dataset.i18n = reply ? 'panel.done' : 'panel.gotIt';
+  $('apSkip').dataset.i18n = !reply ? 'panel.gotIt' : options.length > 0 ? 's.guide.skip' : 'panel.done';
   $('apSkip').textContent = t($('apSkip').dataset.i18n);
   // "Always allow" comes with OpenCode prompts (OpenCode saves the pattern for the project); the other agents have no
   // such answer and keep their two buttons. Three buttons are tighter: the countdown steps aside while the third shows.
@@ -2734,9 +2803,9 @@ function fitApproval() {
       return r && (r.top < c.top - 1 || r.bottom > c.bottom + 1 || r.left < left - 1 || r.right > right + 1);
     });
   };
-  // the command keeps two whole lines inside its padding
+  // the command keeps two whole lines inside its padding, or all of it when it is shorter: a one-line question shows whole
   const detailCut = () => {
-    if (detail.hidden) return false;
+    if (detail.hidden || detail.scrollHeight <= detail.clientHeight + 1) return false;
     const cs = getComputedStyle(detail);
     const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.45;
     return detail.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) + 1 < line * 2;
@@ -3054,6 +3123,51 @@ export function orderPages(list) {
 let openedOnHome = true;
 let lastHour12 = null;
 
+// A cross-origin web player cannot be paused by the panel. Remember Custom HTML frames that entered fullscreen,
+// even after the player or Back closes it, and discard their browsing context when leaving that page. Ordinary web
+// widgets (including signed-in dashboards that never entered fullscreen) keep their existing page-to-page state.
+const fullscreenWebFrames = new Set();
+const parkedFullscreenFrames = new Map();
+function rememberFullscreenWebFrame() {
+  const frame = document.fullscreenElement;
+  if (frame?.matches('iframe.html-frame') && frame.closest('.w-html.url-html')) fullscreenWebFrames.add(frame);
+}
+// Rotation and system-bar changes resize the panel underneath the video. Rebuilding it while fullscreen
+// would destroy the iframe that owns the fullscreen surface.
+let fullscreenLayoutPending = false;
+function layoutResizedPanel() {
+  fullscreenLayoutPending = false;
+  buildLayout();
+  goPage(curPage, true);
+  fitPageBar();
+}
+document.addEventListener('fullscreenchange', () => {
+  rememberFullscreenWebFrame();
+  if (!document.fullscreenElement && fullscreenLayoutPending) requestAnimationFrame(() => {
+    if (!document.fullscreenElement && fullscreenLayoutPending) layoutResizedPanel();
+  });
+});
+
+function leaveFullscreenPage(from, to) {
+  rememberFullscreenWebFrame();
+  if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  for (const frame of fullscreenWebFrames) {
+    if (!frame.isConnected) { fullscreenWebFrames.delete(frame); continue; }
+    if (!from?.contains(frame)) continue;
+    // Removing the iframe, rather than hiding it, stops its audio/video with no player-specific messaging API.
+    const place = document.createComment('fullscreen web frame');
+    frame.replaceWith(place);
+    parkedFullscreenFrames.set(place, frame);
+    fullscreenWebFrames.delete(frame);
+  }
+  for (const [place, frame] of parkedFullscreenFrames) {
+    if (!place.isConnected) { parkedFullscreenFrames.delete(place); continue; }
+    if (!to?.contains(place)) continue;
+    place.replaceWith(frame); // reload only this player when the user returns to its page
+    parkedFullscreenFrames.delete(place);
+  }
+}
+
 export const isPortrait = () => window.innerHeight > window.innerWidth * 1.05;
 
 // Settings › Display › More rows on a tablet. Off by default, so an arranged tablet keeps its 12 × 6 pages.
@@ -3097,6 +3211,8 @@ export function buildLayout() {
   mainCount = ordered.main;
   for (const m of mounted) { try { m.inst.destroy?.(); } catch (_) {} }
   mounted = [];
+  fullscreenWebFrames.clear();
+  parkedFullscreenFrames.clear();
   closeSheet();
   pager.replaceChildren();
   ringShift = 0; // the new pages start in their own order
@@ -3149,6 +3265,8 @@ export function buildLayout() {
       const shade = h('div', 'page-bg-dim');
       shade.style.setProperty('--pb-dim', String(dim / 100));
       bg.style.setProperty('--pb-blur', `${pageBgBlur(p.photoBg)}px`);
+      bg.style.setProperty('--pb-fit', pageBgFit(p.photoBg));
+      bg.style.setProperty('--pb-crop', pageBgPos(p.photoBg));
       bg.append(...imgs, shade);
       sec.prepend(bg);
       // the tick drives the slideshow: fetch the list, then a new picture every minute on this page only
@@ -3181,7 +3299,9 @@ export function activeSet() {
   // in a ring the first and last pages are neighbours too: the one that comes in under the finger is already up to date
   return ringOn() && curPage < n ? new Set([(curPage + n - 1) % n, curPage, (curPage + 1) % n]) : new Set([curPage - 1, curPage, curPage + 1]);
 }
-export const pageOf = (kind) => mounted.filter((m) => m.pi === curPage && m.def.needs.includes(kind)).length > 0;
+// a pinned widget (pinned(): a Pet that fills the screen) is on screen whichever page is current
+const pinned = (m) => { try { return m.inst?.pinned?.() === true; } catch (_) { return false; } };
+export const pageOf = (kind) => mounted.filter((m) => (m.pi === curPage || pinned(m)) && m.def.needs.includes(kind)).length > 0;
 export const anyNeeds = (kind) => mounted.some((m) => m.def.needs.includes(kind));
 
 export function runUpdate(m, kind, background = false) {
@@ -3195,7 +3315,7 @@ export function emit(kind, alarmsOnly = false) {
     if (!m.def.needs.includes(kind)) continue;
     if (alarmsOnly) { if (m.def.always && kind === 'tick') runUpdate(m, kind, true); continue; }
     // alarms (timer, pomodoro) must go off on whatever page is showing, so those widgets get every tick
-    if (act.has(m.pi)) runUpdate(m, kind);
+    if (act.has(m.pi) || pinned(m)) runUpdate(m, kind);
     else if (m.def.always && kind === 'tick') runUpdate(m, kind, true);
     else m.dirty = true;
   }
@@ -3204,7 +3324,7 @@ export function emit(kind, alarmsOnly = false) {
 export function setActive(all = false) {
   const act = activeSet();
   for (const m of mounted) {
-    if ((m.dirty || all) && act.has(m.pi)) {
+    if ((m.dirty || all) && (act.has(m.pi) || pinned(m))) {
       m.dirty = false;
       for (const k of m.def.needs) runUpdate(m, k);
     }
@@ -3281,6 +3401,13 @@ const photoBg = new Map(); // page id -> { layer, front, inflight, nextAt, urls,
 function pageBgDim(pb) { return pb?.dim != null && Number.isFinite(+pb.dim) ? Math.max(0, Math.min(90, +pb.dim)) : 45; }
 // A photo background's blur, 0-20 px like the wallpaper's; anything else reads as none.
 function pageBgBlur(pb) { return Number.isFinite(+pb?.blur) ? Math.max(0, Math.min(20, +pb.blur)) : 0; }
+// A photo background's fit ("cover" by default, or "contain"); anything else reads as "cover".
+function pageBgFit(pb) { return typeof pb?.fit === 'string' && pb.fit.trim().toLowerCase() === 'contain' ? 'contain' : 'cover'; }
+// A photo background's vertical position ("top", "center" by default, or "bottom") as CSS object-position.
+function pageBgPos(pb) {
+  const v = typeof pb?.position === 'string' ? pb.position.trim().toLowerCase() : '';
+  return v === 'top' ? '50% 0%' : v === 'bottom' ? '50% 100%' : '50% 50%';
+}
 // The crop of a page's own picture or of the wallpaper: its place in percent (the middle when unset) and its zoom, 1-4. The picture grows
 // from that same place, so 0 and 100 stay the picture's edges at any zoom.
 function pictureCrop(pb) {
@@ -3969,7 +4096,9 @@ export function rotationDue(now = Date.now()) {
   if (PREVIEW) return null;
   const d = dsp();
   if (!d.rotationEnabled) return null;
-  const sec = Math.min(3600, Math.max(5, +d.rotationSec || 15));
+  // the page on screen may have its own time; every other page uses the global one
+  const own = d.rotationPageSec ? +d.rotationPageSec[pages[curPage]?.id] : 0;
+  const sec = Math.min(3600, Math.max(5, own || +d.rotationSec || 15));
   const dwell = d.minDwellSec ?? 15;
   // paced by its own steps: the interval, or the minimum automatic-switch gap, whichever is longer
   if (now - rotAt < Math.max(sec * 1000, dwell > 0 ? dwell * 1000 : 0)) return null;
@@ -4089,6 +4218,8 @@ export function onScroll() {
   const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
   if (p === curPage) return;
   const prev = curPage;
+  // Pages stay mounted beside one another. Close fullscreen and release its video only when another page lands.
+  if (prev >= 0) leaveFullscreenPage(pager.children[prev], pager.children[p]);
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
@@ -4106,6 +4237,50 @@ export function onScroll() {
   watchMedia(true);
 }
 pager.addEventListener('scroll', onScroll, { passive: true });
+
+/**
+ * The Minimize entry of the All pages overview and the optional corner button (Settings › Display). Both exist only
+ * inside the Android app, and only while sending the panel to the background does something: a pinned panel (Home and
+ * Recents are held) or one that is the phone's home app has nothing to go back to, so the app says no through
+ * canMinimize and neither is shown. The corner button also needs the Display switch; the entry does not.
+ */
+function renderMinimizeEntries() {
+  // the corner button sits at the top with the controls: the class must be there when the button first shows, not a tick later
+  document.body.classList.toggle('controls-top', cfg.display?.controlsTop === true && !controlsSide());
+  let can = false;
+  try { can = !PREVIEW && typeof bridge?.minimizePanel === 'function' && cfg.display?.pin !== true && bridge.canMinimize?.() !== false; } catch (_) {}
+  const om = $('ovMin');
+  if (om) {
+    om.hidden = !can;
+    om.replaceChildren(icon('minus', 'm'), t('panel.minimize'));
+  }
+  const pill = $('minBtn');
+  if (pill) {
+    pill.hidden = !(can && cfg.display?.minimizeButton === true);
+    pill.setAttribute('aria-label', t('panel.minimize'));
+    pill.title = t('panel.minimize');
+    if (!pill.firstChild) pill.append(icon('minus', 'm'));
+  }
+}
+
+/**
+ * The app's own version in the All pages overview (#2199), read-only. Hidden where the app can't say: a browser panel,
+ * the live preview, an app from before the bridge call.
+ */
+function renderAppVersion() {
+  const el = $('ovVer');
+  if (!el) return;
+  let v = '';
+  try { if (!PREVIEW) v = bridge?.version?.() || ''; } catch (_) {}
+  // when the computer's agent is another version than this app, say both; the agent's version rides in the state the phone gets.
+  // Only the plain numbers are compared: a suffix on a local build ("0.12.0-dev") is not a difference.
+  const plain = (x) => (/^\d+(?:\.\d+)*/.exec(x) || [x])[0];
+  const agent = typeof D.state?.agentVersion === 'string' ? D.state.agentVersion.trim() : '';
+  const drift = !!v && !!agent && plain(agent) !== plain(v);
+  el.hidden = !v;
+  el.dir = drift ? 'auto' : 'ltr'; // translated words may read right to left; "PhoneBox 0.12.0" is always left to right
+  el.textContent = !v ? '' : drift ? t('panel.appAgentVersion', { app: `\u2068${v}\u2069`, agent: `\u2068${agent}\u2069` }) : `PhoneBox ${v}`;
+}
 
 export function openOverview() {
   haptic();
@@ -4130,6 +4305,7 @@ export function openOverview() {
   renderRulesBtn();
   renderAodBtn();
   renderGraphicsBtn();
+  renderAppVersion();
   // the phone's own Phone bridge screen (clipboard sharing with a Mac): only inside the Android app, and only when the agent
   // says it has a bridge (macOS). A Windows or Linux agent, or one from before the bridge, sends no such flag: no button.
   const ob = $('ovBridge');
@@ -4145,6 +4321,7 @@ export function openOverview() {
   const oc = $('ovConn');
   oc.hidden = PREVIEW || !bridge?.connectionSettings;
   oc.replaceChildren(icon('wifi', 'm'), t('status.wiFi'));
+  renderMinimizeEntries();
   renderOverviewPcs();
   $('ovGrid').style.setProperty('--n', Math.min(4, Math.ceil(Math.sqrt(mainCount * 1.6))));
   ov.hidden = false;
@@ -4253,6 +4430,9 @@ $('nAodExit').addEventListener('click', (e) => { e.stopPropagation(); setAod(fal
 document.body.classList.toggle('aod', aodOn);
 $('ovBridge').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openBridge?.(); });
 if ($('ovPhoneMedia')) $('ovPhoneMedia').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.openPhoneMedia?.(); });
+$('ovMin')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.minimizePanel?.(); });
+$('minBtn')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); bridge?.minimizePanel?.(); });
+
 $('ovGfx')?.addEventListener('click', (e) => { e.stopPropagation(); haptic(); const m = $('ovGfxMenu'); m.hidden = !m.hidden; renderGraphicsBtn(true); });
 $('ovConn').addEventListener('click', (e) => { e.stopPropagation(); haptic(); closeOverview(); bridge?.connectionSettings?.(); });
 
@@ -4262,6 +4442,7 @@ let dotsHoldTimer = 0, dotsHoldStart = null, heldDots = false;
 export const pageBarMode = () => (['auto', 'bar', 'hidden'].includes(cfg.display?.pageBar) ? cfg.display.pageBar : 'dots');
 /** The edge the dots and the Allow / Deny buttons are stacked on: left, right, or '' (bottom or top). */
 const controlsSide = () => (['left', 'right'].includes(cfg.display?.controlsSide) ? cfg.display.controlsSide : '');
+renderMinimizeEntries(); // the first render reads controlsSide, so it comes after that declaration
 /** Left or right when chosen; otherwise the bar goes where the controls are, so it stays within reach. */
 const pageBarSide = () => (['left', 'right'].includes(cfg.display?.pageBarSide) ? cfg.display.pageBarSide : controlsSide() || 'bottom');
 let pageBarKey = '', pageBarTimer = 0, pageBarOpen = false;
@@ -4703,6 +4884,10 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') {
     const noteEdit = document.querySelector('.note-edit');
     if (noteEdit) { e.preventDefault(); (noteEdit.close || noteEdit.remove).call(noteEdit); return; } // its own close: the editor's listeners go too
+    // the finished card covers what is below it, also when it does not have the focus (a permission prompt, the night
+    // screen and the note editor are over it). The CPU and session details listen on the document too, added later:
+    // this Escape is not theirs.
+    if (closeTopFinishCard()) { e.preventDefault(); e.stopImmediatePropagation(); return; }
     if (closeSessionDetails()) { e.preventDefault(); return; }
     if (closeCameraView()) { e.preventDefault(); return; }
     if (sheet) { e.preventDefault(); closeSheet(); return; }
@@ -4750,6 +4935,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeTopFinishCard()) return; // the finished card first, unless the night screen or the note editor is over it
   if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
   const noteEdit = document.querySelector('.note-edit');
@@ -4762,7 +4948,15 @@ window.onAndroidBack = () => {
   else if (curPage !== homeIndex()) goPage(homeIndex(), true);
   else openOverview();
 };
-window.addEventListener('resize', () => { buildLayout(); goPage(curPage, true); fitPageBar(); });
+window.addEventListener('resize', () => {
+  // the browser runs the resize steps before the fullscreen steps, so this can come before fullscreenchange
+  rememberFullscreenWebFrame();
+  if (document.fullscreenElement?.matches('iframe.html-frame') && fullscreenWebFrames.has(document.fullscreenElement)) {
+    fullscreenLayoutPending = true;
+    return;
+  }
+  layoutResizedPanel();
+});
 
 let lastMoveTouch = 0;
 function noteMove() {
@@ -4881,6 +5075,7 @@ export function setNight(on) {
   applyBrightness(true);
   if (on) invalidateMediaFlight();
   else watchMedia(true);
+  watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
 
 /** Turns AOD on (the night screen now, until turned off) or off (back to the page, like a tap on the night screen). */
@@ -5421,6 +5616,16 @@ function applyTheme() {
   return name;
 }
 
+// The language on screen got its pack only after the layout was built (index.html loads the packs the boot did not
+// guess lazily, #1652): the widgets rendered their texts in English once, so build them again in the right language.
+window.addEventListener('pb-locale-merged', () => {
+  if (!layoutKey) return; // not built yet: the first build already reads the merged texts
+  if (I18n?.deriveStrings) I18n.deriveStrings();
+  layoutKey = '';
+  buildLayout();
+  renderApproval();
+});
+
 export function applyDisplay() {
   const d = cfg.display || {};
   // the user's corrections of the interface text (Settings › System › Translations); i18n.js checks each one again
@@ -5428,6 +5633,7 @@ export function applyDisplay() {
   const langChanged = (I18n ? I18n.setLang(d.language || 'auto') : false) || textChanged;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
+  if (langChanged) renderAppVersion(); // the words of an open overview's "App · Agent" line follow the language
   const theme = applyTheme();
   applyEInk(d.eInk === true);
   applyNightText();
@@ -5455,6 +5661,7 @@ export function applyDisplay() {
   // Approval card text size (#1924): the card's text, padding and buttons scale together (fitApproval)
   approvalScale = Number.isInteger(d.approvalTextSize) && d.approvalTextSize > 100 && d.approvalTextSize <= 200 ? d.approvalTextSize / 100 : 1;
   fitApproval();
+  applyToastLook(d);
   applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it
@@ -5502,10 +5709,13 @@ export async function loadConfig() {
         nightBeforeBuild();
         buildLayout();
         applyDisplay();
+        renderMinimizeEntries();
+        setTimeout(renderMinimizeEntries, 600); // unpinning stops the lock task on the UI thread, a moment after setPinned returns
         // the night screen follows the new settings now, not at the next tick: a schedule turned off (or the
         // default one, shown before the first config arrives) must not take the next touch
         reconcileUnreachableNight();
       }
+      watchOtherPcs(); // Settings › Display › Show prompts waiting on my other computers
       loadWeather();
     }
     pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
@@ -5680,7 +5890,10 @@ export function applyState(s, replayGen = null) {
   if (fresh || replayGen === evGen) for (const e of s.events || []) evOffer(e);
   if (!fresh) return replayGen === evGen;
   const shownMedia = effectiveMedia(s.media); // s.media stays the agent's own reading (see above)
+  // the overview may be open before the first frame or when the agent changes (an update): its version label follows
+  const agentWas = D.state?.agentVersion;
   D.state = s;
+  if (s.agentVersion !== agentWas && $('overview') && !$('overview').hidden) renderAppVersion();
   media = shownMedia;
   setOnline(true);
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();
@@ -5735,12 +5948,19 @@ export function applyState(s, replayGen = null) {
         if (!hist[key]) hist[key] = [];
         pushHist(key, value);
       }
-      // one series per drive, so a chart of any drive has its history whichever one a widget picks
+      // one series per drive, keyed by its unique id, so a chart of any drive has its history whichever one a
+      // widget picks — two mounts sharing a short label (/mnt/a/data, /mnt/b/data) keep separate series;
+      // drop series for drives no longer reported so a drive returning later does not show stale history as recent
+      const seenDisks = new Set();
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
-        const k = diskHistKey(dk.name);
+        const k = diskHistKey(dk);
+        seenDisks.add(k);
         if (!hist[k]) hist[k] = [];
         pushHist(k, diskPct(dk));
+      }
+      for (const key of Object.keys(hist)) {
+        if (key.startsWith('disk:') && !seenDisks.has(key)) delete hist[key];
       }
     }
   }
@@ -5776,14 +5996,17 @@ window.onAppPause = (paused) => {
   appPaused = !!paused;
   if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
   if (was && !idle()) wokeUp();
+  watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
   else if (!appPaused) wokeUp();
+  watchOtherPcs();
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {
   refreshPhonePlayersOnWake();
+  renderMinimizeEntries(); // the default home app or the pinning may have changed while the panel was away
   if (!online) return;
   loadConfig(); loadPush(); loadApprovals();
   watchMedia(true);
@@ -5849,7 +6072,10 @@ function applyEInk(enabled) {
 }
 
 function beat() {
-  if (![...document.querySelectorAll(PULSING)].some(pulseShown)) return;
+  // a for..of leaves the NodeList as it is; spreading it built an array every 250 ms
+  let shown = false;
+  for (const el of document.querySelectorAll(PULSING)) if (pulseShown(el)) { shown = true; break; }
+  if (!shown) return;
   beatN++;
   const cl = document.documentElement.classList;
   for (const n of [2, 3, 4]) cl.toggle('beat-' + n, Math.floor(beatN / n) % 2 === 1);

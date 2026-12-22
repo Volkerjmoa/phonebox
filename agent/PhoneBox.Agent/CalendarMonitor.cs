@@ -105,7 +105,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
 
     private readonly Dictionary<string, List<CalendarEvent>> _lastGood = [];
 
-    private async Task Refresh(List<CalendarSource> sources, CancellationToken ct)
+    internal async Task Refresh(List<CalendarSource> sources, CancellationToken ct)
     {
         var events = new List<CalendarEvent>();
         var errors = new List<string>();
@@ -113,7 +113,8 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         var to = from.AddDays(DaysAhead + 1);
         // the calendars of this Mac are read together, in one run of the calendar reader
         var macSources = sources.Where(s => MacCalendarSource.IdOf(s.Url) is not null).ToList();
-        IReadOnlyList<MacCalendarEvent>? macEvents = null;
+        MacCalendarEvents? macEvents = null;
+        HashSet<string>? macMissing = null;
         string? macError = null;
         if (macSources.Count > 0)
         {
@@ -122,6 +123,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
                 if (mac is null) throw new InvalidOperationException("only on macOS");
                 macEvents = await mac.EventsAsync(macSources.Select(s => MacCalendarSource.IdOf(s.Url)!).Distinct().ToList(),
                     new DateTimeOffset(from).ToUnixTimeMilliseconds(), new DateTimeOffset(to).ToUnixTimeMilliseconds(), ct);
+                macMissing = [.. macEvents.Missing];
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested) { macError = ex.Message; }
         }
@@ -130,15 +132,21 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             var name = string.IsNullOrWhiteSpace(src.Name) ? "Calendar" : src.Name;
             if (MacCalendarSource.IdOf(src.Url) is { } id)
             {
-                if (macEvents is null)
+                if (macEvents is null || macMissing!.Contains(id))
                 {
-                    errors.Add($"{name}: {macError}");
+                    errors.Add($"{name}: {(macEvents is null ? macError : "not on this Mac any more")}");
                     if (_lastGood.TryGetValue(src.Url, out var kept)) events.AddRange(kept);
                     continue;
                 }
-                var fromMac = MacEvents(macEvents, id, name, src.Color, CalendarEvent.SourceOf(src.Url));
+                var fromMac = MacEvents(macEvents.Events, id, name, src.Color, CalendarEvent.SourceOf(src.Url));
                 _lastGood[src.Url] = fromMac;
                 events.AddRange(fromMac);
+                continue;
+            }
+            if (MacCalendarSource.IsMacSource(src.Url))
+            {
+                errors.Add($"{name}: not a calendar of this Mac");
+                if (_lastGood.TryGetValue(src.Url, out var kept)) events.AddRange(kept);
                 continue;
             }
             try

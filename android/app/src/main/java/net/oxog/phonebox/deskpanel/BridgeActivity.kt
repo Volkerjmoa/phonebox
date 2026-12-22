@@ -35,6 +35,8 @@ class BridgeActivity : Activity() {
     private var last: TextView? = null
     private lateinit var mediaStatus: TextView
     private lateinit var mediaDot: View
+    private lateinit var badgeStatus: TextView
+    private lateinit var badgeDot: View
     private var lastDot: View? = null
     private lateinit var restrictedHelp: TextView
     private lateinit var appInfoButton: Button
@@ -78,17 +80,20 @@ class BridgeActivity : Activity() {
             val needHelp = !accessAllowed
             restrictedHelp.visibility = if (needHelp) View.VISIBLE else View.GONE
             appInfoButton.visibility = if (needHelp) View.VISIBLE else View.GONE
-            // the phone's music uses the same listener: off, or the access state in the words of the notification card
-            val mediaOn = BridgePrefs.phoneMediaEnabled(this@BridgeActivity)
+            // the phone's music and the app badges use the same listener: off, or the access state in the words of the notification card
             // access missing first; then whether Android has bound the listener (which the media monitor needs, whatever the notification switch says)
-            val mediaText = when {
-                !mediaOn -> R.string.bridge_state_off
+            fun listenerText(on: Boolean) = when {
+                !on -> R.string.bridge_state_off
                 !accessAllowed -> R.string.bridge_access_missing
                 !PhoneNotificationListener.connected -> R.string.bridge_access_idle
                 else -> R.string.bridge_access_granted
             }
-            mediaStatus.text = getString(mediaText)
-            paint(mediaDot, when (mediaText) { R.string.bridge_access_granted -> good; R.string.bridge_access_idle -> wait; R.string.bridge_state_off -> grey; else -> bad })
+            fun show(text: Int, status: TextView, dot: View) {
+                status.text = getString(text)
+                paint(dot, when (text) { R.string.bridge_access_granted -> good; R.string.bridge_access_idle -> wait; R.string.bridge_state_off -> grey; else -> bad })
+            }
+            show(listenerText(BridgePrefs.phoneMediaEnabled(this@BridgeActivity)), mediaStatus, mediaDot)
+            show(listenerText(BridgePrefs.badgesEnabled(this@BridgeActivity)), badgeStatus, badgeDot)
             handler.postDelayed(this, 1000)
         }
     }
@@ -232,6 +237,16 @@ class BridgeActivity : Activity() {
         }
         add(card(*mediaViews.toTypedArray()), if (mediaOnly) 0 else 12)
         add(playersCard.view, 12)
+        // ---- notification badges on the panel's Apps widget (the counts never leave the phone)
+        add(card(
+            switchRow(getString(R.string.bridge_badges_switch), BridgePrefs.badgesEnabled(this)) { on ->
+                BridgePrefs.setBadgesEnabled(this, on)
+                BridgeEntryPoints.update(this) // the listener shows in the system's Notification access list only now
+            },
+            label(getString(R.string.bridge_badges_help), 13f, mutedColor),
+            statusRow({ badgeDot = it }, { badgeStatus = it }),
+            primaryButton(getString(R.string.bridge_access_button)) { openNotificationAccess() },
+        ), 12)
         // the scroll view, not the column, keeps clear of the bars: with the padding on the column the cards scroll up under the clock
         val scroll = ScrollView(this).apply { setBackgroundColor(theme.page); isFillViewport = true; addView(column) }
         theme.keepClearOfSystemBars(scroll)

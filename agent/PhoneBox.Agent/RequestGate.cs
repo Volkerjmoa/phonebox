@@ -243,7 +243,9 @@ internal sealed class RequestGate(int localPort, string[] sameOrigins, UsbLink u
         // any request from the app shows the phone is there, not only a state poll: an app on the live stream polls
         // nothing, and a stream that is not yet (or no longer) open must not hide the phone from a permission prompt (#497).
         // Only from a phone port with the phone's key: the local port takes the app's headers from anyone on this computer.
-        if (fromPhone && ctx.Request.Headers.ContainsKey("X-PhoneBox-App"))
+        // Not the waiting-card count either: a phone switched to another computer asks for it while it shows that
+        // computer's cards, so it is not here to answer this one's (#2169).
+        if (fromPhone && ctx.Request.Headers.ContainsKey("X-PhoneBox-App") && !ApprovalApi.IsWaiting(ctx.Request.Path))
             Interlocked.Exchange(ref ApprovalStore.PhoneLastSeen, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
         if (deviceId is not null)
         {

@@ -165,6 +165,37 @@ public sealed class TrueNasTests : IDisposable
         Assert.True(ConfigStore.KeepWriteOnly(new AgentConfig { TrueNas = new() { Servers = [new() { Name = "NAS", Host = "192.168.1.85", Port = 343, Username = "phonebox" }] } }, new AgentConfig { TrueNas = c }));
     }
 
+    [Fact(DisplayName = "Settings saved before there was a server type load unchanged, every server a TrueNAS one")]
+    public void SettingsWithoutATypeLoadUnchanged()
+    {
+        // the trueNas section and a widget as 0.11.8 saved them: no "type" anywhere
+        var pin = new string('a', 64);
+        var store = new ConfigStore(_configPath);
+        Assert.Null(store.Save($$"""
+            { "trueNas": { "enabled": true, "servers": [
+                { "name": "NAS", "host": "192.168.1.85", "port": 343, "username": "phonebox", "apiKey": "1-abc", "fingerprint": "{{pin}}" },
+                { "name": "Backup", "host": "192.168.1.86" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "options": { "server": "Backup", "show": "pools" } } ] } ] }
+            """));
+        var n = store.Get().TrueNas;
+        Assert.True(n.Enabled);
+        Assert.Equal(["NAS", "Backup"], n.Servers.Select(s => s.Name));
+        Assert.All(n.Servers, s => Assert.Equal(TrueNasConfig.TrueNasType, s.Type));
+        var nas = n.Servers[0];
+        Assert.Equal(("192.168.1.85", 343, "phonebox", "1-abc", pin), (nas.Host, nas.Port, nas.Username, nas.ApiKey, nas.Fingerprint));
+        Assert.Equal(TrueNasMonitor.Views.Pools, TrueNasMonitor.Shown(store.Get())["Backup"].Views);
+
+        // the saved file now names the type, and the phone is told each server's type
+        Assert.Equal("truenas", JsonNode.Parse(File.ReadAllText(_configPath))!["trueNas"]!["servers"]![0]!["type"]!.GetValue<string>());
+        var monitor = new TrueNasMonitor(store, NullLogger<TrueNasMonitor>.Instance);
+        var phone = JsonSerializer.SerializeToNode(monitor.Snapshot(), new JsonSerializerOptions(JsonSerializerDefaults.Web))!.AsArray();
+        Assert.All(phone, s => Assert.Equal("truenas", s!["type"]!.GetValue<string>()));
+
+        // the type is read in any case, and a value this version does not know is TrueNAS, as before there was a type
+        foreach (var type in new[] { "TrueNAS", " truenas ", "", "a-later-type" })
+            Assert.Equal(TrueNasConfig.TrueNasType, TrueNasConfig.Normalized(new TrueNasServer { Host = "10.0.0.5", Type = type })!.Type);
+    }
+
     [Fact(DisplayName = "Review fixes: a null port, a renamed row beside a twin, odd error numbers, any Show but pools")]
     public void ReviewFixes()
     {

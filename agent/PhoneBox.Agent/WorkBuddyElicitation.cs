@@ -80,10 +80,17 @@ internal static class WorkBuddyElicitation
         var project = row?.Name ?? "";
         var untitled = row?.UntitledName ?? project;
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        var options = choices is { Count: > 0 } ? choices.ToList() : new List<ApprovalOption>();
+        // FR-07: only a form that expects a typed answer (no enum) gets the shared quick replies.
+        // A form with fixed choices is left exactly as it was: its label is the enum value that
+        // comes back, and a quick reply is not one of those values. Normalize already trimmed the
+        // replies, dropped empty/overlong/duplicate ones and capped the list, so they are safe to add.
+        if (choices is null)
+            options.AddRange(w.QuickReplies.Select(r => new ApprovalOption(r, r, null)));
         var a = new Approval(ApprovalStore.NewId(), "WorkBuddy", "", project,
             "", "WorkBuddy has a question", question, null,
             now, now + Math.Clamp(w.TimeoutSec, 10, 3600) * 1000L, "question",
-            Options: choices is { Count: > 0 } ? choices.ToArray() : null, Custom: choices is null,
+            Options: options.Count > 0 ? options.ToArray() : null, Custom: choices is null,
             UntitledProject: untitled);
         // no phone, or no answer in time: null, and the engine cancels the form
         var answer = await approvals.AskAsync(a, aborted);

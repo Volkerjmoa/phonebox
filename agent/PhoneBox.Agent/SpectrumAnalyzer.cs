@@ -19,6 +19,7 @@ namespace PhoneBox.Agent;
 public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyzer> log) : IDisposable
 {
     public const string WidgetType = "spectrum";
+    private const string PetWidgetType = "pet";
     public const string HtmlWidgetType = "html";
     /// <summary>Bands per frame; the widget merges them into its own number of bars.</summary>
     public const int Bands = 48;
@@ -43,10 +44,24 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     public int[]? Frame() => _frame;
 
     public bool Shown() => config.Get().Widgets(enabledPagesOnly: true)
-        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true && !IsWebAddress(w.Str("url"))));
+        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true && !IsWebAddress(w.Str("url")))
+            || IsSingingPet(w));
 
-    // A Custom HTML widget with a web page address shows that page instead of its HTML and never gets the spectrum (pc.js httpUrl)
-    private static bool IsWebAddress(string? url) => url is not null && Regex.IsMatch(url.Trim(), @"^https?://\S+$", RegexOptions.IgnoreCase);
+    // The Pet's screen face opens its mouth with the music (pet-screen.js): it asks for the spectrum whenever its sound
+    // reaction is on, which it is unless switched off, as the panel reads the option (petOptions). A character folder
+    // (sprites) wins over the look in the panel (pet.js), and a PNG character never uses the spectrum.
+    private static bool IsSingingPet(WidgetConfig w) => w.Type == PetWidgetType && w.Str("look") == "screen"
+        && w.Bool("reactMusic") != false && string.IsNullOrWhiteSpace(w.Str("sprites"));
+
+    // A Custom HTML widget with a web page address shows that page instead of its HTML and never gets the spectrum (pc.js httpUrl).
+    // The test is the panel's: JavaScript's trim() and \s, whose whitespace has U+FEFF but not U+0085 as .NET's has, so the
+    // agent captures for exactly the widgets the panel sends the spectrum to.
+    private const string JsSpace = "\t\n\v\f\r \u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a"
+        + "\u2028\u2029\u202f\u205f\u3000\ufeff";
+    private static readonly char[] JsTrim = JsSpace.ToCharArray();
+
+    private static bool IsWebAddress(string? url) =>
+        url is not null && Regex.IsMatch(url.Trim(JsTrim), "^https?://[^" + JsSpace + "]+$", RegexOptions.IgnoreCase);
 
     /// <summary>
     /// The shown player's process ids (loudest first; empty while nothing plays), set at start-up from Now Playing. In

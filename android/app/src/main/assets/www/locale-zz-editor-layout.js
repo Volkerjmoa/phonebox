@@ -22,7 +22,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fr": {
     "strings": {
       "s.js.pageSettings": "Réglages de la page",
-      "s.js.pageSettingsHint": "Déplacer, remplacer, dupliquer, exporter, vider ou supprimer la page. Aussi le délai de retour à l'accueil, l'arrière-plan photo et l'apparence de la page."
+      "s.js.pageSettingsHint": "Déplacer, remplacer, dupliquer, exporter, vider ou supprimer la page. Aussi le délai de retour à l'accueil, le fond photo et l'apparence de la page."
     }
   },
   "es": {

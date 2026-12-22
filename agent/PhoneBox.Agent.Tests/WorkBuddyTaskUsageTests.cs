@@ -412,4 +412,65 @@ public sealed class WorkBuddyTaskUsageTests : IDisposable
             WorkBuddyTaskUsage.EnumerateSubDirs = realSubs;
         }
     }
+
+    [Fact]
+    public void ParseEnforcesTheCapDuringTheReadWithoutAPrecheck()
+    {
+        // A transcript that grows after FileInfo.Length was checked, or is passed straight to Parse,
+        // must still trip the cap instead of being read without bound (#1696).
+        const string sid = "abababab-abab-4aba-8aba-abababababab";
+        var line = Turn("glm", 10, 0.1, Today);
+        var path = Write(sid, line);
+        var exactBytes = new FileInfo(path).Length;
+
+        WorkBuddyTaskUsage.MaxFileBytes = exactBytes;
+        var atCap = WorkBuddyTaskUsage.Parse(path, Today);
+        Assert.True(atCap.Available);
+        Assert.Equal(10, atCap.Usage!.Today.Tokens);
+
+        WorkBuddyTaskUsage.MaxFileBytes = exactBytes - 1;
+        var overCap = WorkBuddyTaskUsage.Parse(path, Today);
+        Assert.True(overCap.Enabled);
+        Assert.False(overCap.Available);
+        Assert.Null(overCap.Usage);
+    }
+
+    [Fact]
+    public void ParseStopsReadingAsSoonAsAStreamExceedsTheCap()
+    {
+        // Even one giant line with no newlines stops as soon as bytes read pass the cap,
+        // without pulling the rest of the stream into memory (#1696).
+        const long cap = 1024;
+        using var stream = new CountingStream(1024 * 1024);
+
+        var result = WorkBuddyTaskUsage.Parse(stream, Today, cap);
+        Assert.True(result.Enabled);
+        Assert.False(result.Available);
+        Assert.Null(result.Usage);
+        Assert.True(stream.BytesRead <= cap + 1, $"Read {stream.BytesRead} bytes past cap {cap}");
+    }
+
+    private sealed class CountingStream(long totalBytes) : Stream
+    {
+        public long BytesRead { get; private set; }
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => BytesRead; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
+        public override int Read(Span<byte> buffer)
+        {
+            var left = totalBytes - BytesRead;
+            if (left <= 0) return 0;
+            var n = (int)Math.Min(buffer.Length, left);
+            buffer[..n].Fill((byte)'x');
+            BytesRead += n;
+            return n;
+        }
+    }
 }

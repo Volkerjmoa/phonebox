@@ -57,6 +57,8 @@ internal sealed class PortableDeckNative(
     }
     public bool Session(string id, int? volume, bool? muted) => pulse?.Session(id, volume, muted) ?? false;
     public bool DefaultDevice(string id, int? role = null) => pulse?.DefaultDevice(id, role) ?? mac?.DefaultDevice(id, role) ?? false;
+    /// <summary>On macOS: until the Core Audio devices were listed, the system output was the device "default".</summary>
+    public bool SavedDefaultIsTheDefaultOutput => mac is not null;
     /// <summary>With pactl talking to a sound server; pactl without one (PipeWire without pipewire-pulse) can't route.</summary>
     public bool CanRouteApplications => pulse is not null && (pulse.HasAnswered || pulse.Read() is not null);
     public int? RouteApplication(string application, string deviceId, CancellationToken ct = default) =>
@@ -256,7 +258,9 @@ internal sealed class PortableDeckNative(
     /// <summary>
     /// Linux "Listen to PC audio": prefers native PipeWire (pw-cat --record on the default output sink) when available,
     /// falling back to parec on the default output's Pulse monitor (PipeWire only, never a microphone) if pw-cat is
-    /// unavailable or exits immediately with no data, as 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet
+    /// unavailable or exits immediately with no data, or if no sink was named because every probe of the default
+    /// overlapped a change of it (ProbePipeWireTargetAsync); without parec nothing is captured then, and the phone gets
+    /// a 503. As 16-bit stereo PCM in 40 ms packets. Silence is not sent; a packet
     /// without data every half second keeps the phone's player waiting, as on Windows. A slow phone gets the newest audio:
     /// a small queue drops its oldest packet when full, so the delay can't build up. The capture is stopped as soon as the
     /// phone leaves (the token), not when a read next returns. ControlDeck.Listen checks the opt-in and the widget first.

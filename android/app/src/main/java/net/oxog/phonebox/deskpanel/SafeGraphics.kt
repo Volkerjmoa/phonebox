@@ -67,7 +67,17 @@ object SafeGraphics {
      * [safe]: the effects are off this run. [software]: the WebView is drawn in software this run. [state]: to be kept.
      * [tellUser]: a step has just been taken (say so once).
      */
-    data class Decision(val safe: Boolean, val software: Boolean, val state: State, val tellUser: Boolean)
+    data class Decision(val safe: Boolean, val software: Boolean, val state: State, val tellUser: Boolean) {
+        /** The message to show once when a step has just been taken: the effects are off, or the drawing is in software too. */
+        val notice: Notice? get() = when {
+            !tellUser -> null
+            software -> Notice.SOFTWARE
+            else -> Notice.EFFECTS_OFF
+        }
+    }
+
+    /** Which step a [Decision] has just taken, for its message. */
+    enum class Notice { EFFECTS_OFF, SOFTWARE }
 
     /** Native crashes of [packageName]'s own process (not a sandboxed renderer or another app) in the [WINDOW_MS] before [nowMs] and not before [sinceMs]. */
     fun nativeCrashes(exits: List<ExitRecord>, nowMs: Long, packageName: String, sinceMs: Long = 0L): Int =
@@ -79,17 +89,26 @@ object SafeGraphics {
     /** Whether [decide] reads the exit history at all, so the caller can skip the system call. */
     fun needsHistory(state: State): Boolean = state.mode != Mode.HARDWARE && !state.software
 
+    /**
+     * The point from which crashes count toward the next step: the owner's last choice, or, once Automatic has switched,
+     * the switch (the crashes that switched it are at or before it).
+     */
+    fun since(state: State): Long =
+        if (state.mode == Mode.AUTO && state.tripped) maxOf(state.modeSetAtMs, state.trippedAtMs) else state.modeSetAtMs
+
     fun decide(state: State, exits: List<ExitRecord>, nowMs: Long, packageName: String): Decision {
         fun crashedSince(sinceMs: Long) = nativeCrashes(exits, nowMs, packageName, sinceMs) >= CRASHES_TO_TRIP
         return when {
             state.mode == Mode.HARDWARE -> Decision(false, false, state, false)
             state.mode == Mode.AUTO && !state.tripped ->
-                if (crashedSince(state.modeSetAtMs)) Decision(true, false, state.copy(tripped = true, trippedAtMs = nowMs), true)
+                if (crashedSince(since(state))) Decision(true, false, state.copy(tripped = true, trippedAtMs = nowMs), true)
                 else Decision(false, false, state, false)
             state.software -> Decision(true, true, state, false)
+            // switched by a version that did not keep the time of the switch (before 0.11.8): the crashes that switched it
+            // cannot be told apart from newer ones, so this launch is taken as the switch and only later crashes count
+            state.mode == Mode.AUTO && state.trippedAtMs == 0L -> Decision(true, false, state.copy(trippedAtMs = nowMs), false)
             // the crashes that switched the effects off are at or before trippedAtMs, so only newer ones count here
-            crashedSince(if (state.mode == Mode.SAFE) state.modeSetAtMs else state.trippedAtMs) ->
-                Decision(true, true, state.copy(software = true), true)
+            crashedSince(since(state)) -> Decision(true, true, state.copy(software = true), true)
             else -> Decision(true, false, state, false)
         }
     }
@@ -121,9 +140,14 @@ object SafeGraphics {
         prefs.getBoolean(SOFTWARE_KEY, false),
     )
 
+    /**
+     * Written to disk before it returns (commit, not apply): a step is taken before the WebView exists, and the native crash
+     * it guards against can end the process before an apply() lands, so the next launch would decide from the old state.
+     * The state changes only on a step or a choice, so this is not a write per launch.
+     */
     fun save(prefs: SharedPreferences, state: State) {
         prefs.edit().putString(MODE_KEY, state.mode.value).putBoolean(TRIPPED_KEY, state.tripped)
             .putLong(CHOSEN_AT_KEY, state.modeSetAtMs).putLong(TRIPPED_AT_KEY, state.trippedAtMs)
-            .putBoolean(SOFTWARE_KEY, state.software).apply()
+            .putBoolean(SOFTWARE_KEY, state.software).commit()
     }
 }

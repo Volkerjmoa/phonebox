@@ -170,6 +170,31 @@ public sealed class SpectrumAnalyzerTests : IDisposable
     }
 
     [Fact]
+    public void AScreenFacePetThatReactsToSoundCountsTowardCapture()
+    {
+        using var screen = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen"}}]""");
+        Assert.True(screen.Shown());
+
+        using var slime = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"slime"}}]""");
+        Assert.False(slime.Shown());
+
+        using var noLook = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3}]""");
+        Assert.False(noLook.Shown());
+
+        using var character = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"polvo"}}]""");
+        Assert.False(character.Shown());
+
+        using var blankCharacter = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"  "}}]""");
+        Assert.True(blankCharacter.Shown());
+
+        using var deaf = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","reactMusic":false}}]""");
+        Assert.False(deaf.Shown());
+
+        using var disabledPage = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen"}}]""", pageEnabled: false);
+        Assert.False(disabledPage.Shown());
+    }
+
+    [Fact]
     public void CustomHtmlCountsTowardCaptureOnlyWithTheOptionOnAndAnEnabledPage()
     {
         using var withoutOption = Analyzer("""[{"id":"h","type":"html","x":0,"y":0,"w":3,"h":2,"options":{"html":"<p>hi</p>"}}]""");
@@ -196,6 +221,20 @@ public sealed class SpectrumAnalyzerTests : IDisposable
 
         using var disabledStackCard = Analyzer("""[{"id":"st","type":"stack","x":0,"y":0,"w":4,"h":4,"options":{"widgets":[{"id":"h","type":"html","enabled":false,"options":{"spectrum":true}}]}}]""");
         Assert.False(disabledStackCard.Shown());
+    }
+
+    // The address as JSON text. The panel tells a web page from page code with JavaScript's trim() and \s (pc.js httpUrl), whose
+    // whitespace has U+FEFF and lacks U+0085; the agent captures for exactly the widgets the panel sends the spectrum to.
+    [Theory]
+    [InlineData(@"\ufeffhttps://example.com/viz", false)] // trimmed: a web page
+    [InlineData(@"https://example.com/a\ufeffb", true)] // a space inside: page code
+    [InlineData(@"https://example.com/a\u0085b", false)] // not a space: a web page
+    [InlineData(@"https://example.com/viz\u0085", false)]
+    [InlineData(@" https://example.com/viz\n", false)]
+    public void CustomHtmlTellsAWebAddressAsThePanelDoes(string url, bool shown)
+    {
+        using var analyzer = Analyzer($$$"""[{"id":"h","type":"html","x":0,"y":0,"w":3,"h":2,"options":{"spectrum":true,"url":"{{{url}}}"}}]""");
+        Assert.Equal(shown, analyzer.Shown());
     }
 
     [Fact]

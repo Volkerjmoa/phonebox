@@ -127,6 +127,150 @@ test('a pushed cover from an unknown host is never loaded, an approved one is', 
   expect(requested.filter((u) => u.includes('shared.akamai.steamstatic.com'))).not.toHaveLength(0);
 });
 
+test('a narrow idle widget shows the last session only on the Session tab', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({
+      night: { enabled: false }, rules: [], shortcuts: [],
+      pages: [{ id: 'games-page', title: 'Games', widgets: [{ id: 'games', type: 'games', x: 0, y: 0, w: 4, h: 6, options: {} }] }],
+    }));
+  });
+  await page.goto('/panel/');
+  const start = Date.now() - 1800000;
+  await push(page, 'game', {
+    on: false, t: Date.now(), err: '', today: 3600, week: [], recent: [], lastIcon: '',
+    last: { n: 'Stardew Valley', exe: 'Stardew Valley', appid: 413150, store: 'Steam', start, end: start + 1800000, sec: 1800, avg: 59, low1: 40, img: '' },
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  const last = w.locator('.gm-col.gm-idle');
+  await expect(last.locator('.gm-name')).toHaveText('Stardew Valley');
+  await expect(last).toBeVisible();
+  // the other tabs own their column: the last session must not sit above the play-time board or the PC numbers
+  await w.locator('.gm-tab', { hasText: 'Play time' }).click();
+  await expect(w.locator('.gm-totals')).toBeVisible();
+  await expect(last).toBeHidden();
+  await w.locator('.gm-tab', { hasText: 'PC' }).click();
+  await expect(w.locator('.gm-sys')).toBeVisible();
+  await expect(last).toBeHidden();
+  await w.locator('.gm-tab', { hasText: 'Session' }).click();
+  await expect(last).toBeVisible();
+});
+
+test('GPU memory capacity keeps its decimal on the Games widget', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await push(page, 'game', playing());
+  // let the pushed game reach the panel before the state sample moves its ts ahead of the demo's own polls
+  await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
+  const report = (gpu) => page.evaluate(async (gpu) => {
+    const m = await import('/panel/main.js');
+    const next = { ...m.D.state.pc.gpu, ...gpu };
+    m.applyState({ ...m.D.state, ts: Date.now() + 8000, pc: { ...m.D.state.pc, gpu: next, gpus: [next] } });
+  }, gpu);
+  const vram = w.locator('.gm-meter', { hasText: 'VRAM' }).locator('.gm-meter-value');
+  await report({ vramUsed: 5.8, vramTotal: 11.9 });
+  await expect(vram).toHaveText('5.8/11.9 GB');
+  // an integrated GPU under half a gigabyte must not round down to 0 GB
+  await report({ vramUsed: 0.1, vramTotal: 0.4 });
+  await expect(vram).toHaveText('0.1/0.4 GB');
+});
+
+test('a malformed gamestats list is cleaned before drawing and does not clear the widget', async ({ page }) => {
+  const errors = [];
+  page.on('pageerror', (e) => errors.push(e.message));
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', playing());
+  await push(page, 'gamestats', {
+    week: {
+      sec: 3600, since: Date.now() - 86400000, others: null,
+      games: [
+        null, { n: { toString: null } }, { n: 42 },
+        { n: 'Counter-Strike 2', sec: 3600, avg: 140, last: Date.now(), img: '', icon: '',
+          ss: [[Date.now() - 3600000, 600, 139], null, [], [null, 'bad', null], [null, null, 60], [0, 0, 0]], ssMore: 1 },
+      ],
+    },
+    total: { sec: 0, since: null, games: [null], others: null },
+    cur: { n: { toString: null }, sec: 60 },
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-name')).toHaveText('Counter-Strike 2');
+  await expect(w.locator('.gm-trow')).toHaveCount(1);
+  await expect(w.locator('.gm-trow')).toContainText('1 h');
+  await w.locator('.gm-trow').click();
+  await expect(w.locator('.gm-session-len')).toHaveText(['0 min', '', '10 min']);
+  await expect(w.locator('.gm-session-fps')).toHaveText(['0 fps', '60 fps', '139 fps']);
+  expect(errors).toEqual([]);
+});
+
+test('the play-time board distinguishes unknown totals from zero, including a live game', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', playing({ today: null, background: [{ g: { id: 2, n: 'Other' }, live: {} }] }));
+  await push(page, 'gamestats', {
+    week: {
+      games: [{ n: 'Counter-Strike 2' }, { n: 'Other', sec: 'bad' }, { n: 'Zero', sec: 0 }],
+      others: { count: 2 },
+    },
+    total: { games: [{ n: 'Counter-Strike 2', sec: 1200 }], others: { count: 2, sec: 0 } },
+    cur: { n: 'Counter-Strike 2', sec: 300 },
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-trow-time')).toHaveText(['—', '—', '0 min']);
+  await expect(w.locator('.gm-trow-bar i').first()).toHaveCSS('width', '0px');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('2 more games · —');
+  await expect(w.locator('.gm-id .gm-sub').first()).toContainText('—');
+  await expect(w.locator('.gm-game-chip').last()).toHaveText('Other');
+  await w.locator('.gm-chip', { hasText: 'Total' }).click();
+  await expect(w.locator('.gm-trow-time')).toHaveText('25 min');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('2 more games · 0 min');
+  await push(page, 'gamestats', {
+    total: { games: [{ n: 'Counter-Strike 2', sec: 1200 }], others: { sec: 600 } },
+    cur: { n: 'Counter-Strike 2', sec: null },
+  });
+  // A missing live increment leaves the saved total intact.
+  await expect(w.locator('.gm-trow-time')).toHaveText('20 min');
+  await expect(w.locator('.gm-totals .gm-sub')).toContainText('— more games · 10 min');
+  await push(page, 'gamestats', {
+    total: { games: [{ n: 'Counter-Strike 2', sec: 0 }] },
+    cur: { n: 'Counter-Strike 2', sec: 'bad' },
+  });
+  await expect(w.locator('.gm-trow-time')).toHaveText('0 min');
+});
+
+test('the fallback board keeps the current game and any recorded time when the live timer is invalid', async ({ page }) => {
+  await show(page);
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await push(page, 'game', playing({ sec: 'bad', recent: [] }));
+  await expect(w.locator('.gm-trow-name')).toHaveText('Counter-Strike 2');
+  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  const recent = [{ n: 'Counter-Strike 2', sec: 1200 }];
+  await push(page, 'game', playing({ sec: 'bad', recent }));
+  await expect(w.locator('.gm-trow-time')).toHaveText('20 min');
+  await push(page, 'game', playing({ sec: 300, recent }));
+  await expect(w.locator('.gm-trow-time')).toHaveText('25 min');
+  await push(page, 'game', playing({ sec: 0, recent: [] }));
+  await expect(w.locator('.gm-trow-time')).toHaveText('0 min');
+});
+
+test('a missing recent duration stays unknown in the idle widget and fallback board', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await show(page);
+  await push(page, 'game', {
+    on: false, t: Date.now(), recent: [{ n: 'Other', avg: 0, low1: 0 }, { n: 'Other', sec: 120 }, { n: 'Other' }],
+  });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  await expect(w.locator('.gm-trow-time')).toHaveText('—');
+  await expect(w.locator('.gm-today')).toHaveText('—');
+  await expect(w.locator('.gm-idle .gm-sub').first()).toHaveText('—');
+  await expect(w.locator('.gm-idle .gm-sub').last()).toContainText('0 fps · 1% low 0');
+  await w.locator('.gm-trow').click();
+  await expect(w.locator('.gm-session-len')).toHaveText(['2 min', '']);
+  await expect(w.locator('.gm-session-fps').last()).toHaveText('0 fps');
+});
+
 test('a non-Steam game shows the collector total and a tidy name', async ({ page }) => {
   await show(page);
   await push(page, 'game', playing({
@@ -139,7 +283,12 @@ test('a non-Steam game shows the collector total and a tidy name', async ({ page
   });
   const w = page.locator('[data-id="games-page"] .w-games');
   await expect(w.locator('.gm-name')).toHaveText('FortniteClient');
-  await expect(w.locator('.gm-id .gm-sub', { hasText: 'Total' })).toContainText('12 h');
+  const total = w.locator('.gm-id .gm-sub', { hasText: 'Total' });
+  await expect(total).toContainText('12 h');
+  await push(page, 'gamestats', { total: { games: [{ n: 'FortniteClient' }] } });
+  await expect(total).toHaveCount(0);
+  await push(page, 'gamestats', { total: { games: [{ n: 'FortniteClient', sec: 0 }] } });
+  await expect(total).toContainText('0 min');
 });
 
 test('idle shows the last session, and hardware/covers options hide their sections', async ({ page }) => {
@@ -159,9 +308,23 @@ test('idle shows the last session, and hardware/covers options hide their sectio
   await expect(w.locator('.gm-cover')).toBeVisible();
 });
 
+const dot = (fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`);
+
+test('the idle icon follows the selected session when the last session is malformed', async ({ page }) => {
+  await show(page, { covers: false });
+  const w = page.locator('[data-id="games-page"] .w-games');
+  const recent = [{ n: 'Stardew Valley', sec: 600, icon: dot('green') }];
+  const idle = (last) => push(page, 'game', { on: false, t: Date.now(), last, lastIcon: dot('red'), recent });
+  await idle({ n: 'Celeste', sec: 120 });
+  await expect(w.locator('.gm-name')).toHaveText('Celeste');
+  await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', dot('red'));
+  await idle({ sec: 120 });
+  await expect(w.locator('.gm-name')).toHaveText('Stardew Valley');
+  await expect(w.locator('.gm-cover .gm-art')).toHaveAttribute('src', dot('green'));
+});
+
 test('the pictures stay through the repaint of every pc sample, and a new game gets its own', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 });
-  const dot = (fill) => 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="${fill}"/></svg>`);
   const start = Date.now() - 1800000;
   const idle = (n, icon, today) => ({
     on: false, t: Date.now(), err: '', today, week: [], recent: [],

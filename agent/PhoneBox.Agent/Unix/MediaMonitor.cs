@@ -267,7 +267,7 @@ public sealed class MediaMonitor : BackgroundService
                 _artUrl = artKey;
                 _trustedArt = trusted;
                 // AppleScript gives a streamed song's artwork url at once: an empty one is a local file, so no grace here
-                var loaded = localFile ? await LocalArtAsync(wanted, "applescript", snap.Title, snap.Artist, snap.Album) : await LoadArt(art, trusted);
+                var loaded = localFile ? await LocalArtAsync(wanted, snap.Title, snap.Artist, snap.Album) : await LoadArt(art, trusted);
                 if (loaded is null && trusted && !string.IsNullOrEmpty(art))
                 {
                     _artBackoff = Math.Min(300_000, _artBackoff == 0 ? 10_000 : _artBackoff * 2);
@@ -742,7 +742,7 @@ public sealed class MediaMonitor : BackgroundService
             // song's cover can come a moment after its title, so the search waits out ArtMissingGrace first: a local file with
             // the same tags must not flash its cover before Spotify's
             var local = encoded.Length == 0 && bundle == "com.spotify.client" && now - _macArtMissingSince!.Value >= ArtMissingGrace
-                ? LocalArt(artKey, title, artist, album) : null;
+                ? LocalArt(title, artist, album) : null;
             if (local is not null)
             {
                 _macArtEncoded = "";
@@ -861,20 +861,22 @@ public sealed class MediaMonitor : BackgroundService
     /// the tags, not the track: at a track change Now Playing can show the new title with the old artist for a moment
     /// (Spotify: checked), and the miss for that mix must not stand for the whole track.
     /// </summary>
-    private AlbumArt? LocalArt(string artKey, string title, string artist, string album)
+    private AlbumArt? LocalArt(string title, string artist, string album)
     {
-        var lookup = StartLocalArt(LocalArtWanted(), artKey, title, artist, album);
+        var lookup = StartLocalArt(LocalArtWanted(), title, artist, album);
         return lookup is { IsCompletedSuccessfully: true } ? lookup.Result : null;
     }
 
     /// <summary>The same for the AppleScript reader, which waits for the lookup (at most <see cref="LocalArtDeadline"/>).</summary>
-    private async Task<AlbumArt?> LocalArtAsync(bool wanted, string artKey, string title, string artist, string album) =>
-        StartLocalArt(wanted, artKey, title, artist, album) is { } lookup ? await lookup : null;
+    private async Task<AlbumArt?> LocalArtAsync(bool wanted, string title, string artist, string album) =>
+        StartLocalArt(wanted, title, artist, album) is { } lookup ? await lookup : null;
 
-    private Task<AlbumArt?>? StartLocalArt(bool wanted, string artKey, string title, string artist, string album)
+    private Task<AlbumArt?>? StartLocalArt(bool wanted, string title, string artist, string album)
     {
         if (!wanted) { _macLocalArtKey = ""; return null; }
-        var key = artKey + "\n" + title + "\n" + artist + "\n" + album;
+        // keyed by the tags the lookup searches for, not by the reader: the system reader and the AppleScript reader
+        // share one lookup for the same song
+        var key = title + "\n" + artist + "\n" + album;
         if (_macLocalArtKey == key && LocalArtLookup is { } running) return running;
         _macLocalArtKey = key;
         var lookup = LookUpLocalArt(title, artist, album);

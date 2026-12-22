@@ -125,4 +125,22 @@ public static partial class TranslationOverrides
         }
         return result;
     }
+
+    /// <summary>What the panel gets in /api/config: the text of each correction that follows the rules, by language and
+    /// key. The English text and the shipped translation it was made against stay here: only the settings page uses them.
+    /// The panel checks each text again against the English it ships, and shows the shipped text for one that fails (an
+    /// app older than the corrections ignores them).</summary>
+    public static Dictionary<string, Dictionary<string, string>> ForPhone(Dictionary<string, Dictionary<string, TranslationOverride>>? all)
+    {
+        var result = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var kept = 0;
+        foreach (var (language, map) in all ?? [])
+        {
+            var mine = new Dictionary<string, string>(StringComparer.Ordinal);
+            foreach (var (key, o) in map ?? [])
+                if (kept < MaxCount && Problem(language, key, o) is null) { mine[key] = o.Text; kept++; }
+            if (mine.Count > 0) result[language] = mine;
+        }
+        return result;
+    }
 }

@@ -315,7 +315,10 @@ public sealed partial class ControlDeck : BackgroundService
         if (!audio.Available) throw new InvalidOperationException("Audio is unavailable");
         return new DeckProfile { Id = "profile-" + Guid.NewGuid().ToString("N")[..12], Label = "Audio profile",
             Defaults = audio.Defaults?.ToDictionary(p => p.Key, p => p.Value) ?? [],
-            Levels = audio.Devices.Where(d => d.CanControl).Select(d => new DeckLevel("device", d.Id, d.Volume, d.Muted))
+            // a device that has only a mute, and no volume, keeps its mute choice: applying the profile
+            // writes only that (Profile), never the volume listed beside it
+            Levels = audio.Devices.Where(d => d.CanControl)
+                .Select(d => new DeckLevel("device", d.Id, d.Volume, d.Muted))
                 .Concat(audio.Sessions.GroupBy(ApplicationKey, StringComparer.Ordinal).Select(g => new DeckLevel("application", g.Key, g.First().Volume, g.First().Muted))).ToList() };
     }
 
@@ -579,8 +582,9 @@ public sealed partial class ControlDeck : BackgroundService
         if (!audio.Available) return 0; // nothing can be opened now, but the list is kept for when the devices are back
         var present = audio.Devices.Where(d => d.CanControl && d.Direction == "input" && ids.Contains(d.Id)).Select(d => d.Id).ToHashSet();
         // a microphone that is gone is forgotten, so it is not opened if it comes back later
-        // (only if nothing was recorded since the copy: a microphone plugged back in and closed again meanwhile is newer)
-        if (present.Count < ids.Length)
+        // (only if nothing was recorded since the copy: a microphone plugged back in and closed again meanwhile is
+        // newer; and only from a complete listing: one Core Audio could not read is not gone)
+        if (present.Count < ids.Length && audio.Complete)
             lock (_pttGate) if (recorded == _micsRecorded) _micsToReopen.RemoveWhere(id => ids.Contains(id) && !present.Contains(id));
         return present.Count;
     }
@@ -600,9 +604,15 @@ public sealed partial class ControlDeck : BackgroundService
             if (!audio.Available) return new(false, "Audio is unavailable", Mics: "failed");
             var mics = audio.Devices.Where(d => d.CanControl && d.Direction == "input" && _micsToReopen.Contains(d.Id)).ToArray();
             // microphones that are gone are forgotten, so they are not opened if they come back later
-            _micsToReopen.IntersectWith(mics.Select(m => m.Id));
-            if (mics.Length == 0) return new(false, "No microphone muted by PhoneBox to unmute", Mics: "none");
-            var all = true;
+            // (a listing that left out a device it could not read forgets none)
+            if (audio.Complete) _micsToReopen.IntersectWith(mics.Select(m => m.Id));
+            // the ones it left out stay closed and recorded for a later tap, so this tap is not a full success
+            var leftOut = _micsToReopen.Count > mics.Length;
+            if (mics.Length == 0)
+                return leftOut ? new(false, "A microphone muted by PhoneBox could not be read", Mics: "failed")
+                    : new(false, "No microphone muted by PhoneBox to unmute", Mics: "none");
+            var all = !leftOut;
+            var reopened = 0; // counted here: an incomplete listing keeps the records of the ones it left out
             foreach (var mic in mics)
             {
                 _panicPending.Remove(mic.Id);
@@ -610,11 +620,11 @@ public sealed partial class ControlDeck : BackgroundService
                 try { opened = _native.Device(mic.Id, null, false); }
                 catch (Exception ex) { _log.LogDebug(ex, "Unmuting {Id} failed", mic.Id); opened = false; }
                 // a talk key held right now would otherwise close it again when released
-                if (opened) { _micsToReopen.Remove(mic.Id); _ptt.Reopened(mic.Id); }
+                if (opened) { _micsToReopen.Remove(mic.Id); _ptt.Reopened(mic.Id); reopened++; }
                 all &= opened;
             }
             Invalidate();
-            _log.LogInformation("Unmute microphones: {Count} opened again{Failed}", mics.Length - _micsToReopen.Count, all ? "" : ", some failed");
+            _log.LogInformation("Unmute microphones: {Count} opened again{Failed}", reopened, all ? "" : ", some failed");
             return new(all, all ? null : "A microphone could not be unmuted", Mics: all ? "unmuted" : "failed");
         }
     }
@@ -628,8 +638,9 @@ public sealed partial class ControlDeck : BackgroundService
         {
             var before = Audio();
             // a profile captured while only the system output was listed (macOS before Core Audio devices) saved it as
-            // "default": that level is the default output's now, as the device volume widget reads it
-            var defaultOutput = before.Devices.Any(d => d.Id == "default") ? null
+            // "default": that level is the default output's now, as the device volume widget reads it. Only there: a Pulse
+            // sink can itself be named "default", and its level must not go to another output when it is gone
+            var defaultOutput = !_native.SavedDefaultIsTheDefaultOutput || before.Devices.Any(d => d.Id == "default") ? null
                 : before.Devices.FirstOrDefault(d => d.Direction == "output" && d.Default)?.Id;
             var levels = profile.Levels.Select(l => defaultOutput is not null && l.Kind == "device" && l.Id == "default" ? l with { Id = defaultOutput } : l).ToList();
             foreach (var level in levels)
@@ -649,7 +660,14 @@ public sealed partial class ControlDeck : BackgroundService
                         if (!_native.Session(session.Id, level.Volume, level.Muted)) return new(false, "An application level could not be restored");
                     continue;
                 }
-                var ok = level.Kind == "device" ? _native.Device(level.Id, level.Volume, level.Muted) : _native.Session(level.Id, level.Volume, level.Muted);
+                // a level saved for a device that has no volume (by an older agent) still sets its mute, and writes
+                // no volume
+                var volume = level.Kind == "device"
+                    && before.Devices.FirstOrDefault(d => d.Id == level.Id)?.HasVolume == false
+                    ? (int?)null : level.Volume;
+                var ok = level.Kind == "device"
+                    ? _native.Device(level.Id, volume, level.Muted)
+                    : _native.Session(level.Id, level.Volume, level.Muted);
                 if (!ok) return new(false, "Profile could not be applied completely");
             }
             foreach (var pair in profile.Defaults) { audioRole(pair.Key, out var role); if (!_native.DefaultDevice(pair.Value, role)) return new(false, "A profile's audio role could not be restored"); }

@@ -20,9 +20,12 @@ public sealed record GpuInfo(string Name, double? Util, double? Temp, double? Po
     double? SharedUsed = null, double? SharedTotal = null, double? PowerPct = null, double? FanRpm = null,
     double? TempMax = null, string? Driver = null);
 
-/// <summary>IsSystem marks the volume the operating system runs from (only sent when true).</summary>
+/// <summary>IsSystem marks the volume the operating system runs from (only sent when true). Id is the volume's full
+/// path, unique even when two mounts share their last segment (/mnt/a/data, /mnt/b/data both labelled "data");
+/// Name stays the short label for display. Only sent when set.</summary>
 public sealed record DiskInfo(string Name, double UsedGb, double TotalGb,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSystem = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool IsSystem = false,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Id = null);
 
 public sealed record CpuCoreReading(int Number, double? Temperature, double? ClockMhz, double? Load);
 
@@ -949,7 +952,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         var systemRoot = SystemRoot();
         return read
             .Select(v => new DiskInfo(DiskLabel(v.Name), Math.Round((v.Total - v.Free) / Gb), Math.Round(v.Total / Gb),
-                IsSystemVolume(v.Name, systemRoot)))
+                IsSystemVolume(v.Name, systemRoot), DiskId(v.Name)))
             .Take(MaxDisks)
             .ToList();
     }
@@ -965,7 +968,7 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
         && (name == "/" || name.StartsWith("/home") || name.StartsWith("/mnt/") || name.StartsWith("/media/")
             || name.StartsWith("/run/media/") || name == "/var/home" || name.StartsWith("/var/home/") || name == "/var/mnt" || name.StartsWith("/var/mnt/")
             || name.StartsWith("/Volumes/") || name.StartsWith("/data"))
-        && !name.Contains("/wsl") && !name.Contains("docker") && !name.StartsWith("/mnt/c");
+        && !name.Contains("/wsl") && !name.Contains("docker") && name != "/mnt/c" && !name.StartsWith("/mnt/c/");
 
     // A volume that goes away between the checks above and this read is left out of this sample; the others still report
     // (an exception here would end the sampling loop).
@@ -999,6 +1002,16 @@ public sealed partial class SystemMonitor(ILogger<SystemMonitor> log, ConfigStor
 
     private static string DiskLabel(string name) =>
         OperatingSystem.IsWindows() ? name.TrimEnd('\\') : name == "/" ? "/" : Path.GetFileName(name.TrimEnd('/'));
+
+    /// <summary>The volume's own path, without a trailing separator: "C:\", "/mnt/b/data/" — the id the panel
+    /// selects and keeps history by, when two mounts share their short label. A root keeps its separator ("/").</summary>
+    internal static string DiskId(string name) => DiskId(name, OperatingSystem.IsWindows());
+
+    internal static string DiskId(string name, bool isWindows)
+    {
+        var id = isWindows ? name.TrimEnd('\\', '/') : name.TrimEnd('/');
+        return id.Length > 0 ? id : name;
+    }
 
     private static string ReadCpuName()
     {

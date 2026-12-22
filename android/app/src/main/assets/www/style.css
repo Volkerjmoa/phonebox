@@ -116,7 +116,7 @@ body.e-ink .album-tint .at-layer, body.night .album-tint .at-layer, body.e-ink::
    so the blurred edges stay out of sight (.page-bg clips them). --pb-crop and --pb-zoom are the crop of a page's own
    picture; the zoom would enlarge the blur too, so the blur is divided by it */
 .page-bg-img { position: absolute; top: calc(-2 * var(--pb-blur, 0px)); right: calc(-2 * var(--pb-blur, 0px)); bottom: calc(-2 * var(--pb-blur, 0px)); left: calc(-2 * var(--pb-blur, 0px)); width: calc(100% + 4 * var(--pb-blur, 0px)); height: calc(100% + 4 * var(--pb-blur, 0px));
-  object-fit: cover; object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
+  object-fit: var(--pb-fit, cover); object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
   opacity: 0; transition: opacity 1s ease; filter: blur(calc(var(--pb-blur, 0px) / var(--pb-zoom, 1))); }
 .page-bg-img.on { opacity: 1; }
 .page-bg-dim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
@@ -359,6 +359,7 @@ body.controls-top .battery-reminder { top: 84px; }
 .ov-head small { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-inline-start: 8px; }
 .ov-head small { flex: 1 1 24em; min-width: 0; }
 .ov-head .ov-pc { white-space: nowrap; }
+.ov-ver { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; align-self: center; margin-inline-start: 8px; }
 #ovGrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); grid-auto-rows: minmax(66px, 1fr); gap: 10px; overflow-y: auto; }
 .ov-tile {
   display: flex; flex-direction: column; gap: 5px; padding: 7px; border-radius: 14px; min-height: 0;
@@ -451,14 +452,16 @@ body.night.shifted #wake { right: calc(var(--pad-r) + 4vmin); transform: transla
 body.night #navCard, body.night #navChip { display: none; }
 
 .toast {
-  position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+  position: fixed; z-index: 20; left: 50%; bottom: calc(24px * var(--toast-scale, 1)); transform: translate(-50%, 20px);
   display: flex; flex-direction: column; align-items: center; max-width: 80vw;
-  padding: 8px 16px; border-radius: 12px; font-size: 13px;
+  padding: calc(8px * var(--toast-scale, 1)) calc(16px * var(--toast-scale, 1)); border-radius: calc(12px * var(--toast-scale, 1));
+  font-size: calc(13px * var(--toast-text-scale, 1));
   background: rgba(20, 24, 30, .97); border: 1px solid var(--line);
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.toast b { font-size: 13.5px; }
+.toast b { font-size: calc(13.5px * var(--toast-text-scale, 1)); }
+body.toast-fg .toast:not(.err):not(.ok):not(.warn) { color: var(--toast-fg); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { border-color: rgba(239, 68, 68, .5); color: #fecaca; }
 .toast.ok { border-color: rgba(34, 197, 94, .5); color: #bbf7d0; }
@@ -472,12 +475,86 @@ body.night #navCard, body.night #navChip { display: none; }
 .toast.open .tchev { transform: rotate(180deg); }
 /* the opened file list: a grid so every count lines up on the right however long the names are, and the toast widens
    to the widest name rather than ellipsing what the tap was meant to reveal */
-.toast.open { max-width: min(92vw, 460px); align-items: stretch; }
-.toast.reply-open { max-width: min(92vw, 460px); align-items: stretch; }
+.toast.open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); max-height: calc(100vh - 24px * var(--toast-scale, 1) - 12px); align-items: stretch; }
+.toast.open > .tmsg-row { flex-shrink: 0; }
+.toast.open .tchg { min-height: 0; overflow-y: auto; }
+.toast.reply-open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
 .toast.reply-open .tmsg { white-space: pre-wrap; overflow: visible; text-overflow: clip; max-height: 40vh; overflow-y: auto; }
+body.toast-wrap .toast:not(.open):not(.reply-open) { width: max-content; }
+body.toast-wrap .toast:not(.open):not(.reply-open) > span:not(.tmsg-row),
+body.toast-wrap .toast:not(.open):not(.reply-open) .tmsg {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere;
+}
+
+/* The full-screen card for a session's messages (Settings › Display › Finished message, #2076): over the panel, its
+   sheets and the toast, and under the night screen (30), the dimmer and an approval prompt, as the toast is. It rises
+   from the bottom; with Reduce motion it only fades, and on e-ink it just appears. */
+.fcard {
+  --fc: var(--ok);
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 25; display: flex; align-items: center;
+  justify-content: center; padding: 4vh 4vw; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent;
+  /* The colour has its own line: before color-mix() (Chrome 111) the gradient's line gives no image, and the card stays
+     opaque without the tint. */
+  background-color: var(--bg);
+  background-image: radial-gradient(ellipse at 50% 80%, color-mix(in srgb, var(--fc) 18%, transparent), transparent 65%);
+  opacity: 0; transition: opacity .3s ease;
+}
+.fcard[hidden] { display: none; }
+.fcard[data-kind="wait"] { --fc: var(--warn); }
+.fcard[data-kind="err"] { --fc: var(--err); }
+.fcard.on { opacity: 1; }
+.fcard:focus-visible { outline: none; }
+.fcard:focus-visible .fc-box { outline: 2px solid var(--fc); outline-offset: 4px; }
+.fc-box {
+  position: relative; display: flex; align-items: center; gap: 4.5vmin; width: min(92vw, 1100px); max-height: 100%;
+  box-sizing: border-box; padding: 6vmin 6vmin 7vmin; border-radius: 6vmin; overflow: hidden;
+  background-color: var(--bg);
+  background-image: linear-gradient(160deg, color-mix(in srgb, var(--fc) 16%, transparent), transparent 55%),
+    linear-gradient(var(--card-hi), var(--card-hi));
+  border: 1px solid color-mix(in srgb, var(--fc) 35%, transparent);
+  transform: translateY(18vh) scale(.92); opacity: 0;
+  transition: transform .5s cubic-bezier(.2, .9, .25, 1.1), opacity .3s ease;
+}
+.fcard.on .fc-box { transform: none; opacity: 1; }
+.fcard.closing .fc-box { transform: translateY(8vh) scale(.96); opacity: 0; transition: transform .35s ease-in, opacity .3s ease-in; }
+.fc-icon {
+  flex: 0 0 auto; width: 30vmin; height: 30vmin; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+  color: var(--fc); background: color-mix(in srgb, var(--fc) 16%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--fc) 55%, transparent) inset;
+}
+.fc-icon .ico { width: 58%; height: 58%; }
+.fc-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1.6vmin; }
+.fc-top { display: flex; align-items: center; gap: 2vmin; min-width: 0; font-size: clamp(13px, 4vmin, 30px); font-weight: 700; color: var(--muted); }
+.fc-meta { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fc-more { flex: 0 0 auto; padding: .1em .55em; border-radius: 999px; color: var(--fc); background: color-mix(in srgb, var(--fc) 22%, transparent); }
+.fc-more:empty, .fc-detail:empty { display: none; }
+.fc-name {
+  font-size: clamp(30px, 14vmin, 120px); font-weight: 800; line-height: 1.05; color: var(--text); overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere;
+}
+.fc-state { font-size: clamp(18px, 7vmin, 56px); font-weight: 700; color: var(--fc); }
+.fc-detail { font-size: clamp(14px, 4.5vmin, 36px); color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.fc-bar { position: absolute; left: 6vmin; right: 6vmin; bottom: 3vmin; height: 4px; border-radius: 2px; overflow: hidden; background: var(--line); }
+.fc-bar[hidden] { display: none; }
+.fc-bar i { display: block; height: 100%; background: var(--fc); transform-origin: left center; }
+html[dir="rtl"] .fc-bar i { transform-origin: right center; }
+.fc-bar.run i { animation-name: fc-time; animation-timing-function: linear; animation-fill-mode: forwards; }
+@keyframes fc-time { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+@media (orientation: portrait) {
+  .fc-box { flex-direction: column; text-align: center; }
+  .fc-top { justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fc-box, .fcard.closing .fc-box { transform: none; transition: opacity .2s linear; }
+}
+/* Before color-mix() (Chrome 111), a value with var() and color-mix() falls back to the property's initial value, not
+   to an earlier line: the card would lose its lighter layer and its frame. Give it both without the tint. */
+@supports not (color: color-mix(in srgb, red 50%, blue)) {
+  .fc-box { background-image: linear-gradient(var(--card-hi), var(--card-hi)); border: 1px solid var(--line); }
+}
 .tchg { display: grid; gap: 1px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); text-align: start; }
-.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text); }
-.tchg-a { font-style: normal; font-size: 10px; color: var(--dim); }
+.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: calc(12px * var(--toast-text-scale, 1)); color: var(--text); }
+.tchg-a { font-style: normal; font-size: calc(10px * var(--toast-text-scale, 1)); color: var(--dim); }
 .tchg-a.create { color: var(--ok); }
 .tchg-a.delete { color: var(--err); }
 .tchg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -486,6 +563,10 @@ body.night #navCard, body.night #navChip { display: none; }
 .tchg-c .add { color: var(--ok); }
 .tchg-c .del { color: var(--err); }
 .tchg-row.more { grid-template-columns: 1fr; color: var(--muted); }
+body.toast-fg .tchg-row { color: var(--toast-fg); }
+body.toast-bg .toast .tchev, body.toast-bg .tchg-a { color: var(--toast-fg); }
+body.toast-bg .tchg-a.create, body.toast-bg .tchg-c .add { color: var(--toast-ok); }
+body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-err); }
 
 /* ---------- clock ---------- */
 .w-clock { display: flex; flex-direction: column; justify-content: center; padding-inline-start: 2px; text-align: start; }
@@ -535,6 +616,24 @@ body.night #navCard, body.night #navChip { display: none; }
 .wx-meta { display: flex; flex-direction: column; font-size: 11.5px; font-size: clamp(10px, 5.4cqh, 13px); line-height: 1.35; min-width: 0; }
 .wx-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-height: 80px) { .w-clock .date, .w-clock .wx-meta { display: none; } }
+/* a narrow card with height to spare: the date and the weather take a second line (fitClockLines in basic.js) */
+.w-clock.date-wrap .date, .w-clock.wx-wrap .wx-meta span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: break-word;
+}
+.w-clock.date-wrap .date { line-height: 1.2; flex-shrink: 0; }
+.w-clock.wx-wrap .wx { flex-shrink: 0; }
+/* nor may the lines above give up their height for it: a second line that needs it does not fit */
+.w-clock.date-wrap > .status, .w-clock.wx-wrap > .status, .w-clock.date-wrap > .clock-row, .w-clock.wx-wrap > .clock-row { flex-shrink: 0; }
+/* Layout: Side by side */
+.clock-row { display: flex; align-items: center; min-width: 0; min-height: 0; }
+.clock-row > .clock { flex: none; }
+.clock-info { flex: 1; min-width: 0; margin-inline-start: 4%; }
+.clock-info .date { margin-top: 0; }
+.w-clock.clock-centered .clock-row { justify-content: center; }
+.w-clock.clock-centered .clock-info { flex: 0 1 auto; text-align: start; }
+@supports (font-size: 1cqh) {
+  .clock-row > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
+}
 
 /* ---------- weather & forecast ---------- */
 .w-weather { display: flex; align-items: center; padding: 0 clamp(8px, 6cqmin, 18px); }
@@ -757,7 +856,13 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .chip { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: rgba(255, 255, 255, .06); color: #cdd5df; white-space: nowrap; }
 .w-chart canvas { flex: 1; width: calc(100% + 24px); margin: 4px -12px 0; min-height: 0; }
 .chart-missing { margin-block: 2px 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
-.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; justify-content: space-evenly; min-height: 0; }
+/* Evenly spread through auto margins, not justify-content: with rows taller than the card, space-evenly centres them in an
+   older WebView (108 in #2227), which pushes the first one up over the header. Auto margins become 0 then, and the list
+   scrolls. */
+.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-x pan-y; }
+.meters > * { flex-shrink: 0; margin-bottom: auto; }
+.meters > :first-child { margin-top: auto; }
+.w-meters .s-head { flex-shrink: 0; }
 .m-row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
 .m-row span:last-child { color: #d5dce5; }
 .track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
@@ -833,10 +938,11 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-ov-val { font-size: clamp(18px, 8cqh, 26px); font-weight: 600; color: var(--text); white-space: nowrap; }
 /* A short card keeps the rings and drops the extras, least useful first. A tall, narrow card stacks its rings.
    The Overview card has no rings to make room for: it keeps its details and footer down to a 200px card, as when the
-   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side). */
+   widget's height decided it (a query measures the card's content box: 200px less 10px padding and 1px border a side,
+   so the query drops them below 178px, not at it: the List layout gives a card 200px, #1716). */
 @container (max-height: 300px) { .q-card:not(.q-overview-card) .q-details { display: none; } }
 @container (max-height: 230px) { .q-pace { display: none; } }
-@container (max-height: 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
+@container (height < 178px) { .q-overview-card :is(.q-details, .q-foot) { display: none; } }
 @container (max-height: 175px) { .q-reset, .q-left, .q-card:not(.q-overview-card) .q-foot { display: none; } }
 @container (max-height: 120px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
 @container (max-aspect-ratio: 3 / 4) {
@@ -916,10 +1022,14 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
    red carries the white 9px text at a 4.83:1 contrast, where #ef4444 misses it. */
 .edition-badge { flex: 0 0 auto; padding: 1px 6px; border-radius: 8px; background: #3b82f6; color: #fff; font-size: 9px; font-weight: 600; letter-spacing: .04em; }
 .edition-badge.edition-cn { background: #dc2626; }
-/* The badge never shrinks and the title can (min-width: 0), so a narrow
-   column lets the badge eat the title's whole width — the title keeps a
-   few characters' worth before the ellipsis starts. */
-.sess .nm { min-width: 8ch; }
+/* The badge never shrinks and the name column can (min-width: 0),
+   so a narrow column lets the badge eat the name's whole width —
+   the column keeps a few characters' worth before the ellipsis
+   starts. The floor sits on .sess-main, not the name: a min-width
+   on the name alone is outgrown by its shrinkable parent, and the
+   name then draws across the duration and the badge. */
+.sess-main { min-width: 8ch; }
+.sess .nm { min-width: 0; }
 /* The edition filter between the headline and the session list: three small
    toggles (all / China Edition / Global Edition), shown only where the agent
    reports both editions installed (#1979). Reuses the row-dot palette. */
@@ -1314,7 +1424,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 @media (prefers-reduced-motion: reduce) { .ib-wrap, .ib-x { transition: none; } }
 /* the small picture a computer notification came with (an app's icon or the sender's photo) */
 .n-pic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; vertical-align: -3px; margin-inline-end: 6px; }
-.n-pic.toast-pic { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
+.n-pic.toast-pic { width: calc(20px * var(--toast-text-scale, 1)); height: calc(20px * var(--toast-text-scale, 1)); border-radius: 5px; vertical-align: -5px; }
 
 /* ---------- analog clock ---------- */
 .w-analog { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -2104,6 +2214,12 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-meter.cpu .tn-k { color: var(--cpu); }
 .tn-meter.ram .tn-k { color: var(--ram); }
 .tn-meter.net .tn-k { color: var(--net); }
+/* an Unraid server's meters: its space, its unread warnings and alerts (coloured when there are some), its disks */
+.tn-meter.space .tn-k { color: var(--ram); }
+.tn-meter.alerts .tn-k { color: var(--cpu); }
+.tn-meter.disks .tn-k { color: var(--net); }
+.tn-meter.warn .tn-v { color: var(--warn); }
+.tn-meter.err .tn-v { color: var(--err); }
 .tn-v { font-size: 20px; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tn-s { color: var(--muted); font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tn-pools { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow: hidden auto; }
@@ -2139,6 +2255,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-alert .mq-dot { width: 7px; height: 7px; margin-top: 5px; flex: none; background: var(--muted); }
 .tn-alert.warn .mq-dot { background: var(--warn); }
 .tn-alert.err .mq-dot { background: var(--err); }
+.tn-alert.ok .mq-dot { background: var(--ok); } /* a running container */
 .tn-alert-text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
 .tn-msg { font-size: 13px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
 .tn-disk { display: flex; align-items: center; gap: 10px; min-width: 0; }
@@ -2232,7 +2349,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ap-grid { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr));
   grid-auto-rows: 88px; gap: 6px; scrollbar-width: none; align-content: start; }
 .ap-grid::-webkit-scrollbar { display: none; }
-.ap-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; min-width: 0;
+.ap-tile { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 5px; padding: 6px 4px; min-width: 0;
   border-radius: 12px; border: 1px solid transparent; background: rgba(255, 255, 255, .04); color: inherit; font: inherit; cursor: pointer; }
 .ap-tile:active { transform: scale(.96); background: rgba(255, 255, 255, .09); }
 .ap-tile.busy { opacity: .55; }
@@ -2241,6 +2358,14 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ap-ico { width: 44px; height: 44px; object-fit: contain; flex-shrink: 0; }
 .ap-letter { display: grid; place-items: center; border-radius: 11px; background: rgba(167, 139, 250, .2); font-size: 20px; font-weight: 700; }
 .ap-name { max-width: 100%; font-size: 11px; line-height: 1.2; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a notification badge at the icon's top corner: 22px is half the icon's width */
+.ap-badge { position: absolute; top: 5px; left: calc(50% + 22px); transform: translateX(-60%); box-sizing: border-box; border-radius: 999px;
+  background: #dc2626; color: #fff; font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.ap-badge.count { min-width: 18px; height: 18px; padding: 0 5px; }
+.ap-badge.dot { width: 11px; height: 11px; }
+.ap-badge[hidden] { display: none; }
+.ap-hint { flex-shrink: 0; padding: 6px 10px; border: 0; border-radius: 10px; background: rgba(167, 139, 250, .16); color: inherit; font: inherit; font-size: 12px; }
+.ap-hint[hidden] { display: none; }
 /* the phone's own apps: the empty or loading line sits under the search box instead of the grid */
 .w-phoneapps > .empty { flex: 1; min-height: 0; height: auto; }
 /* a short tile keeps a row of apps in view: first without the search box (kept while it holds a query, so the
@@ -2566,6 +2691,14 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 .im-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 
 /* ---------- permission prompt ---------- */
+/* another paired computer has a prompt waiting (#2169): a bar over the top edge, above the approval card, which moves down for it */
+#otherPcAsk { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 92; box-sizing: border-box; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; border-radius: 999px; background: #10131a; border: 1px solid rgba(217, 119, 87, .55); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); color: #eef2f6; font-size: 13px; }
+#otherPcAsk[hidden], body.night #otherPcAsk { display: none; }
+#otherPcAsk .op-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#otherPcAsk .op-more { flex: none; color: #8a94a3; white-space: nowrap; }
+#otherPcAsk .op-more:empty { display: none; }
+#otherPcAsk .op-switch { flex: none; border: 0; border-radius: 999px; padding: 7px 16px; background: #d97757; color: #10131a; font: inherit; font-weight: 600; }
+#otherPcAsk:not([hidden]) ~ #approval { padding-top: 52px; }
 #approval { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; background: rgba(4, 5, 8, .88); display: flex; align-items: center; justify-content: center; padding: 14px var(--pad-r) 14px var(--pad-l); }
 .ap-card {
   width: 100%; height: 100%; display: flex; flex-direction: column; gap: calc(6px * var(--approval-scale, 1)); padding: calc(14px * var(--approval-scale, 1)) calc(18px * var(--approval-scale, 1));
@@ -2590,7 +2723,7 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
   color: #93c5fd; background: rgba(96, 165, 250, .14); border: 1px solid rgba(96, 165, 250, .35); }
 .ap-count:empty { display: none; }
 .ap-count { margin-inline-start: auto; font-size: calc(12px * var(--approval-scale, 1)); padding: calc(2px * var(--approval-scale, 1)) calc(8px * var(--approval-scale, 1)); border-radius: 8px; background: rgba(255, 255, 255, .08); }
-.ap-tool { font-size: calc(26px * var(--approval-scale, 1)); font-weight: 600; letter-spacing: -0.01em; }
+.ap-tool { font-size: calc(26px * var(--approval-scale, 1)); font-weight: 600; letter-spacing: -0.01em; overflow-wrap: anywhere; }
 .ap-desc { font-size: calc(13px * var(--approval-scale, 1)); color: var(--muted); }
 .ap-desc:empty { display: none; }
 .ap-risk { padding: calc(6px * var(--approval-scale, 1)) calc(10px * var(--approval-scale, 1)); border-radius: 10px; background: rgba(239, 68, 68, .12); border: 1px solid rgba(239, 68, 68, .4); color: #fca5a5; font-size: calc(12px * var(--approval-scale, 1)); font-weight: 600; }
@@ -2607,6 +2740,7 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 .ap-btn.deny { background: rgba(239, 68, 68, .16); color: #fca5a5; border: 1px solid rgba(239, 68, 68, .4); }
 .ap-btn.always { background: rgba(34, 197, 94, .13); color: #86efac; border: 1px solid rgba(34, 197, 94, .4); }
 .ap-btn.allow { background: #22c55e; color: #052e14; }
+#approval.with-choices #apSkip { background: transparent; color: var(--muted); border: 1px solid var(--line); }
 .ap-btn:active { transform: scale(.96); }
 .ap-btn:disabled { opacity: .4; }
 /* OpenCode's third button (Allow always): three buttons share the row, so they give up
@@ -2777,12 +2911,17 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   transform: translateY(-12px) scale(0.98);
   z-index: 1;
 }
+/* One layer (#2201): the stack's own card is the only frame. The card inside draws none of its own, whatever the theme
+   or appearance gives a .card: no background, border, radius, shadow (depth, neumorphism, instrument, terminal) or blur */
 .stack-item > .w {
   width: 100%;
   height: 100%;
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .stack-dots {
   position: absolute;
@@ -2793,10 +2932,12 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  /* part of the card, not a pill of its own on top of it (#2201): the dots take the card's text colour, with a thin halo
+     of the theme's background so they still read over a photo or an image card that fills the stack */
+  color: var(--text);
+  filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2.5px var(--bg));
   z-index: 10;
   pointer-events: auto;
 }
@@ -2804,7 +2945,9 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
+  background: currentColor;
+  /* 0.45: at 0.3 an inactive dot fell under 3:1 against a dark card or photo */
+  opacity: 0.45;
   cursor: pointer;
   transition: width 0.25s ease, background 0.25s ease, border-radius 0.25s ease;
   border: none;
@@ -2812,16 +2955,15 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   outline: none;
 }
 .stack-dot:hover {
-  background: rgba(255, 255, 255, 0.6);
+  opacity: 0.6;
 }
 .stack-dot.active, .stack-dot.on {
   width: 14px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.85);
+  opacity: 0.85;
 }
 .stack-dots.paused {
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  background: rgba(20, 16, 8, 0.72);
+  border-color: rgba(245, 158, 11, 0.55);
 }
 .stack-dots.paused .stack-dot.active {
   background: #f59e0b;
@@ -2833,7 +2975,8 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   justify-content: center;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.65);
+  color: inherit;
+  opacity: 0.65;
   padding: 4px 6px;
   margin: -4px -5px -4px 1px;
   min-width: 24px;
@@ -2859,13 +3002,14 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 .stack-pause.on .i-pause { display: none; }
 .stack-pause.on .i-play { display: block; }
 .stack-pause:hover {
-  color: rgba(255, 255, 255, 0.9);
+  opacity: 0.9;
 }
 .stack-pause:focus-visible {
   box-shadow: 0 0 0 1.5px #f59e0b;
 }
 .stack-pause.on {
   color: #f59e0b;
+  opacity: 1;
 }
 
 
@@ -3047,6 +3191,16 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
   -webkit-tap-highlight-color: transparent; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .w-pet .pet-svg:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; border-radius: 12px; }
 .w-pet .pt-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the screen face fills its box edge to edge: the box is the screen */
+.w-pet.pet-screen-box { padding: 0; overflow: hidden; }
+.w-pet .pet-screen { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+.w-pet .pet-screen:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
+.w-pet .ps-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the Pet's "Fill the screen" layer (pet-full.js): over the pages (and their chrome), under the overview (15), notices,
+   the night screen (30) and approval cards (90). top/right/bottom/left, not inset: Chromium 80. */
+#petFull { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 14; display: none; background: #000; }
+#petFull.on { display: flex; }
+#petFull > * { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
 /* a character from PNG frames instead of the slime (widgets/pet-sprites.js): it fills the card, a caption on top */
 .w-pet.pet-sprite { position: relative; }
 .w-pet .pet-canvas { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer;
@@ -3394,8 +3548,8 @@ body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: t
   .w-games .gm-tabs { display: flex; }
   .w-games .gm-body { flex-direction: column; overflow-x: hidden; overflow-y: auto; }
   .w-games .gm-col { width: auto; flex: none; }
-  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys { display: none; }
-  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol { display: flex; }
+  .w-games .gm-id, .w-games .gm-fpscol, .w-games .gm-totals, .w-games .gm-sys, .w-games .gm-col.gm-idle { display: none; }
+  .w-games .gm-root[data-tab="session"] .gm-id, .w-games .gm-root[data-tab="session"] .gm-fpscol, .w-games .gm-root[data-tab="session"] .gm-col.gm-idle { display: flex; }
   .w-games .gm-root[data-tab="totals"] .gm-totals { display: flex; flex: 1; }
   .w-games .gm-root[data-tab="pc"] .gm-sys { display: flex; flex: 1; }
   .w-games .gm-cover { width: 132px; }
@@ -3481,8 +3635,15 @@ body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, 
   #navCard, #navChip, .toast, .p-sheet, .ap-card, .session-panel, .session-panel-head, .ap-detail, .ap-custom input) {
   background: var(--bg);
 }
+body.toast-bg #toast.toast { background: var(--toast-bg); }
+body.toast-bg #toast.ok { color: var(--toast-ok); }
+body.toast-bg #toast.warn { color: var(--toast-warn); }
+body.toast-bg #toast.err { color: var(--toast-err); }
 body[data-theme="white"] #dots i,
-body[data-theme="white"] .stack-dot { background: var(--line); }
+body[data-theme="white"] .stack-dot { background: var(--line); opacity: 1; } /* its own colours, not the faded text colour */
+/* light themes: the grey and accent dots don't stand out against a near-white photo, and a white halo cannot help them
+   there, so a soft dark edge comes after the white one (a near-black photo still gets the white one) */
+body[data-theme="white"] .stack-dots { filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.55)); }
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
 body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active) { background: var(--accent); }
 body[data-theme="white"] .cal-d.today,
@@ -3810,3 +3971,17 @@ body.card-edit .grid > .w { overflow: visible; }
 }
 #cardEditBar .ce-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #cardEditBar .ce-done { pointer-events: auto; flex: none; border: 0; border-radius: 999px; padding: 8px 18px; font: inherit; font-weight: 700; color: #04121a; background: rgb(var(--ambient)); }
+
+/* The optional Minimize button (Settings › Display): a small pill in the bottom-right corner, at the top with the controls
+   there. Kept off the night screen and the always-on display, like the page dots. */
+#minBtn {
+  position: fixed; right: max(26px, calc(env(safe-area-inset-right, 0px) + 18px)); bottom: max(28px, calc(env(safe-area-inset-bottom, 0px) + 26px));
+  z-index: 7; width: 32px; height: 24px; padding: 0; border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text);
+  display: inline-flex; align-items: center; justify-content: center; cursor: pointer;
+  opacity: .38; transition: opacity .15s, transform .12s;
+}
+#minBtn[hidden], body.night #minBtn, body.aod #minBtn { display: none; }
+#minBtn:active { opacity: .95; transform: scale(.92); }
+#minBtn .ico { width: 14px; height: 14px; }
+body.controls-top #minBtn { bottom: auto; top: max(28px, calc(env(safe-area-inset-top, 0px) + 26px)); }
