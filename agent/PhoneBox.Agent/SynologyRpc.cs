@@ -277,7 +277,8 @@ internal sealed class SynologyRpc : IAsyncDisposable
 /// </summary>
 internal static class SynologyReport
 {
-    /// <summary>Parse system info from SYNO.DSM.Info: no host name in it (the model stands in), the version.</summary>
+    /// <summary>Parse system info from SYNO.DSM.Info: no host name in it (the model stands in),
+    /// the version, and the machine's temperature (nowhere else in the DSM's replies).</summary>
     internal static TrueNasInfo? Info(JsonElement e, long now)
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
@@ -286,7 +287,10 @@ internal static class SynologyReport
         if (model is null && version is null) return null;
         var uptime = e.TryGetProperty("uptime", out var up) && up.ValueKind == JsonValueKind.Number && up.TryGetDouble(out var s) && s >= 0
             ? Math.Round(s) : (double?)null;
-        return new TrueNasInfo(null, version, uptime, now, model, null, null);
+        double? temp = null;
+        if (e.TryGetProperty("temperature", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetDouble(out var tv) && tv is > -50 and < 200)
+            temp = Math.Round(tv, 1);
+        return new TrueNasInfo(null, version, uptime, now, model, null, null, temp);
     }
 
     /// <summary>Parse live utilization from SYNO.Core.System.Utilization.</summary>

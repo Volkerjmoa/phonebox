@@ -38,7 +38,7 @@ public sealed record TrueNasDisk(string Name, string? Type, string? Model, long?
 /// The server from <c>system.info</c>: its name, version and uptime (as of <paramref name="UptimeAt"/>, unix ms, so the
 /// phone counts on), the CPU model, the thread count and the load averages. The serial number and the license are left out.
 /// </summary>
-public sealed record TrueNasInfo(string? Hostname, string? Version, double? UptimeSec, long UptimeAt, string? Model, int? Cores, double[]? Load);
+public sealed record TrueNasInfo(string? Hostname, string? Version, double? UptimeSec, long UptimeAt, string? Model, int? Cores, double[]? Load, double? Temp = null);
 
 /// <summary>
 /// One pool: its health, the space used out of the usable space (from its root dataset, as the TrueNAS web interface shows
@@ -803,19 +803,22 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        // System info: SYNO.DSM.Info (its model, version and uptime; no host name, no temperature)
+        // System info: SYNO.DSM.Info (its model, version and uptime; no host name in it)
+        TrueNasInfo? info = null;
         try
         {
-            var info = await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct);
-            link.Info = SynologyReport.Info(info, now);
+            info = SynologyReport.Info(await rpc.CallAsync("SYNO.DSM.Info", 2, "getinfo", "/webapi/entry.cgi", null, ct), now);
+            link.Info = info;
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Info = null; }
 
         // Utilization: SYNO.Core.System.Utilization (its temperature is the machine's, in SYNO.DSM.Info)
         try
         {
-            var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 1, "get", "/webapi/entry.cgi", null, ct);
-            link.Live = SynologyReport.Live(util, now);
+            var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 2, "get", "/webapi/entry.cgi", null, ct);
+            var live = SynologyReport.Live(util, now);
+            // the utilization says nothing of the temperature; the info reply just did
+            link.Live = live is null ? null : live with { CpuTemp = info?.Temp ?? live.CpuTemp };
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Live = null; }
 
@@ -1012,7 +1015,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             try
             {
                 await using var rpc = await SynologyRpc.ConnectAsync(s, resolve, trust, ct);
-                var info = SynologyReport.Info(await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct), 0);
+                var info = SynologyReport.Info(await rpc.CallAsync("SYNO.DSM.Info", 2, "getinfo", "/webapi/entry.cgi", null, ct), 0);
                 if (info is null) return new(false, "notTrueNas", null, null, null);
                 return new(true, null, trust.Seen, info.Hostname, info.Version);
             }

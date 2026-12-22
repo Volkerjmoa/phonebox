@@ -6146,7 +6146,12 @@ function renderTrueNas() {
         // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
         if (run !== testRun || !row.isConnected) return;
         if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
-        else if (r.ok) text = t(nasType === 'synology' ? 's.truenas.testOkSynology' : unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.ok) {
+          // DSM's version already says "DSM" (e.g. "DSM 7.2.1-69057 Update 5"): the
+          // translations' template must not say it a second time
+          const v = (r.version || '?').replace(/^DSM\s+/i, '');
+          text = t(nasType === 'synology' ? 's.truenas.testOkSynology' : unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: v });
+        }
         else if (r.errorKind === 'pinChanged' && r.fingerprint) {
           text = t('s.truenas.pinChanged');
           repin.hidden = false;

@@ -353,7 +353,7 @@ public sealed class TrueNasTests : IDisposable
 
     private static JsonElement SynologyAnswer(string api) => JsonDocument.Parse(SynologyRecorded()[api]!.ToJsonString()).RootElement.Clone();
 
-    [Fact(DisplayName = "Synology: DSM system info gives the model, version and uptime; no host name in the reply")]
+    [Fact(DisplayName = "Synology: DSM system info gives the model, version, uptime and temperature; no host name in the reply")]
     public void SynologyParsesTheSystem()
     {
         var info = SynologyReport.Info(SynologyAnswer("SYNO.DSM.Info"), now: 1000)!;
@@ -362,6 +362,7 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal("DS918+", info.Model);
         Assert.Equal(155084, info.UptimeSec);
         Assert.Equal(1000, info.UptimeAt);
+        Assert.Equal(40.0, info.Temp); // the machine's temperature, which the utilization does not carry
         Assert.DoesNotContain("REMOVED", JsonSerializer.Serialize(info)); // the serial stays out
     }
 
@@ -533,6 +534,7 @@ public sealed class TrueNasTests : IDisposable
             var s = monitor.Snapshot().Single();
             Assert.Null(s.Info!.Hostname); // no hostname in the real Info reply; the model stands for the server
             Assert.Equal("DS918+", s.Info.Model);
+            Assert.Equal(40.0, s.Live!.CpuTemp); // the Info reply's temperature reaches the live figures
 
             var phone = JsonSerializer.Serialize(new { enabled = true, servers = monitor.Snapshot() });
             Assert.DoesNotContain("127.0.0.1", phone);

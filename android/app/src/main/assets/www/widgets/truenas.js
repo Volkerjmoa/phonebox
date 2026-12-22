@@ -100,31 +100,33 @@ const opt = (el, p) => { if (el) el.dataset.p = p; return el; };
 /** A panel's top line: its icon, its grey label (or a name), and a figure or a chip on the right. */
 const top = (ico, label, right, cls = 'tn-k') => h('div', 'tn-top', icon(ico, 'tn-ico'), h('span', cls, label), right ?? null);
 
-/** How long a line goes back, and the longest wait between two readings (one every 5 s) it still joins, in ms. */
-const HISTORY = 300_000, GAP = 30_000;
+/** How long a line goes back, and the longest wait between two readings it still joins, in ms:
+ * a TrueNAS server answers every 5 s, a Synology one every 60 s (its poll is the agent's round). */
+const HISTORY = 300_000, GAP = 30_000, SYN_GAP = 90_000;
 
 /**
- * Adds a reading to a server's last ones: those older than five minutes go, and after a gap (the widget was on another
- * page, or the server did not answer) the line starts again rather than join what it did not see.
+ * Adds a reading to a server's last ones: those older than five minutes go, and after a gap (the
+ * widget was on another page, or the server did not answer past its poll's wait) the line starts
+ * again rather than join what it did not see.
  */
-export function addReading(list, reading) {
+export function addReading(list, reading, gap = GAP) {
   const last = list.at(-1)?.at;
   if (last === reading.at) return list;
-  if (last != null && (reading.at < last || reading.at - last > GAP)) return [reading];
+  if (last != null && (reading.at < last || reading.at - last > gap)) return [reading];
   return [...list.filter((x) => reading.at - x.at <= HISTORY), reading];
 }
 
 /**
  * The last readings of a figure (key) as a line over a faint area, each placed by its time, the newest on the right; max
- * scales it (else its peak). Where the figure itself was missing for longer than GAP the line breaks.
+ * scales it (else its peak). Where the figure itself was missing for longer than the gap the line breaks.
  */
-export function spark(past, key, max, cls) {
+export function spark(past, key, max, cls, gap = GAP) {
   const v = past.filter((x) => x[key] != null);
   if (v.length < 2) return null;
   const NS = 'http://www.w3.org/2000/svg', peak = max || Math.max(...v.map((x) => x[key])) || 1, now = past.at(-1).at;
   const pts = v.map((x) => [100 - (now - x.at) / HISTORY * 100, 29 - Math.max(0, Math.min(1, x[key] / peak)) * 27]);
   const runs = [];
-  pts.forEach((p, i) => { if (i && v[i].at - v[i - 1].at <= GAP) runs.at(-1).push(p); else runs.push([p]); });
+  pts.forEach((p, i) => { if (i && v[i].at - v[i - 1].at <= gap) runs.at(-1).push(p); else runs.push([p]); });
   const joined = (run) => run.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
   const area = (run) => joined(run) + 'L' + run.at(-1)[0].toFixed(1) + ' 30L' + run[0][0].toFixed(1) + ' 30Z';
   const svg = document.createElementNS(NS, 'svg');
@@ -196,6 +198,9 @@ const SEV = { err: 0, warn: 1 };
 
 function overview(s, past = []) {
   const info = s.info || {};
+  // the server's own wait joins its readings: a Synology line spans its 60 s poll (SYN_GAP),
+  // a TrueNAS one its 5 s one (GAP)
+  const gap = s.type === 'synology' ? SYN_GAP : GAP;
   const rows = [head(s, info.hostname || s.name, tVersion(s))];
   if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
   if (s.state !== 'connected' && !s.info) return h('div', 'kp-card tn-card', ...rows);
@@ -219,7 +224,7 @@ function overview(s, past = []) {
   const cpu = blk('tn-meter cpu' + (busy === 'warn' ? ' warn' : ''), 1,
     top('cpu', t('w.truenas.cpu'), live.cpuTemp != null ? h('span', 'tn-chip tn-s', icon('thermometer', 'tn-ico'), pcDeg(live.cpuTemp) + '°') : null),
     big(live.cpu != null ? Math.round(live.cpu) + '%' : '—'),
-    opt(spark(past, 'cpu', 100, busy), 8),
+    opt(spark(past, 'cpu', 100, busy, gap), 8),
     // the load over 1, 5 and 15 minutes, each against the number of cores
     load?.length === 3 ? opt(h('div', 'tn-load', h('span', 'tn-k', tp('Load')), ...load.map((x) => h('span', 'tn-lv', h('b', null, x.toFixed(2)),
       info.cores ? gauge(x / info.cores * 100, x >= info.cores ? 'warn' : 'ok') : null))), 7) : null,
@@ -229,11 +234,11 @@ function overview(s, past = []) {
     mem != null ? stack([[(inUse - arc) / live.memTotal * 100, 'ok'], [arc / live.memTotal * 100, 'cache']]) : null,
     mem != null ? opt(h('div', 'tn-legend', h('span', 'tn-s ok', t('w.truenas.usedOf', { used: size(inUse), total: size(live.memTotal) })),
       live.arc != null ? h('span', 'tn-s cache', t('w.truenas.arc', { size: size(live.arc) })) : null), 6) : null,
-    opt(spark(past, 'mem', 100, 'ok'), 8));
+    opt(spark(past, 'mem', 100, 'ok', gap), 8));
   const net = blk('tn-meter net', 1, top('network', t('w.truenas.network')),
     h('div', 'tn-rates', h('div', 'tn-rate', icon('arrow-down', 'tn-ico'), big(live.rx != null ? rx + ' ' + rxUnit : '—')),
       h('div', 'tn-rate', icon('arrow-up', 'tn-ico'), big(live.tx != null ? tx + ' ' + txUnit : '—'))),
-    opt(spark(past, 'rx', 0, 'run'), 8));
+    opt(spark(past, 'rx', 0, 'run', gap), 8));
   // a tall tile shows each pool too, the first ones to go when it is not
   const pools = (s.pools || []).map((p, i) => {
     const used = pct(p.used, p.size);
@@ -269,8 +274,8 @@ function overview(s, past = []) {
 /** A pool's layout: "RAIDZ1, 4 disks", or a single disk. */
 const layoutOf = (p) => (p.disks > 1 ? t('w.truenas.disks', { layout: p.layout || '', n: p.disks }) : p.layout === 'DISK' || p.disks === 1 ? t('w.truenas.single') : p.layout);
 
-/** "TrueNAS 25.04.2.6", as the Unraid views say "Unraid 7.2.0". */
-const tVersion = (s) => (s.info?.version ? 'TrueNAS ' + s.info.version : '');
+/** "TrueNAS 25.04.2.6", as the Unraid views say "Unraid 7.2.0"; DSM's version already says "DSM". */
+const tVersion = (s) => (s.info?.version ? (s.type === 'synology' ? '' : 'TrueNAS ') + s.info.version : '');
 
 function pool(p, small, chip) {
   const used = pct(p.used, p.size), layout = layoutOf(p);
@@ -623,7 +628,8 @@ W.truenas = {
         const l = s.live;
         if (!l?.at) { past.delete(s.name); continue; } // the live figures stopped: so do their lines
         past.set(s.name, addReading(past.get(s.name) || [], { at: l.at, cpu: l.cpu, rx: l.rx,
-          mem: l.memTotal && l.memAvailable != null ? pct(l.memTotal - l.memAvailable, l.memTotal) : null }));
+          mem: l.memTotal && l.memAvailable != null ? pct(l.memTotal - l.memAvailable, l.memTotal) : null },
+          s.type === 'synology' ? SYN_GAP : GAP));
       }
     };
     const render = () => {
