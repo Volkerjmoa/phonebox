@@ -36,8 +36,9 @@ internal sealed class HaStream : IAsyncDisposable
     internal int FailedConnectsForRest { get; set; } = 3;
     internal int MaxMessageBytes { get; set; } = 4 * 1024 * 1024;
 
-    /// <summary>For tests: how many connections were opened, and whether one is open now.</summary>
+    /// <summary>For tests: how many connections were opened, how many failed ones counted towards REST, and whether one is open now.</summary>
     internal int Connects => Volatile.Read(ref _connects);
+    internal int Strikes => Volatile.Read(ref _strikes);
     internal bool Running { get { lock (_gate) return _loop is not null; } }
     internal Task? Loop { get { lock (_gate) return _loop; } }
 
@@ -82,6 +83,7 @@ internal sealed class HaStream : IAsyncDisposable
     private TaskCompletionSource _settled = NewSignal(); // a snapshot arrived, or an attempt failed
     private TaskCompletionSource _changed = NewSignal();  // the wanted set changed, or the stream is to stop
     private int _connects;
+    private int _strikes;    // every attempt counted in _failedConnects, never reset: for tests
     private int _generation; // the loop that may change this state; a stopped one finds it moved on
     private bool _disposed;
 
@@ -342,7 +344,7 @@ internal sealed class HaStream : IAsyncDisposable
                 // a server (or a proxy on the way) that never lets a connection through while REST works: REST for a
                 // while, not a try every 30 seconds for ever
                 var strike = !_delivered && _restWorked;
-                if (strike) _restWorked = false;
+                if (strike) { _restWorked = false; Interlocked.Increment(ref _strikes); }
                 if (strike && ++_failedConnects >= FailedConnectsForRest)
                 {
                     _failedConnects = 0;

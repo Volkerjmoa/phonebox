@@ -229,6 +229,17 @@ public sealed class HaStreamTests : IAsyncDisposable
         Assert.False(ha.Stream.Running);
     }
 
+    /// <summary>
+    /// The stream went to REST on exactly the limit'th counted failure. A try that failed before any REST read had
+    /// succeeded rightly does not count (on a fast machine the first one; on a slow one maybe none), so the strikes are
+    /// asserted, not the connects.
+    /// </summary>
+    private static void AssertLeftToRestAtTheLimit(HomeAssistant ha, int tries)
+    {
+        Assert.Equal(ha.Stream.FailedConnectsForRest, ha.Stream.Strikes);
+        Assert.True(tries >= ha.Stream.Strikes, $"{tries} connects, {ha.Stream.Strikes} strikes");
+    }
+
     [Fact]
     public async Task BlockedWebSocketsAreLeftToRestAfterAFewTries()
     {
@@ -240,8 +251,8 @@ public sealed class HaStreamTests : IAsyncDisposable
         for (var i = 0; i < 200 && ha.Stream.Running; i++) { Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); await Task.Delay(30); }
         Assert.False(ha.Stream.Running);
         var tries = ha.Stream.Connects;
-        // the first try comes before any REST read, so it does not count: the limit, plus that one
-        Assert.Equal(ha.Stream.FailedConnectsForRest + 1, tries);
+        // whether the first try fails before or after the first REST read depends on the machine; the counted ones do not
+        AssertLeftToRestAtTheLimit(ha, tries);
         for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
         Assert.Equal(tries, ha.Stream.Connects);
     }
@@ -277,7 +288,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         for (var i = 0; i < 40 && ha.Stream.Running; i++) { await States(ha, "light.desk"); await Task.Delay(50); }
         await Until(() => !ha.Stream.Running);
         var tries = ha.Stream.Connects;
-        Assert.Equal(ha.Stream.FailedConnectsForRest + 1, tries);
+        AssertLeftToRestAtTheLimit(ha, tries);
         for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
         Assert.Equal(tries, ha.Stream.Connects);
     }
