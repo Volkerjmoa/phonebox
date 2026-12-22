@@ -506,7 +506,8 @@ internal sealed class TrueNasRpc : IAsyncDisposable
 /// <summary>
 /// The connections to the TrueNAS servers in the settings, each one only while a TrueNAS widget on an enabled page shows
 /// it. Each logs in with the server's read-only key, reads <c>system.info</c>, the pools (with their root datasets' space)
-/// and the boot pool every minute, and subscribes to <c>reporting.realtime</c> only while an overview shows the server. It
+/// and the boot pool every minute, and subscribes to <c>reporting.realtime</c> only while an overview shows the server; the
+/// alerts and the disks while their views or an overview (which counts them) show it. It
 /// calls nothing that changes the server, and never a method that reads a disk (<c>disk.temperatures</c> would wake a
 /// sleeping drive). A failure is retried with a longer wait each time, and only the kind of an error is kept.
 /// </summary>
@@ -520,6 +521,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     /// <summary>The views a server's widgets show: each one adds its own reads. Docker is offered for Unraid servers only.</summary>
     [Flags]
     internal enum Views { None = 0, Overview = 1, Pools = 2, Alerts = 4, Disks = 8, Docker = 16 }
+
+    /// <summary>The alerts are read for their view, and for the overview, which counts them.</summary>
+    internal static bool ReadsAlerts(Views views) => (views & (Views.Alerts | Views.Overview)) != 0;
+
+    /// <summary>The disks are read for their view, and for the overview, which shows the hottest.</summary>
+    internal static bool ReadsDisks(Views views) => (views & (Views.Disks | Views.Overview)) != 0;
 
     /// <summary>How often the disks' temperatures are read: the graph gets a reading a minute, a disk warms slowly.</summary>
     internal TimeSpan DisksEvery { get; init; } = TimeSpan.FromMinutes(5);
@@ -587,7 +594,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
 
     /// <summary>
     /// The servers of <paramref name="type"/> a NAS widget on an enabled page (or in an enabled Smart Stack) shows, and the
-    /// views that show each (the live feed only for an overview, the alerts and the disks only for their views, Docker only
+    /// views that show each (the live feed only for an overview, the alerts and the disks for their views and the overview, Docker only
     /// for an Unraid server). A widget with no server name shows the first server. With no such widget, no server is
     /// connected.
     /// </summary>
@@ -778,12 +785,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         TrueNasPool? boot = null;
         try { boot = TrueNasReport.Pool(await rpc.CallAsync("boot.get_state", [], ct)); }
         catch (TrueNasFailure f) when (Optional(f)) { /* a key whose role may not read it sees no boot pool; the rest still shows */ }
-        if (link.Shows.HasFlag(Views.Alerts))
+        if (ReadsAlerts(link.Shows))
         {
             try { link.Alerts = TrueNasReport.Alerts(await rpc.CallAsync("alert.list", [], ct)); }
             catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; }
         }
-        if (link.Shows.HasFlag(Views.Disks) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
+        if (ReadsDisks(link.Shows) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
         {
             try { link.Disks = await ReadDisksAsync(rpc, ct); }
             catch (TrueNasFailure f) when (Optional(f)) { link.Disks = null; }

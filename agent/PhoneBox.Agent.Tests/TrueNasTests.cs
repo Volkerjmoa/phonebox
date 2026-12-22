@@ -456,10 +456,17 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("core.subscribe", nas.Methods);
             Assert.All(nas.Methods, m => Assert.Contains(m, (string[])["auth.login_ex", "system.info", "pool.query", "pool.dataset.query", "boot.get_state", "core.subscribe"]));
 
-            // an overview: the live feed comes in
+            // the pools alone asked for neither the alerts nor the disks
+            Assert.DoesNotContain("alert.list", nas.Methods);
+            Assert.DoesNotContain("disk.query", nas.Methods);
+
+            // an overview: the live feed comes in, and the alerts and the disks it counts; never a SMART query
             Assert.Null(store.Save(Config("overview")));
-            await Until(() => monitor.Snapshot().Single().Live is { Cpu: 12.6 });
+            await Until(() => monitor.Snapshot().Single() is { Live.Cpu: 12.6, Alerts.Count: 2, Disks.Count: 3 });
             Assert.Contains("core.subscribe", nas.Methods);
+            Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);
+            Assert.DoesNotContain("disk.temperatures", nas.Methods);
+            Assert.DoesNotContain("disk.temperature", nas.Methods);
 
             var phone = JsonSerializer.Serialize(new { enabled = true, servers = monitor.Snapshot() });
             Assert.DoesNotContain("127.0.0.1", phone);
@@ -467,11 +474,7 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("phonebox", phone);
             Assert.DoesNotContain("SERIAL", phone);
             Assert.DoesNotContain(nas.Fingerprint, phone);
-            // neither the alerts nor the disks were asked for: no widget shows them
-            Assert.DoesNotContain("alert.list", nas.Methods);
-            Assert.DoesNotContain("disk.query", nas.Methods);
-
-            // the alerts and the disks: asked for once a widget shows them; never a SMART query
+            // the alerts and the disks views read the same
             Assert.Null(store.Save(Config("disks").Replace("""{ "type": "truenas",""", """{ "type": "truenas", "x": 4, "y": 0, "w": 4, "h": 3, "options": { "show": "alerts" } }, { "type": "truenas",""")));
             await Until(() => monitor.Snapshot().Single() is { Alerts.Count: 2, Disks.Count: 3 });
             Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);
