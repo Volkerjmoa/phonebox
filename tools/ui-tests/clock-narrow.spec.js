@@ -95,6 +95,7 @@ test('side by side, a longer hour leaves the date less room and it wraps', async
   await box.evaluate((e) => { e.querySelector('.hh').textContent = '1'; });
   const time = (await box.locator('.clock').boundingBox()).width;
   await box.evaluate((e, w) => { e.style.width = `${w}px`; }, Math.ceil((time + room + 2) / 0.96) + 6);   // 2 px padding, a 4% gap, 6 px to spare
+  await page.waitForTimeout(100);   // the size observer has decided by now: a check for no class would pass before it
   await expect(box).not.toHaveClass(/date-wrap/);
   await box.evaluate((e) => { e.querySelector('.hh').textContent = '10'; });
   await expect(box).toHaveClass(/date-wrap/);
