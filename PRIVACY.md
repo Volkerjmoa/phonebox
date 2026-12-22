@@ -4,7 +4,7 @@ PhoneBox has no accounts, no servers of its own, no telemetry, no analytics and 
 receives any data from you. This page lists every place the agent (on your computer) and the Android app (on your
 phone) connect to, so you can see exactly what leaves your machine and turn it off.
 
-Last updated: 2026-12-20 (PhoneBox 0.11.8).
+Last updated: 2026-12-22 (PhoneBox 0.12.0).
 
 ## What stays on your devices
 
@@ -593,6 +593,13 @@ Last updated: 2026-12-20 (PhoneBox 0.11.8).
   name and the count (with a one-way digest of Android's key for the notification, to match its removal), in memory,
   until the notification is read or cleared or the switch is turned off. The counts stay on the phone: they are not
   sent to the computer, stored or logged.
+- **Opening an app's call screen on the phone** (Android, off by default; **Settings › Kiosk › Open the call screen when
+  an app on the phone rings**, plus Android's Notification access on the phone): while the option is on and the panel is
+  in front, the app looks at each notification's category, its call type, its channel's importance and whether it carries
+  a full-screen or content intent, never at its title, text or caller. For a ringing call from another app it sends that
+  app's own intent once, which opens the app's call screen on the phone. It keeps only Android's key for each call it
+  opened, in memory, until that notification goes away or the option is turned off. Nothing is sent to the computer, stored
+  or logged.
 - **Phone notifications on the computer, the phone bridge** (macOS only, off by default; **Settings › Phone bridge ›
   Show phone notifications on this Mac**): while it is on, the agent shows the call, message and app notifications your
   phone sends it, as ordinary macOS notifications: the app's name, the title (who is calling or who wrote) and the text. Only the apps you allow on the phone are sent, and only to this computer over the same USB / paired Wi-Fi

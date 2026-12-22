@@ -1187,6 +1187,7 @@ class MainActivity : Activity(), SensorEventListener {
         ClipboardService.sync(applicationContext) // Phone bridge: starts, stops or reconnects it to match the switch
         if (!hasWeb) return
         resumed = true
+        panelInFront = true
         AppUpdate.onPanelResumed() // back from the installer's dialog (#1274)
         if (standbyMode != "off") {
             standbyHandler.removeCallbacks(standbyTick)
@@ -1234,6 +1235,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onPause() {
         // The flash goes out with the pause, under the lock the bridge's setTorch checks `resumed` with, so a light
         // that raced the pause cannot outlast it; the panel's own off may not run once the WebView is paused.
+        panelInFront = false
         synchronized(torch) {
             resumed = false
             torch.set(false)
@@ -1260,6 +1262,7 @@ class MainActivity : Activity(), SensorEventListener {
     override fun onDestroy() {
         destroyed = true
         resumed = false
+        panelInFront = false
         dismissFullscreenView(restoreFocus = false)
         cancelHaVoiceRequests()
         haVoiceExecutor.shutdownNow()
@@ -2043,6 +2046,13 @@ class MainActivity : Activity(), SensorEventListener {
             }
         }
 
+        /** Open an app's call screen when it rings while the panel is in front (Settings › Kiosk, #2112). */
+        @JavascriptInterface
+        fun setCallScreen(key: String, on: Boolean) {
+            if (!ok(key)) return
+            BridgePrefs.setCallScreenEnabled(applicationContext, on)
+        }
+
         /** Offers the panel as a home app (see HomeAlias in the manifest); the agent can then make it the default. */
         @JavascriptInterface
         fun setHomeScreen(key: String, on: Boolean) {
@@ -2238,6 +2248,8 @@ class MainActivity : Activity(), SensorEventListener {
     }
 
     companion object {
+        /** The panel is in front (resumed): an app's call screen may be opened over it ([CallScreen]). */
+        @Volatile @JvmStatic var panelInFront = false
         private const val ASSET_HOST = "appassets.androidplatform.net"
         private const val PANEL_ORIGIN = "http://$ASSET_HOST"
         private const val STORAGE_MOVED = "storage-moved-to-http"
