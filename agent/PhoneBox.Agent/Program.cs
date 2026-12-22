@@ -235,6 +235,7 @@ builder.Services.AddHostedService(sp => sp.GetRequiredService<HostFailure>());
 
 var app = builder.Build();
 StateParts.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneBox.Agent.StateParts");
+DdcGuard.Log = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("PhoneBox.Agent.DdcGuard");
 
 // The first start of a version with trusted USB phones keeps the phones the agent already used, and, for a moment, those
 // on the cable now (see UsbTrust.Migrate); before any adb round can run

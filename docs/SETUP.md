@@ -560,6 +560,17 @@ this every few minutes, and fast charging can too. Turning Protect battery off m
 a charger of its own works without drops.
 </details>
 
+<details><summary><b>Windows stops with a blue screen (KERNEL_SECURITY_CHECK_FAILURE) a minute after the agent starts.</b></summary>
+
+With some monitors and graphics drivers, Windows' own DDC/CI read of a monitor's brightness stops the system
+(stop code `0x139`, in `win32kfull.sys`, `DdcciGetVCPFeature`). The agent reads it only while a **Display brightness**
+widget is on an enabled page. When the computer restarts in the middle of a DDC/CI call, the agent turns DDC/CI off at
+its next start and writes why in `agent.log`: the Display brightness widget then shows no level, and turning the screens
+off from the phone covers them with a black window instead. To try DDC/CI again, for example after a driver update,
+delete `ddc-off` in `%LOCALAPPDATA%\PhoneBox` and restart the agent. Removing the Display brightness widget also keeps
+DDC/CI quiet.
+</details>
+
 <details><summary><b>Some widgets show "—" or "No data".</b></summary>
 
 GPU values come from Windows itself (the temperature, as in Task Manager, needs Windows 10 2004 or later and a WDDM 2.4 driver), `nvidia-smi` for NVIDIA cards, `amdgpu` sysfs on Linux, an Intel card's DRM usage counters on Linux, or IORegistry on Apple Silicon. An Intel card's load on Linux needs a kernel whose driver exposes busy counters in fdinfo (`i915` from kernel 5.19, `xe`); a card whose programs never report them shows no load. A program that starts using the GPU is picked up within about 30 seconds and counts from the reading after that, and programs of other users are counted only when Linux lets the agent read them (normally as root or with `CAP_SYS_PTRACE`). The GPU hot spot and an AMD or Intel card's watts, fan and clocks need LibreHardwareMonitor. Windows CPU temperature needs LibreHardwareMonitor's web server or a running MSI Afterburner,

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- **Windows: no second blue screen from DDC/CI**: on some monitors and graphics drivers, Windows' own DDC/CI brightness read stops the computer (`0x139` in `win32kfull.sys`), and the agent, started again at login, asked again a minute later. The agent now notes each DDC/CI call on the disk while it runs; when the computer restarted during one, DDC/CI stays off (Display brightness shows no level, screen power uses black covers) and `agent.log` says how to turn it back on ([SETUP.md](docs/SETUP.md)).
 - **Home Assistant: only the entities your widgets show** ([#2186](https://github.com/ersinkoc/phonebox/issues/2186), [#2232](https://github.com/ersinkoc/phonebox/pull/2232)): the agent keeps one connection to Home Assistant while a widget is on screen and is sent those entities and their changes, instead of reading the whole list every few seconds, so values also arrive sooner. A server or proxy that doesn't allow it is read as before.
 - **Grok Build quotas** ([#2230](https://github.com/ersinkoc/phonebox/pull/2230), thanks @vlastaw): with *Read Grok Build quotas with the Grok CLI* on in Settings › General › AI quotas & CodexBar (off by default), the Grok card shows the plan window of a Grok Build 2.x sign-in, read with `grok usage --json`.
 - **WorkBuddy: quick replies** ([#2213](https://github.com/ersinkoc/phonebox/pull/2213), thanks @elong365): up to six short texts set in Settings are offered on question cards that expect a typed answer; the text field stays beside them.

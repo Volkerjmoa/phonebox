@@ -214,6 +214,9 @@ Last updated: 2026-12-20 (PhoneBox 0.11.8).
   run, the last error message and, after Anthropic refused a token, a 16-character hash of that token, never the token
   itself), so a restart doesn't ask Anthropic again sooner than it should. Both files belong to the agent; other
   scripts shouldn't write files of their own under these names.
+- **DDC/CI guard** (Windows): `ddc-state` next to the log (whether a monitor brightness or screen power call over
+  DDC/CI is running, and when it started) and, after the computer restarted during one, `ddc-off` (why DDC/CI is off
+  and how to turn it back on). Neither names a monitor or holds anything else.
 - **Log**: `agent.log` in `%LOCALAPPDATA%\PhoneBox` (Windows), `~/.local/share/PhoneBox` (Linux) or
   `~/Library/Application Support/PhoneBox` (macOS).
 - **Phone app**: caches (weather, rates, widget state) and the keys to your paired computers in its own app storage,

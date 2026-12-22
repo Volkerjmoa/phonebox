@@ -71,7 +71,8 @@ internal sealed partial class WindowsDeckNative
         if (!GetNumberOfPhysicalMonitorsFromHMONITOR(monitor, out var count) || count is 0 or > 16) return default;
         var items = new PhysicalMonitor[count];
         if (!GetPhysicalMonitorsFromHMONITOR(monitor, count, items)) return default;
-        try { return use(items); }
+        // every DDC/CI read and write passes here: off for good once one took the computer down
+        try { return DdcGuard.Shared.Run(() => use(items), default(T)); }
         finally { DestroyPhysicalMonitors(count, items); }
     }
 
