@@ -162,7 +162,7 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
     {
         var sessionId = "aaaa0000-0000-0000-0000-000000000010";
         WriteStatus(37, sessionId, _now - 5_000);
-        // the transcript beside it, settled (older than the 90 s live-append gate), carries the record
+        // the transcript beside it carries the record
         Write("d-work", sessionId, _now - 120_000,
             Record("message", WorkspacePath),
             ContextUsage(70_000, _now - 120_000));
@@ -186,21 +186,19 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
         Assert.Null(row.LastInputTokens);
     }
 
-    /// <summary>A transcript written inside the last 90 s is a turn still running: its tail (and
-    /// the count in it) is not settled yet, so the status-file row shows no Context even with the
-    /// switch on — the same gate WorkBuddyTranscriptTurn uses for the turn word.</summary>
+    /// <summary>A turn still running (a transcript written seconds ago) shows the count too, as a
+    /// transcript row does: the 90 s WorkBuddyTranscriptTurn waits are for the turn word only.</summary>
     [Fact]
-    public void StatusFileRowSkipsTheCountWhileTheTranscriptIsStillBeingWritten()
+    public void StatusFileRowCarriesTheCountWhileTheTranscriptIsStillBeingWritten()
     {
         var sessionId = "aaaa0000-0000-0000-0000-000000000012";
         WriteStatus(39, sessionId, _now - 5_000);
-        // transcript written 5 s ago — inside the 90 s live-append gate
         Write("d-work", sessionId, _now - 5_000,
             Record("message", WorkspacePath),
             ContextUsage(70_000, _now - 5_000));
 
         var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now, showUsage: true));
-        Assert.Null(row.LastInputTokens);
+        Assert.Equal(70_000, row.LastInputTokens);
     }
 
     public void Dispose()

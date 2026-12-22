@@ -573,10 +573,8 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     Recent: recent,
                     // FR-10, narrowed: a status-file row replaces the transcript row for the same
                     // chat, so it carries the same Context count the transcript row would — read
-                    // through the same tail and cache, gated by the switch and by the transcript's
-                    // own freshness (a file written inside the last 90 s is a turn still running,
-                    // whose count is not settled yet). The pid was checked alive above, before the
-                    // tail is read only for the count.
+                    // through the same tail and cache, gated by the switch. The pid was checked alive
+                    // above, before the tail is read only for the count.
                     LastInputTokens: showUsage ? WorkBuddyTranscriptContextTokens(sessionId, home, edition, now) : null);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
@@ -1200,12 +1198,11 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
 
     /// <summary>The newest context token count in a chat's transcript tail, read through the same
     /// <see cref="WorkBuddyTailCache"/> the transcript rows use, or null when the switch is off,
-    /// the chat has no usable session id, the transcript is missing or too young to trust, or the
+    /// the chat has no usable session id, the transcript is missing or outside the window, or the
     /// tail holds no <c>context-usage</c> record. A status-file row borrows this number the way it
-    /// borrows the title and the turn word: the file's sessionId is the transcript's own name, and
-    /// the same gates stand — a transcript written inside the last 90 s is a chat mid-answer,
-    /// whose tail (and the count in it) is not settled yet, so the row shows no Context until it
-    /// is. The read is shared with the transcript rows and the titles, so a status row and a
+    /// borrows the title: the file's sessionId is the transcript's own name. Unlike the turn word,
+    /// it needs no 90 s of silence: the newest record written is the chat's context while a turn
+    /// runs too, and the transcript rows show it then as well. The read is shared with the transcript rows and the titles, so a status row and a
     /// transcript row for the same file cost one read.</summary>
     private static long? WorkBuddyTranscriptContextTokens(string? sessionId, string home, WorkBuddyEdition edition, long now)
     {
@@ -1218,19 +1215,17 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 var file = new FileInfo(Path.Combine(folder.FullName, sessionId + ".jsonl"));
                 if (!file.Exists) continue;
                 var written = new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds();
-                // the same window the transcript rows stand in, and the same 90 s a live append
-                // needs: a transcript written inside it is a turn still running, whose count is
-                // not settled yet (see WorkBuddyTranscriptTurn)
-                if (now - written >= (long)WorkBuddyTranscriptWindow.TotalMilliseconds || written > now || now - written < 90_000)
+                // the same window the transcript rows stand in
+                if (now - written >= (long)WorkBuddyTranscriptWindow.TotalMilliseconds || written > now)
                     return null;
                 var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
                 if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
-                    return cached.ContextTokens;
+                    return cached.Oversized ? null : cached.ContextTokens;
                 if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title, out var contextTokens))
                     return null;
                 WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title, contextTokens);
                 if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
-                return contextTokens;
+                return oversized ? null : contextTokens;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
