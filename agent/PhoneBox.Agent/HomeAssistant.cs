@@ -78,8 +78,9 @@ public static class HaAddress
 }
 
 /// <summary>
-/// Home Assistant over its REST API with a long-lived access token (Settings › General). The phone only sees the
-/// entities listed in its Home Assistant widgets, and may only switch those whose widget allows it.
+/// Home Assistant with a long-lived access token (Settings › General): the widgets' entities pushed over its WebSocket
+/// API (<see cref="HaStream"/>), or read from its REST API when that cannot; switching and the rest over REST. The phone
+/// only sees the entities listed in its Home Assistant widgets, and may only switch those whose widget allows it.
 /// The token never leaves this computer.
 /// </summary>
 public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log) : IAsyncDisposable, IDisposable
@@ -99,14 +100,15 @@ public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log
     public const int VoiceTimeoutSeconds = 30;
     internal TimeSpan VoiceTimeout { get; set; } = TimeSpan.FromSeconds(VoiceTimeoutSeconds);
 
-    // /api/states lists every entity of the installation, read every few seconds while a widget shows one: Home Assistant
-    // compresses it when asked, often to a tenth (#2186)
+    // /api/states lists every entity of the installation, read every few seconds while a widget shows one and the stream
+    // cannot answer: Home Assistant compresses it when asked, often to a tenth (#2186)
     private static readonly HttpClient Http = new(new HttpClientHandler { AutomaticDecompression = DecompressionMethods.All })
         { Timeout = TimeSpan.FromSeconds(10) };
     private static readonly HttpClient VoiceHttp = new(new HttpClientHandler { AllowAutoRedirect = false })
         { Timeout = TimeSpan.FromSeconds(VoiceTimeoutSeconds) };
     internal Func<HttpRequestMessage, HttpCompletionOption, CancellationToken, Task<HttpResponseMessage>> SendAsync { get; set; } =
         (request, completion, ct) => VoiceHttp.SendAsync(request, completion, ct);
+    internal TimeSpan StatesCache { get; set; } = TimeSpan.FromSeconds(3); // how long one /api/states read answers
     private Dictionary<string, HaEntity> _states = [];
     private DateTime _statesAt = DateTime.MinValue;
     private string _cacheKey = "";
@@ -302,7 +304,7 @@ public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log
         await _lock.WaitAsync();
         try
         {
-            if (fresh || DateTime.UtcNow - _statesAt > TimeSpan.FromSeconds(3) || _cacheKey != key)
+            if (fresh || DateTime.UtcNow - _statesAt > StatesCache || _cacheKey != key)
             {
                 try
                 {
@@ -320,6 +322,7 @@ public sealed class HomeAssistant(ConfigStore config, ILogger<HomeAssistant> log
                     _states = map;
                     _statesServer = server;
                     _error = null;
+                    _stream.RestWorked(ha.Url!, ha.Token!);
                     _cacheKey = key;
                     _statesAt = DateTime.UtcNow;
                 }

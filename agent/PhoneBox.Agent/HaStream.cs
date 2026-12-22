@@ -32,6 +32,7 @@ internal sealed class HaStream : IAsyncDisposable
     internal TimeSpan FirstBackoff { get; set; } = TimeSpan.FromSeconds(1);
     internal TimeSpan MaxBackoff { get; set; } = TimeSpan.FromSeconds(30);
     internal TimeSpan ConnectTimeout { get; set; } = TimeSpan.FromSeconds(10);
+    internal TimeSpan SnapshotTimeout { get; set; } = TimeSpan.FromSeconds(15);
     internal int FailedConnectsForRest { get; set; } = 3;
     internal int MaxMessageBytes { get; set; } = 4 * 1024 * 1024;
 
@@ -63,7 +64,9 @@ internal sealed class HaStream : IAsyncDisposable
     private DateTime _downSince = DateTime.MinValue;
     private DateTime _restUntil = DateTime.MinValue;
     private DateTime _authUntil = DateTime.MinValue;
-    private int _failedConnects;
+    private int _failedConnects;     // attempts that delivered no snapshot while REST worked (see RestWorked)
+    private bool _restWorked;        // a REST read of this server succeeded since the last such attempt
+    private bool _delivered;         // the current attempt delivered a snapshot
     private DateTime _lastDemand = DateTime.MinValue;
     private Task? _loop;
     private CancellationTokenSource? _cts;
@@ -134,7 +137,25 @@ internal sealed class HaStream : IAsyncDisposable
         }
         // the first read (or a new set): wait a moment for the snapshot rather than read the whole list each time a page opens
         await Task.WhenAny(settled, Task.Delay(FirstWait));
-        lock (_gate) return _current ? SnapshotLocked() : null;
+        lock (_gate)
+        {
+            if (_current) return SnapshotLocked();
+            _starting = false; // one read per attempt waits; the next ones read REST at once
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// A REST read of this server succeeded. Only a connection that fails while REST works counts towards leaving the
+    /// stream to REST (a proxy that blocks WebSockets): a Home Assistant that restarts, or a computer that wakes before
+    /// its network, fails both, and the stream keeps trying with its backoff.
+    /// </summary>
+    internal void RestWorked(string url, string token)
+    {
+        lock (_gate)
+        {
+            if (KeyOf(url, token) == _key) _restWorked = true;
+        }
     }
 
     /// <summary>A state read by REST (the lock's fresh read): kept unless the stream already has a newer one.</summary>
@@ -177,6 +198,7 @@ internal sealed class HaStream : IAsyncDisposable
         _restUntil = DateTime.MinValue;
         _authUntil = DateTime.MinValue;
         _failedConnects = 0;
+        _restWorked = false;
         _want = [];
         _wantKey = "";
     }
@@ -237,7 +259,7 @@ internal sealed class HaStream : IAsyncDisposable
             {
                 if (!Mine(gen, ct) || DateTime.UtcNow - _lastDemand > IdleClose) return;
             }
-            var authed = false;
+            lock (_gate) _delivered = false;
             try
             {
                 using var ws = new ClientWebSocket();
@@ -261,9 +283,6 @@ internal sealed class HaStream : IAsyncDisposable
                     }
                     if (type != "auth_ok") throw new InvalidOperationException("Home Assistant did not accept the connection");
                 }
-                authed = true;
-                lock (_gate) _failedConnects = 0;
-                backoff = FirstBackoff;
                 var end = await PumpAsync(ws, gen, ct);
                 if (end == "refused")
                 {
@@ -299,9 +318,12 @@ internal sealed class HaStream : IAsyncDisposable
                 if (_current || _liveFor is not null) _downSince = _downSince == DateTime.MinValue ? DateTime.UtcNow : _downSince;
                 _current = false;
                 _starting = false;
-                // a server (or a proxy on the way) that never lets a connection through: REST for a while, not a try
-                // every 30 seconds for ever
-                if (!authed && ++_failedConnects >= FailedConnectsForRest)
+                if (_delivered) backoff = FirstBackoff; // it worked until now: try again soon
+                // a server (or a proxy on the way) that never lets a connection through while REST works: REST for a
+                // while, not a try every 30 seconds for ever
+                var strike = !_delivered && _restWorked;
+                if (strike) _restWorked = false;
+                if (strike && ++_failedConnects >= FailedConnectsForRest)
                 {
                     _failedConnects = 0;
                     _restUntil = DateTime.UtcNow + RestFor;
@@ -313,7 +335,6 @@ internal sealed class HaStream : IAsyncDisposable
             }
             await Task.Delay(backoff, ct);
             backoff = TimeSpan.FromTicks(Math.Min(backoff.Ticks * 2, MaxBackoff.Ticks));
-            lock (_gate) if (Mine(gen, ct)) _starting = true;
         }
     }
 
@@ -327,6 +348,7 @@ internal sealed class HaStream : IAsyncDisposable
         int? subscription = null, pending = null;
         string? subscribedFor = null, pendingFor = null;
         var first = false;
+        var awaiting = DateTime.MinValue; // when the subscription was sent whose snapshot has not come yet
         int? ping = null;
         var pingSent = DateTime.MinValue;
         var nextPing = DateTime.UtcNow + PingEvery;
@@ -356,8 +378,11 @@ internal sealed class HaStream : IAsyncDisposable
                     pending = ++nextId;
                     pendingFor = wantKey;
                     await SendAsync(ws, new Dictionary<string, object?> { ["id"] = pending, ["type"] = "subscribe_entities", ["entity_ids"] = want }, ct);
+                    awaiting = DateTime.UtcNow;
                 }
                 var now = DateTime.UtcNow;
+                // signed in but no snapshot: not a connection to keep (nor one to count as working)
+                if (awaiting != DateTime.MinValue && now - awaiting >= SnapshotTimeout) throw new TimeoutException("Home Assistant sent no states");
                 if (ping is null && now >= nextPing)
                 {
                     ping = ++nextId;
@@ -391,6 +416,7 @@ internal sealed class HaStream : IAsyncDisposable
                 else if (type == "event" && id == subscription && m.TryGetProperty("event", out var ev) && ev.ValueKind == JsonValueKind.Object)
                 {
                     Apply(gen, ev, subscribedFor!, first, ct);
+                    if (first) awaiting = DateTime.MinValue;
                     first = false;
                 }
             }
@@ -432,6 +458,8 @@ internal sealed class HaStream : IAsyncDisposable
             _current = setKey == _wantKey;
             _downSince = DateTime.MinValue;
             _starting = false;
+            _delivered = true;
+            _failedConnects = 0;
             Signal(ref _settled);
         }
     }

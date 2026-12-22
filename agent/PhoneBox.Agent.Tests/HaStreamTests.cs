@@ -46,6 +46,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         var ha = new HomeAssistant(new ConfigStore(_configPath), new Logger(_log));
         ha.Stream.FirstBackoff = TimeSpan.FromMilliseconds(30);
         ha.Stream.MaxBackoff = TimeSpan.FromMilliseconds(60);
+        ha.StatesCache = TimeSpan.FromMilliseconds(20); // REST reads as often as these tests ask
         _clients.Add(ha);
         return ha;
     }
@@ -234,9 +235,46 @@ public sealed class HaStreamTests : IAsyncDisposable
         _fake.BlockSockets = true; // a proxy that lets REST through
         for (var i = 0; i < 20; i++) { Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); await Task.Delay(30); }
         await Until(() => !ha.Stream.Running);
-        Assert.Equal(ha.Stream.FailedConnectsForRest, ha.Stream.Connects);
+        var tries = ha.Stream.Connects;
+        // a strike needs a REST read that worked since the last one: the first try comes before any
+        Assert.InRange(tries, ha.Stream.FailedConnectsForRest, ha.Stream.FailedConnectsForRest + 1);
         for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
-        Assert.Equal(ha.Stream.FailedConnectsForRest, ha.Stream.Connects);
+        Assert.Equal(tries, ha.Stream.Connects);
+    }
+
+    [Fact]
+    public async Task AnOutageOfTheWholeServerIsNotTakenForABlockedConnection()
+    {
+        var ha = Client();
+        _fake.Down = true; // Home Assistant restarting: REST and the socket both fail
+        for (var i = 0; i < 15; i++) { await ha.StatesAsync(["light.desk"]); await Task.Delay(30); }
+        Assert.True(ha.Stream.Connects > ha.Stream.FailedConnectsForRest + 1);
+        Assert.True(ha.Stream.Running); // still trying, with its backoff
+        _fake.Down = false;
+        await Until(async () => { await ha.StatesAsync(["light.desk"]); return _fake.SnapshotsSent > 0; });
+        var lists = _fake.ListReads;
+        Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
+        Assert.Equal(lists, _fake.ListReads);
+    }
+
+    [Fact]
+    public async Task AConnectionThatSignsInButSendsNoStatesIsNotKept()
+    {
+        var ha = Client();
+        ha.Stream.SnapshotTimeout = TimeSpan.FromMilliseconds(150);
+        ha.Stream.FirstWait = TimeSpan.FromMilliseconds(300);
+        _fake.NoSnapshot = true;
+        Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk")); // REST after the first wait
+        // only one read per attempt waits: the next ones are answered at once
+        var timer = System.Diagnostics.Stopwatch.StartNew();
+        for (var i = 0; i < 5; i++) await States(ha, "light.desk");
+        Assert.True(timer.ElapsedMilliseconds < 250, $"{timer.ElapsedMilliseconds} ms");
+        for (var i = 0; i < 40 && ha.Stream.Running; i++) { await States(ha, "light.desk"); await Task.Delay(50); }
+        await Until(() => !ha.Stream.Running);
+        var tries = ha.Stream.Connects;
+        Assert.InRange(tries, ha.Stream.FailedConnectsForRest, ha.Stream.FailedConnectsForRest + 1);
+        for (var i = 0; i < 5; i++) { await States(ha, "light.desk"); await Task.Delay(30); }
+        Assert.Equal(tries, ha.Stream.Connects);
     }
 
     [Fact]
@@ -359,7 +397,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         private readonly SemaphoreSlim _sendLock = new(1, 1);
         private int _connections, _open, _listReads, _snapshots;
 
-        public volatile bool BlockSockets, Refuse, MutePongs;
+        public volatile bool BlockSockets, Refuse, MutePongs, Down, NoSnapshot;
         public TimeSpan SnapshotDelay;
         public string SocketToken = "secret";
 
@@ -414,6 +452,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         private async Task Handle(HttpContext ctx)
         {
             var path = ctx.Request.Path.Value ?? "";
+            if (Down) { ctx.Response.StatusCode = 503; return; }
             if (path == "/api/websocket")
             {
                 if (BlockSockets || !ctx.WebSockets.IsWebSocketRequest) { ctx.Response.StatusCode = 403; return; }
@@ -492,6 +531,7 @@ public sealed class HaStreamTests : IAsyncDisposable
                             break;
                         }
                         await Send(ws, $$"""{"id":{{id}},"type":"result","success":true,"result":null}""");
+                        if (NoSnapshot) break;
                         var ids = m["entity_ids"]!.AsArray().Select(x => x!.GetValue<string>()).ToList();
                         if (SnapshotDelay > TimeSpan.Zero) await Task.Delay(SnapshotDelay);
                         string snapshot;
