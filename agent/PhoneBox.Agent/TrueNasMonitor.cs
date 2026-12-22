@@ -539,8 +539,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     /// <summary>The alerts are read for their view, and for the overview, which counts them.</summary>
     internal static bool ReadsAlerts(Views views) => (views & (Views.Alerts | Views.Overview)) != 0;
 
-    /// <summary>The disks are read for their view, and for the overview, which shows the hottest.</summary>
-    internal static bool ReadsDisks(Views views) => (views & (Views.Disks | Views.Overview)) != 0;
+    /// <summary>The disks are read for their view, and for the overview and the pools, which show the hottest.</summary>
+    internal static bool ReadsDisks(Views views) => (views & (Views.Disks | Views.Overview | Views.Pools)) != 0;
 
     /// <summary>How often the disks' temperatures are read: the graph gets a reading a minute, a disk warms slowly.</summary>
     internal TimeSpan DisksEvery { get; init; } = TimeSpan.FromMinutes(5);
@@ -609,7 +609,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
 
     /// <summary>
     /// The servers of <paramref name="type"/> a NAS widget on an enabled page (or in an enabled Smart Stack) shows, and the
-    /// views that show each (the live feed only for an overview, the alerts and the disks for their views and the overview, Docker only
+    /// views that show each (the live feed only for an overview, the alerts for their view and the overview, the disks for theirs, the overview and the pools, Docker only
     /// for an Unraid server). A widget with no server name shows the first server. With no such widget, no server is
     /// connected.
     /// </summary>

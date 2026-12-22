@@ -7,7 +7,8 @@ widget's **Show** option picks the view:
 - **Overview**: the server's name and version, how long it has been up, whether its pools are healthy, the space used
   across its pools, how many alerts need a look (and how many are only notices), the hottest disk's temperature, and
   the live CPU use and temperature, memory use (with the ZFS cache) and network traffic.
-- **Pools**: each pool's health, the space used out of its usable space, its layout and disk count, its error count,
+- **Pools**: each pool's health, the space used out of its usable space, its layout and disk count, its hottest disk's
+  temperature, its error count,
   and its last scrub or the resilver under way, then the boot pool.
 - **Alerts**: the alerts TrueNAS shows in its bell menu that are not dismissed, the most severe first, with when each
   last occurred.
@@ -107,8 +108,8 @@ The agent then keeps one connection open, logs in with the key (`auth.login_ex`)
 `system.info`, `pool.query`, `pool.dataset.query` (only the pools' root datasets, only their `used` and `available`)
 and `boot.get_state`. While an **Overview** shows the server, it also subscribes to `reporting.realtime`, the live
 figures TrueNAS pushes every few seconds to its own dashboard; with only **Pools** widgets it does not. While an
-**Alerts** view or an **Overview** shows it, each round also calls `alert.list`; while a **Disks** view or an
-**Overview** does, the agent reads the disks and their graph every 5 minutes (a disk warms slowly, and the graph itself
+**Alerts** view or an **Overview** shows it, each round also calls `alert.list`; while a **Disks** or **Pools** view
+or an **Overview** does, the agent reads the disks and their graph every 5 minutes (a disk warms slowly, and the graph itself
 is fed once a minute at most).
 
 With no such widget, with the setting off or the server removed, the connection is closed and the agent does not ask

@@ -100,21 +100,35 @@ const opt = (el, p) => { if (el) el.dataset.p = p; return el; };
 /** A panel's top line: its icon, its grey label (or a name), and a figure or a chip on the right. */
 const top = (ico, label, right, cls = 'tn-k') => h('div', 'tn-top', icon(ico, 'tn-ico'), h('span', cls, label), right ?? null);
 
-/** How many readings a line keeps: five minutes of the widget's polls, one every 5 s. */
-const HISTORY = 60;
+/** How long a line goes back, and the longest wait between two readings (one every 5 s) it still joins, in ms. */
+const HISTORY = 300_000, GAP = 30_000;
 
-/** The last readings of a figure as a line over a faint area, filling in from the right; max scales it (else its peak). */
-function spark(values, max, cls) {
-  const v = values.filter((x) => x != null).slice(-HISTORY);
+/**
+ * Adds a reading to a server's last ones: those older than five minutes go, and after a gap (the widget was on another
+ * page, or the server did not answer) the line starts again rather than join what it did not see.
+ */
+export function addReading(list, reading) {
+  const last = list.at(-1)?.at;
+  if (last === reading.at) return list;
+  if (last != null && (reading.at < last || reading.at - last > GAP)) return [reading];
+  return [...list.filter((x) => reading.at - x.at <= HISTORY), reading];
+}
+
+/**
+ * The last readings of a figure (key) as a line over a faint area, each placed by its time, the newest on the right; max
+ * scales it (else its peak).
+ */
+function spark(past, key, max, cls) {
+  const v = past.filter((x) => x[key] != null);
   if (v.length < 2) return null;
-  const NS = 'http://www.w3.org/2000/svg', peak = max || Math.max(...v) || 1, step = 100 / (HISTORY - 1);
-  const pts = v.map((x, i) => [100 - (v.length - 1 - i) * step, 29 - Math.max(0, Math.min(1, x / peak)) * 27]);
+  const NS = 'http://www.w3.org/2000/svg', peak = max || Math.max(...v.map((x) => x[key])) || 1, now = past.at(-1).at;
+  const pts = v.map((x) => [100 - (now - x.at) / HISTORY * 100, 29 - Math.max(0, Math.min(1, x[key] / peak)) * 27]);
   const line = pts.map(([x, y], i) => (i ? 'L' : 'M') + x.toFixed(1) + ' ' + y.toFixed(1)).join('');
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 30');
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'tn-spark ' + (cls || 'ok'));
-  for (const [c, d] of [['tn-area', line + 'L100 30L' + pts[0][0].toFixed(1) + ' 30Z'], ['tn-line', line]]) {
+  for (const [c, d] of [['tn-area', line + 'L' + pts.at(-1)[0].toFixed(1) + ' 30L' + pts[0][0].toFixed(1) + ' 30Z'], ['tn-line', line]]) {
     const path = document.createElementNS(NS, 'path');
     path.setAttribute('d', d);
     path.setAttribute('class', c);
@@ -202,7 +216,7 @@ function overview(s, past = []) {
   const cpu = blk('tn-meter cpu' + (busy === 'warn' ? ' warn' : ''), 1,
     top('cpu', t('w.truenas.cpu'), live.cpuTemp != null ? h('span', 'tn-chip tn-s', icon('thermometer', 'tn-ico'), pcDeg(live.cpuTemp) + '°') : null),
     big(live.cpu != null ? Math.round(live.cpu) + '%' : '—'),
-    opt(spark(past.map((x) => x.cpu), 100, busy), 8),
+    opt(spark(past, 'cpu', 100, busy), 8),
     // the load over 1, 5 and 15 minutes, each against the number of cores
     load?.length === 3 ? opt(h('div', 'tn-load', h('span', 'tn-k', tp('Load')), ...load.map((x) => h('span', 'tn-lv', h('b', null, x.toFixed(2)),
       info.cores ? gauge(x / info.cores * 100, x >= info.cores ? 'warn' : 'ok') : null))), 7) : null,
@@ -212,11 +226,11 @@ function overview(s, past = []) {
     mem != null ? stack([[(inUse - arc) / live.memTotal * 100, 'ok'], [arc / live.memTotal * 100, 'cache']]) : null,
     mem != null ? opt(h('div', 'tn-legend', h('span', 'tn-s ok', t('w.truenas.usedOf', { used: size(inUse), total: size(live.memTotal) })),
       live.arc != null ? h('span', 'tn-s cache', t('w.truenas.arc', { size: size(live.arc) })) : null), 6) : null,
-    opt(spark(past.map((x) => x.mem), 100, 'ok'), 8));
+    opt(spark(past, 'mem', 100, 'ok'), 8));
   const net = blk('tn-meter net', 1, top('network', t('w.truenas.network')),
     h('div', 'tn-rates', h('div', 'tn-rate', icon('arrow-down', 'tn-ico'), big(live.rx != null ? rx + ' ' + rxUnit : '—')),
       h('div', 'tn-rate', icon('arrow-up', 'tn-ico'), big(live.tx != null ? tx + ' ' + txUnit : '—'))),
-    opt(spark(past.map((x) => x.rx), 0, 'run'), 8));
+    opt(spark(past, 'rx', 0, 'run'), 8));
   // a tall tile shows each pool too, the first ones to go when it is not
   const pools = (s.pools || []).map((p, i) => {
     const used = pct(p.used, p.size);
@@ -605,11 +619,8 @@ W.truenas = {
       for (const s of data?.servers || []) {
         const l = s.live;
         if (!l?.at) continue;
-        const list = past.get(s.name) || [];
-        if (list.at(-1)?.at === l.at) continue;
-        list.push({ at: l.at, cpu: l.cpu, rx: l.rx, mem: l.memTotal && l.memAvailable != null ? pct(l.memTotal - l.memAvailable, l.memTotal) : null });
-        if (list.length > HISTORY) list.shift();
-        past.set(s.name, list);
+        past.set(s.name, addReading(past.get(s.name) || [], { at: l.at, cpu: l.cpu, rx: l.rx,
+          mem: l.memTotal && l.memAvailable != null ? pct(l.memTotal - l.memAvailable, l.memTotal) : null }));
       }
     };
     const render = () => {

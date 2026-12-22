@@ -359,7 +359,7 @@ async function steady(page) {
       if (!new URL(typeof input === 'string' ? input : input.url, location.href).pathname.endsWith('/api/truenas')) return res;
       const body = await res.json();
       at ||= Date.now();
-      at += 1000;
+      at += window.pbStep || 1000;
       for (const s of body.servers || []) if (s.live) Object.assign(s, { live: { ...s.live, cpu: 20, cpuTemp: 50, rx: 1000, tx: 1000, at }, alertCount: { look: 21, notices: 3 } });
       return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
     };
@@ -378,6 +378,25 @@ test('the overview counts every alert, and its lines move on when the figures st
   await expect.poll(points, { timeout: 12_000 }).toBeGreaterThanOrEqual(2);
   const before = await points();
   await expect.poll(points, { timeout: 12_000 }).toBeGreaterThan(before);
+  // a minute without a reading (another page was on): the line starts again instead of joining the old readings
+  await page.evaluate(() => { window.pbStep = 60_000; });
+  await expect(line).toHaveCount(0, { timeout: 12_000 });
+});
+
+test("the overview's lines keep five minutes by the readings' times, and start again after a gap", async ({ page }) => {
+  await open(page, config(big()));
+  const kept = await page.evaluate(async () => {
+    const { addReading } = await import('/panel/widgets/truenas.js');
+    const run = (times) => times.reduce((list, at) => addReading(list, { at }), []).map((x) => x.at);
+    const every20 = Array.from({ length: 31 }, (_, i) => i * 20_000); // ten minutes
+    return { long: run(every20), gap: run([0, 5000, 10_000, 50_000, 55_000]), same: run([0, 5000, 5000]), back: run([50_000, 55_000, 1000]) };
+  });
+  expect(kept.long[0]).toBe(300_000);
+  expect(kept.long.at(-1)).toBe(600_000);
+  expect(kept.long).toHaveLength(16);
+  expect(kept.gap).toEqual([50_000, 55_000]);
+  expect(kept.same).toEqual([0, 5000]);
+  expect(kept.back).toEqual([1000]); // the computer's clock was set back
 });
 
 test('the Unraid alerts, disks and Docker views', async ({ page }) => {

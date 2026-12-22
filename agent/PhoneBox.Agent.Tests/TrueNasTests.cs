@@ -457,19 +457,17 @@ public sealed class TrueNasTests : IDisposable
             Assert.Equal(0, nas.Requests); // no widget: no connection at all
             Assert.Equal("off", monitor.Snapshot().Single().State);
 
-            // pools only: read, but no live feed
+            // pools only: read, with the disks for each pool's hottest one, but no live feed
             Assert.Null(store.Save(Config("pools")));
-            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " " + string.Join(",", nas.Methods) + " req=" + nas.Requests);
+            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2, Disks.Count: 3 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " " + string.Join(",", nas.Methods) + " req=" + nas.Requests);
             var s = monitor.Snapshot().Single();
             Assert.Equal("nas", s.Info!.Hostname);
             Assert.Equal("boot-pool", s.Boot!.Name);
             Assert.Null(s.Live);
             Assert.DoesNotContain("core.subscribe", nas.Methods);
-            Assert.All(nas.Methods, m => Assert.Contains(m, (string[])["auth.login_ex", "system.info", "pool.query", "pool.dataset.query", "boot.get_state", "core.subscribe"]));
-
-            // the pools alone asked for neither the alerts nor the disks
-            Assert.DoesNotContain("alert.list", nas.Methods);
-            Assert.DoesNotContain("disk.query", nas.Methods);
+            Assert.All(nas.Methods, m => Assert.Contains(m, (string[])["auth.login_ex", "system.info", "pool.query", "pool.dataset.query", "boot.get_state", "disk.query", "reporting.netdata_graphs", "reporting.netdata_get_data"]));
+            Assert.Equal(45.0, s.Disks![1].Temp);
+            Assert.Null(s.Alerts); // the pools alone do not ask for the alerts
 
             // an overview: the live feed comes in, and the alerts and the disks it counts; never a SMART query
             Assert.Null(store.Save(Config("overview")));
