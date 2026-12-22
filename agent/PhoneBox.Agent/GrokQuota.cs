@@ -3,18 +3,18 @@ using System.Text.Json;
 
 namespace PhoneBox.Agent;
 
-    /// <summary>
-    /// Reads the Grok CLI's saved sign-in, the credit-window JSON from
-    /// <c>cli-chat-proxy.grok.com</c>, and the plan usage printed by <c>grok usage --json</c>.
-    /// Tokens are only parsed here. Nothing in this type refreshes them, logs them, or puts them on a
-    /// <see cref="QuotaProvider"/>. A Grok Build <c>cursor::session</c> is detected so the quota loop can
-    /// ask the CLI; that token is never returned as a billing bearer.
-    /// </summary>
+/// <summary>
+/// Reads the Grok CLI's saved sign-in, the credit-window JSON from
+/// <c>cli-chat-proxy.grok.com</c>, and the plan usage printed by <c>grok usage --json</c>.
+/// Tokens are only parsed here. Nothing in this type refreshes them, logs them, or puts them on a
+/// <see cref="QuotaProvider"/>. A Grok Build <c>cursor::session</c> is detected so the quota loop can
+/// ask the CLI; that token is never returned as a billing bearer.
+/// </summary>
 internal static class GrokQuota
 {
     internal const string BillingUrl = "https://cli-chat-proxy.grok.com/v1/billing?format=credits";
     internal const string SettingsUrl = "https://cli-chat-proxy.grok.com/v1/settings";
-    /// <summary>A token this close to <c>expires_at</c> is not sent. The Grok CLI refreshes it.</summary>
+    /// <summary>A token this close to <c>expires_at</c> is not sent. PhoneBox does not refresh it.</summary>
     internal const long TokenMarginMs = 60_000;
 
     internal enum AuthKind { None, Expired, Ready }
@@ -106,9 +106,8 @@ internal static class GrokQuota
     /// or has neither a percent nor a reset. <c>payAsYouGo.usedCents</c> is spending, not a prepaid balance,
     /// so it is not copied onto the card.
     /// </summary>
-    internal static Reading? ParseUsage(string json, long nowMs)
+    internal static Reading? ParseUsage(string json)
     {
-        _ = nowMs;
         var body = JsonBody(json);
         if (body is null) return null;
         JsonDocument doc;

@@ -13,7 +13,7 @@ public sealed partial class QuotaMonitor
     /// <summary>Runs <c>grok usage --json</c>. Tests supply the reply so nothing starts the real CLI.</summary>
     internal Func<CancellationToken, Task<ToolProcess.Result>>? GrokUsageRun { get; init; }
 
-    /// <summary>Where the Grok CLI is. Tests can hide it. Null uses PATH and <c>~/.grok/bin</c>.</summary>
+    /// <summary>Where the Grok CLI is. Tests can hide it. Null uses <c>~/.grok/bin</c>, then PATH.</summary>
     internal Func<string?>? FindGrokCli { get; init; }
 
     private volatile QuotaProvider? _grok;
@@ -38,13 +38,16 @@ public sealed partial class QuotaMonitor
     internal const long GrokPlanCacheMs = 6 * 3_600_000;
     private const string GrokRefusedMessage = "Grok did not accept the sign-in; it will refresh when Grok runs";
     private const string GrokCliMissingMessage = "Grok CLI was not found";
+    internal const string GrokCliOffMessage = "Turn on Read Grok Build quotas with the Grok CLI in Settings › AI quotas & CodexBar";
+    internal const string GrokCliFailedMessage = "Could not read Grok usage from the Grok CLI";
     private static readonly TimeSpan GrokUsageTimeout = TimeSpan.FromSeconds(15);
 
     private enum GrokResult { Ok, Limited, Refused, Offline, Unrecognized, Failed }
 
     /// <summary>
-    /// One pass of the usage loop for Grok. The bearer in the auth file is sent to the CLI billing host and
-    /// nowhere else. It is not refreshed and not written into the quota snapshot.
+    /// One pass of the usage loop for Grok. A live xAI bearer is sent to the CLI billing host and nowhere else.
+    /// A Grok Build <c>cursor::session</c> is read with <c>grok usage --json</c> only when that switch is on.
+    /// PhoneBox does not refresh either token, and neither token is written into the quota snapshot.
     /// </summary>
     internal async Task GrokTickAsync(long nowMs, CancellationToken ct)
     {
@@ -83,7 +86,7 @@ public sealed partial class QuotaMonitor
         {
             if (unified)
             {
-                await FinishGrokCli(nowMs, ct);
+                await UseGrokCliOrAskToEnable(nowMs, ct);
                 return;
             }
             _grok = KeepGrok(_grok?.Plan ?? "Grok", auth.Kind == GrokQuota.AuthKind.Expired
@@ -98,7 +101,7 @@ public sealed partial class QuotaMonitor
         {
             if (unified)
             {
-                await FinishGrokCli(nowMs, ct);
+                await UseGrokCliOrAskToEnable(nowMs, ct);
                 return;
             }
             _grok = KeepGrok(signIn.PlanFallback, GrokRefusedMessage);
@@ -111,7 +114,7 @@ public sealed partial class QuotaMonitor
         {
             _grokRefused = print;
             _grokRefusedAt = nowMs;
-            await FinishGrokCli(nowMs, ct);
+            await UseGrokCliOrAskToEnable(nowMs, ct);
             return;
         }
         // Retry-After counts from the answer, not from when the request left.
@@ -257,8 +260,20 @@ public sealed partial class QuotaMonitor
 
     /// <summary>
     /// Grok Build keeps the live sign-in in <c>cursor::session</c>. That token is not a billing bearer, so the
-    /// plan window comes from the CLI. The token is not passed to the process, logged, or put on the card.
+    /// plan window comes from the CLI, and only when the Grok CLI switch is on. The token is not passed to the
+    /// process, logged, or put on the card.
     /// </summary>
+    private async Task UseGrokCliOrAskToEnable(long nowMs, CancellationToken ct)
+    {
+        if (!IsGrokCliEnabled())
+        {
+            _grok = KeepGrok(_grok?.Plan ?? "Grok", GrokCliOffMessage);
+            _grokNextAt = nowMs + GrokTokenRecheckMs;
+            return;
+        }
+        await FinishGrokCli(nowMs, ct);
+    }
+
     private async Task FinishGrokCli(long nowMs, CancellationToken ct)
     {
         var result = await FetchGrokCli(nowMs, ct);
@@ -266,15 +281,22 @@ public sealed partial class QuotaMonitor
         {
             GrokResult.Ok => nowMs + GrokHealthyMs,
             GrokResult.Unrecognized => nowMs + GrokUnrecognizedMs,
-            GrokResult.Offline when _grokOffline <= GrokOfflineRetries => nowMs + GrokOfflineRetryMs,
             _ => nowMs + GrokBackoffMs(++_grokFailures),
         };
-        if (result == GrokResult.Ok) _grokFailures = _grokOffline = 0;
-        else if (result != GrokResult.Offline) _grokOffline = 0;
+        if (result == GrokResult.Ok) _grokFailures = 0;
     }
 
     private async Task<GrokResult> FetchGrokCli(long nowMs, CancellationToken ct)
     {
+        // The billing request can take long enough for the page or the switch to change. Recheck before starting grok.
+        if (!IsGrokEnabled() || !IsGrokCliEnabled())
+        {
+            if (IsGrokEnabled() && !IsGrokCliEnabled())
+                _grok = KeepGrok(_grok?.Plan ?? "Grok", GrokCliOffMessage);
+            else
+                _grok = null;
+            return GrokResult.Failed;
+        }
         try
         {
             ToolProcess.Result run;
@@ -300,12 +322,12 @@ public sealed partial class QuotaMonitor
                 return GrokResult.Failed;
             }
 
-            var reading = GrokQuota.ParseUsage(run.Output, nowMs);
+            var reading = GrokQuota.ParseUsage(run.Output);
             if (reading is null)
             {
                 log.LogDebug("grok quota: CLI usage reply was not recognized ({Exit}, {Length} bytes)", run.ExitCode, run.Output.Length);
                 _grok = KeepGrok(_grok?.Plan ?? "Grok", run.ExitCode != 0
-                    ? "Could not read Grok usage from the Grok CLI"
+                    ? GrokCliFailedMessage
                     : "Grok sent a quota reply this version doesn't recognize");
                 return run.ExitCode != 0 ? GrokResult.Failed : GrokResult.Unrecognized;
             }
@@ -321,7 +343,7 @@ public sealed partial class QuotaMonitor
         catch (Exception ex)
         {
             log.LogDebug("grok quota: CLI usage failed ({Msg})", ex.Message);
-            _grok = KeepGrok(_grok?.Plan ?? "Grok", "Could not read Grok usage: " + ex.Message);
+            _grok = KeepGrok(_grok?.Plan ?? "Grok", GrokCliFailedMessage);
             return GrokResult.Failed;
         }
     }
@@ -329,14 +351,17 @@ public sealed partial class QuotaMonitor
     private static bool LooksUnsigned(string? text) =>
         !string.IsNullOrEmpty(text) && text.Contains("not signed in", StringComparison.OrdinalIgnoreCase);
 
-    /// <summary>PATH first, then the Grok installer's own folder, which a Startup launch may not have on PATH.</summary>
+    /// <summary>
+    /// The Grok installer's own folder first: another program named grok on PATH must not be started.
+    /// PATH is only the fallback, for a launch that already has the CLI there.
+    /// </summary>
     private static string? DefaultGrokCli()
     {
-        if (ToolProcess.Find("grok") is { } found) return found;
         var root = Environment.GetEnvironmentVariable("GROK_HOME");
         if (string.IsNullOrWhiteSpace(root))
             root = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".grok");
         var candidate = Path.Combine(root, "bin", OperatingSystem.IsWindows() ? "grok.exe" : "grok");
-        return File.Exists(candidate) ? candidate : null;
+        if (File.Exists(candidate)) return candidate;
+        return ToolProcess.Find("grok");
     }
 }

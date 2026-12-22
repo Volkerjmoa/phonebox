@@ -356,10 +356,12 @@ still show up in the Sessions widget.
 (`GROK_HOME` overrides that folder) only while an enabled page shows Grok quotas (a Quotas, CodexBar or Quota ring
 widget, or a Clock status line, that includes Grok). A live SuperGrok (`auth.x.ai`) or legacy
 (`accounts.x.ai`) token is sent to `cli-chat-proxy.grok.com` for the credit window. Grok Build 2.x keeps the live
-sign-in in `cursor::session`; that token is not a billing bearer, so PhoneBox then runs `grok usage --json` and shows
-the plan window the CLI prints. It does not refresh either token, and it does not send a token to the phone. When the
+sign-in in `cursor::session`; that token is not a billing bearer. **Read Grok Build quotas with the Grok CLI** is
+off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` and show the
+plan window the CLI prints. PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH.
+It does not refresh either token, and it does not send a token to the phone. When the
 file holds several xAI sign-ins, a SuperGrok sign-in comes before a legacy one, and among sign-ins of the same kind
-the one that expires last (the one the Grok CLI refreshed most recently) is used. The bar is the weekly or monthly
+the one that expires last is used. The bar is the weekly or monthly
 included credits. A prepaid balance is shown in dollars only when the billing reply includes one. The included
 credits stay a percentage.
 
