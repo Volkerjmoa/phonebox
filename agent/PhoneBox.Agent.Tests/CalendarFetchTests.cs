@@ -14,11 +14,11 @@ public sealed class CalendarFetchTests : IDisposable
     public CalendarFetchTests() => Directory.CreateDirectory(_dir);
     public void Dispose() { try { Directory.Delete(_dir, true); } catch (IOException) { } }
 
-    private CalendarMonitor Monitor(HttpMessageHandler? handler = null, TimeSpan? processingBudget = null) =>
+    private CalendarMonitor Monitor(HttpMessageHandler? handler = null, Func<string, TimeSpan>? processingBudget = null) =>
         new(new ConfigStore(Path.Combine(_dir, "config.json")), NullLogger<CalendarMonitor>.Instance)
         {
             Handler = handler,
-            ProcessingBudget = processingBudget ?? CalendarMonitor.DefaultProcessingBudget,
+            ProcessingBudget = processingBudget ?? (_ => CalendarMonitor.DefaultProcessingBudget),
         };
 
     private const string Ics = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nEND:VCALENDAR\r\n";
@@ -97,7 +97,7 @@ public sealed class CalendarFetchTests : IDisposable
     [Fact]
     public async Task ASlowFeedIsCutShortSoTheOtherCalendarsStillRefresh()
     {
-        // a large feed whose parse outlasts the processing budget must not hold the loop or the healthy calendar's events
+        // a feed whose parse outlasts its processing budget (here: it has none) must not hold the loop or the healthy calendar's events
         var now = DateTime.UtcNow;
         var slow = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
         for (var day = 0; slow.Length < 10 * 1024 * 1024; day++)
@@ -109,7 +109,7 @@ public sealed class CalendarFetchTests : IDisposable
         {
             Content = new StringContent(req.RequestUri!.Host == "slow.example" ? slowFeed : healthy, Encoding.UTF8, "text/calendar"),
         });
-        using var monitor = Monitor(handler, TimeSpan.FromMilliseconds(10));
+        using var monitor = Monitor(handler, url => url.Contains("slow.example") ? TimeSpan.Zero : CalendarMonitor.DefaultProcessingBudget);
         await monitor.Refresh(
         [
             new CalendarSource { Name = "Slow", Url = "https://slow.example/a.ics" },
@@ -119,6 +119,17 @@ public sealed class CalendarFetchTests : IDisposable
         Assert.Contains(snap.Events, e => e.Title == "Healthy meeting");
         var error = Assert.Single(snap.Errors);
         Assert.StartsWith("Slow: the feed took longer than", error);
+    }
+
+    [Fact]
+    public async Task ARuleRepeatingItsDaysByTheMillionDoesNotHoldTheLoop()
+    {
+        var now = DateTime.UtcNow;
+        var rule = $"RRULE:FREQ=MONTHLY;BYDAY={string.Join(',', Enumerable.Repeat("MO,TU,WE,TH,FR,SA,SU", 60_000))};BYMONTHDAY={string.Join(',', Enumerable.Repeat(now.AddDays(1).Day, 400_000))}";
+        var ics = $"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nBEGIN:VEVENT\r\nUID:a\r\nDTSTART:{now.AddDays(1).AddYears(-1):yyyyMMdd'T'HHmmss'Z'}\r\n{rule}\r\nSUMMARY:Monthly\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+        using var stop = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+        var events = await Task.Run(() => PhoneBox.Agent.Ics.Parse(ics, now, now.AddDays(3), TimeZoneInfo.Utc, stop.Token).ToList()).WaitAsync(TimeSpan.FromSeconds(40));
+        Assert.Equal("Monthly", Assert.Single(events).Title);
     }
 
     [Fact]

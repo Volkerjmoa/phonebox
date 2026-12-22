@@ -35,7 +35,8 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     internal const int MaxBytes = 32 * 1024 * 1024;
     /// <summary>How long one feed's text may be decoded and parsed before the refresh moves on to the next source.</summary>
     internal static readonly TimeSpan DefaultProcessingBudget = TimeSpan.FromSeconds(10);
-    internal TimeSpan ProcessingBudget { get; init; } = DefaultProcessingBudget;
+    /// <summary>The budget of one feed, by its address; a test gives one feed none.</summary>
+    internal Func<string, TimeSpan> ProcessingBudget { get; init; } = _ => DefaultProcessingBudget;
     private const string Accept = "text/calendar, */*;q=0.1";
     private volatile CalendarSnapshot _snap = new([], 0, []);
     private string _sourcesKey = "";
@@ -159,7 +160,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
             {
                 var text = await FetchAsync(src.Url, ct);
                 var source = CalendarEvent.SourceOf(src.Url);
-                var fresh = ParseWithinBudget(text, from, to, name, src.Color, source, ct);
+                var fresh = ParseWithinBudget(text, from, to, name, src.Color, source, ProcessingBudget(src.Url), ct);
                 _lastGood[src.Url] = fresh;
                 events.AddRange(fresh);
             }
@@ -186,10 +187,11 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
     /// text and expanding recurrences, and this refresh loop is shared, so one expensive feed is dropped for this
     /// round (keeping its last good events like any other failed source) instead of holding the other calendars back.
     /// </summary>
-    private List<CalendarEvent> ParseWithinBudget(string text, DateTime from, DateTime to, string name, string? color, string source, CancellationToken ct)
+    private List<CalendarEvent> ParseWithinBudget(string text, DateTime from, DateTime to, string name, string? color, string source, TimeSpan budget, CancellationToken ct)
     {
         using var processing = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        processing.CancelAfter(ProcessingBudget);
+        if (budget > TimeSpan.Zero) processing.CancelAfter(budget);
+        else processing.Cancel(); // at once, not whenever a timer gets to run
         try
         {
             return Ics.Parse(text, from, to, TimeZoneInfo.Local, processing.Token)
@@ -197,7 +199,7 @@ public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor>
         }
         catch (OperationCanceledException) when (!ct.IsCancellationRequested)
         {
-            throw new TimeoutException($"the feed took longer than {BudgetText(ProcessingBudget)} to process");
+            throw new TimeoutException($"the feed took longer than {BudgetText(budget)} to process");
         }
     }
 
@@ -355,11 +357,13 @@ public static class Ics
         var interval = int.TryParse(r.GetValueOrDefault("INTERVAL"), out var iv) && iv > 0 ? iv : 1;
         var count = int.TryParse(r.GetValueOrDefault("COUNT"), out var c) ? c : int.MaxValue;
         DateTime? until = r.TryGetValue("UNTIL", out var u) && ToUtc(new Prop("UNTIL", [], u), out _, localZone) is { } ut ? ut : null;
-        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value).ToList() : [];
-        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).ToList() : [];
+        // each list holds a value once and only days that exist: a rule repeating them by the million would otherwise keep
+        // one period busy for hours, between two looks at the cancellation token
+        var byDay = r.TryGetValue("BYDAY", out var bd) ? bd.Split(',').Select(ParseDay).Where(x => x is not null).Select(x => x!.Value).Distinct().ToList() : [];
+        var byMonthDay = r.TryGetValue("BYMONTHDAY", out var bmd) ? bmd.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= -31 and <= 31 and not 0).Distinct().ToList() : [];
         var byMonth = r.TryGetValue("BYMONTH", out var bm) ? bm.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= 1 and <= 12).Distinct().ToList() : [];
         var wkst = r.TryGetValue("WKST", out var ws) && ParseDay(ws) is { Item1: 0 } start ? start.Item2 : DayOfWeek.Monday;
-        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n != 0).ToList() : [];
+        var bySetPos = r.TryGetValue("BYSETPOS", out var bsp) ? bsp.Split(',').Select(x => int.TryParse(x, out var n) ? n : 0).Where(n => n is >= -366 and <= 366 and not 0).Distinct().ToList() : [];
         var yearDayFilters = (byDay.Count > 0 || byMonthDay.Count > 0)
             && !r.ContainsKey("BYWEEKNO") && !r.ContainsKey("BYYEARDAY");
 
