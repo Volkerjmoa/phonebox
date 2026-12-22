@@ -87,7 +87,7 @@ internal static class StepFunQuota
                 ? Positive(sub, "expires_at_ms") : null;
 
             string? extra = null;
-            if (remaining is { } left) extra = Compact(left) + " credits left";
+            if (remaining is { } leftCredits) extra = Compact(leftCredits) + " credits left";
             if (expiresAt is { } expires)
             {
                 var until = "until " + DateTimeOffset.FromUnixTimeMilliseconds(expires).ToLocalTime().ToString("d MMM", CultureInfo.InvariantCulture);
