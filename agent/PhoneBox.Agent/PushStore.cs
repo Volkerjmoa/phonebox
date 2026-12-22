@@ -139,7 +139,13 @@ public sealed partial class PushStore : IDisposable
         return _items.Where(kv => kv.Value.ExpiresAt is null || kv.Value.ExpiresAt > now).ToDictionary(kv => kv.Key, kv => kv.Value);
     }
 
-    public PushItem? Get(string key) => Snapshot().GetValueOrDefault(key);
+    public PushItem? Get(string key)
+    {
+        PurgeExpired();
+        // one value by its key, without copying every other one into a snapshot first
+        return _items.TryGetValue(key, out var item)
+            && (item.ExpiresAt is null || item.ExpiresAt > DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) ? item : null;
+    }
 
     /// <returns>An error message, or null on success.</returns>
     public string? Set(string key, JsonElement data, int? ttlSec) =>
@@ -250,6 +256,9 @@ public sealed partial class PushStore : IDisposable
     /// <summary>Events after <paramref name="seq"/>, at most a minute old (a phone that was away does not get a flood).</summary>
     public IReadOnlyList<PanelEvent> Since(long seq)
     {
+        // every open stream asks this on every pass of its loop, and nearly always there is nothing new: the lock and
+        // the list are only taken when an event was queued since the caller last looked
+        if (Interlocked.Read(ref _seq) <= seq) return [];
         var cutoff = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - 60_000;
         lock (_evLock) return _events.Where(e => e.Seq > seq && e.At > cutoff).ToList();
     }
@@ -258,6 +267,11 @@ public sealed partial class PushStore : IDisposable
     private void PurgeExpired()
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        // the phone's state frame reads the version once a second (and every state key's value with it): while no
+        // value is due, neither the lock nor the list below is taken
+        var due = false;
+        foreach (var kv in _items) if (kv.Value.ExpiresAt <= now) { due = true; break; }
+        if (!due) return;
         var removed = new List<string>();
         lock (_setLock)
         {

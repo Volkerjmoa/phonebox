@@ -56,3 +56,17 @@ test('a theme with its own clock colour (Terminal) still takes the chosen one', 
   await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'terminal'));
   expect(await page.locator('#nClock').evaluate((el) => getComputedStyle(el).color)).toBe('rgb(212, 212, 216)');
 });
+
+test('Settings › Night mode holds every option of the night screen, each once (#2212)', async ({ page }) => {
+  await page.goto('/settings/#general');
+  const card = page.locator('#nightCard');
+  for (const key of ['nightWhenDark', 'nightWhenUnreachable', 'unreachableNightDelayMin', 'proximityWake']) {
+    await expect(page.locator(`[data-bind="display.${key}"]`)).toHaveCount(1);
+    await expect(card.locator(`[data-bind="display.${key}"]`)).toHaveCount(1);
+  }
+  await page.waitForFunction(() => typeof cfg === 'object' && cfg !== null);   // the settings are loaded
+  // it works without the night hours, and is still kept under display
+  await page.evaluate(() => { cfg.night.enabled = false; cfg.display.nightWhenDark = false; });
+  await card.locator('[data-bind="display.nightWhenDark"]').check();
+  expect(await page.evaluate(() => [cfg.display.nightWhenDark, cfg.night.enabled])).toEqual([true, false]);
+});

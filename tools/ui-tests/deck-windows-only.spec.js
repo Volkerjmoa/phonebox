@@ -129,3 +129,47 @@ test('a device without a volume can be made the default output on macOS', async 
     (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'display-audio').default)).toBe(true);
   await expect(page.getByText('Device unavailable')).toHaveCount(0);
 });
+
+// a microphone with a mute but no volume: no slider at 100, but its mute button works
+test('a microphone with only a mute keeps its mute button and shows no volume on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  await expect(page.getByRole('slider', { name: 'Conference microphone volume', exact: true })).toBeDisabled();
+  await expect(page.locator('.deck-channel', { hasText: 'Conference microphone' }).getByText('Unavailable', { exact: true })).toBeVisible();
+  const mute = page.getByRole('button', { name: 'Mute Conference microphone' });
+  await expect(mute).toBeEnabled();
+  await mute.click();
+  await expect.poll(() => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic').muted)).toBe(true);
+});
+
+// ...and Emergency mute, "Unmute microphones" and push-to-talk reach it like any other microphone
+test('the bulk mutes and push-to-talk reach a microphone with only a mute on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  const conference = () => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic'));
+  const command = (path) => page.evaluate(async (path) =>
+    (await fetch('/agent/api/controls/command/' + path, { method: 'POST' })).json(), path);
+  expect((await conference()).muted).toBe(false);
+  expect((await command('panic')).ok).toBe(true);
+  expect((await conference()).muted).toBe(true);
+  expect((await command('mics-on')).mics).toBe('unmuted');
+  expect((await conference()).muted).toBe(false);
+  expect((await command('ptt?id=conference-mic&op=begin')).ok).toBe(true);
+});
+
+// two holds on it at once: it goes back to how it was only when the last one ends, as MicrophoneLeases does
+test('overlapping push-to-talk holds on a microphone with only a mute share its original state on macOS', async ({ page }) => {
+  await show(page, 'microphone', 'macos', false, { device: 'conference-mic' });
+  const muted = () => page.evaluate(async () =>
+    (await (await fetch('/agent/api/controls/state')).json()).audio.devices.find((d) => d.id === 'conference-mic').muted);
+  const command = (path) => page.evaluate(async (path) =>
+    (await fetch('/agent/api/controls/command/' + path, { method: 'POST' })).json(), path);
+  expect((await command('device?id=conference-mic&muted=true')).ok).toBe(true);
+  const a = (await command('ptt?id=conference-mic&op=begin')).lease;
+  const b = (await command('ptt?id=conference-mic&op=begin')).lease;
+  expect(await muted()).toBe(false);
+  expect((await command(`ptt?id=conference-mic&op=end&lease=${a}`)).ok).toBe(true);
+  expect(await muted()).toBe(false); // the other hold still has it open
+  expect((await command(`ptt?id=conference-mic&op=end&lease=${b}`)).ok).toBe(true);
+  expect(await muted()).toBe(true);
+});

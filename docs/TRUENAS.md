@@ -1,7 +1,8 @@
-# TrueNAS
+# TrueNAS and Unraid
 
-The **TrueNAS** widget shows a [TrueNAS](https://www.truenas.com) server on your network. Its **Show** option picks
-the view:
+The **NAS** widget shows a [TrueNAS](https://www.truenas.com) or an [Unraid](https://unraid.net) server on your
+network. This page starts with TrueNAS; Unraid has [its own section](#unraid) below. For a TrueNAS server, the
+widget's **Show** option picks the view:
 
 - **Overview**: the server's name and version, how long it has been up, whether its pools are healthy, and the live CPU
   use and temperature, memory use (with the ZFS cache) and network traffic.
@@ -43,16 +44,16 @@ same role also covers the alerts (`ALERT_LIST_READ`) and the graphs (`REPORTING_
 
 ### 2. The server, in PhoneBox
 
-1. In **Settings › General › TrueNAS servers**, press **Add a server** and enter a **Name** (what the phone shows),
-   the **IP address**, the **Port** (the web interface's HTTPS port: 443 unless you changed it in System › General
+1. In **Settings › General › NAS servers**, press **Add a server**, keep the type **TrueNAS** and enter a **Name**
+   (what the phone shows), the **IP address**, the **Port** (the web interface's HTTPS port: 443 unless you changed it in System › General
    Settings › GUI), the **User** and the **API key**.
 2. Press **Test**. The first time, it only reads the server's certificate and shows its fingerprint under the row:
    nothing else is sent, not even the key. Compare it with the certificate in TrueNAS (Credentials › Certificates, the
    certificate the web interface uses) if you want to be sure.
 3. Press **Test** again. Now the agent connects to that certificate only, logs in with the key and asks for the
    server's name and version.
-4. Turn on **Read TrueNAS servers** and save.
-5. Add the **TrueNAS** widget to a page (**Web & data**). With **Server name** empty it shows the first server; with a
+4. Turn on **Read NAS servers** and save.
+5. Add the **NAS** widget to a page (**Web & data**). With **Server name** empty it shows the first server; with a
    name, that one. Put one widget on each view to see them side by side, or start a page from the **TrueNAS** template.
 
 Up to four servers can be added. The server has to be on your local network: a private IPv4 address (`10.x`,
@@ -100,7 +101,7 @@ save. To retire a key, delete it in TrueNAS (API Keys): removing it from PhoneBo
 
 ## When it asks the server
 
-A server is connected to only while a **TrueNAS** widget on an enabled page (or in an enabled Smart Stack) shows it.
+A server is connected to only while a **NAS** widget on an enabled page (or in an enabled Smart Stack) shows it.
 The agent then keeps one connection open, logs in with the key (`auth.login_ex`) and every 60 seconds calls
 `system.info`, `pool.query`, `pool.dataset.query` (only the pools' root datasets, only their `used` and `available`)
 and `boot.get_state`. While an **Overview** shows the server, it also subscribes to `reporting.realtime`, the live
@@ -130,3 +131,108 @@ and it never contacts TrueNAS itself.
 | Something answered, but not the TrueNAS API | The address and the port: something else answers there, or the HTTPS port is redirected |
 | This TrueNAS version lacks the API the widget needs | Update to TrueNAS 25.04 or later |
 | This address is not on your local network | Enter the server's local address (such as `192.168.1.20`), not a public one |
+
+## Unraid
+
+The same **NAS** widget shows an Unraid server: in Settings, set the server's type to **Unraid**. **Show** has the
+same views and one more:
+
+- **Overview**: the server's name and Unraid version, how long it has been up, whether the array and the pools are
+  healthy, the space used across them, how many warnings and alerts are unread (and how many plain notices), and the
+  hottest disk's temperature with how many disks are spun down.
+- **Pools**: the array, with its state, the space its data disks use, how many data and parity disks it has, and the
+  parity check under way or how the last one ended; then each pool, with its space and its device count. An Unraid 7
+  server can keep everything in pools: with no data disk in the array, the array is left out.
+- **Alerts**: the unread warnings and alerts, the alerts first and then the newest, with when each came; at most 20.
+  The plain notices are only counted, in the overview.
+- **Disks**: each parity, data and pool disk: its slot name, its pool, its size, whether it is spun down, its errors and
+  its temperature. A disabled, missing or invalid disk is marked.
+- **Docker** (Unraid only): each container and its state, the ones that need a look first: unhealthy, stopped though
+  set to start on its own, or paused.
+
+The overview says **Needs attention** when the array is stopped, a disk or a pool is disabled, missing or invalid or
+has errors, or the last parity check failed or found errors; and, in amber, when the array or a pool is 90 % full or
+more. When Unraid gives no status for a pool's disks, it says **Health unknown** for that pool, as the Pools view shows
+it with a "?".
+
+Sizes are shown in powers of 1000 (1 TB is 10¹² bytes), as Unraid's web interface shows them; TrueNAS sizes are in
+powers of 1024, as TrueNAS shows them.
+
+The agent asks Unraid, never the phone, and it only reads: it sends GraphQL queries, never a mutation, with a key that
+may not change anything. It never asks for the server's `disks` list, which can run SMART commands: the disks'
+temperatures and whether they spin come from the state Unraid already keeps, so the widget never wakes a disk. A
+spun-down disk has no temperature.
+
+It needs Unraid 7.2 or later, where the Unraid API is part of the OS (`https://<address>/graphql`).
+
+### Set it up for Unraid
+
+#### 1. HTTPS and a Viewer key, in Unraid
+
+1. In **Settings › Management Access**, set **Use SSL/TLS** to **Yes** and apply. The web interface then answers at
+   `https://<address>` with a self-signed certificate, which the agent pins as it does for TrueNAS. **Strict** mode (a
+   myunraid.net address) is not supported yet. With **No** (plain HTTP) nothing answers on the HTTPS port, and the key
+   is never sent without TLS.
+2. In **Settings › Management Access › API Keys**, create a key named `PhoneBox` with the **Viewer** role and no other
+   permission. Unraid shows the key once: copy it.
+
+The **Viewer** role reads everything but the API keys and changes nothing: with it, a key cannot start or stop a
+container, a parity check or the array. The **Guest** role is not enough (it only reads its own profile): the widget
+then says "The key may not read this".
+
+#### 2. The server, in PhoneBox
+
+1. In **Settings › General › NAS servers**, press **Add a server**, set the type to **Unraid** and enter a **Name**,
+   the **IP address**, the **Port** (443 unless you changed the HTTPS port in Settings › Management Access) and the
+   **API key**. Unraid needs no user.
+2. Press **Test** twice, as for TrueNAS: the first only reads the server's certificate and shows its fingerprint; the
+   second sends the key to that certificate only and shows the server's name and Unraid version.
+3. Turn on **Read NAS servers**, save, and add the **NAS** widget with the server's name in **Server name** (or empty
+   when it is the first server).
+
+[The certificate](#the-certificate), [the API key](#the-api-key), the four servers and the local network work as for
+TrueNAS.
+
+### What the widget shows for Unraid
+
+| | Where it comes from |
+|---|---|
+| Name, version, uptime | `info.os.hostname` and `info.versions.core.unraid`; `info.os.uptime` is the boot time, which the agent turns into an uptime |
+| Array | `array.state`; its space is the sum of its data disks' `fsUsed` and `fsSize`, its counts those of `array.disks` and `array.parities` (empty slots left out) |
+| Parity check | `array.parityCheckStatus`: the status, the progress of a check under way, its errors, and when the last one ended (its `date`, the start, plus its `duration`) |
+| Pools | `array.caches`, where a pool's devices are named after it (`cache`, `cache2`…): its space is that of the device that reports its file system, its health the worst of its devices |
+| Disks | Each parity, data and pool disk's `name`, `status`, `temp`, `numErrors`, `size`, `isSpinning` and `rotational`, at most 40. The model and the serial number are not asked for. A disk is warm from 45 °C (HDD) or 60 °C (SSD) and hot 10 °C above |
+| Alerts | `notifications.overview.unread` (the counts by level) and `notifications.warningsAndAlerts` (the unread warnings and alerts: subject, description and time). The text is the server's own, so it can name the server, a disk, a share or a container |
+| Docker | `docker.containers`: the name, the `state`, `autoStart`, and the health Docker adds to the `status` text ("(healthy)" or "(unhealthy)"), at most 64 |
+
+The API gives a disk's `size` in units of 1,024 bytes and the `fs` fields in units of 1,000 bytes; the agent turns both
+into bytes.
+
+### When it asks an Unraid server
+
+While a **NAS** widget on an enabled page (or in an enabled Smart Stack) shows the server, the agent sends one query
+every 60 seconds, one HTTPS request holding only what the shown views need: the server's info and the array with its
+disks and pools always; the unread counts while an **Overview** shows it; the warnings and alerts while an **Alerts**
+view does; the containers while a **Docker** view does. When the notifications or Docker fail, the rest still shows:
+the agent asks again without them, and the widget says which part did not answer.
+
+With no such widget, with the setting off or the server removed, the agent does not ask the server; only **Test** still
+does, when you press it. After a failure it waits as for TrueNAS, from 10 seconds up to 5 minutes; a refused key, a
+missing role, a changed certificate or a Strict address only every 5 minutes.
+
+The phone gets each server's name, the connection's state (and only the kind of an error) and what the table above
+lists. It never gets the address, the port, the key or the certificate's fingerprint, and it never contacts Unraid
+itself.
+
+### Troubleshooting Unraid
+
+| The widget says | Check |
+|---|---|
+| The server could not be reached | The IP address and the HTTPS port, that the server is on, and that **Use SSL/TLS** is **Yes**: with **No**, nothing answers on the HTTPS port |
+| Unraid refused the API key | The key: enter it again, or create a new one if it was deleted |
+| The key may not read this | Give the key the **Viewer** role, see [above](#1-https-and-a-viewer-key-in-unraid) |
+| Something answered, but not the Unraid API | The address and the port, and that the server runs Unraid 7.2 or later |
+| Unraid's Strict mode is not supported yet | Set **Use SSL/TLS** to **Yes** and enter the server's local IP address |
+| Docker did not answer | That Docker is enabled on the server (Settings › Docker) |
+| The server did not answer as expected (in the Alerts view only) | Nothing in PhoneBox: Unraid's notifications failed while the rest answered, and the widget asks for them again at its next read, a minute later |
+| The server's certificate changed | See [The certificate](#the-certificate) |

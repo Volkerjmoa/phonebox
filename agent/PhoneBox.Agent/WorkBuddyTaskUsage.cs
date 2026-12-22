@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Text;
 using System.Text.Json;
 
 namespace PhoneBox.Agent;
@@ -204,15 +205,25 @@ public static class WorkBuddyTaskUsage
     /// carries no usage is skipped, the way a partly written transcript is skipped elsewhere.</summary>
     internal static WorkBuddyTaskUsageResult Parse(string path, string today)
     {
+        using var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+        return Parse(fs, today, MaxFileBytes);
+    }
+
+    /// <summary>Parse a transcript stream while enforcing <paramref name="maxBytes"/> on the bytes
+    /// actually read, so a file that grows past the cap after the initial size check (or holds one
+    /// huge line with no newline) stops immediately instead of stalling the API (#1696).</summary>
+    internal static WorkBuddyTaskUsageResult Parse(Stream stream, string today, long maxBytes)
+    {
         var month = today.Length >= 7 ? today[..7] : today;
         var todayAcc = new Acc();
         var monthAcc = new Acc();
         var allAcc = new Acc();
         var byModel = new Dictionary<string, Acc>(StringComparer.Ordinal);
 
-        using (var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
-        using (var reader = new StreamReader(fs))
+        try
         {
+            using var bounded = new BoundedReadStream(stream, maxBytes);
+            using var reader = new StreamReader(bounded, Encoding.UTF8, detectEncodingFromByteOrderMarks: true, bufferSize: 4096, leaveOpen: true);
             string? line;
             while ((line = reader.ReadLine()) is not null)
             {
@@ -249,6 +260,10 @@ public static class WorkBuddyTaskUsage
                 }
             }
         }
+        catch (TranscriptTooLargeException)
+        {
+            return WorkBuddyTaskUsageResult.Unavailable;
+        }
 
         // A transcript with no billable turn is still a task we found — it answers with three
         // zero periods and no models, not "unavailable" (that word is for a file we could not read).
@@ -278,6 +293,41 @@ public static class WorkBuddyTaskUsage
             return dt.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
         }
         catch (ArgumentOutOfRangeException) { return today; }
+    }
+
+    private sealed class TranscriptTooLargeException : Exception;
+
+    /// <summary>Counts bytes read from the underlying stream and aborts as soon as the read exceeds
+    /// <paramref name="maxBytes"/>. Reads at most one byte past the cap to distinguish exact-cap EOF
+    /// from an oversized stream without buffering unbounded input.</summary>
+    private sealed class BoundedReadStream(Stream inner, long maxBytes) : Stream
+    {
+        private long _read;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => _read; set => throw new NotSupportedException(); }
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            Read(buffer.AsSpan(offset, count));
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (buffer.Length == 0) return 0;
+            var remaining = maxBytes - _read;
+            if (remaining < 0) throw new TranscriptTooLargeException();
+            var allowed = remaining >= int.MaxValue ? buffer.Length : (int)Math.Min(buffer.Length, remaining + 1);
+            var n = inner.Read(buffer[..allowed]);
+            _read += n;
+            if (_read > maxBytes) throw new TranscriptTooLargeException();
+            return n;
+        }
     }
 
     private sealed class Acc

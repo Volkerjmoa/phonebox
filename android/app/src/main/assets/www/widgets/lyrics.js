@@ -559,7 +559,11 @@ W.lyrics = {
           track = key; songNow = songKey(media); songAlbum = media?.album || ''; songDur = Number(media?.durMs) || 0;
           resetCover();
           loadCover();
-          if (key) fetchFor(key); else { result = null; lines = []; paint(); }
+          // clear the previous song's lines before awaiting this song's lookup (fetchFor clears again, for its
+          // retry path): while the answer is in flight nothing of the old song may be repainted at the new position
+          result = null; lines = []; loading = false;
+          paint();
+          if (key) fetchFor(key);
           return;
         }
         loadCover();

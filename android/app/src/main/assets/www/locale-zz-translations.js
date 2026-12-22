@@ -1,10 +1,10 @@
-// PhoneBox interface translations for Settings › System › Translations (the report and the corrections of the interface texts). See docs/DEVELOPMENT.md for the locale checks.
+// PhoneBox interface translations for Settings › System › Translations (the report, the corrections, the notes and the export of the interface texts). See docs/DEVELOPMENT.md for the locale checks.
 // Loads after locale-zz-night.js and uses its deep merge (check-release.py parses the literal below).
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {
       "s.tr.title": "Translations",
-      "s.tr.lead": "Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page and in the panel preview; the phones keep the shipped text for now.",
+      "s.tr.lead": "Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page, in the panel preview and on the phones.",
       "s.tr.language": "Language",
       "s.tr.shownIn": "Shown in",
       "s.tr.search": "Search",
@@ -62,13 +62,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Text only: remove the tag.",
       "s.tr.err.long": "At most {n} characters.",
       "s.tr.saveBlocked": "Fix the corrections marked in red before saving ({n}).",
-      "s.tr.tooMany": "At most {n} corrections in all languages together: remove some before saving."
+      "s.tr.tooMany": "At most {n} corrections in all languages together: remove some before saving.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Export the corrections ({n})",
+      "s.tr.exportHint": "A JSON file of your corrections, by language and entry, for a pull request: tools/merge-translations.js writes them into the locale files. Corrections to review or to fix are left out."
     }
   },
   "tr": {
     "strings": {
       "s.tr.title": "Çeviriler",
-      "s.tr.lead": "Bir dilin henüz çevirmediği, İngilizceyle aynı okunan ya da İngilizce metni birden fazla şekilde çevrilen arayüz metinlerini bulun ve düzeltin. Düzeltmeleriniz diğer ayarlarla birlikte kaydedilir; bu sayfada ve panel önizlemesinde görünür. Telefonlar şimdilik hazır metni kullanmaya devam eder.",
+      "s.tr.lead": "Bir dilin henüz çevirmediği, İngilizceyle aynı okunan ya da İngilizce metni birden fazla şekilde çevrilen arayüz metinlerini bulun ve düzeltin. Düzeltmeleriniz diğer ayarlarla birlikte kaydedilir; bu sayfada, panel önizlemesinde ve telefonlarda görünür.",
       "s.tr.language": "Dil",
       "s.tr.shownIn": "Gösterildiği yer",
       "s.tr.search": "Ara",
@@ -126,13 +129,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Yalnızca metin: etiketi kaldırın.",
       "s.tr.err.long": "En fazla {n} karakter.",
       "s.tr.saveBlocked": "Kaydetmeden önce kırmızıyla işaretli çevirileri düzeltin ({n}).",
-      "s.tr.tooMany": "Tüm dillerde toplam en fazla {n} düzeltme: kaydetmeden önce bazılarını kaldırın."
+      "s.tr.tooMany": "Tüm dillerde toplam en fazla {n} düzeltme: kaydetmeden önce bazılarını kaldırın.",
+      "s.tr.noteLabel": "Bağlam:",
+      "s.tr.export": "Düzeltmeleri dışa aktar ({n})",
+      "s.tr.exportHint": "Düzeltmelerinizi dile ve girdiye göre içeren, pull request için bir JSON dosyası: tools/merge-translations.js bunları dil dosyalarına yazar. Gözden geçirilecek veya düzeltilecek olanlar dahil edilmez."
     }
   },
   "de": {
     "strings": {
       "s.tr.title": "Übersetzungen",
-      "s.tr.lead": "Finden Sie die Texte der Oberfläche, die eine Sprache noch nicht übersetzt hat, die wie im Englischen lauten oder deren englischer Text auf mehrere Arten übersetzt ist, und korrigieren Sie sie. Ihre Korrekturen werden mit den anderen Einstellungen gespeichert und erscheinen auf dieser Seite und in der Panel-Vorschau; die Telefone behalten vorerst den mitgelieferten Text.",
+      "s.tr.lead": "Finden Sie die Texte der Oberfläche, die eine Sprache noch nicht übersetzt hat, die wie im Englischen lauten oder deren englischer Text auf mehrere Arten übersetzt ist, und korrigieren Sie sie. Ihre Korrekturen werden mit den anderen Einstellungen gespeichert und erscheinen auf dieser Seite, in der Panel-Vorschau und auf den Telefonen.",
       "s.tr.language": "Sprache",
       "s.tr.shownIn": "Angezeigt in",
       "s.tr.search": "Suchen",
@@ -190,13 +196,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Nur Text: Entfernen Sie den Tag.",
       "s.tr.err.long": "Höchstens {n} Zeichen.",
       "s.tr.saveBlocked": "Korrigieren Sie die rot markierten Übersetzungen vor dem Speichern ({n}).",
-      "s.tr.tooMany": "Höchstens {n} Korrekturen in allen Sprachen zusammen: Entfernen Sie vor dem Speichern einige."
+      "s.tr.tooMany": "Höchstens {n} Korrekturen in allen Sprachen zusammen: Entfernen Sie vor dem Speichern einige.",
+      "s.tr.noteLabel": "Kontext:",
+      "s.tr.export": "Korrekturen exportieren ({n})",
+      "s.tr.exportHint": "Eine JSON-Datei Ihrer Korrekturen, nach Sprache und Eintrag, für einen Pull Request: tools/merge-translations.js schreibt sie in die Sprachdateien. Korrekturen, die zu prüfen oder zu korrigieren sind, bleiben außen vor."
     }
   },
   "fr": {
     "strings": {
       "s.tr.title": "Traductions",
-      "s.tr.lead": "Trouvez les textes de l’interface qu’une langue n’a pas encore traduits, qui sont identiques à l’anglais, ou dont le texte anglais est traduit de plusieurs façons, et corrigez-les. Vos corrections sont enregistrées avec les autres réglages et s’affichent sur cette page et dans l’aperçu du panneau ; les téléphones gardent pour l’instant le texte livré.",
+      "s.tr.lead": "Trouvez les textes de l’interface qu’une langue n’a pas encore traduits, qui sont identiques à l’anglais, ou dont le texte anglais est traduit de plusieurs façons, et corrigez-les. Vos corrections sont enregistrées avec les autres réglages et s’affichent sur cette page, dans l’aperçu du panneau et sur les téléphones.",
       "s.tr.language": "Langue",
       "s.tr.shownIn": "Affiché dans",
       "s.tr.search": "Rechercher",
@@ -209,11 +218,11 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.f.label": "Afficher",
       "s.tr.f.all": "Tous",
       "s.tr.f.missing": "À traduire",
-      "s.tr.f.same": "Identiques à l’anglais",
+      "s.tr.f.same": "Identique à l’anglais",
       "s.tr.f.inconsistent": "Incohérents",
       "s.tr.everywhere": "Partout ({n})",
       "s.tr.area.panel": "Panneau",
-      "s.tr.area.settings": "Page des réglages",
+      "s.tr.area.settings": "Page des paramètres",
       "s.tr.area.catalog": "Catalogue des widgets",
       "s.tr.area.widget": "Widget : {name}",
       "s.tr.area.widgets": "Widgets (communs)",
@@ -254,13 +263,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Texte seul : supprimez la balise.",
       "s.tr.err.long": "{n} caractères au maximum.",
       "s.tr.saveBlocked": "Corrigez les traductions marquées en rouge avant d’enregistrer ({n}).",
-      "s.tr.tooMany": "{n} corrections au maximum, toutes langues confondues : supprimez-en avant d’enregistrer."
+      "s.tr.tooMany": "{n} corrections au maximum, toutes langues confondues : supprimez-en avant d’enregistrer.",
+      "s.tr.noteLabel": "Contexte :",
+      "s.tr.export": "Exporter les corrections ({n})",
+      "s.tr.exportHint": "Un fichier JSON de vos corrections, par langue et par entrée, pour une pull request : tools/merge-translations.js les écrit dans les fichiers de langue. Les corrections à revoir ou à corriger n’y figurent pas."
     }
   },
   "es": {
     "strings": {
       "s.tr.title": "Traducciones",
-      "s.tr.lead": "Encuentra los textos de la interfaz que un idioma aún no ha traducido, que son iguales al inglés o cuyo texto en inglés se traduce de más de una forma, y corrígelos. Tus correcciones se guardan con los demás ajustes y se muestran en esta página y en la vista previa del panel; por ahora, los teléfonos conservan el texto incluido.",
+      "s.tr.lead": "Encuentra los textos de la interfaz que un idioma aún no ha traducido, que son iguales al inglés o cuyo texto en inglés se traduce de más de una forma, y corrígelos. Tus correcciones se guardan con los demás ajustes y se muestran en esta página, en la vista previa del panel y en los teléfonos.",
       "s.tr.language": "Idioma",
       "s.tr.shownIn": "Se muestra en",
       "s.tr.search": "Buscar",
@@ -318,13 +330,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Solo texto: quita la etiqueta.",
       "s.tr.err.long": "Como máximo {n} caracteres.",
       "s.tr.saveBlocked": "Arregla las traducciones marcadas en rojo antes de guardar ({n}).",
-      "s.tr.tooMany": "Como máximo {n} correcciones entre todos los idiomas: quita algunas antes de guardar."
+      "s.tr.tooMany": "Como máximo {n} correcciones entre todos los idiomas: quita algunas antes de guardar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar las correcciones ({n})",
+      "s.tr.exportHint": "Un archivo JSON con tus correcciones, por idioma y entrada, para un pull request: tools/merge-translations.js las escribe en los archivos de idioma. Las correcciones por revisar o por arreglar se quedan fuera."
     }
   },
   "it": {
     "strings": {
       "s.tr.title": "Traduzioni",
-      "s.tr.lead": "Trova i testi dell’interfaccia che una lingua non ha ancora tradotto, che sono uguali all’inglese o il cui testo inglese è tradotto in più modi, e correggili. Le tue correzioni vengono salvate con le altre impostazioni e compaiono in questa pagina e nell’anteprima del pannello; per ora i telefoni mantengono il testo fornito.",
+      "s.tr.lead": "Trova i testi dell’interfaccia che una lingua non ha ancora tradotto, che sono uguali all’inglese o il cui testo inglese è tradotto in più modi, e correggili. Le tue correzioni vengono salvate con le altre impostazioni e compaiono in questa pagina, nell’anteprima del pannello e sui telefoni.",
       "s.tr.language": "Lingua",
       "s.tr.shownIn": "Mostrato in",
       "s.tr.search": "Cerca",
@@ -382,13 +397,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Solo testo: rimuovi il tag.",
       "s.tr.err.long": "Al massimo {n} caratteri.",
       "s.tr.saveBlocked": "Sistema le traduzioni segnate in rosso prima di salvare ({n}).",
-      "s.tr.tooMany": "Al massimo {n} correzioni in tutte le lingue insieme: rimuovine alcune prima di salvare."
+      "s.tr.tooMany": "Al massimo {n} correzioni in tutte le lingue insieme: rimuovine alcune prima di salvare.",
+      "s.tr.noteLabel": "Contesto:",
+      "s.tr.export": "Esporta le correzioni ({n})",
+      "s.tr.exportHint": "Un file JSON con le tue correzioni, per lingua e voce, per una pull request: tools/merge-translations.js le scrive nei file delle lingue. Le correzioni da rivedere o da sistemare restano fuori."
     }
   },
   "pt": {
     "strings": {
       "s.tr.title": "Traduções",
-      "s.tr.lead": "Encontre os textos da interface que uma língua ainda não traduziu, que são iguais ao inglês ou cujo texto em inglês está traduzido de mais de uma forma, e corrija-os. As suas correções são guardadas com as outras definições e aparecem nesta página e na pré-visualização do painel; por agora, os telemóveis mantêm o texto incluído.",
+      "s.tr.lead": "Encontre os textos da interface que uma língua ainda não traduziu, que são iguais ao inglês ou cujo texto em inglês está traduzido de mais de uma forma, e corrija-os. As suas correções são guardadas com as outras definições e aparecem nesta página, na pré-visualização do painel e nos telemóveis.",
       "s.tr.language": "Idioma",
       "s.tr.shownIn": "Mostrado em",
       "s.tr.search": "Pesquisar",
@@ -446,13 +464,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Apenas texto: remova a etiqueta.",
       "s.tr.err.long": "No máximo {n} caracteres.",
       "s.tr.saveBlocked": "Corrija as traduções marcadas a vermelho antes de guardar ({n}).",
-      "s.tr.tooMany": "No máximo {n} correções em todas as línguas juntas: remova algumas antes de guardar."
+      "s.tr.tooMany": "No máximo {n} correções em todas as línguas juntas: remova algumas antes de guardar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar as correções ({n})",
+      "s.tr.exportHint": "Um ficheiro JSON com as suas correções, por língua e entrada, para um pull request: tools/merge-translations.js escreve-as nos ficheiros de língua. As correções a rever ou a corrigir ficam de fora."
     }
   },
   "pt-BR": {
     "strings": {
       "s.tr.title": "Traduções",
-      "s.tr.lead": "Encontre os textos da interface que um idioma ainda não traduziu, que são iguais ao inglês ou cujo texto em inglês é traduzido de mais de uma forma, e corrija-os. Suas correções são salvas com as outras configurações e aparecem nesta página e na prévia do painel; por enquanto, os celulares mantêm o texto incluído.",
+      "s.tr.lead": "Encontre os textos da interface que um idioma ainda não traduziu, que são iguais ao inglês ou cujo texto em inglês é traduzido de mais de uma forma, e corrija-os. Suas correções são salvas com as outras configurações e aparecem nesta página, na prévia do painel e nos celulares.",
       "s.tr.language": "Idioma",
       "s.tr.shownIn": "Exibido em",
       "s.tr.search": "Pesquisar",
@@ -510,13 +531,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Só texto: remova a tag.",
       "s.tr.err.long": "No máximo {n} caracteres.",
       "s.tr.saveBlocked": "Corrija as traduções marcadas em vermelho antes de salvar ({n}).",
-      "s.tr.tooMany": "No máximo {n} correções em todos os idiomas juntos: remova algumas antes de salvar."
+      "s.tr.tooMany": "No máximo {n} correções em todos os idiomas juntos: remova algumas antes de salvar.",
+      "s.tr.noteLabel": "Contexto:",
+      "s.tr.export": "Exportar as correções ({n})",
+      "s.tr.exportHint": "Um arquivo JSON com suas correções, por idioma e entrada, para um pull request: tools/merge-translations.js as grava nos arquivos de idioma. As correções para revisar ou para corrigir ficam de fora."
     }
   },
   "ro": {
     "strings": {
       "s.tr.title": "Traduceri",
-      "s.tr.lead": "Găsiți textele interfeței pe care o limbă nu le-a tradus încă, care sunt identice cu engleza sau al căror text englez este tradus în mai multe feluri, și corectați-le. Corecturile dvs. se salvează împreună cu celelalte setări și apar pe această pagină și în previzualizarea panoului; deocamdată, telefoanele păstrează textul livrat.",
+      "s.tr.lead": "Găsiți textele interfeței pe care o limbă nu le-a tradus încă, care sunt identice cu engleza sau al căror text englez este tradus în mai multe feluri, și corectați-le. Corecturile dvs. se salvează împreună cu celelalte setări și apar pe această pagină, în previzualizarea panoului și pe telefoane.",
       "s.tr.language": "Limbă",
       "s.tr.shownIn": "Afișat în",
       "s.tr.search": "Căutare",
@@ -574,13 +598,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Doar text: eliminați eticheta.",
       "s.tr.err.long": "Cel mult {n} caractere.",
       "s.tr.saveBlocked": "Reparați traducerile marcate cu roșu înainte de salvare ({n}).",
-      "s.tr.tooMany": "Cel mult {n} corecturi în toate limbile la un loc: eliminați câteva înainte de salvare."
+      "s.tr.tooMany": "Cel mult {n} corecturi în toate limbile la un loc: eliminați câteva înainte de salvare.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Exportă corecturile ({n})",
+      "s.tr.exportHint": "Un fișier JSON cu corecturile dvs., pe limbă și intrare, pentru un pull request: tools/merge-translations.js le scrie în fișierele de limbă. Corecturile de revăzut sau de reparat sunt lăsate deoparte."
     }
   },
   "nl": {
     "strings": {
       "s.tr.title": "Vertalingen",
-      "s.tr.lead": "Vind de teksten van de interface die een taal nog niet heeft vertaald, die gelijk zijn aan het Engels of waarvan de Engelse tekst op meer dan één manier is vertaald, en corrigeer ze. Je correcties worden met de andere instellingen opgeslagen en verschijnen op deze pagina en in het voorbeeld van het paneel; de telefoons houden voorlopig de meegeleverde tekst.",
+      "s.tr.lead": "Vind de teksten van de interface die een taal nog niet heeft vertaald, die gelijk zijn aan het Engels of waarvan de Engelse tekst op meer dan één manier is vertaald, en corrigeer ze. Je correcties worden met de andere instellingen opgeslagen en verschijnen op deze pagina, in het voorbeeld van het paneel en op de telefoons.",
       "s.tr.language": "Taal",
       "s.tr.shownIn": "Getoond in",
       "s.tr.search": "Zoeken",
@@ -638,13 +665,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Alleen tekst: verwijder de tag.",
       "s.tr.err.long": "Maximaal {n} tekens.",
       "s.tr.saveBlocked": "Herstel de rood gemarkeerde vertalingen voor het opslaan ({n}).",
-      "s.tr.tooMany": "Hoogstens {n} correcties in alle talen samen: verwijder er enkele voordat je opslaat."
+      "s.tr.tooMany": "Hoogstens {n} correcties in alle talen samen: verwijder er enkele voordat je opslaat.",
+      "s.tr.noteLabel": "Context:",
+      "s.tr.export": "Correcties exporteren ({n})",
+      "s.tr.exportHint": "Een JSON-bestand met je correcties, per taal en item, voor een pull request: tools/merge-translations.js schrijft ze in de taalbestanden. Correcties die je moet nakijken of herstellen blijven erbuiten."
     }
   },
   "pl": {
     "strings": {
       "s.tr.title": "Tłumaczenia",
-      "s.tr.lead": "Znajdź teksty interfejsu, których dany język jeszcze nie przetłumaczył, które brzmią jak po angielsku lub których angielski tekst jest przetłumaczony na więcej niż jeden sposób, i popraw je. Twoje poprawki zapisują się razem z innymi ustawieniami i są widoczne na tej stronie oraz w podglądzie panelu; telefony na razie zachowują tekst wbudowany.",
+      "s.tr.lead": "Znajdź teksty interfejsu, których dany język jeszcze nie przetłumaczył, które brzmią jak po angielsku lub których angielski tekst jest przetłumaczony na więcej niż jeden sposób, i popraw je. Twoje poprawki zapisują się razem z innymi ustawieniami i są widoczne na tej stronie, w podglądzie panelu i na telefonach.",
       "s.tr.language": "Język",
       "s.tr.shownIn": "Widoczne w",
       "s.tr.search": "Szukaj",
@@ -702,13 +732,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Tylko tekst: usuń znacznik.",
       "s.tr.err.long": "Najwyżej {n} znaków.",
       "s.tr.saveBlocked": "Napraw tłumaczenia oznaczone na czerwono przed zapisaniem ({n}).",
-      "s.tr.tooMany": "Najwyżej {n} poprawek łącznie we wszystkich językach: usuń część przed zapisaniem."
+      "s.tr.tooMany": "Najwyżej {n} poprawek łącznie we wszystkich językach: usuń część przed zapisaniem.",
+      "s.tr.noteLabel": "Kontekst:",
+      "s.tr.export": "Eksportuj poprawki ({n})",
+      "s.tr.exportHint": "Plik JSON z Twoimi poprawkami, według języka i wpisu, do pull requesta: tools/merge-translations.js zapisuje je w plikach językowych. Poprawki do sprawdzenia lub do naprawy są pomijane."
     }
   },
   "ru": {
     "strings": {
       "s.tr.title": "Переводы",
-      "s.tr.lead": "Найдите тексты интерфейса, которые язык ещё не перевёл, которые совпадают с английским или чей английский текст переведён несколькими способами, и исправьте их. Ваши исправления сохраняются вместе с другими настройками и видны на этой странице и в предпросмотре панели; телефоны пока показывают встроенный текст.",
+      "s.tr.lead": "Найдите тексты интерфейса, которые язык ещё не перевёл, которые совпадают с английским или чей английский текст переведён несколькими способами, и исправьте их. Ваши исправления сохраняются вместе с другими настройками и видны на этой странице, в предпросмотре панели и на телефонах.",
       "s.tr.language": "Язык",
       "s.tr.shownIn": "Где показано",
       "s.tr.search": "Поиск",
@@ -766,13 +799,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Только текст: удалите тег.",
       "s.tr.err.long": "Не более {n} символов.",
       "s.tr.saveBlocked": "Исправьте отмеченные красным переводы перед сохранением ({n}).",
-      "s.tr.tooMany": "Не более {n} исправлений во всех языках вместе: удалите часть перед сохранением."
+      "s.tr.tooMany": "Не более {n} исправлений во всех языках вместе: удалите часть перед сохранением.",
+      "s.tr.noteLabel": "Контекст:",
+      "s.tr.export": "Экспортировать исправления ({n})",
+      "s.tr.exportHint": "Файл JSON с вашими исправлениями по языкам и записям для pull request: tools/merge-translations.js записывает их в файлы языков. Исправления, которые нужно проверить или исправить, не включаются."
     }
   },
   "el": {
     "strings": {
       "s.tr.title": "Μεταφράσεις",
-      "s.tr.lead": "Βρείτε τα κείμενα της διεπαφής που μια γλώσσα δεν έχει μεταφράσει ακόμη, που είναι ίδια με τα αγγλικά ή των οποίων το αγγλικό κείμενο μεταφράζεται με περισσότερους από έναν τρόπους, και διορθώστε τα. Οι διορθώσεις σας αποθηκεύονται μαζί με τις άλλες ρυθμίσεις και εμφανίζονται σε αυτή τη σελίδα και στην προεπισκόπηση του πίνακα· τα τηλέφωνα κρατούν προς το παρόν το ενσωματωμένο κείμενο.",
+      "s.tr.lead": "Βρείτε τα κείμενα της διεπαφής που μια γλώσσα δεν έχει μεταφράσει ακόμη, που είναι ίδια με τα αγγλικά ή των οποίων το αγγλικό κείμενο μεταφράζεται με περισσότερους από έναν τρόπους, και διορθώστε τα. Οι διορθώσεις σας αποθηκεύονται μαζί με τις άλλες ρυθμίσεις και εμφανίζονται σε αυτή τη σελίδα, στην προεπισκόπηση του πίνακα και στα τηλέφωνα.",
       "s.tr.language": "Γλώσσα",
       "s.tr.shownIn": "Εμφανίζεται σε",
       "s.tr.search": "Αναζήτηση",
@@ -830,13 +866,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Μόνο κείμενο: αφαιρέστε την ετικέτα.",
       "s.tr.err.long": "Το πολύ {n} χαρακτήρες.",
       "s.tr.saveBlocked": "Διορθώστε τις μεταφράσεις με κόκκινο πριν την αποθήκευση ({n}).",
-      "s.tr.tooMany": "Το πολύ {n} διορθώσεις σε όλες τις γλώσσες μαζί: αφαιρέστε μερικές πριν από την αποθήκευση."
+      "s.tr.tooMany": "Το πολύ {n} διορθώσεις σε όλες τις γλώσσες μαζί: αφαιρέστε μερικές πριν από την αποθήκευση.",
+      "s.tr.noteLabel": "Πλαίσιο:",
+      "s.tr.export": "Εξαγωγή των διορθώσεων ({n})",
+      "s.tr.exportHint": "Ένα αρχείο JSON με τις διορθώσεις σας, ανά γλώσσα και καταχώριση, για ένα pull request: το tools/merge-translations.js τις γράφει στα αρχεία γλωσσών. Οι διορθώσεις για έλεγχο ή για διόρθωση μένουν εκτός."
     }
   },
   "vi": {
     "strings": {
       "s.tr.title": "Bản dịch",
-      "s.tr.lead": "Tìm các chuỗi giao diện mà một ngôn ngữ chưa dịch, giống hệt tiếng Anh, hoặc có văn bản tiếng Anh được dịch theo nhiều cách, rồi chỉnh sửa chúng. Các chỉnh sửa của bạn được lưu cùng các cài đặt khác và hiển thị trên trang này cũng như trong bản xem trước của bảng điều khiển; hiện tại điện thoại vẫn dùng văn bản có sẵn.",
+      "s.tr.lead": "Tìm các chuỗi giao diện mà một ngôn ngữ chưa dịch, giống hệt tiếng Anh, hoặc có văn bản tiếng Anh được dịch theo nhiều cách, rồi chỉnh sửa chúng. Các chỉnh sửa của bạn được lưu cùng các cài đặt khác và hiển thị trên trang này, trong bản xem trước của bảng điều khiển và trên điện thoại.",
       "s.tr.language": "Ngôn ngữ",
       "s.tr.shownIn": "Hiển thị ở",
       "s.tr.search": "Tìm kiếm",
@@ -894,13 +933,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Chỉ văn bản: hãy xóa thẻ.",
       "s.tr.err.long": "Tối đa {n} ký tự.",
       "s.tr.saveBlocked": "Hãy sửa các bản dịch được đánh dấu đỏ trước khi lưu ({n}).",
-      "s.tr.tooMany": "Tối đa {n} chỉnh sửa cho tất cả ngôn ngữ cộng lại: hãy xóa bớt trước khi lưu."
+      "s.tr.tooMany": "Tối đa {n} chỉnh sửa cho tất cả ngôn ngữ cộng lại: hãy xóa bớt trước khi lưu.",
+      "s.tr.noteLabel": "Ngữ cảnh:",
+      "s.tr.export": "Xuất các chỉnh sửa ({n})",
+      "s.tr.exportHint": "Một tệp JSON chứa các chỉnh sửa của bạn, theo ngôn ngữ và mục, để tạo pull request: tools/merge-translations.js ghi chúng vào các tệp ngôn ngữ. Các chỉnh sửa cần xem lại hoặc cần sửa không được đưa vào."
     }
   },
   "zh": {
     "strings": {
       "s.tr.title": "翻译",
-      "s.tr.lead": "查找某种语言尚未翻译、与英文相同，或同一英文文字有多种译法的界面文字，并更正它们。你的更正会与其他设置一起保存，并显示在此页面和面板预览中；手机目前仍使用内置文字。",
+      "s.tr.lead": "查找某种语言尚未翻译、与英文相同，或同一英文文字有多种译法的界面文字，并更正它们。你的更正会与其他设置一起保存，并显示在此页面、面板预览和手机上。",
       "s.tr.language": "语言",
       "s.tr.shownIn": "显示位置",
       "s.tr.search": "搜索",
@@ -958,13 +1000,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "仅限文字：请移除标签。",
       "s.tr.err.long": "最多 {n} 个字符。",
       "s.tr.saveBlocked": "保存前请修正标红的翻译（{n}）。",
-      "s.tr.tooMany": "所有语言合计最多 {n} 条更正：保存前请移除一些。"
+      "s.tr.tooMany": "所有语言合计最多 {n} 条更正：保存前请移除一些。",
+      "s.tr.noteLabel": "上下文：",
+      "s.tr.export": "导出更正（{n}）",
+      "s.tr.exportHint": "一个按语言和条目列出你的更正的 JSON 文件，用于拉取请求：tools/merge-translations.js 会把它们写入语言文件。需要复查或待修正的更正不包含在内。"
     }
   },
   "ja": {
     "strings": {
       "s.tr.title": "翻訳",
-      "s.tr.lead": "ある言語でまだ翻訳されていない文言、英語と同じ文言、または同じ英語が複数の訳し方をされている文言を見つけて修正します。修正はほかの設定と一緒に保存され、このページとパネルのプレビューに表示されます。スマートフォンには当面、同梱の文言が表示されます。",
+      "s.tr.lead": "ある言語でまだ翻訳されていない文言、英語と同じ文言、または同じ英語が複数の訳し方をされている文言を見つけて修正します。修正はほかの設定と一緒に保存され、このページ、パネルのプレビュー、スマートフォンに表示されます。",
       "s.tr.language": "言語",
       "s.tr.shownIn": "表示場所",
       "s.tr.search": "検索",
@@ -1022,13 +1067,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "テキストのみです。タグを削除してください。",
       "s.tr.err.long": "{n} 文字以内にしてください。",
       "s.tr.saveBlocked": "保存する前に赤く表示された翻訳を修正してください（{n}）。",
-      "s.tr.tooMany": "修正はすべての言語を合わせて {n} 件までです。保存する前にいくつか削除してください。"
+      "s.tr.tooMany": "修正はすべての言語を合わせて {n} 件までです。保存する前にいくつか削除してください。",
+      "s.tr.noteLabel": "文脈：",
+      "s.tr.export": "修正をエクスポート（{n}）",
+      "s.tr.exportHint": "あなたの修正を言語と項目ごとにまとめた、プルリクエスト用の JSON ファイルです。tools/merge-translations.js がそれを言語ファイルに書き込みます。要確認・要修正の修正は含まれません。"
     }
   },
   "ko": {
     "strings": {
       "s.tr.title": "번역",
-      "s.tr.lead": "어떤 언어에서 아직 번역되지 않았거나, 영어와 같거나, 같은 영어 문구가 여러 가지로 번역된 인터페이스 문구를 찾아 수정합니다. 수정한 내용은 다른 설정과 함께 저장되며 이 페이지와 패널 미리 보기에 표시됩니다. 휴대폰에는 당분간 기본 문구가 표시됩니다.",
+      "s.tr.lead": "어떤 언어에서 아직 번역되지 않았거나, 영어와 같거나, 같은 영어 문구가 여러 가지로 번역된 인터페이스 문구를 찾아 수정합니다. 수정한 내용은 다른 설정과 함께 저장되며 이 페이지와 패널 미리 보기, 휴대폰에 표시됩니다.",
       "s.tr.language": "언어",
       "s.tr.shownIn": "표시 위치",
       "s.tr.search": "검색",
@@ -1086,13 +1134,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "텍스트만 쓸 수 있습니다. 태그를 삭제하세요.",
       "s.tr.err.long": "최대 {n}자입니다.",
       "s.tr.saveBlocked": "저장하기 전에 빨간색으로 표시된 번역을 고치세요 ({n}).",
-      "s.tr.tooMany": "수정은 모든 언어를 합쳐 최대 {n}개입니다. 저장하기 전에 일부를 삭제하세요."
+      "s.tr.tooMany": "수정은 모든 언어를 합쳐 최대 {n}개입니다. 저장하기 전에 일부를 삭제하세요.",
+      "s.tr.noteLabel": "맥락:",
+      "s.tr.export": "수정 내보내기 ({n})",
+      "s.tr.exportHint": "내 수정을 언어와 항목별로 담은 풀 리퀘스트용 JSON 파일입니다. tools/merge-translations.js가 이를 언어 파일에 씁니다. 검토가 필요하거나 고쳐야 하는 수정은 빠집니다."
     }
   },
   "id": {
     "strings": {
       "s.tr.title": "Terjemahan",
-      "s.tr.lead": "Temukan teks antarmuka yang belum diterjemahkan oleh suatu bahasa, yang sama dengan bahasa Inggris, atau yang teks bahasa Inggrisnya diterjemahkan dengan lebih dari satu cara, lalu perbaiki. Perbaikan Anda disimpan bersama pengaturan lain dan tampil di halaman ini serta di pratinjau panel; untuk sementara ponsel tetap memakai teks bawaan.",
+      "s.tr.lead": "Temukan teks antarmuka yang belum diterjemahkan oleh suatu bahasa, yang sama dengan bahasa Inggris, atau yang teks bahasa Inggrisnya diterjemahkan dengan lebih dari satu cara, lalu perbaiki. Perbaikan Anda disimpan bersama pengaturan lain dan tampil di halaman ini, di pratinjau panel, dan di ponsel.",
       "s.tr.language": "Bahasa",
       "s.tr.shownIn": "Tampil di",
       "s.tr.search": "Cari",
@@ -1150,13 +1201,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Teks saja: hapus tag-nya.",
       "s.tr.err.long": "Paling banyak {n} karakter.",
       "s.tr.saveBlocked": "Perbaiki terjemahan bertanda merah sebelum menyimpan ({n}).",
-      "s.tr.tooMany": "Paling banyak {n} perbaikan untuk semua bahasa sekaligus: hapus beberapa sebelum menyimpan."
+      "s.tr.tooMany": "Paling banyak {n} perbaikan untuk semua bahasa sekaligus: hapus beberapa sebelum menyimpan.",
+      "s.tr.noteLabel": "Konteks:",
+      "s.tr.export": "Ekspor perbaikan ({n})",
+      "s.tr.exportHint": "Berkas JSON berisi perbaikan Anda, per bahasa dan entri, untuk pull request: tools/merge-translations.js menuliskannya ke berkas bahasa. Perbaikan yang perlu ditinjau atau diperbaiki tidak disertakan."
     }
   },
   "th": {
     "strings": {
       "s.tr.title": "คำแปล",
-      "s.tr.lead": "ค้นหาข้อความของอินเทอร์เฟซที่ภาษาหนึ่งยังไม่ได้แปล ที่เหมือนภาษาอังกฤษ หรือที่ข้อความภาษาอังกฤษเดียวกันถูกแปลไว้มากกว่าหนึ่งแบบ แล้วแก้ไข การแก้ไขของคุณจะถูกบันทึกพร้อมการตั้งค่าอื่น และแสดงในหน้านี้และในตัวอย่างแผง ส่วนโทรศัพท์ยังคงใช้ข้อความในตัวไปก่อน",
+      "s.tr.lead": "ค้นหาข้อความของอินเทอร์เฟซที่ภาษาหนึ่งยังไม่ได้แปล ที่เหมือนภาษาอังกฤษ หรือที่ข้อความภาษาอังกฤษเดียวกันถูกแปลไว้มากกว่าหนึ่งแบบ แล้วแก้ไข การแก้ไขของคุณจะถูกบันทึกพร้อมการตั้งค่าอื่น และแสดงในหน้านี้ ในตัวอย่างแผง และบนโทรศัพท์",
       "s.tr.language": "ภาษา",
       "s.tr.shownIn": "แสดงใน",
       "s.tr.search": "ค้นหา",
@@ -1214,13 +1268,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "ข้อความเท่านั้น: ลบแท็กออก",
       "s.tr.err.long": "ไม่เกิน {n} ตัวอักษร",
       "s.tr.saveBlocked": "แก้คำแปลที่ทำเครื่องหมายสีแดงก่อนบันทึก ({n})",
-      "s.tr.tooMany": "แก้ไขได้สูงสุด {n} รายการรวมทุกภาษา: ลบออกบางรายการก่อนบันทึก"
+      "s.tr.tooMany": "แก้ไขได้สูงสุด {n} รายการรวมทุกภาษา: ลบออกบางรายการก่อนบันทึก",
+      "s.tr.noteLabel": "บริบท:",
+      "s.tr.export": "ส่งออกการแก้ไข ({n})",
+      "s.tr.exportHint": "ไฟล์ JSON ของการแก้ไขของคุณ แยกตามภาษาและรายการ สำหรับ pull request: tools/merge-translations.js จะเขียนลงในไฟล์ภาษา การแก้ไขที่ต้องตรวจทานหรือต้องแก้จะไม่ถูกรวมไว้"
     }
   },
   "uk": {
     "strings": {
       "s.tr.title": "Переклади",
-      "s.tr.lead": "Знайдіть тексти інтерфейсу, які мова ще не переклала, які збігаються з англійськими або чий англійський текст перекладено кількома способами, і виправте їх. Ваші виправлення зберігаються разом з іншими налаштуваннями й видно на цій сторінці та в попередньому перегляді панелі; телефони поки показують вбудований текст.",
+      "s.tr.lead": "Знайдіть тексти інтерфейсу, які мова ще не переклала, які збігаються з англійськими або чий англійський текст перекладено кількома способами, і виправте їх. Ваші виправлення зберігаються разом з іншими налаштуваннями й видно на цій сторінці, у попередньому перегляді панелі та на телефонах.",
       "s.tr.language": "Мова",
       "s.tr.shownIn": "Де показано",
       "s.tr.search": "Пошук",
@@ -1278,13 +1335,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Лише текст: видаліть тег.",
       "s.tr.err.long": "Не більше {n} символів.",
       "s.tr.saveBlocked": "Виправте позначені червоним переклади перед збереженням ({n}).",
-      "s.tr.tooMany": "Не більше {n} виправлень у всіх мовах разом: видаліть частину перед збереженням."
+      "s.tr.tooMany": "Не більше {n} виправлень у всіх мовах разом: видаліть частину перед збереженням.",
+      "s.tr.noteLabel": "Контекст:",
+      "s.tr.export": "Експортувати виправлення ({n})",
+      "s.tr.exportHint": "Файл JSON з вашими виправленнями за мовами й записами для pull request: tools/merge-translations.js записує їх у файли мов. Виправлення, які треба перевірити або виправити, не включаються."
     }
   },
   "hi": {
     "strings": {
       "s.tr.title": "अनुवाद",
-      "s.tr.lead": "इंटरफ़ेस के वे पाठ खोजें जिनका किसी भाषा में अभी अनुवाद नहीं हुआ है, जो अंग्रेज़ी जैसे ही हैं, या जिनके अंग्रेज़ी पाठ का अनुवाद एक से अधिक तरह से हुआ है, और उन्हें सुधारें। आपके सुधार बाकी सेटिंग्स के साथ सहेजे जाते हैं और इस पेज पर और पैनल के पूर्वावलोकन में दिखते हैं; फ़ोन फ़िलहाल शामिल पाठ ही दिखाते हैं।",
+      "s.tr.lead": "इंटरफ़ेस के वे पाठ खोजें जिनका किसी भाषा में अभी अनुवाद नहीं हुआ है, जो अंग्रेज़ी जैसे ही हैं, या जिनके अंग्रेज़ी पाठ का अनुवाद एक से अधिक तरह से हुआ है, और उन्हें सुधारें। आपके सुधार बाकी सेटिंग्स के साथ सहेजे जाते हैं और इस पेज पर, पैनल के पूर्वावलोकन में और फ़ोन पर दिखते हैं।",
       "s.tr.language": "भाषा",
       "s.tr.shownIn": "कहाँ दिखता है",
       "s.tr.search": "खोजें",
@@ -1342,13 +1402,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "सिर्फ़ पाठ: टैग हटाएँ।",
       "s.tr.err.long": "अधिकतम {n} अक्षर।",
       "s.tr.saveBlocked": "सहेजने से पहले लाल चिह्नित अनुवाद ठीक करें ({n})।",
-      "s.tr.tooMany": "सभी भाषाओं में मिलाकर अधिकतम {n} सुधार: सहेजने से पहले कुछ हटाएँ।"
+      "s.tr.tooMany": "सभी भाषाओं में मिलाकर अधिकतम {n} सुधार: सहेजने से पहले कुछ हटाएँ।",
+      "s.tr.noteLabel": "संदर्भ:",
+      "s.tr.export": "सुधार निर्यात करें ({n})",
+      "s.tr.exportHint": "आपके सुधारों की JSON फ़ाइल, भाषा और प्रविष्टि के अनुसार, pull request के लिए: tools/merge-translations.js इन्हें भाषा फ़ाइलों में लिखता है। जिन सुधारों की समीक्षा चाहिए या जिन्हें ठीक करना है, वे शामिल नहीं होते।"
     }
   },
   "cs": {
     "strings": {
       "s.tr.title": "Překlady",
-      "s.tr.lead": "Najděte texty rozhraní, které jazyk zatím nepřeložil, které jsou stejné jako anglicky nebo jejichž anglický text je přeložen více způsoby, a opravte je. Vaše opravy se ukládají s ostatním nastavením a zobrazují se na této stránce a v náhledu panelu; telefony zatím ponechávají dodaný text.",
+      "s.tr.lead": "Najděte texty rozhraní, které jazyk zatím nepřeložil, které jsou stejné jako anglicky nebo jejichž anglický text je přeložen více způsoby, a opravte je. Vaše opravy se ukládají s ostatním nastavením a zobrazují se na této stránce, v náhledu panelu a na telefonech.",
       "s.tr.language": "Jazyk",
       "s.tr.shownIn": "Zobrazeno v",
       "s.tr.search": "Hledat",
@@ -1406,13 +1469,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "Jen text: odeberte značku.",
       "s.tr.err.long": "Nejvýše {n} znaků.",
       "s.tr.saveBlocked": "Před uložením opravte překlady označené červeně ({n}).",
-      "s.tr.tooMany": "Nejvýše {n} oprav ve všech jazycích dohromady: před uložením některé odeberte."
+      "s.tr.tooMany": "Nejvýše {n} oprav ve všech jazycích dohromady: před uložením některé odeberte.",
+      "s.tr.noteLabel": "Kontext:",
+      "s.tr.export": "Exportovat opravy ({n})",
+      "s.tr.exportHint": "Soubor JSON s vašimi opravami podle jazyka a položky, pro pull request: tools/merge-translations.js je zapíše do jazykových souborů. Opravy ke kontrole nebo k opravě se vynechají."
     }
   },
   "ar": {
     "strings": {
       "s.tr.title": "الترجمات",
-      "s.tr.lead": "اعثر على نصوص الواجهة التي لم تترجمها لغة ما بعد، أو التي تبقى مثل الإنجليزية، أو التي يُترجم نصها الإنجليزي بأكثر من طريقة، وصحّحها. تُحفظ تصحيحاتك مع الإعدادات الأخرى وتظهر في هذه الصفحة وفي معاينة اللوحة؛ أما الهواتف فتبقي النص المضمّن في الوقت الحالي.",
+      "s.tr.lead": "اعثر على نصوص الواجهة التي لم تترجمها لغة ما بعد، أو التي تبقى مثل الإنجليزية، أو التي يُترجم نصها الإنجليزي بأكثر من طريقة، وصحّحها. تُحفظ تصحيحاتك مع الإعدادات الأخرى وتظهر في هذه الصفحة وفي معاينة اللوحة وعلى الهواتف.",
       "s.tr.language": "اللغة",
       "s.tr.shownIn": "يظهر في",
       "s.tr.search": "بحث",
@@ -1470,13 +1536,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "نص فقط: أزل الوسم.",
       "s.tr.err.long": "{n} حرفًا كحد أقصى.",
       "s.tr.saveBlocked": "أصلح الترجمات المعلّمة بالأحمر قبل الحفظ ({n}).",
-      "s.tr.tooMany": "{n} تصحيح كحد أقصى في جميع اللغات معًا: أزل بعضها قبل الحفظ."
+      "s.tr.tooMany": "{n} تصحيح كحد أقصى في جميع اللغات معًا: أزل بعضها قبل الحفظ.",
+      "s.tr.noteLabel": "السياق:",
+      "s.tr.export": "تصدير التصحيحات ({n})",
+      "s.tr.exportHint": "ملف JSON بتصحيحاتك، حسب اللغة والمُدخل، لطلب سحب: يكتبها tools/merge-translations.js في ملفات اللغات. تُستبعد التصحيحات التي تحتاج مراجعة أو إصلاحًا."
     }
   },
   "zh-Hant": {
     "strings": {
       "s.tr.title": "翻譯",
-      "s.tr.lead": "找出某種語言尚未翻譯、與英文相同，或同一段英文有多種譯法的介面文字，並更正它們。你的更正會與其他設定一起儲存，並顯示在此頁面和面板預覽中；手機目前仍使用內建文字。",
+      "s.tr.lead": "找出某種語言尚未翻譯、與英文相同，或同一段英文有多種譯法的介面文字，並更正它們。你的更正會與其他設定一起儲存，並顯示在此頁面、面板預覽和手機上。",
       "s.tr.language": "語言",
       "s.tr.shownIn": "顯示位置",
       "s.tr.search": "搜尋",
@@ -1534,13 +1603,16 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "僅限文字：請移除標籤。",
       "s.tr.err.long": "最多 {n} 個字元。",
       "s.tr.saveBlocked": "儲存前請修正標紅的翻譯（{n}）。",
-      "s.tr.tooMany": "所有語言合計最多 {n} 筆更正：儲存前請移除一些。"
+      "s.tr.tooMany": "所有語言合計最多 {n} 筆更正：儲存前請移除一些。",
+      "s.tr.noteLabel": "上下文：",
+      "s.tr.export": "輸出更正（{n}）",
+      "s.tr.exportHint": "一個依語言和條目列出你的更正的 JSON 檔案，用於提取要求：tools/merge-translations.js 會把它們寫入語言檔案。需要複查或待修正的更正不包含在內。"
     }
   },
   "fa": {
     "strings": {
       "s.tr.title": "ترجمه‌ها",
-      "s.tr.lead": "متن‌های رابط را پیدا کنید که یک زبان هنوز ترجمه نکرده، مثل انگلیسی مانده‌اند، یا متن انگلیسی‌شان به بیش از یک شکل ترجمه شده است، و آن‌ها را اصلاح کنید. اصلاح‌های شما همراه با تنظیمات دیگر ذخیره می‌شوند و در این صفحه و در پیش‌نمایش پنل دیده می‌شوند؛ تلفن‌ها فعلاً متن همراه را نگه می‌دارند.",
+      "s.tr.lead": "متن‌های رابط را پیدا کنید که یک زبان هنوز ترجمه نکرده، مثل انگلیسی مانده‌اند، یا متن انگلیسی‌شان به بیش از یک شکل ترجمه شده است، و آن‌ها را اصلاح کنید. اصلاح‌های شما همراه با تنظیمات دیگر ذخیره می‌شوند و در این صفحه، در پیش‌نمایش پنل و روی تلفن‌ها دیده می‌شوند.",
       "s.tr.language": "زبان",
       "s.tr.shownIn": "محل نمایش",
       "s.tr.search": "جست‌وجو",
@@ -1598,7 +1670,10 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.tr.err.markup": "فقط متن: برچسب را حذف کنید.",
       "s.tr.err.long": "حداکثر {n} نویسه.",
       "s.tr.saveBlocked": "پیش از ذخیره، ترجمه‌های قرمزشده را درست کنید ({n}).",
-      "s.tr.tooMany": "حداکثر {n} اصلاح در همهٔ زبان‌ها روی هم: پیش از ذخیره چند تا را حذف کنید."
+      "s.tr.tooMany": "حداکثر {n} اصلاح در همهٔ زبان‌ها روی هم: پیش از ذخیره چند تا را حذف کنید.",
+      "s.tr.noteLabel": "زمینه:",
+      "s.tr.export": "خروجی گرفتن از اصلاح‌ها ({n})",
+      "s.tr.exportHint": "یک فایل JSON از اصلاح‌های شما، به تفکیک زبان و مدخل، برای یک درخواست ادغام: tools/merge-translations.js آن‌ها را در فایل‌های زبان می‌نویسد. اصلاح‌هایی که نیاز به بازبینی یا رفع دارند کنار گذاشته می‌شوند."
     }
   }
 }));

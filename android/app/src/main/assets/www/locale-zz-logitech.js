@@ -24,7 +24,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "fr": {
     "strings": {
       "s.devBatteries.logitech": "Lire les batteries des appareils Logitech",
-      "s.devBatteries.logitechHint": "Affiche les souris, claviers et casques sans fil Logitech dans le widget « Batteries pour appareils » (désactivé par défaut). PhoneBox demande alors le niveau de batterie et l’état de charge à leur récepteur USB, ou à l’appareil branché par son câble. Rien n’est modifié sur l’appareil et G HUB continue de fonctionner."
+      "s.devBatteries.logitechHint": "Affiche les souris, claviers et casques sans fil Logitech dans le widget « Batteries des appareils » (désactivé par défaut). PhoneBox demande alors le niveau de batterie et l’état de charge à leur récepteur USB, ou à l’appareil branché par son câble. Rien n’est modifié sur l’appareil et G HUB continue de fonctionner."
     }
   },
   "es": {

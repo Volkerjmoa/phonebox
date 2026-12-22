@@ -15,6 +15,7 @@
 DIR=${PHONEBOX_DIR:-/data/local/tmp}        # the three variables are for the tests
 UPTIME=${PHONEBOX_UPTIME:-/proc/uptime}
 BOOT=${PHONEBOX_BOOT:-/proc/sys/kernel/random/boot_id} # another one at each start of the phone
+SYS=${PHONEBOX_SYS:-/sys/class}          # the kernel's USB-C classes, checked before anything asks Android about USB
 SELF=$DIR/phonebox-usb.sh # the agent deletes it to stop this script: gone means stop
 LOG=$DIR/phonebox-usb.log
 PIDFILE=$DIR/phonebox-usb.pid
@@ -164,6 +165,11 @@ fi
 forget
 echo $$ > "$PIDFILE" # at once: the agent finds a script that is still starting
 trap quit TERM INT
+# A phone without a USB-C port class (a micro-USB tablet on a custom ROM, #2097) is left alone before "dumpsys usb" is
+# asked anything: on such a phone reading or changing the port roles can restart the whole phone, and the agent starts
+# this script again at each connection, so it never finishes starting. typec is the kernel's USB-C class; dual_role_usb
+# is the older one of Android 9 kernels that came before it.
+if [ ! -d "$SYS/typec" ] && [ ! -d "$SYS/dual_role_usb" ]; then log "no USB-C port class (typec or dual_role_usb): nothing to do"; rm -f "$PIDFILE"; exit 0; fi
 port=$(dumpsys usb 2>/dev/null | sed -n '/usb_ports=/,$s/^ *id=\([A-Za-z0-9_-]*\)$/\1/p' | head -n 1)
 if [ -z "$port" ]; then log "no USB-C port that can change its role"; rm -f "$PIDFILE"; exit 0; fi
 log "started on $port, pid $$, version $1"

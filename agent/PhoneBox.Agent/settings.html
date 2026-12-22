@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PhoneBox Settings</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" href="/favicon.ico">
 <script>
 // Apply the saved color scheme before the first paint so the page doesn't flash the wrong one.
@@ -329,6 +330,14 @@ table.items td.val { font-family: Consolas, monospace; font-size: 12px; max-widt
 .console-row textarea { font-family: ui-monospace, Consolas, monospace; }
 .console-dial { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
 .cdir-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+.cdir-row-quota { grid-template-columns: 160px minmax(0, 1fr) auto auto; }
+.cdir-row-quota .check { margin-inline-end: 0; }
+/* narrow: the folder keeps its width, the checkbox takes a line of its own under the two fields */
+@media (max-width: 700px) {
+  .cdir-row-quota { grid-template-columns: 160px minmax(0, 1fr) auto; }
+  .cdir-row-quota > .btn { grid-column: 3; grid-row: 1; }
+  .cdir-row-quota > .check { grid-column: 1 / 3; grid-row: 2; }
+}
 .qacct-row { display: grid; grid-template-columns: 130px 130px minmax(0, 1fr) auto; gap: 8px; align-items: center; margin-bottom: 8px; }
 .cal-row input[type=color] { width: 44px; height: 34px; padding: 2px; }
 @media (max-width: 700px) { .cal-row { grid-template-columns: 1fr 44px auto; } .feed-row { grid-template-columns: 1fr 1fr auto; } .cam-row { grid-template-columns: 1fr 80px 80px auto; } .cal-row .cal-url { grid-column: 1 / -1; grid-row: 2; } .qacct-row { grid-template-columns: 1fr 1fr auto; } .qacct-row input[type=password] { grid-column: 1 / -1; grid-row: 2; } }
@@ -638,6 +647,7 @@ nav a.on::before { color: var(--accent); }
 .idx-group a { display: flex; align-items: center; gap: 8px; padding: 5px 10px; font-size: 13px; }
 .idx-group a .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .idx-group a .st { flex: none; font-size: 11px; color: var(--muted); max-width: 92px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.idx-group a .st.warn { color: var(--warn); }
 .idx-group a[hidden], .idx-group[hidden], .idx-rest[hidden], .idx-rest a[hidden] { display: none; }
 /* focus mode hides through a class, never the hidden attribute: loadInfo() already uses that attribute per system */
 .card.solo-off { display: none; }
@@ -758,6 +768,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .tr-incon { margin-top: 8px; padding: 8px 10px; border-radius: 8px; background: color-mix(in srgb, var(--accent) 7%, var(--panel)); font-size: 12.5px; }
 .tr-incon q { font-weight: 600; }
 .tr-more { display: flex; justify-content: center; padding: 10px; border-top: 1px solid var(--line); }
+.tr-note { margin-top: 6px; padding: 5px 9px; border-inline-start: 3px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: 0 6px 6px 0;
+  background: color-mix(in srgb, var(--accent) 5%, var(--panel)); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.tr-note b { color: var(--text); font-weight: 600; }
+.tr-export { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
+.tr-export .hint { flex: 1 1 260px; margin: 0; }
 @media (max-width: 760px) { .tr-head { display: none; } .tr-row { grid-template-columns: minmax(0, 1fr); } }
 /* a USB phone that waits for Trust (UsbTrust): on every section until it is trusted, ignored or unplugged */
 .usb-banner:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
@@ -897,6 +912,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           </div>
           <div class="field"><label for="weatherUnit" data-i18n="s.weather.unit">Temperature unit</label>
             <select id="weatherUnit" data-bind="weather.unit"><option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option><option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option></select></div>
+          <div class="field"><label for="sensorTemperatureUnit" data-i18n="s.sensor.unit">Hardware temperature unit</label>
+            <select id="sensorTemperatureUnit" data-bind="display.sensorTemperatureUnit">
+              <option value="weather" data-i18n="s.sensor.follow">Follow weather</option>
+              <option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option>
+              <option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option>
+            </select></div>
           <div class="field"><label for="weatherModel" data-i18n="s.weather.model">Forecast model</label>
             <select id="weatherModel" data-bind="weather.model">
               <option value="" data-i18n="s.weather.modelAuto">Automatic (Open-Meteo best match)</option>
@@ -1167,9 +1188,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
       </div>
 
       <div class="card" data-status="trueNas.enabled" data-area="connections" id="truenasCard">
-        <h3 data-i18n="s.truenas.title">TrueNAS servers</h3>
-        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read TrueNAS servers (for the TrueNAS widget)</span></div>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.truenas.hint">The agent only reads the server's state, pools and live figures over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Enter the IP address, the HTTPS port of the web interface (443 unless you changed it), the user and an API key of a read-only user, then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.</p>
+        <h3 data-i18n="s.truenas.title">NAS servers</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="trueNas.enabled" aria-labelledby="truenasEnabledLabel"><span></span></label> <span id="truenasEnabledLabel" data-i18n="s.truenas.enable">Read NAS servers (for the NAS widget)</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.truenas.hint">The agent only reads each server's state over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Pick the type, enter the IP address, the HTTPS port of the web interface (443 unless you changed it) and a read-only API key (for TrueNAS, also its user), then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.</p>
         <div id="truenasServers"></div>
         <button class="btn sm" id="truenasAdd" data-i18n="s.truenas.add">＋ Add a server</button>
       </div>
@@ -1232,7 +1253,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:6px 0 0" data-i18n="s.phoneMic.muteNote">Mute only silences the mic on this computer; while the phone mic is on, the phone keeps recording. Turn it off to stop recording.</p>
       </div>
 
-      <div class="card" data-status="night.enabled" data-area="device">
+      <div class="card" data-status="night.enabled,display.nightWhenDark,display.nightWhenUnreachable" data-area="device" id="nightCard">
         <h3 data-i18n="s.night.title">Night mode</h3>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="night.enabled"><span></span></label> <span data-i18n="s.night.enable">Dim the screen at night and show only the clock</span></div>
         <div class="grid2">
@@ -1250,6 +1271,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field"><label for="nightTextColor" data-i18n="s.night.textColor">Night screen text</label>
             <select id="nightTextColor" data-bind="night.textColor"><option value="warm" data-i18n="s.night.textColor.warm">Warm and dim (for a bedroom)</option><option value="white" data-i18n="s.night.textColor.white">White</option><option value="accent" data-i18n="s.night.textColor.accent">Accent colour</option></select></div>
         </div>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
+        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
+        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
       </div>
 
       <div class="card" data-area="device">
@@ -1275,6 +1300,19 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px">
           <label for="approvalTextSize"><span data-i18n="s.display.approvalTextSize">Approval card text size</span> <output id="approvalTextSizeValue" for="approvalTextSize">100%</output></label>
           <input id="approvalTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.approvalTextSize" data-type="int">
+        </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastTextSize"><span data-i18n="s.display.toastTextSize">Message banner text size</span> <output id="toastTextSizeValue" for="toastTextSize">100%</output></label>
+          <input id="toastTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastTextSize" data-type="int">
+        </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastSize"><span data-i18n="s.display.toastSize">Message banner size</span> <output id="toastSizeValue" for="toastSize">100%</output></label>
+          <input id="toastSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastSize" data-type="int">
+        </div>
+        <div class="row" style="gap:16px;margin-bottom:12px;align-items:flex-end;flex-wrap:wrap">
+          <div class="field" style="margin:0"><label for="toastBackground" data-i18n="s.display.toastBackground">Message banner background</label><input id="toastBackground" type="color" data-bind="display.toastBackground" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <div class="field" style="margin:0"><label for="toastTextColor" data-i18n="s.display.toastTextColor">Message banner text colour</label><input id="toastTextColor" type="color" data-bind="display.toastTextColor" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <button class="btn sm" type="button" id="toastColorsReset" data-i18n="s.display.toastColorsReset">Theme colours</button>
         </div>
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
@@ -1333,6 +1371,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span class="hint" id="finishVibrationHint" data-i18n="s.display.finishVibrationHint">Adjustable strength requires a compatible Android phone.</span>
         </div>
         <label class="check"><input type="checkbox" data-bind="display.finishToast"> <span data-i18n="s.display.finishToast">Show a message when a session finishes</span></label>
+        <div class="field" style="max-width:420px"><label for="finishStyle" data-i18n="s.display.finishStyle">Finished message</label>
+          <select id="finishStyle" data-bind="display.finishStyle"><option value="banner" data-i18n="s.display.finishStyle.banner">Banner</option><option value="card" data-i18n="s.display.finishStyle.card">Full-screen card</option></select></div>
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishToastSec">How long the finished message stays (seconds)</label>
           <select data-bind="display.finishToastSec" data-type="int"><option value="3">3</option><option value="5">5</option><option value="10">10</option><option value="20">20</option><option value="30">30</option><option value="0" data-i18n="s.display.finishToastSec.tap">Until tapped</option></select></div>
         <div class="row tone-row"><label class="check"><input type="checkbox" data-bind="display.finishSound"> <span id="finishSoundLbl" data-i18n="s.display.finishSound">Sound when a session finishes</span></label>
@@ -1360,11 +1400,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
         <label class="check"><input type="checkbox" data-bind="display.autoBrightness"> <span data-i18n="s.display.autoBrightness">Brightness follows the room (light sensor)</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
-        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
-        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
         <label class="check"><input type="checkbox" id="controlsTopOpt" data-bind="display.controlsTop"> <span data-i18n="s.display.controlsTop">Page dots and the Allow / Deny buttons at the top of the screen</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.minimizeButton"> <span data-i18n="s.display.minimizeButton">A small Minimize button in the corner of the panel</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.otherPcsAsking"> <span data-i18n="s.display.otherPcsAsking">Show prompts waiting on my other computers: while the panel is on screen, this phone asks the other computers it is paired with how many prompts wait there (never their text) and offers to switch</span></label>
         <div class="field" style="max-width:420px"><label for="controlsSide" data-i18n="s.display.controlsSide">Page dots and the Allow / Deny buttons on a side of the screen</label>
           <select id="controlsSide" aria-describedby="controlsSideHint" data-bind="display.controlsSide"><option value="none" data-i18n="s.display.controlsSide.none">No</option><option value="left" data-i18n="s.display.pageBarSide.left">Left</option><option value="right" data-i18n="s.display.pageBarSide.right">Right</option></select>
           <span class="hint" id="controlsSideHint" data-i18n="s.display.controlsSideHint">Left or Right wins over the top option above. A page bar set to Bottom goes to the same side.</span></div>
@@ -1441,6 +1479,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span data-i18n="s.battery.leadMid">levels by switching the phone's power on and off. Phones cannot stop charging by themselves without root, so the power is switched</span>
           <span data-i18n-html="s.battery.leadTail">where it comes from: a <b>smart plug in Home Assistant</b> (the phone on its own charger), or two <b>shortcuts</b>, for example
           <code>uhubctl</code> for a USB hub with switchable ports. Without USB power the panel keeps running over Wi-Fi.</span></p>
+        <p id="chargeAndroid" role="status" hidden style="margin:0 0 12px;font-size:13px"></p>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="charge.enabled"><span></span></label> <span data-i18n="s.battery.keepBetween">Keep the battery between</span>
           <input type="number" min="5" max="95" data-bind="charge.min" data-type="int" style="width:70px"> % <span id="chargeRangeAnd">and</span>
           <input type="number" min="10" max="100" data-bind="charge.max" data-type="int" style="width:70px"> %</div>
@@ -1450,6 +1489,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" id="chargeOn" hidden><label data-i18n="s.battery.onShortcut">Shortcut: power on</label><select id="chargeOnSel" onchange="cfg.charge.onShortcut = this.value || null; changed()"></select></div>
           <div class="field" id="chargeOff" hidden><label data-i18n="s.battery.offShortcut">Shortcut: power off</label><select id="chargeOffSel" onchange="cfg.charge.offShortcut = this.value || null; changed()"></select></div>
         </div>
+        <p id="chargeSetup" role="status" hidden style="margin:0 0 10px;font-size:13px;color:var(--warn)" data-i18n="s.battery.needsSetup">Battery care cannot work yet: nothing can switch the power. Connect Home Assistant and enter the switch entity, or choose both shortcuts.</p>
         <div class="row" style="gap:8px"><button class="btn sm" onclick="chargeTest('off')" data-i18n="s.battery.testOff">Test: power off</button><button class="btn sm" onclick="chargeTest('on')" data-i18n="s.battery.testOn">Test: power on</button>
           <span class="hint" id="chargeState"></span></div>
         <label class="check"><input type="checkbox" data-bind="charge.reminders"> <span data-i18n="s.battery.reminders">USB battery reminders</span></label>
@@ -1622,6 +1662,7 @@ codex</pre>
         <div id="claudeDirList"></div>
         <div style="margin-bottom:10px"><button class="btn sm" id="claudeDirAdd" data-i18n="s.claude.extraDirsAdd">＋ Add an account</button></div>
         <label class="check"><input type="checkbox" data-bind="claude.onlyWhenAway"> <span data-i18n="s.claude.onlyWhenAway">Only when I am away from the PC (no keyboard or mouse for a minute)</span></label>
+        <label class="check"><input type="checkbox" data-bind="claude.waitForPhone"> <span data-i18n="s.claude.waitForPhone">Keep prompts waiting while the phone is away (asleep, reconnecting or on another computer): a Claude Code prompt or question stays until its time runs out, so the phone still gets it when it is back. The terminal asks as usual meanwhile.</span></label>
         <label class="check"><input type="checkbox" data-bind="claude.shareConversation"> <span data-i18n="s.claude.shareConversation">Show the conversation on the phone (tap a Claude Code session to see its recent messages and steps; these are your prompts and Claude's replies, sent only to your phone)</span></label>
         <label class="check"><input type="checkbox" data-bind="claude.replyOnStop"> <span data-i18n="s.claude.replyOnStop">Reply from the phone when Claude Code finishes a turn. A reply is an instruction Claude Code acts on, running tools under the permission mode of the session, as if you typed it in the terminal. The session waits until you answer, tap Done or the time runs out.</span></label>
         <label class="check"><input type="checkbox" data-bind="claude.answerQuestions"> <span data-i18n="s.claude.answerQuestions">Answer Claude Code's questions on the phone: a question with one set of choices shows them as buttons, and your pick goes back to Claude Code. Other questions are answered on the PC.</span></label>
@@ -1646,6 +1687,11 @@ codex</pre>
           <p class="hint" id="workBuddyAlwaysNone" style="margin:0" data-i18n="s.workbuddy.alwaysNone">Nothing is remembered.</p>
           <div id="workBuddyAlwaysList"></div>
         </div>
+        <div class="field" style="margin:4px 0 12px">
+          <label for="workBuddyQuickReplies" data-i18n="s.workbuddy.quickReplies">Quick replies</label>
+          <textarea id="workBuddyQuickReplies" data-bind="workBuddy.quickReplies" data-type="lines" rows="3" aria-describedby="workBuddyQuickRepliesHint" data-i18n-placeholder="s.workbuddy.quickRepliesNone" placeholder="No quick replies yet." spellcheck="false" autocomplete="off"></textarea>
+          <p id="workBuddyQuickRepliesHint" class="hint" style="margin:6px 0 0" data-i18n="s.workbuddy.quickRepliesList">Short answers offered on the phone beside the text field of a form that expects a typed answer, one per line. Up to six texts of at most 80 characters; an empty list turns them off. Forms with fixed choices are unchanged.</p>
+        </div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.sessions"> <span data-i18n="s.workbuddy.sessions">Show WorkBuddy sessions</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.showProgress"> <span data-i18n="s.workbuddy.showProgress">Show task progress and what the last turn changed</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.shareSessionTitles"> <span data-i18n="s.workbuddy.shareSessionTitles">Show step, file and chat names (they are read from your chat)</span></label>
@@ -1662,6 +1708,7 @@ codex</pre>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.phoneApprovals"><span></span></label> <span data-i18n="s.opencode.askOnPhone">Ask on the phone</span></div>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.sessions"><span></span></label> <span data-i18n="s.opencode.sessions">Show OpenCode sessions</span></div>
         <label class="check"><input type="checkbox" data-bind="opencode.shareSessionTitles"> <span data-i18n="s.opencode.shareSessionTitles">Show OpenCode session titles on the phone (OpenCode draws them from the conversation)</span></label>
+        <label class="check"><input type="checkbox" data-bind="opencode.shareConversation"> <span data-i18n="s.opencode.shareConversation">Show the OpenCode conversation on the phone (recent prompts and replies from the local service)</span></label>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="opencode.watchWsl"><span></span></label> <span data-i18n="s.opencode.watchWsl">Also watch OpenCode in WSL</span></div>
         <div class="field" style="max-width:260px"><label data-i18n="s.opencode.countdown">Seconds before Allow always can be pressed (0 = at once)</label><input type="number" min="0" max="60" data-bind="opencode.alwaysCountdownSec" data-type="int"></div>
 
@@ -1705,7 +1752,7 @@ codex</pre>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
-          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
+          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox sends a live xAI token to Grok without refreshing it. A Grok Build sign-in uses grok usage only after that is turned on here, and only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
           <span class="hint" data-i18n="s.quotas.ollamaHint">Ollama (off by default) needs an API key: create one at ollama.com/settings/keys and paste it below, or set the OLLAMA_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks ollama.com only while an enabled page shows Ollama quotas, and never sends the key to the phone or the log.</span>
@@ -1742,6 +1789,10 @@ codex</pre>
         <div class="field" style="margin-top:10px">
           <label class="check"><input type="checkbox" data-bind="codexBar.codexLiveQuota"> <span data-i18n="s.quotas.codexLive">Read live Codex quotas with the Codex CLI</span></label>
           <span class="hint" data-i18n="s.quotas.codexLiveProviderHint">Runs codex in the background every few minutes when Codex is selected in the provider list (off by default). The Codex CLI manages its own sign-in and may refresh it.</span>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label class="check"><input type="checkbox" data-bind="codexBar.grokCliQuota"> <span data-i18n="s.quotas.grokCli">Read Grok Build quotas with the Grok CLI</span></label>
+          <span class="hint" data-i18n="s.quotas.grokCliHint">Runs grok usage in the background every few minutes when Grok is selected and either only a Grok Build sign-in is live, or Grok refuses a live xAI token (off by default). PhoneBox does not refresh the sign-in.</span>
         </div>
         <div class="row" style="gap:12px;margin-top:10px">
           <div class="field" style="max-width:180px"><label data-i18n="s.quotas.pageSize">Cards at a time</label><input type="number" min="0" max="6" data-bind="codexBar.pageSize" data-type="int"><span class="hint" data-i18n="s.quotas.pageSizeHint">0 = show all</span></div>
@@ -1852,10 +1903,10 @@ codex</pre>
         <div id="pluginList" aria-busy="true"><p class="hint" data-i18n="s.plugins.loading">Loading the plugins…</p></div>
         <p class="hint" style="margin:10px 0 0" data-i18n="s.plugins.trust">A plugin you don't trust could send what it reads, its settings, and what you type into it, to someone else. Install plugins only from people you trust.</p>
       </div>
-      <!-- a read-only report of the interface texts in each language, drawn by renderTranslations -->
-      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent correct correction override">
+      <!-- the interface texts of each language, their corrections, notes and export, drawn by renderTranslations -->
+      <div class="card" data-area="system" id="translationsSettings" data-keywords="translation translations language locale i18n wording untranslated inconsistent correct correction override note context export json pull request">
         <h3 data-i18n="s.tr.title">Translations</h3>
-        <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page and in the panel preview; the phones keep the shipped text for now.</p>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.tr.lead">Find the interface texts that a language has not translated yet, that read the same as in English, or whose English text is translated in more than one way, and correct them. Your corrections are saved with the other settings and show on this page, in the panel preview and on the phones.</p>
         <div id="trApp"></div>
       </div>
       <div class="card" data-area="system">
@@ -1939,7 +1990,10 @@ codex</pre>
 <script src="../panel/locale-zz-night.js"></script>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
 <script src="../panel/locale-zz-tap-sound.js"></script>
+<script src="../panel/locale-zz-minimize.js"></script>
+<script src="../panel/locale-zz-version.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
+<script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
 <script src="../panel/locale-zz-disk-metric.js"></script>
 <script src="../panel/locale-zz-pc-battery.js"></script>
@@ -1958,6 +2012,7 @@ codex</pre>
 <script src="../panel/locale-zz-rule-sentence.js"></script>
 <script src="../panel/locale-zz-colorscheme.js"></script>
 <script src="../panel/locale-zz-mac-calendars.js"></script>
+<script src="../panel/locale-zz-finish-card.js"></script>
 <script src="../panel/locale-zz-windowslock.js"></script>
 <script src="../panel/locale-zz-translations.js"></script>
 <script src="../panel/locale-zz-klipper.js"></script>
@@ -2043,6 +2098,8 @@ codex</pre>
 <script src="../panel/locale-zz-more-accounts.js"></script>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
+<script src="../panel/locale-zz-wait-for-phone.js"></script>
+<script src="../panel/locale-zz-other-pcs.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
 <script src="../panel/locale-zz-screens-key.js"></script>
 <script src="../panel/locale-zz-lyric-styles.js"></script>
@@ -2051,13 +2108,20 @@ codex</pre>
 <script src="../panel/locale-zz-quota-ring.js"></script>
 <script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-approval-scale.js"></script>
+<script src="../panel/locale-zz-toast-look.js"></script>
+<script src="../panel/locale-zz-clock-layout.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/locale-zz-usb-trust.js"></script>
 <script src="../panel/locale-zz-processes-group.js"></script>
 <script src="../panel/locale-zz-bluetooth-mic.js"></script>
 <script src="../panel/locale-zz-new-year.js"></script>
+<script src="../panel/locale-zz-battery-setup.js"></script>
+<script src="../panel/locale-zz-worldclock.js"></script>
+<script src="../panel/locale-zz-extra-folder-quota.js"></script>
+<script src="../panel/locale-zz-photobg-fit.js"></script>
 <script src="../panel/locale-zz-antigravity-approvals.js"></script>
 <script src="../panel/i18n.js"></script>
+<script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
 <script src="../panel/tones.js"></script>
 <script src="../panel/icons.js"></script>
@@ -2357,6 +2421,7 @@ function changed() {
   $('hdr').classList.toggle('is-dirty', dirty);
   $('json').value = JSON.stringify(cfg, null, 2);
   refreshIndexStatus();
+  renderChargeSetup();
   drawWallpaperCrop();
   queuePreview();
 }
@@ -2582,7 +2647,7 @@ function getStackItems(w, o) {
 /** One-line description of a widget for the canvas. */
 function widgetSummary(w) {
   const o = w.options || {}, d = widgetDef(w.type);
-  const choice = (key) => { const def = d.options.find((x) => x.key === key); const v = optVal(w, def || { key }); return def?.choices?.find((c) => c[0] === v)?.[1] ?? v; };
+  const choice = (key) => { const def = d.options.find((x) => x.key === key); const v = optVal(w, def || { key }); return String(def?.choices?.find((c) => String(c[0]) === String(v))?.[1] ?? v ?? ''); };
   switch (w.type) {
     case 'stat': case 'gauge': return choice('metric');
     case 'chart': return (o.metrics || ['cpu']).join(' + ');
@@ -2796,9 +2861,32 @@ function fillRotationPages() {
   if (!box) return;
   const pages = cfg.pages.filter((p) => p.id && !p.subPage);
   const sel = cfg.display.rotationPages;
-  box.replaceChildren(...pages.map((p) => h('label', { class: 'check' },
-    h('input', { type: 'checkbox', checked: !sel || sel.includes(p.id), onchange: (e) => setRotationPage(p.id, e.target.checked) }),
-    h('span', {}, plain(`${p.icon || ''} ${p.title}`.trim())))));
+  const own = cfg.display.rotationPageSec || {};
+  box.replaceChildren(...pages.map((p) => {
+    const inRotation = !sel || sel.includes(p.id);
+    return h('span', { style: 'display:inline-flex;align-items:center;gap:6px' },
+      h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: inRotation, onchange: (e) => setRotationPage(p.id, e.target.checked) }),
+        h('span', {}, plain(`${p.icon || ''} ${p.title}`.trim()))),
+      // this page's own time; empty = the global "Rotate every" value, shown as the placeholder
+      inRotation ? h('input', { type: 'number', class: 'rotation-page-sec', min: 5, max: 3600, style: 'width:5.5em', value: own[p.id] ?? '',
+        placeholder: String(cfg.display.rotationSec || 15), title: t('s.pageSwitch.rotationSec'), 'aria-label': t('s.pageSwitch.rotationSec'),
+        oninput: (e) => setRotationPageSec(p.id, e.target.value, false), onchange: (e) => setRotationPageSec(p.id, e.target.value) }) : null);
+  }));
+}
+// the global value is the placeholder of every page that has no time of its own
+function rotationPlaceholders() {
+  for (const i of document.querySelectorAll('.rotation-page-sec')) i.placeholder = String(cfg.display.rotationSec || 15);
+}
+// While typing (input) only cfg and the dirty state change, so a keyboard save sees the value and the focused field
+// is not replaced; leaving the field (change) also redraws the picker with the clamped value.
+function setRotationPageSec(id, raw, redraw = true) {
+  const sec = Math.round(Number(raw));
+  const map = { ...(cfg.display.rotationPageSec || {}) };
+  if (raw === '' || !Number.isFinite(sec)) delete map[id]; else map[id] = Math.min(3600, Math.max(5, sec));
+  cfg.display.rotationPageSec = Object.keys(map).length ? map : null;
+  changed();
+  if (redraw) fillRotationPages();
 }
 function setRotationPage(id, on) {
   // free editing while rotation is off; while it is on, only an uncheck that would leave fewer than two runnable
@@ -2810,6 +2898,10 @@ function setRotationPage(id, on) {
   sel = order.filter((x) => sel.includes(x));
   if (cfg.display.rotationEnabled && !on && sel.filter((x) => enabled.has(x)).length < 2) { toast(t('s.js.keepTwoRotation'), true); fillRotationPages(); return; }
   cfg.display.rotationPages = sel.length === 0 || sel.length === order.length ? null : sel;
+  if (!on && cfg.display.rotationPageSec) {
+    delete cfg.display.rotationPageSec[id];
+    if (!Object.keys(cfg.display.rotationPageSec).length) cfg.display.rotationPageSec = null;
+  }
   changed(); fillRotationPages();
 }
 function rotationEnabledCount() {
@@ -2846,6 +2938,9 @@ function renderPageEditor() {
   const pbBlur = pb?.blur ?? 0;
   const pbBlurOutput = h('output', { style: { fontVariantNumeric: 'tabular-nums' } }, pbBlur + ' px');
   const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); const thumb = $('pagePicCrop')?.firstChild; if (thumb) drawCrop(thumb, cropOf(p.photoBg), p.photoBg.blur, previewViewport(editorScreen())); } });
+  const pbFit = typeof pb?.fit === 'string' && pb.fit.trim().toLowerCase() === 'contain' ? 'contain' : 'cover';
+  const pbPosRaw = typeof pb?.position === 'string' ? pb.position.trim().toLowerCase() : '';
+  const pbPos = pbPosRaw === 'top' || pbPosRaw === 'bottom' ? pbPosRaw : 'center';
   // The page head is one compact row (icon, name, Shown, home page) and a Page settings panel with the rest. The panel
   // keeps its state in pageSettingsOpen because this function rebuilds the head on every home, photo or clear click.
   const settingsPanel = h('div', { id: 'pageSettings', class: 'pe-panel', role: 'group', 'aria-label': t('s.js.pageSettings'), hidden: !pageSettingsOpen },
@@ -2883,7 +2978,7 @@ function renderPageEditor() {
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
       h('label', { class: 'check', title: t('s.js.photoBgHint') }, h('label', { class: 'switch' },
         h('input', { type: 'checkbox', checked: pbEnabled, 'aria-label': t('s.js.photoBg'), onchange: (e) => {
-          p.photoBg = { ...pb, enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: pb?.source === 'image' ? 'image' : 'photos' };
+          p.photoBg = { ...pb, enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: pb?.source === 'image' ? 'image' : 'photos', fit: pbFit, position: pbPos };
           // the agent keeps a page picture's options while it is off, so they come back when it is turned on
           changed(); renderPageEditor();
         } }), h('span')), t('s.js.photoBg')),
@@ -2895,7 +2990,18 @@ function renderPageEditor() {
           h('option', { value: 'photos', selected: pb.source !== 'image' }, t('s.js.photoBgPhotos')),
           h('option', { value: 'image', selected: pb.source === 'image' }, t('s.js.photoBgImage'))),
         h('span', { class: 'spacer' }), h('label', {}, t('s.js.photoBgBlur')), pbBlurRange, pbBlurOutput),
-      ...(pb.source === 'image' ? [pagePictureRow(p)] : [])] : []),
+      ...(pb.source === 'image' ? [pagePictureRow(p)] : [
+        h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px', flexWrap: 'wrap' } },
+          h('label', {}, t('s.js.photoBgFit')),
+          h('select', { 'aria-label': t('s.js.photoBgFit'), onchange: (e) => { p.photoBg.fit = e.target.value; changed(); } },
+            h('option', { value: 'cover', selected: pbFit !== 'contain' }, t('s.js.photoBgFitCover')),
+            h('option', { value: 'contain', selected: pbFit === 'contain' }, t('s.js.photoBgFitContain'))),
+          h('span', { class: 'spacer' }),
+          h('label', {}, t('s.js.photoBgPosition')),
+          h('select', { 'aria-label': t('s.js.photoBgPosition'), onchange: (e) => { p.photoBg.position = e.target.value; changed(); } },
+            h('option', { value: 'top', selected: pbPos === 'top' }, t('s.js.photoBgPosTop')),
+            h('option', { value: 'center', selected: pbPos === 'center' }, t('s.js.photoBgPosCenter')),
+            h('option', { value: 'bottom', selected: pbPos === 'bottom' }, t('s.js.photoBgPosBottom'))))])] : []),
     appearanceEditor(p, () => [cfg.display?.appearance], t('s.js.pageAppearance')));
   $('peHead').replaceChildren(
     h('div', { class: 'card pe-card' },
@@ -3912,6 +4018,13 @@ function finishDetachedOutputUpload(page, output, stack, id, previous, next) {
   if (curPage()?.widgets[selWidget] === widget) renderInspector();
 }
 
+/** The type of the NAS server a NAS widget shows: the one its "server" option names, else the first in Settings. */
+function nasServerType(w) {
+  const servers = cfg.trueNas?.servers || [];
+  const want = String(w.options?.server || '').trim().toLowerCase();
+  const s = want ? servers.find((x) => String(x.name || '').trim().toLowerCase() === want) : servers[0];
+  return s?.type === 'unraid' ? 'unraid' : 'truenas';
+}
 function optionField(w, o, onValChange, stack) {
   if (o.type === 'stack-widgets' || (w.type === 'stack' && o.key === 'widgets')) {
     return renderStackWidgetsOption(w, o);
@@ -3949,7 +4062,11 @@ function optionField(w, o, onValChange, stack) {
       // Cursor stay, and fill() keeps the ring's current choice.
       const ringOn = (choices) => o.key === 'provider' && w.type === 'quotaring'
         ? choices.filter(([k]) => { const base = String(k).split('@')[0]; return k === optVal(w, o) || !ALL_PROVIDERS.includes(base) || sharedProviders().includes(base); }) : choices;
-      fill(ringOn([...(o.choices || [])]));
+      // NAS: Docker is offered for an Unraid server only (the widget's server, or the first one); a widget that already
+      // shows it keeps it
+      const nasShow = (choices) => w.type === 'truenas' && o.key === 'show' && nasServerType(w) !== 'unraid'
+        ? choices.filter(([k]) => k !== 'docker' || k === optVal(w, o)) : choices;
+      fill(nasShow(ringOn([...(o.choices || [])])));
       // Quota ring: offer every provider CodexBar / local quotas currently report.
       if (o.key === 'provider' && w.type === 'quotaring') {
         fetch('/api/quotas').then((r) => r.ok ? r.json() : null).then((data) => {
@@ -4132,6 +4249,65 @@ function optionField(w, o, onValChange, stack) {
       return field(h('textarea', { rows: /^command/.test(o.key) ? 3 : 4, style: /^command/.test(o.key) ? { fontFamily: 'Consolas, monospace', fontSize: '12.5px' } : {}, oninput: (e) => set(o.key, e.target.value) }, v ?? ''),
         o.key === 'command' ? h('span', { class: 'hint' }, t('s.js.runHint'))
           : o.key === 'commandUnix' ? h('span', { class: 'hint' }, t('s.js.commandUnixHint')) : null);
+    case 'zones': {
+      // World clocks: one row per city (name, zone), a search to add one, moved up and down or dragged, and the same
+      // "Name=Zone" lines as text. The stored value is those lines either way, so nothing needs converting.
+      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? x.filter((z) => typeof z === 'string' && z.trim()) : []; };
+      // the first '=' ends the name in a Name=Zone line, so a name cannot contain one
+      const cityName = (x) => String(x ?? '').replace(/=/g, '').trim();
+      const split = (line) => { const i = line.indexOf('='); return i > 0 ? [line.slice(0, i).trim(), line.slice(i + 1).trim()] : [line.split('/').pop().replace(/_/g, ' '), line.trim()]; };
+      const box = h('div', {});
+      let asText = false;
+      const put = (list, redraw = true) => { set(o.key, list); if (redraw) draw(); };
+      const move = (from, to) => {
+        const list = cur();
+        if (to < 0 || to >= list.length || from === to) return;
+        list.splice(to, 0, list.splice(from, 1)[0]);
+        put(list);
+      };
+      const draw = () => {
+        if (asText) {
+          const text = h('textarea', { rows: 5, oninput: (e) => put(e.target.value.split('\n').map((x) => x.trim()).filter(Boolean), false) }, cur().join('\n'));
+          box.replaceChildren(text, h('button', { type: 'button', class: 'btn sm', style: { marginTop: '6px' }, onclick: () => { asText = false; draw(); } }, t('s.wc.editList')));
+          return;
+        }
+        const list = cur();
+        const rows = list.map((line, i) => {
+          const [name, zone] = split(line);
+          const row = h('div', { class: 'row', style: { gap: '6px', marginBottom: '4px', alignItems: 'center' }, 'data-zone-row': String(i) });
+          const handle = h('span', { style: { cursor: 'grab', userSelect: 'none', opacity: '.6' }, 'aria-hidden': 'true' }, '\u2807');
+          handle.addEventListener('mousedown', () => { row.draggable = true; });
+          row.addEventListener('dragstart', (e) => { e.dataTransfer.setData('text/plain', String(i)); e.dataTransfer.effectAllowed = 'move'; });
+          row.addEventListener('dragend', () => { row.draggable = false; });
+          row.addEventListener('dragover', (e) => e.preventDefault());
+          row.addEventListener('drop', (e) => { e.preventDefault(); const from = parseInt(e.dataTransfer.getData('text/plain'), 10); if (Number.isInteger(from)) move(from, i); });
+          const input = h('input', { type: 'text', value: name, 'aria-label': t('s.weather.displayName'), style: { flex: '1', minWidth: '0' },
+            onchange: (e) => { const l = cur(); const n = cityName(e.target.value) || split(l[i])[0]; e.target.value = n; l[i] = `${n}=${zone}`; put(l, false); } });
+          const btn = (text, label, fn, disabled) => h('button', { type: 'button', class: 'btn sm', 'aria-label': label, title: label, disabled, onclick: fn }, text);
+          row.append(handle, input,
+            h('small', { class: 'hint', style: { whiteSpace: 'nowrap', color: zoneKnown(zone) ? null : 'var(--bad, #e66)' } }, zoneKnown(zone) ? zone : `${zone} \u00b7 ${t('s.wc.unknown')}`),
+            btn('\u2191', t('s.wc.up'), () => move(i, i - 1), i === 0),
+            btn('\u2193', t('s.wc.down'), () => move(i, i + 1), i === list.length - 1),
+            btn('\u2715', t('s.wc.remove'), () => { const l = cur(); l.splice(i, 1); put(l); }));
+          return row;
+        });
+        const find = h('input', { type: 'text', placeholder: t('s.wc.search'), style: { flex: '1' } });
+        const results = h('div', { class: 'results', hidden: true });
+        const go = () => searchCity(find, results, null, (c) => {
+          const line = `${cityName(c.name) || c.timezone}=${c.timezone}`;
+          const l = cur();
+          if (!l.includes(line)) put([...l, line]); else draw();
+        });
+        find.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); go(); } });
+        box.replaceChildren(...rows,
+          h('div', { class: 'row', style: { gap: '8px', marginTop: '8px' } }, find, h('button', { type: 'button', class: 'btn', onclick: go }, t('s.weather.searchBtn'))),
+          results,
+          h('span', { class: 'hint' }, t('s.wc.first')),
+          h('div', {}, h('button', { type: 'button', class: 'btn sm', style: { marginTop: '6px' }, onclick: () => { asText = true; draw(); } }, t('s.wc.editText'))));
+      };
+      draw();
+      return field(box);
+    }
     case 'lines':
       return field(h('textarea', { rows: 5, oninput: (e) => set(o.key, e.target.value.split('\n').map((x) => x.trim()).filter(Boolean)) }, (Array.isArray(v) ? v : []).join('\n')));
     case 'color':
@@ -4233,7 +4409,9 @@ function optionField(w, o, onValChange, stack) {
       } }), rich(`${s.icon} ${s.label || s.id}`)))));
     }
     default:
-      return field(h('input', { type: 'text', value: v ?? '', oninput: (e) => set(o.key, e.target.value) }),
+      // a NAS widget's server: once typed, the Show list is drawn again for that server's type
+      return field(h('input', { type: 'text', value: v ?? '', oninput: (e) => set(o.key, e.target.value),
+        onchange: w.type === 'truenas' && o.key === 'server' ? () => renderInspector() : null }),
         w.type === 'push' && o.key === 'key' ? h('span', { class: 'hint' }, t('s.js.pushHint')) : null);
   }
 }
@@ -5202,6 +5380,7 @@ $('calAddMac').onclick = async () => {
     onclick: (e) => {
       // the picker can stay open while cfg changes (a reload, another add): check again before adding
       cfg.calendars ??= [];
+      if (cfg.calendars.length >= 20) { toast(t('s.cal.limit'), true); return; }
       const url = 'mac-calendar:' + c.id;
       if (!cfg.calendars.some((x) => (x.url || '').toLowerCase() === url.toLowerCase())) {
         cfg.calendars.push({ name: c.title, url, color: c.color || CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
@@ -5506,6 +5685,7 @@ $('mqttPasswordRemove').onclick = () => { markRemoving(cfg.mqtt); cfg.mqtt.passw
 // Slack: the token is write-only like the MQTT password ("tokenSet" instead); "Remove" sends an empty one
 function renderSlack() {
   const saved = !!cfg.slack.tokenSet && cfg.slack.token !== '';
+  if (cfg.slack.tokenSet && cfg.slack.token === '') markRemoving(cfg.slack); // an empty token from Apply JSON is a removal, as Remove makes it
   $('slackToken').value = typeof cfg.slack.token === 'string' ? cfg.slack.token : '';
   $('slackToken').placeholder = saved ? '••••••••' : 'xoxp-…';
   $('slackTokenRemove').hidden = !saved;
@@ -5522,6 +5702,9 @@ $('slackTokenRemove').onclick = () => { markRemoving(cfg.slack); cfg.slack.token
 function renderTrello() {
   for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'tokenSet', 'trelloToken']]) {
     const saved = !!cfg.trello[flag] && cfg.trello[field] !== '';
+    // an empty key or token from Apply JSON is a removal too, as its Remove makes it
+    const removing = 'removing' + field[0].toUpperCase() + field.slice(1);
+    if (cfg.trello[flag] && cfg.trello[field] === '') Object.defineProperty(cfg.trello, removing, { value: true, writable: true, configurable: true, enumerable: false });
     $(id).value = typeof cfg.trello[field] === 'string' ? cfg.trello[field] : '';
     $(id).placeholder = saved ? '••••••••' : '';
     $(id + 'Remove').hidden = !saved;
@@ -5544,6 +5727,7 @@ for (const [field, flag, id] of [['key', 'keySet', 'trelloKey'], ['token', 'toke
 // Gitea: the access token is write-only like the Slack token ("tokenSet" instead); "Remove" sends an empty one
 function renderGitea() {
   const saved = !!cfg.gitea.tokenSet && cfg.gitea.token !== '';
+  if (cfg.gitea.tokenSet && cfg.gitea.token === '') markRemoving(cfg.gitea);
   $('giteaHost').value = typeof cfg.gitea.host === 'string' ? cfg.gitea.host : '';
   $('giteaToken').value = typeof cfg.gitea.token === 'string' ? cfg.gitea.token : '';
   $('giteaToken').placeholder = saved ? '••••••••' : '';
@@ -5565,6 +5749,8 @@ function markRemoving(section) { Object.defineProperty(section, 'removing', { va
 // Ollama: the API key is write-only like the Slack token ("apiKeySet" instead); "Remove" sends an empty one
 function renderOllamaKey() {
   const saved = !!cfg.ollama.apiKeySet && cfg.ollama.apiKey !== '';
+  // an empty key from Apply JSON removes the saved one, as Remove does (Klipper and OctoPrint do the same)
+  if (cfg.ollama.apiKeySet && cfg.ollama.apiKey === '') markRemoving(cfg.ollama);
   $('ollamaKey').value = typeof cfg.ollama.apiKey === 'string' ? cfg.ollama.apiKey : '';
   $('ollamaKey').placeholder = saved ? '••••••••' : '';
   $('ollamaKeyRemove').hidden = !saved;
@@ -5580,6 +5766,7 @@ $('ollamaKeyRemove').onclick = () => { markRemoving(cfg.ollama); cfg.ollama.apiK
 // Z.ai: the API key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderZaiKey() {
   const saved = !!cfg.zai.apiKeySet && cfg.zai.apiKey !== '';
+  if (cfg.zai.apiKeySet && cfg.zai.apiKey === '') markRemoving(cfg.zai);
   $('zaiKey').value = typeof cfg.zai.apiKey === 'string' ? cfg.zai.apiKey : '';
   $('zaiKey').placeholder = saved ? '••••••••' : '';
   $('zaiKeyRemove').hidden = !saved;
@@ -5594,6 +5781,7 @@ $('zaiKeyRemove').onclick = () => { markRemoving(cfg.zai); cfg.zai.apiKey = ''; 
 // MiniMax: the subscription key is write-only like the Ollama one ("apiKeySet" instead); "Remove" sends an empty one
 function renderMinimaxKey() {
   const saved = !!cfg.minimax.apiKeySet && cfg.minimax.apiKey !== '';
+  if (cfg.minimax.apiKeySet && cfg.minimax.apiKey === '') markRemoving(cfg.minimax);
   $('minimaxKey').value = typeof cfg.minimax.apiKey === 'string' ? cfg.minimax.apiKey : '';
   $('minimaxKey').placeholder = saved ? '••••••••' : '';
   $('minimaxKeyRemove').hidden = !saved;
@@ -5609,6 +5797,7 @@ $('minimaxKeyRemove').onclick = () => { markRemoving(cfg.minimax); cfg.minimax.a
 // OpenCode Go: the API key of the plan is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
 function renderOpenCodeGoKey() {
   const saved = !!cfg.opencodeGo?.apiKeySet && cfg.opencodeGo.apiKey !== '';
+  if (cfg.opencodeGo?.apiKeySet && cfg.opencodeGo.apiKey === '') markRemoving(cfg.opencodeGo);
   $('opencodeGoKey').value = typeof cfg.opencodeGo?.apiKey === 'string' ? cfg.opencodeGo.apiKey : '';
   $('opencodeGoKey').placeholder = saved ? '••••••••' : '';
   $('opencodeGoKeyRemove').hidden = !saved;
@@ -5625,6 +5814,7 @@ $('opencodeGoKeyRemove').onclick = () => { markRemoving(cfg.opencodeGo); cfg.ope
 function renderKimiKey() {
   cfg.kimi ??= {};
   const saved = !!cfg.kimi.apiKeySet && cfg.kimi.apiKey !== '';
+  if (cfg.kimi.apiKeySet && cfg.kimi.apiKey === '') markRemoving(cfg.kimi);
   $('kimiKey').value = typeof cfg.kimi.apiKey === 'string' ? cfg.kimi.apiKey : '';
   $('kimiKey').placeholder = saved ? '••••••••' : '';
   $('kimiKeyRemove').hidden = !saved;
@@ -5848,13 +6038,17 @@ async function renderOctoPrintState() {
   } catch (_) {}
 }
 setInterval(renderOctoPrintState, 3000);
-// TrueNAS servers: one row per server. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
+// NAS servers (TrueNAS or Unraid): one row per server, with its type. The API key is write-only ("apiKeySet" instead), as for the OctoPrint printers.
 // The certificate is pinned as for the Bambu Lab printers: Test with no pin only reads the certificate and fills in its
 // fingerprint (nothing else is sent); the key goes on the next Test, to that certificate only; another certificate is
 // refused before the key is sent, and only a press on "Pin the new certificate" replaces the pin
 const TRUENAS_MAX = 4;
-const truenasError = (kind) => t('w.truenas.err.' + (['dns', 'refused', 'timeout'].includes(kind) ? 'network'
-  : ['notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(kind) ? kind : 'other'));
+// an Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode)
+const truenasError = (kind, type) => {
+  const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network' : kind;
+  if (type === 'unraid' && ['network', 'auth', 'role', 'notUnraid', 'strict', 'config'].includes(k)) return t('w.truenas.unraid.err.' + k);
+  return t('w.truenas.err.' + (['network', 'notLocal', 'auth', 'expired', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(k) ? k : 'other'));
+};
 const truenasTested = new WeakMap(); // server → when its test answered, so the live state does not overwrite the answer at once
 const truenasEdited = new WeakSet(); // servers edited since the settings were loaded: the live state is the saved server's, not theirs
 function renderTrueNas() {
@@ -5872,6 +6066,11 @@ function renderTrueNas() {
       placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
     const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
+    const unraid = p.type === 'unraid';
+    // the type picks the reader and the phone's drawing; an Unraid key needs no user
+    const type = h('select', { 'aria-label': t('s.truenas.type'), title: t('s.truenas.type'), style: { flex: '0 0 auto' },
+      onchange: (e) => { p.type = e.target.value; if (p.type === 'unraid') delete p.username; else p.username ??= ''; edited(); changed(); renderTrueNas(); } },
+      ...[['truenas', 'TrueNAS'], ['unraid', 'Unraid']].map(([v, l]) => h('option', { value: v, selected: (unraid ? 'unraid' : 'truenas') === v }, l)));
     const state = h('span', { class: 'hint truenas-state', role: 'status' });
     const repin = h('button', { class: 'btn sm', hidden: true }, t('s.bambu.repin'));
     const fp = h('code', { class: 'hint', style: { overflowWrap: 'anywhere' } }, p.fingerprint || t('s.bambu.noPin'));
@@ -5892,21 +6091,22 @@ function renderTrueNas() {
         // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
         if (run !== testRun || !row.isConnected) return;
         if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
-        else if (r.ok) text = t('s.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.ok) text = t(unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
         else if (r.errorKind === 'pinChanged' && r.fingerprint) {
           text = t('s.truenas.pinChanged');
           repin.hidden = false;
           repin.onclick = () => { pin(r.fingerprint); repin.hidden = true; state.textContent = t('s.bambu.repinned'); };
-        } else text = truenasError(r.errorKind);
-      } catch (_) { text = truenasError('other'); }
+        } else text = truenasError(r.errorKind, p.type);
+      } catch (_) { text = truenasError('other', p.type); }
       if (run === testRun && row.isConnected) state.textContent = text;
     };
     const row = h('div', { class: 'ha-row truenas-server' },
-      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
-        text('username', t('s.truenas.user'), '1 1 100px', 32), key,
+      h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, type, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
+        unraid ? null : text('username', t('s.truenas.user'), '1 1 100px', 32), key,
         h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
-      h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp));
+      h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp),
+      unraid ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.unraidHint')) : null);
     row.truenasServer = p;
     return row;
   }));
@@ -5915,7 +6115,7 @@ function renderTrueNas() {
 $('truenasAdd').onclick = () => {
   const rows = cfg.trueNas.servers ??= [];
   if (rows.length >= TRUENAS_MAX) return;
-  rows.push({ name: '', host: '', port: 443, username: '' });
+  rows.push({ name: '', type: 'truenas', host: '', port: 443, username: '' });
   renderTrueNas();
   $('truenasServers').querySelector('.truenas-server:last-child input')?.focus();
   changed();
@@ -5928,7 +6128,7 @@ async function renderTrueNasState() {
     for (const row of $('truenasServers').children) {
       const p = row.truenasServer, s = (r.servers || []).find((x) => x.name === String(p?.name || '').trim());
       if (!p || !s || truenasEdited.has(p) || Date.now() - (truenasTested.get(p) || 0) < 15000) continue;
-      row.querySelector('.truenas-state').textContent = s.state === 'connected' ? t('s.cd.connected') : s.state === 'connecting' ? t('panel.connecting') : s.state === 'error' ? truenasError(s.errorKind) : '';
+      row.querySelector('.truenas-state').textContent = s.state === 'connected' ? t('s.cd.connected') : s.state === 'connecting' ? t('panel.connecting') : s.state === 'error' ? truenasError(s.errorKind, s.type) : '';
     }
   } catch (_) {}
 }
@@ -6609,9 +6809,13 @@ function renderClaudeHookTargets(targets) {
 // Extra Claude Code accounts: blank rows are dropped by the agent when saving
 function renderClaudeDirs() {
   const dirs = cfg.claude.extraCredentialDirs ??= [];
-  $('claudeDirList').replaceChildren(...dirs.map((d, i) => h('div', { class: 'cdir-row' },
+  $('claudeDirList').replaceChildren(...dirs.map((d, i) => h('div', { class: 'cdir-row cdir-row-quota' },
     h('input', { type: 'text', value: d.label || '', placeholder: 'work', maxlength: '20', oninput: (e) => { d.label = e.target.value; changed(); } }),
     h('input', { type: 'text', value: d.dir || '', placeholder: '~/.claude-work', spellcheck: 'false', oninput: (e) => { d.dir = e.target.value.trim(); changed(); } }),
+    // a folder that is no sign-in of its own (a copy of another machine's session files) gets no quota card; only written when ticked
+    h('label', { class: 'check', title: t('s.claude.noQuotaHint') },
+      h('input', { type: 'checkbox', checked: !!d.noQuota, onchange: (e) => { if (e.target.checked) d.noQuota = true; else delete d.noQuota; changed(); } }),
+      h('span', {}, t('s.claude.noQuota'))),
     h('button', { class: 'btn sm danger', onclick: () => { dirs.splice(i, 1); renderClaudeDirs(); changed(); } }, t('s.js.remove')))));
   $('claudeDirAdd').hidden = dirs.length >= 10;
 }
@@ -6665,6 +6869,7 @@ $('quotaAccountAdd').onclick = () => {
 };
 $('calAdd').onclick = () => {
   cfg.calendars ??= [];
+  if (cfg.calendars.length >= 20) { toast(t('s.cal.limit'), true); return; }
   cfg.calendars.push({ name: '', url: '', color: CAL_COLORS[cfg.calendars.length % CAL_COLORS.length] });
   renderCalendars(); changed();
 };
@@ -6676,6 +6881,7 @@ const tl = (s) => (window.PhoneBoxI18n?.tc ? window.PhoneBoxI18n.tc(s) : s);
 const TRIGGERS = {
   'session-waiting': { label: 'an AI session needs me', match: 'any project (or: api|docs, codex)' },
   'session-busy': { label: 'an AI session is working', match: 'any project (or: api|docs, codex)' },
+  'session-ended': { labelKey: 's.r.sn.c.session-ended', matchKey: 's.r.endedMatch' },
   'media-playing': { label: 'music or video plays', match: 'any app (or: Spotify|Music)' },
   'process-running': { label: 'an app is running', match: 'zoom|Teams|obs64' },
   'app-in-front': { label: 'an app is in front', match: 'Code|obs64|Safari' },
@@ -6698,7 +6904,7 @@ const TRIGGERS = {
   'quota-stale': { label: 'an AI quota has not been updated for', value: 'minutes', def: 60, match: 'any (or: claude|codex)' },
   'review-requested': { label: 'a GitHub review is requested', match: 'any repo (or: api|web)' },
   'ci-failed': { label: 'CI fails on my pull request', match: 'any repo (or: api|web)' },
-  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device (or: mouse|headset)' },
+  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device or this computer (or: mouse|headset|computer)' },
   'ping-high': { label: 'the network is slow', value: 'ms (or unreachable)', def: 150 },
   'website-down': { label: 'a website is down', match: 'any site (or: home|blog)' },
   'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
@@ -6773,7 +6979,9 @@ function ruleReleaseProblem(c) {
 const ruleHold = (r) => r.holdSec || (hasDiscordEvent(r) ? 30 : 0);
 const hasDiscordEvent = (c) => ruleUses(c, 'discord-joined') || ruleUses(c, 'discord-left');
 function ruleCard(r, i) {
-  const pulse = hasDiscordEvent(r);
+  // a turn's end is an event like a Discord one: it acts at once, so no "for" wait and no night
+  // screen (the agent refuses a rule that has either)
+  const pulse = hasDiscordEvent(r) || ruleUses(r, 'session-ended');
   const { night, ...instantActions } = ACTIONS;
   const set = (k, v, rerender = false) => { r[k] = v; changed(); if (rerender) renderRules(); };
   const sel = (value, options, onchange) => h('select', { onchange: (e) => onchange(e.target.value) },
@@ -6824,12 +7032,18 @@ function ruleCard(r, i) {
     if (!trig.valueFirst) cond.push(...valueBox());
     return cond;
   };
-  const notBox = (c) => hasDiscordEvent(c) ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
+  // a turn's end cannot be negated: the agent refuses the rule, so the editor hides the box
+  const notBox = (c) => hasDiscordEvent(c) || ruleUses(c, 'session-ended') ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
   const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
-    if (hasDiscordEvent(r)) {
+    if (v === 'session-ended') {
+    r.forSec = 0;
+    r.whileActive = false;   // a turn's end acts once: no held value or switch to release
+    if (r.then === 'night') r.then = 'notify';
+  }
+  if (hasDiscordEvent(r) || ruleUses(r, 'session-ended')) {
       const clearNot = (x) => {
-        if (hasDiscordEvent(x)) delete x.not;
+        if (hasDiscordEvent(x) || ruleUses(x, 'session-ended')) delete x.not;
         if (isRuleGroup(x)) (x.conditions || []).forEach(clearNot);
       };
       clearNot(r);
@@ -6914,7 +7128,9 @@ function ruleCard(r, i) {
       h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
       h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
       live ? h('span', { class: 'live' }, '● ' + t('s.r.activeNow')) : null,
-      r.then !== 'night' && !(pulse && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
+      // a Discord push write is a preview the agent declines, not the value itself; a
+      // session-ended push write is a real value, so its rule keeps the Test button
+      r.then !== 'night' && !(hasDiscordEvent(r) && r.then === 'push' && r.whileActive !== false) ? h('button', { class: 'btn sm', title: t('s.r.runOnce'), onclick: async () => {
         const res = await fetch('/api/rules/test', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(r) });
         toast(res.ok ? t('s.r.done') : t('s.js.couldNotRun'), !res.ok);
       } }, t('s.r.test')) : null,
@@ -6922,7 +7138,7 @@ function ruleCard(r, i) {
     ...whenLine,
     h('div', { class: 'line' }, h('b', {}, t('s.r.then')), sel(r.then, pulse ? instantActions : ACTIONS, (v) => { if (v === 'goto' && !cfg.pages.some((p) => p.id === r.page)) r.page = cfg.pages[0]?.id || null; set('then', v, true); }), ...act),
     r.then === 'night' ? h('span', { class: 'hint' }, t('s.r.onlyWhileNight')) :
-      r.then !== 'notify' ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
+      r.then !== 'notify' && !ruleUses(r, 'session-ended') ? h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: r.whileActive !== false, onchange: (e) => set('whileActive', e.target.checked, pulse && r.then === 'push') }),
         r.then === 'goto' ? t('s.r.onlyWhileGoto') : r.then === 'shortcut' ? t('s.r.onlyWhileShortcut') : t('s.r.onlyWhileValue')) : null,
     sentence,
     opts);
@@ -6970,7 +7186,7 @@ function ruleConditionSentence(c) {
 function ruleSentence(r) {
   const sn = (k, v) => t('s.r.sn.' + k, v);
   const group = isRuleGroup(r);
-  const forSec = hasDiscordEvent(r) ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
+  const forSec = hasDiscordEvent(r) || ruleUses(r, 'session-ended') ? 0 : r.forSec > 0 ? r.forSec : (ruleUses(r, 'cpu-above') || ruleUses(r, 'cpu-temp-above') ? 15 : 0);
   let when = ruleConditionSentence(r);
   if (forSec) when = sn('for', { c: group ? `(${when})` : when, n: forSec });
   const page = plain(cfg.pages.find((p) => p.id === r.page)?.title || '') || '…';
@@ -6983,7 +7199,7 @@ function ruleSentence(r) {
     night: () => sn('then.night'),
   }[r.then]?.() || '…';
   const out = [!group && !r.not && r.when === 'always' ? sn('ruleAlways', { then }) : sn('rule', { when, then })];
-  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false)) out.push(sn('undo.' + r.then));
+  if (r.then === 'night' || (r.then !== 'notify' && r.whileActive !== false && !ruleUses(r, 'session-ended'))) out.push(sn('undo.' + r.then));
   if (ruleHold(r)) out.push(sn('hold', { n: ruleHold(r) }));
   const days = (r.days || '').split(',').filter(Boolean);
   if (days.length) {
@@ -7033,12 +7249,37 @@ $('rulesPauseBtn').onclick = async () => {
 };
 
 // ---------------------------------------------------------------- battery care
+/** Battery care is on, but the settings name nothing that can switch the phone's power. Home Assistant needs what
+ *  HomeAssistant.SwitchAsync accepts (an http or https address, an entity id with a dot) and a token, or it refuses
+ *  every call; a shortcut needs a command, since a key that only opens a sub page runs nothing on the computer. */
+function chargeNeedsSetup() {
+  const c = cfg?.charge;
+  if (!c?.enabled) return false;
+  if (c.method !== 'shortcuts') {
+    const ha = cfg.homeAssistant || {};
+    return !chargeHaAddress(ha.url) || !ha.token?.trim() || !c.entity?.trim().includes('.');
+  }
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()));
+}
+// .NET's Uri, which the agent switches with, takes an IPv6 zone id ([fe80::1%12]); the browser's URL parser throws on it
+function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
+// the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
+let chargeStatus = null;
+/** Android limits charging on the phone itself, as the agent last read it over adb (a Pixel's 80 % limit). */
+let androidChargeLimit = false;
+function renderChargeSetup() {
+  $('chargeSetup').hidden = !chargeNeedsSetup();
+  $('chargeAndroid').hidden = !androidChargeLimit;
+  $('chargeAndroid').textContent = t(cfg?.charge?.enabled ? 's.battery.androidToo' : 's.battery.androidOnly');
+  drawChargeState();
+}
 function renderCharge() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   const sc = cfg.charge.method === 'shortcuts';
   $('chargeHa').hidden = sc; $('chargeOn').hidden = $('chargeOff').hidden = !sc;
   for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
     $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+  renderChargeSetup();
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)
 // a side wins over "at the top" (the panel stacks the controls down that edge), so the top switch is greyed out
@@ -7283,17 +7524,26 @@ async function chargeTest(action) {
   toast(r.ok ? tc(action === 'on' ? 'Power on' : 'Power off') : j.error || tc('Could not switch'), !r.ok);
   pollCharge();
 }
-async function pollCharge() {
-  if (!$('general').classList.contains('on')) return;
+// menuOnly: from any section, only for what the settings menu and the card say about Android's limit (see load)
+async function pollCharge(menuOnly = false) {
+  if (!menuOnly && !$('general').classList.contains('on')) return;
   try {
     const s = await (await fetch('/api/charge')).json();
-    const p = s.phone;
-    const age = p ? Math.round((Date.now() - p.at) / 1000) : null;
-    $('chargeState').replaceChildren(...(p
-      ? [tcv('Phone: {n}% ', { n: p.level }), ...(p.plugged ? [icon('zap', 'm'), tc('charging')] : [tc('on battery')]), ` (${age < 90 ? tc('just now') : tcv('{n} min ago', { n: Math.round(age / 60) })})`]
-      : [tc('No report from the phone yet')]),
-      s.power ? ` · power ${s.power}` : '', s.error ? ` · ${s.error}` : '');
+    if (androidChargeLimit !== !!s.androidLimit) { androidChargeLimit = !androidChargeLimit; renderChargeSetup(); refreshIndexStatus(); }
+    if (menuOnly) return; // the battery line keeps the card's own poll
+    chargeStatus = s;
+    drawChargeState();
   } catch (_) {}
+}
+function drawChargeState() {
+  const s = chargeStatus;
+  if (!s) return;
+  const p = s.phone;
+  const age = p ? Math.round((Date.now() - p.at) / 1000) : null;
+  $('chargeState').replaceChildren(...(p
+    ? [tcv('Phone: {n}% ', { n: p.level }), ...(p.plugged ? [icon('zap', 'm'), tc('charging')] : [tc('on battery')]), ` (${age < 90 ? tc('just now') : tcv('{n} min ago', { n: Math.round(age / 60) })})`]
+    : [tc('No report from the phone yet')]),
+    s.power ? ` · power ${s.power}` : '', s.error && !chargeNeedsSetup() ? ` · ${s.error}` : ''); // the line above already says what is missing
 }
 setInterval(pollCharge, 5000);
 
@@ -7523,18 +7773,16 @@ function renderEditor() {
     onclick: () => { colorIn.value = c; upd('color', c); markSwatch(); } })));
   const markSwatch = () => sw.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.c === s.color));
   markSwatch();
-  // a key that reads its state from the computer drops the state key and off action the editor no longer shows
-  // the on / off controls (and the mute label) follow the command into, out of and within the own-state set; the redraw
-  // keeps the caret in the command field, so typing goes on
+  // a key that reads its state from the computer drops the state key and off action the editor no longer shows; the
+  // on / off controls follow the command in place (actionFields), so the command field keeps its caret and undo history.
+  // A command of another kind (builtin:cycle, builtin:macro...) has an editor of its own, without this field
   const setCmd = (cmd) => {
-    const old = (s.cmd || '').trim();
+    const kind = kindOf(s);
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
-    if (old === cmd.trim() || !(ownState(old) || ownState(cmd))) return;
-    const at = cmdIn.selectionStart ?? cmd.length;
-    renderEditor();
-    const field = $('keyCmd');
-    if (field) { field.focus(); field.setSelectionRange(at, at); }
+    if (kindOf(s) === kind) return;
+    clearForKind(s, kindOf(s));
+    changed(); renderEditor();
   };
   const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
@@ -7664,6 +7912,14 @@ function customIconField(s) {
 // What a key does: run a program, press keys, type text or run a macro; plus the on / off (toggle) options.
 const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle') });
 const kindOf = (s) => (s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
+// what a key keeps when it becomes another kind, picked in the editor or typed as its command
+function clearForKind(s, k) {
+  if (k !== 'macro') delete s.steps;
+  if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
+  if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
+  if (k === 'cycle') s.toggle = false;
+  s.args = null; s.cwd = null;
+}
 function actionFields(s, upd, text, cmdIn, preset) {
   const kind = kindOf(s);
   const area = (value, ph, rows, oninput) => h('textarea', { rows, class: kind === 'macro' ? 'technical-input' : '', placeholder: ph, spellcheck: 'false', oninput }, value);
@@ -7671,11 +7927,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
     h('select', { onchange: (e) => {
       const k = e.target.value;
       s.cmd = k === 'run' ? '' : 'builtin:' + k;
-      if (k !== 'macro') delete s.steps;
-      if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
-      if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
-      if (k === 'cycle') s.toggle = false;
-      s.args = null; s.cwd = null;
+      clearForKind(s, k);
       changed(); renderEditor();
     } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))))];
   if (kind === 'run') {
@@ -7709,12 +7961,32 @@ function actionFields(s, upd, text, cmdIn, preset) {
   if (osName === 'macos' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.macosPermission')));
   if (osName === 'linux' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.linuxNeedsXdotool')));
 
-  const isMute = s.cmd === 'builtin:mute';
-  // these keys read their state from the computer, so they are always on / off keys
-  const isOwnState = ownState(s.cmd);
-  if (kind !== 'cycle') fields.push(h('label', { class: 'check', style: { marginTop: '4px' } },
-    h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
-    isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
+  // these keys read their state from the computer, so they are always on / off keys. The switch (and the mute label),
+  // the state key and the off action follow the command into, out of and within that set in place: redrawing the editor
+  // would replace the command field, and its undo history with it. The value fields below show only while the switch is
+  // off and these only while it is on, so drawing them here keeps their order
+  const onOff = h('div', { style: { display: 'contents' } });
+  let drawn = null;
+  const drawOnOff = () => {
+    const isMute = s.cmd === 'builtin:mute';
+    const isOwnState = ownState(s.cmd);
+    if (drawn === `${isOwnState}|${isMute}`) return;
+    drawn = `${isOwnState}|${isMute}`;
+    const parts = [];
+    if (kind !== 'cycle') parts.push(h('label', { class: 'check', style: { marginTop: '4px' } },
+      h('input', { type: 'checkbox', checked: !!s.toggle || isOwnState, disabled: isOwnState, onchange: (e) => { s.toggle = e.target.checked; if (s.toggle) delete s.value; changed(); renderEditor(); } }),
+      isMute ? t('s.k.toggleLabelMute') : t('s.k.toggleLabel')));
+    if (s.toggle && !isOwnState) {
+      parts.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
+        tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
+      if (kind === 'run') parts.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
+    }
+    onOff.replaceChildren(...parts);
+  };
+  cmdIn.addEventListener('input', drawOnOff);
+  preset.addEventListener('change', drawOnOff);
+  drawOnOff();
+  fields.push(onOff);
   if (kind === 'run' && !s.toggle) {
     // the agent gives a number only to a key that starts a program or opens an address: a built-in command (lock,
     // wake…), typed or picked as a preset, has no range
@@ -7729,11 +8001,6 @@ function actionFields(s, upd, text, cmdIn, preset) {
     preset.addEventListener('change', fill);
     fill();
     fields.push(box);
-  }
-  if (s.toggle && !isOwnState) {
-    fields.push(text('stateKey', t('s.k.stateKey'), 'e.g. teams-muted',
-      tc('A value pushed to /api/push/<key> (true / on / 1 = on), or <key>=<value> to be on while the key holds that value. Without it the phone shows the state after each tap.')));
-    if (kind === 'run') fields.push(text('offCmd', t('s.cd.offCmdPlaceholder'), t('s.cd.offCmdHint')), text('offArgs', t('s.k.offArgs'), ''));
   }
   // the key opens a page on the phone; the page the key has now stays listed when it is no longer a sub page
   const subPages = cfg.pages.filter((p) => p.id && (p.subPage || p.id === s.subPage));
@@ -8441,8 +8708,15 @@ function bindLanguage() {
   if ($('displayLangSel')) $('displayLangSel').onchange = (e) => onPick(e.target.value);
 }
 
+const PERCENT_OUTPUTS = { 'display.approvalTextSize': 'approvalTextSizeValue', 'display.toastTextSize': 'toastTextSizeValue', 'display.toastSize': 'toastSizeValue' };
+const TOAST_THEME_COLOURS = { 'display.toastBackground': '#14181e', 'display.toastTextColor': '#eef2f6' };
+function drawToastColorsReset() {
+  $('toastColorsReset').disabled = !cfg.display?.toastBackground && !cfg.display?.toastTextColor;
+}
+
 function bindForm() {
   drawWallpaperCrop();
+  drawToastColorsReset();
   renderAppearanceSettings();
   renderControlSettings();
   bindLanguage();
@@ -8457,10 +8731,12 @@ function bindForm() {
     // display.artTint was a switch: true and false stay the subtle and off levels, and are written back as such
     else if (type === 'artTint') el.value = v === false || v === 'off' ? 'off' : v === 'vivid' || v === 'immersive' ? v : 'subtle';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
+    else if (p === 'display.sensorTemperatureUnit') el.value = v === 'celsius' || v === 'fahrenheit' ? v : 'weather';
     else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
-    else el.value = v ?? (p === 'display.widgetFill' || p === 'display.approvalTextSize' ? 100 : '');
+    else if (type === 'hex-opt') el.value = v || TOAST_THEME_COLOURS[p];
+    else el.value = v ?? (p === 'display.widgetFill' || PERCENT_OUTPUTS[p] ? 100 : '');
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
-    if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = el.value + '%';
+    if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = el.value + '%';
     el.oninput = el.onchange = () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (type === 'num') val = parseFloat(val);
@@ -8474,8 +8750,10 @@ function bindForm() {
       if (p === 'adbPath' && val === '') val = null;
       setPath(cfg, p, val);
       if (p === 'display.widgetFill') $('widgetFillValue').textContent = val + '%';
-      if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = val + '%';
+      if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = val + '%';
+      if (type === 'hex-opt') drawToastColorsReset();
       if (p === 'libreHardwareMonitorPort') renderLhmSetup();
+      if (p === 'display.rotationSec') rotationPlaceholders();
       $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
       if (p === 'charge.method') renderCharge();
       if (p === 'computerTime.ignore') renderComputerTimeApps();
@@ -8541,7 +8819,14 @@ function bindCodexBar() {
 }
 
 // The place search of Settings › Weather and of the setup guide: each passes its own field and result list.
-async function searchCity(field = $('citySearch'), box = $('cityResults'), picked = null) {
+// Whether the panel can draw a clock in this IANA zone: the same check its World clocks widget makes before it shows "??".
+function zoneKnown(tz) {
+  try { new Intl.DateTimeFormat('en-GB', { timeZone: tz }); return !!tz; } catch (_) { return false; }
+}
+
+// `choose`, when given, takes the picked place instead of the weather location (World clocks); a place without a zone the
+// panel knows is listed but cannot be picked.
+async function searchCity(field = $('citySearch'), box = $('cityResults'), picked = null, choose = null) {
   const q = field.value.trim();
   if (!q) return;
   box.hidden = false;
@@ -8551,7 +8836,8 @@ async function searchCity(field = $('citySearch'), box = $('cityResults'), picke
     const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=${encodeURIComponent(lang)}&format=json`);
     const j = await r.json();
     const res = j.results || [];
-    box.replaceChildren(...(res.length ? res.map((c) => h('button', { onclick: () => {
+    box.replaceChildren(...(res.length ? res.map((c) => h('button', { disabled: !!choose && !zoneKnown(c.timezone), title: choose && !zoneKnown(c.timezone) ? t('s.wc.noZone') : null, onclick: () => {
+      if (choose) { choose(c); box.hidden = true; field.value = ''; return; }
       // a new place keeps the temperature unit
       cfg.weather = { ...cfg.weather, city: c.name, lat: +c.latitude.toFixed(3), lon: +c.longitude.toFixed(3) };
       bindForm(); changed(); box.hidden = true; toast(`Location: ${c.name}`);
@@ -8826,7 +9112,8 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishSound: false, approvalSound: false, notifySound: false, tapSound: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+  cfg.display.minimizeButton = cfg.display.minimizeButton === true; // the agent reads only a real true, so the box must not show a stored "true" text as on
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
   cfg.slack ??= { enabled: false };
@@ -8858,14 +9145,68 @@ const settingsRecord = value => value !== null && typeof value === 'object' && !
 const settingsIdList = rows => rows.every(row => typeof row?.id === 'string' && row.id)
   && new Set(rows.map(row => row.id)).size === rows.length;
 
+// Connection identity for id-less lists whose rows have no id field: matches server rows by their connection tuple
+// rather than array position, so concurrent adds/removals or normalization cannot rebase one row onto another (#1646).
+const KEYED_SETTINGS_LISTS = new Set([
+  '.mail.accounts',
+  '.klipper.printers',
+  '.octoPrint.printers',
+  '.bambu.printers',
+  '.trueNas.servers',
+]);
+function settingsRowKey(path, row) {
+  if (!settingsRecord(row)) return null;
+  if (path === '.mail.accounts') return mailHost(row) ? mailId(row) : null;
+  if (path === '.klipper.printers' || path === '.octoPrint.printers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const def = path === '.klipper.printers' ? 7125 : 80;
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : def;
+    return JSON.stringify([host, port]);
+  }
+  if (path === '.bambu.printers') {
+    const serial = String(row.serial ?? '').trim().toUpperCase();
+    return serial || null;
+  }
+  if (path === '.trueNas.servers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const type = String(row.type ?? '').trim().toLowerCase() === 'unraid' ? 'unraid' : 'truenas';
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 443;
+    const user = type === 'unraid' ? '' : String(row.username ?? '').trim();
+    return JSON.stringify([type, host, port, user]);
+  }
+  return null;
+}
+
+// Remember each row object's index at save time so rebaseSettings can follow rows without ids (new pages reordered
+// during save, or id-less lists such as mail accounts) by object identity instead of position (#1646).
+function captureSettingsRows(value, path = '', rows = new WeakMap()) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      if (settingsRecord(item)) {
+        rows.set(item, { path, index });
+        captureSettingsRows(item, `${path}[${index}]`, rows);
+      }
+    });
+  } else if (settingsRecord(value)) {
+    for (const [key, child] of Object.entries(value)) captureSettingsRows(child, `${path}.${key}`, rows);
+  }
+  return rows;
+}
+
 // Replay only edits newer than the PUT. The returned settings can include normalized fields, newly assigned ids or another tab's changes.
-function rebaseSettings(submitted, draft, server) {
+function rebaseSettings(submitted, draft, server, submittedRows = null, path = '') {
   if (sameSettingsValue(submitted, draft)) return server;
   if (settingsRecord(submitted) && settingsRecord(draft) && settingsRecord(server)) {
     const values = new Map(Object.entries(server));
     for (const key of Object.keys(submitted)) if (!Object.prototype.hasOwnProperty.call(draft, key)) values.delete(key);
     for (const [key, value] of Object.entries(draft)) {
-      if (!sameSettingsValue(submitted[key], value)) values.set(key, rebaseSettings(submitted[key], value, server[key]));
+      if (!sameSettingsValue(submitted[key], value)) {
+        values.set(key, rebaseSettings(submitted[key], value, server[key], submittedRows, `${path}.${key}`));
+      }
     }
     const result = Object.fromEntries(values);
     if (Object.getOwnPropertyDescriptor(draft, 'removing')?.enumerable === false) markRemoving(result);
@@ -8873,22 +9214,109 @@ function rebaseSettings(submitted, draft, server) {
   }
   if ([submitted, draft, server].every(Array.isArray)) {
     if ([submitted, draft, server].every(settingsIdList)) {
-      const before = new Map(submitted.map(row => [row.id, row]));
+      const before = new Map(submitted.map((row, i) => [row.id, { row, i }]));
       const local = new Map(draft.map(row => [row.id, row]));
       const latest = new Map(server.map(row => [row.id, row]));
       const reordered = submitted.length !== draft.length || submitted.some((row, i) => row.id !== draft[i]?.id);
       const order = reordered ? [...local.keys(), ...latest.keys()] : [...latest.keys(), ...local.keys()];
       return [...new Set(order)].flatMap(id => {
-        const original = before.get(id), edited = local.get(id), savedRow = latest.get(id);
+        const entry = before.get(id), original = entry?.row, edited = local.get(id), savedRow = latest.get(id);
         if (!edited) return !original && savedRow ? [savedRow] : [];
-        const row = rebaseSettings(original, edited, savedRow);
+        const row = rebaseSettings(original, edited, savedRow, submittedRows, entry ? `${path}[${entry.i}]` : '');
         return row === undefined ? [] : [row];
       });
     }
-    // Newly added rows may still have blank ids when sent. If the lists keep their shape, use the id assigned at that position.
-    if (submitted.length === draft.length && submitted.length === server.length && submitted.every((row, i) =>
-      typeof row?.id === 'string' && settingsRecord(server[i]) && row.id === draft[i]?.id && (!row.id || row.id === server[i].id))) {
-      return draft.map((row, i) => rebaseSettings(submitted[i], row, server[i]));
+    // Lists of records where rows may have blank ids (newly added pages) or no ids at all (mail accounts, printers).
+    // Pair submitted rows to server rows first (by unique id, then by submitted order), then follow each draft row by
+    // its captured object identity so reordering never swaps server ids and edits keep server-only fields like passwordSet.
+    if ([submitted, draft, server].every(arr => arr.every(settingsRecord))) {
+      const uniqueIds = (arr) => {
+        const counts = new Map();
+        for (const r of arr) if (typeof r.id === 'string' && r.id) counts.set(r.id, (counts.get(r.id) || 0) + 1);
+        const map = new Map();
+        arr.forEach((r, i) => { if (typeof r.id === 'string' && r.id && counts.get(r.id) === 1) map.set(r.id, i); });
+        return map;
+      };
+      const subById = uniqueIds(submitted);
+      const srvById = uniqueIds(server);
+      const srvForSub = new Map();
+      const usedSrv = new Set();
+      for (const [id, si] of subById) {
+        const j = srvById.get(id);
+        if (j !== undefined) { srvForSub.set(si, j); usedSrv.add(j); }
+      }
+      const unmatchedSub = [];
+      for (let i = 0; i < submitted.length; i++) if (!srvForSub.has(i)) unmatchedSub.push(i);
+      const unmatchedSrv = [];
+      for (let j = 0; j < server.length; j++) if (!usedSrv.has(j)) unmatchedSrv.push(j);
+      const keyed = KEYED_SETTINGS_LISTS.has(path);
+      const subByKey = new Map();
+      if (keyed) {
+        // Match connection-keyed lists by their connection tuple regardless of list length, never by index:
+        // two different accounts or printers at the same position must not rebase onto each other.
+        const srvByKey = new Map();
+        for (const j of unmatchedSrv) {
+          const key = settingsRowKey(path, server[j]);
+          if (key !== null) srvByKey.set(key, srvByKey.has(key) ? -1 : j);
+        }
+        for (const si of unmatchedSub) {
+          const key = settingsRowKey(path, submitted[si]);
+          if (key !== null) subByKey.set(key, subByKey.has(key) ? -1 : si);
+        }
+        for (const si of unmatchedSub) {
+          const key = settingsRowKey(path, submitted[si]);
+          if (key === null || subByKey.get(key) !== si) continue;
+          const j = srvByKey.get(key);
+          if (j !== undefined && j >= 0 && !usedSrv.has(j)) { srvForSub.set(si, j); usedSrv.add(j); }
+        }
+      } else if (unmatchedSub.length === unmatchedSrv.length) {
+        // Positional pairing only when counts match (e.g. blank-id pages receiving server-assigned ids in submitted order).
+        unmatchedSub.forEach((si, k) => { srvForSub.set(si, unmatchedSrv[k]); usedSrv.add(unmatchedSrv[k]); });
+      }
+
+      if (submittedRows) {
+        // If Apply JSON recreated every row object in unchanged order during save, fall back to index matching
+        // for blank-id rows so they still receive their server-assigned ids.
+        const allRecreated = draft.length > 0 && draft.every(row => !submittedRows.has(row));
+        const sameOrderFallback = !keyed && allRecreated && submitted.length === draft.length
+          && submitted.every((s, i) => (s.id ?? '') === (draft[i].id ?? ''));
+        const claimedSub = new Set();
+        const out = [];
+        for (let i = 0; i < draft.length; i++) {
+          const row = draft[i];
+          const tracked = submittedRows.get(row);
+          let origIdx;
+          if (tracked && tracked.path === path && !claimedSub.has(tracked.index)) {
+            origIdx = tracked.index;
+          } else if (typeof row.id === 'string' && row.id && subById.has(row.id) && !claimedSub.has(subById.get(row.id))) {
+            origIdx = subById.get(row.id);
+          } else if (keyed) {
+            const key = settingsRowKey(path, row);
+            const idx = key !== null ? subByKey.get(key) : undefined;
+            if (idx !== undefined && idx >= 0 && !claimedSub.has(idx)) origIdx = idx;
+          } else if (sameOrderFallback && !claimedSub.has(i)) {
+            origIdx = i;
+          }
+          if (origIdx !== undefined) {
+            claimedSub.add(origIdx);
+            const srvIdx = srvForSub.get(origIdx);
+            if (srvIdx !== undefined) {
+              out.push(rebaseSettings(submitted[origIdx], row, server[srvIdx], submittedRows, `${path}[${origIdx}]`));
+            } else if (!sameSettingsValue(submitted[origIdx], row)) {
+              out.push(row);
+            }
+          } else {
+            out.push(row);
+          }
+        }
+        // Keep rows added concurrently on the server that were not part of this save.
+        for (let j = 0; j < server.length; j++) if (!usedSrv.has(j)) out.push(server[j]);
+        return out;
+      }
+      if (submitted.length === draft.length && submitted.length === server.length && submitted.every((row, i) =>
+        (!row.id || row.id === server[i].id) && (row.id ?? '') === (draft[i].id ?? ''))) {
+        return draft.map((row, i) => rebaseSettings(submitted[i], row, server[i], null, `${path}[${i}]`));
+      }
     }
   }
   return draft;
@@ -8903,7 +9331,7 @@ function renderSettings() {
   renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderCharge(); bindForm();
 }
 
-async function load({ keepView = false, submitted } = {}) {
+async function load({ keepView = false, submitted, submittedRows = null } = {}) {
   // next to the settings page as ../panel/ (the agent serves the panel there, so does the web demo)
   if (!gridLib) gridLib = await import('../panel/grid.js');
   if (!catalogRaw) catalogRaw = await (await fetch('/api/catalog')).json();
@@ -8930,11 +9358,11 @@ async function load({ keepView = false, submitted } = {}) {
   // get back to a clean state
   saved = JSON.stringify(cfg);
   if (edits) {
-    cfg = rebaseSettings(JSON.parse(submitted), edits, cfg);
+    cfg = rebaseSettings(JSON.parse(submitted), edits, cfg, submittedRows);
     [selPage, selWidget] = selection;
     renderSettings();
   }
-  changed(); loadInfo(); loadPhones(); refreshSoundRevs();
+  changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   buildIndex({ keepView }); route({ keepView });
 }
@@ -8976,6 +9404,7 @@ async function doSave() {
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   const submitted = JSON.stringify(cfg);
+  const submittedRows = captureSettingsRows(cfg);
   let r;
   try {
     r = await fetch('/api/settings', { method: 'PUT', headers, body: submitted });
@@ -8986,9 +9415,12 @@ async function doSave() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
-  try { await load({ keepView: true, submitted }); } // the settings were just read again: the same field stays under the pointer
+  try { await load({ keepView: true, submitted, submittedRows }); } // the settings were just read again: the same field stays under the pointer
   catch (_) {
-    toast(t('s.couldNotSave'), true);
+    // the PUT already succeeded, so the settings are saved on the agent: only reading them back failed.
+    // Return false so callers like the setup guide do not proceed on stale baseline state or overwrite this toast.
+    const edited = JSON.stringify(cfg) !== submitted;
+    toast(t(edited ? 's.savedReloadFailedEdits' : 's.savedReloadFailed'), true);
     return false;
   }
   // Another tab may have disabled an opt-in during installation. Refresh status only, never retry the write.
@@ -9004,6 +9436,8 @@ async function doSave() {
 // listed by their key; catalog and panel entries, which their dictionaries key by the English text, as "tc:<English>" and
 // "tp:<English>". A correction is saved in cfg.translations, text only (TranslationOverrides.cs), with the English text
 // and the shipped translation it was made against, so an update that changes either is listed under Needs review.
+// translation-notes.js gives some strings a context note; Export writes the ready corrections of every language as
+// { language: { entry: text } }, which tools/merge-translations.js writes into the locale files for a pull request.
 const TR_PAGE = 40;
 const TR_MAX = 1000; // corrections in all languages together (TranslationOverrides.MaxCount)
 // picked: the user chose the report's language; until then it follows the page's. open: the strings whose field the
@@ -9042,6 +9476,12 @@ function trShippedOwn(lang, key) {
   return map && Object.prototype.hasOwnProperty.call(map, k) ? map[k] : undefined;
 }
 const trShipped = (lang, key) => trShippedOwn(lang, key) ?? trEnglish(key);
+// the context note of a string, in English (translation-notes.js, keyed by entry like the corrections): what a text that
+// can be read two ways means where it is shown
+const trNote = (key) => {
+  const notes = window.PhoneBoxTranslationNotes;
+  return notes && Object.prototype.hasOwnProperty.call(notes, key) ? notes[key] : '';
+};
 // Names, units and codes (Claude Code, Jellyfin, USB) have nothing to translate: they are the strings that most languages
 // written in the Latin alphabet ship as they are in English. Read from the shipped translations, so there is no list of
 // names to keep up to date; the other alphabets often write a name their own way and are not asked.
@@ -9172,6 +9612,31 @@ function trUndo(key) {
   changed();
 }
 
+// A correction that can go into a pull request as it is: text only, of a string this version still has, made against the
+// English text and the translation this version ships, and not shipped already. Those to fix or to review stay out.
+function trReady(lang, key, o) {
+  if (!trKeySet().has(key) || typeof o?.text !== 'string' || trI18n().overrideProblem(trEnglish(key), o.text)) return false;
+  const shippedOwn = trShippedOwn(lang, key);
+  const keyed = key.startsWith('tc:') || key.startsWith('tp:');
+  return o.text !== shippedOwn && (keyed || o.source === trEnglish(key)) && (o.shipped ?? null) === (shippedOwn ?? null);
+}
+// Export: { language: { entry: text } } of the ready corrections, entries keyed as they are saved and in the list's order.
+// tools/merge-translations.js writes it into the locale files, for a pull request.
+function trExport() {
+  const out = {};
+  for (const { code } of trI18n().LANGUAGES) {
+    const map = code === 'en' ? null : cfg?.translations?.[code];
+    if (!map) continue;
+    const ready = trKeys().filter((k) => Object.prototype.hasOwnProperty.call(map, k) && trReady(code, k, map[k]));
+    if (ready.length) out[code] = Object.fromEntries(ready.map((k) => [k, map[k].text]));
+  }
+  return out;
+}
+// What Export saves, counted: a language the interface does not have (an applied settings file can hold one) is in neither
+function trReadyCount() {
+  return Object.values(trExport()).reduce((n, map) => n + Object.keys(map).length, 0);
+}
+
 /** The agent refuses a broken correction, and more than TR_MAX: Save says so and lists them instead. */
 function translationsBlockSave() {
   const I18n = trI18n();
@@ -9209,7 +9674,10 @@ function trBuild() {
     chips: h('div', { class: 'pal-chips', role: 'group', 'aria-label': t('s.tr.f.label') }),
     list: h('div', { class: 'tr-list' }),
     count: h('p', { class: 'pal-count', style: { margin: '8px 0 0' } }),
+    exportLabel: h('span'),
   };
+  trUi.exportBtn = h('button', { class: 'btn', type: 'button', id: 'trExport', onclick: () => download('phonebox-translations', trExport()) },
+    icon('download', 'm'), trUi.exportLabel);
   $('trApp').replaceChildren(
     h('div', { class: 'tr-bar' },
       h('div', { class: 'field' }, h('label', { for: 'trLang' }, t('s.tr.language')), langSel),
@@ -9218,7 +9686,8 @@ function trBuild() {
     h('p', { class: 'hint tr-legend' }, h('span', { class: 'tr-src' }, h('mark', {}, '{n}')), ' ', t('s.tr.placeholder'), ' · ',
       h('span', { class: 'tr-src' }, h('mark', { class: 'tag' }, '<b>')), ' ', t('s.tr.tag')),
     h('div', { style: { marginTop: '14px' } }, trUi.meterText, trUi.meter),
-    trUi.chips, trUi.list, trUi.count);
+    trUi.chips, trUi.list, trUi.count,
+    h('div', { class: 'tr-export' }, trUi.exportBtn, h('p', { class: 'hint' }, t('s.tr.exportHint'))));
 }
 
 function renderTranslations() {
@@ -9256,7 +9725,7 @@ function trRows(all) {
     if (tr.filter === 'same' && !r.same) return false;
     if (tr.filter === 'inconsistent' && !r.inconsistent) return false;
     if (tr.area && r.area.id !== tr.area) return false;
-    return !q || (r.key + '\n' + r.en + '\n' + r.text).toLowerCase().includes(q);
+    return !q || (r.key + '\n' + r.en + '\n' + r.text + '\n' + trNote(r.key)).toLowerCase().includes(q);
   });
 }
 
@@ -9277,6 +9746,9 @@ function trDrawStats(all) {
     h('span', {}, t('s.tr.stats', { n: total.toLocaleString(), s: n.missing.toLocaleString() })),
     h('span', {}, t('s.tr.coverage', { p: pct })));
   trUi.meter.replaceChildren(h('i', { style: { width: ((total - n.missing) / total * 100) + '%' } }));
+  const ready = trReadyCount();
+  trUi.exportLabel.textContent = t('s.tr.export', { n: ready.toLocaleString() });
+  trUi.exportBtn.disabled = !ready;
   const chip = (id, label) => h('button', { type: 'button', class: 'pal-chip', 'data-filter': id, 'aria-pressed': String(tr.filter === id),
     onclick: () => { tr.filter = id; tr.shown = TR_PAGE; trDrawList(); } }, label, h('span', { class: 'pal-chip-n' }, n[id].toLocaleString()));
   trUi.chips.replaceChildren(chip('all', t('s.tr.f.all')), chip('override', t('s.tr.f.override')), chip('review', t('s.tr.f.review')),
@@ -9305,7 +9777,7 @@ const trMarked = (s, q) => String(s).split(TR_TOKEN).flatMap((p, i) => (i % 2
 function trRow(r) {
   const shownKey = r.key.startsWith('tc:') || r.key.startsWith('tp:') ? r.key.slice(0, 2) : r.key;
   const lang = tr.lang === 'zh' ? 'zh-Hans' : tr.lang;
-  const meta = h('div', { class: 'tr-meta' }), below = h('div'), was = h('div');
+  const meta = h('div', { class: 'tr-meta' }), below = h('div'), was = h('div'), note = trNote(r.key);
   // a text that holds a tag is shown, not corrected: the field is for text only. The others show their field once
   // opened, or when they have a correction
   const ta = r.html || r.gone || !(r.o || tr.open.has(r.key)) ? null : h('textarea', { rows: 1, 'aria-label': r.key, spellcheck: 'true', lang, dir: 'auto' });
@@ -9313,7 +9785,8 @@ function trRow(r) {
     h('div', {},
       h('div', { class: 'tr-key' }, trHits(shownKey, tr.q), r.plural ? h('span', { class: 'tr-pl' }, r.plural === 'One' ? t('s.tr.pluralOne') : t('s.tr.pluralMany')) : null),
       h('div', { class: 'tr-en tr-src', lang: 'en', dir: 'ltr' }, trMarked(r.en, tr.q)),
-      h('div', { class: 'tr-where' }, h('span', {}, r.area.label)), was),
+      h('div', { class: 'tr-where' }, h('span', {}, r.area.label)),
+      note ? h('div', { class: 'tr-note' }, h('b', {}, t('s.tr.noteLabel')), ' ', h('span', { lang: 'en', dir: 'ltr' }, trHits(note, tr.q))) : null, was),
     h('div', {}, meta,
       ta || h('div', { class: 'tr-text tr-src', lang: r.missing ? 'en' : lang, dir: 'auto' }, trMarked(r.text, tr.q)), below));
   // each button draws the list again, with the field of its string in focus
@@ -10203,6 +10676,14 @@ $('wallpaperFile').onchange = (e) => {
 };
 $('wallpaperCrop').onclick = () => openCrop($('wallpaperPreview').src, cfg.display.wallpaper, wallpaperScreen(), (c) => setCrop(cfg.display.wallpaper, c), 'wallpaperCrop');
 $('wallpaperRemove').onclick = () => queuePicture(() => sendWallpaper('DELETE'));
+$('toastColorsReset').onclick = () => {
+  for (const p of Object.keys(TOAST_THEME_COLOURS)) {
+    setPath(cfg, p, '');
+    $(p === 'display.toastBackground' ? 'toastBackground' : 'toastTextColor').value = TOAST_THEME_COLOURS[p];
+  }
+  drawToastColorsReset();
+  changed();
+};
 refreshWallpaper();
 $('customFontFile').onchange = (e) => {
   const f = e.target.files[0];
@@ -10587,9 +11068,14 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 // such as mqtt.host stays quiet here however it was added: a boolean reads On or Off, and everything else needs a line
 // in this list. The test reads this list, so a new one is a deliberate change and not a row that leaked its value.
 const STATUS_VALUES = ['weather.city'];
+// a switch that is on while its card still misses what it needs: On would say it works
+function needsSetup(card) { return card?.dataset.status === 'charge.enabled' && chargeNeedsSetup(); }
 function statusText(card) {
   const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
   if (!paths.length || !cfg) return '';
+  if (needsSetup(card)) return t('s.idx.setup');
+  // Off would say nothing looks after the battery
+  if (card.dataset.status === 'charge.enabled' && androidChargeLimit && !cfg.charge?.enabled) return t('s.idx.android');
   const values = paths.map((p) => getPath(cfg, p));
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
@@ -10608,7 +11094,7 @@ function refreshIndexStatus() {
     // the same cards loadInfo hides per system keep their row out: `hidden` for two, an inline display for the third
     a.classList.toggle('idx-off', !card || card.hidden || card.style.display === 'none');
     const st = a.querySelector('.st');
-    if (st) st.textContent = statusText(card);
+    if (st) { st.textContent = statusText(card); st.classList.toggle('warn', needsSetup(card)); }
   }
   filterIndex($('idxFilter')?.value || ''); // a value that just changed can decide whether its row still matches
 }

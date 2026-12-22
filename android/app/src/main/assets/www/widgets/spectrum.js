@@ -51,12 +51,15 @@ window.addEventListener('phonebox-spectrum', (e) => frame(e.detail));
 const mountedBars = new Set();
 export const spectrumShown = (box, page) => !idle() && !document.body.classList.contains('night')
   && box.isConnected && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
-const shows = (m) => spectrumShown(m.box, m.page);
+const shows = (m) => (m.shown ? m.shown() : spectrumShown(m.box, m.page));
 const onScreen = () => [...mountedBars].some(shows);
 
-/** Registers a mounted widget that wants audio spectrum frames so the agent keeps capturing while it is on screen. */
-export function watchSpectrum(box, page) {
-  const entry = { box, page };
+/**
+ * Registers a mounted widget that wants audio spectrum frames so the agent keeps capturing while it is on screen.
+ * [shown], when given, is the widget's own rule for being on screen (a Pet that fills the screen is, on any page).
+ */
+export function watchSpectrum(box, page, shown) {
+  const entry = { box, page, shown };
   mountedBars.add(entry);
   return () => mountedBars.delete(entry);
 }

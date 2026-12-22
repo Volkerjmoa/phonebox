@@ -99,11 +99,12 @@ internal static class MacCoreAudio
         return ids.Length == size / sizeof(uint) ? ids : ids[..(int)(size / sizeof(uint))];
     }
 
-    /// <summary>How many ids an array property holds, without reading it (0 when it cannot be read).</summary>
-    public static int Count(uint id, uint selector, uint scope)
+    /// <summary>How many ids an array property holds, without reading it; null when its size could not be read (an
+    /// object that has gone away). A scope the object has nothing in answers 0, not null.</summary>
+    public static int? Count(uint id, uint selector, uint scope)
     {
         var address = new Address(selector, scope, 0);
-        return GetSize(id, ref address, 0, 0, out var size) == 0 ? (int)(size / sizeof(uint)) : 0;
+        return GetSize(id, ref address, 0, 0, out var size) == 0 ? (int)(size / sizeof(uint)) : null;
     }
 
     /// <summary>Whether the object has the property at all (it can exist and still be read-only or unreadable).</summary>

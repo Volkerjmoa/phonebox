@@ -5,7 +5,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
   "en": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Built-in: screens off / on (one key, each monitor)"}},
   "tr": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Yerleşik: ekranları kapat / aç (tek tuş, her monitör)"}},
   "de": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Eingebaut: Bildschirme aus / an (eine Taste, jeder Monitor)"}},
-  "fr": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Intégré : écrans éteints / allumés (une touche, chaque moniteur)"}},
+  "fr": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Intégré : éteindre / rallumer les écrans (une touche, chaque écran)"}},
   "es": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Integrado: pantallas apagadas / encendidas (una tecla, cada monitor)"}},
   "it": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Integrato: schermi spenti / accesi (un tasto, ogni monitor)"}},
   "pt": {"catalog":{"Built-in: screens off / on (one key, each monitor)":"Integrado: ecrãs desligados / ligados (uma tecla, cada monitor)"}},

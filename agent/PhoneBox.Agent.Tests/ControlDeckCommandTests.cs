@@ -7,16 +7,26 @@ public sealed class ControlDeckCommandTests
     private sealed class Native : IDeckNative
     {
         public readonly List<string> Writes=[];
+        public readonly List<(string Id,int? Volume,bool? Muted)> DeviceWrites=[];
+        public List<DeckDevice> More=[];
         public List<DeckSession> Sessions=[];
         public Dictionary<string,string> Defaults=new(){{"output:1","speaker"}};
-        public DeckAudio Audio()=>new(true,null,[new("speaker","Speaker","output",true,40,false,0,2),new("headset","Headset","output",false,60,false,0,2),new("mic","Mic","input",true,70,true,0,1)],Sessions.ToArray(),Defaults);
+        public bool SavedDefaultIsTheDefaultOutput { get; set; }
+        public DeckAudio Audio()=>new(true,null,[new("speaker","Speaker","output",true,40,false,0,2),
+            new("headset","Headset","output",false,60,false,0,2),new("mic","Mic","input",true,70,true,0,1),..More],
+            Sessions.ToArray(),Defaults);
         public bool CanRouteApplications => true;
         public int? RouteApplication(string application, string deviceId, CancellationToken ct)
         {
             Writes.Add($"route:{application}:{deviceId}");
             return 1;
         }
-        public bool Device(string id,int? volume,bool? muted,int? channel=null){Writes.Add("device:"+id);return true;}
+        public bool Device(string id,int? volume,bool? muted,int? channel=null)
+        {
+            Writes.Add("device:"+id);
+            DeviceWrites.Add((id,volume,muted));
+            return true;
+        }
         public bool Session(string id,int? volume,bool? muted){Writes.Add("session:"+id);Sessions=Sessions.Select(s=>s.Id==id?s with{Volume=volume??s.Volume,Muted=muted??s.Muted}:s).ToList();return true;}
         public bool DefaultDevice(string id,int? role=null){Writes.Add("default:"+id+":"+role);return true;}
         public IReadOnlyList<DeckMonitor> Monitors()=>[];
@@ -152,8 +162,34 @@ public sealed class ControlDeckCommandTests
     {
         // captured while only the system output was listed (macOS before its Core Audio devices): "default" is the default output now
         using var f=new Fixture("""{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"default","volume":20,"muted":false}]}]}""");
+        f.Native.SavedDefaultIsTheDefaultOutput=true;
         Assert.True((await f.Act("profile","profile")).Ok);
         Assert.Equal(["device:speaker"],f.Native.Writes);
+    }
+    [Fact]
+    public async Task AProfileLevelForADeviceNamedDefaultIsNotMovedOutsideMacOs()
+    {
+        // a Pulse sink can itself be named "default": when it is gone the profile is refused, its level does not go to the default output
+        using var f=new Fixture("""{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"default","volume":20,"muted":false}]}]}""");
+        Assert.False((await f.Act("profile","profile")).Ok);
+        Assert.Empty(f.Native.Writes);
+    }
+    [Fact]
+    public void ACapturedProfileKeepsOnlyTheMuteChoiceOfAMicrophoneWithOnlyAMute()
+    {
+        using var f=new Fixture();
+        f.Native.More.Add(new("conf","Conference mic","input",false,100,true,0,1,HasVolume:false));
+        var level=Assert.Single(f.Deck.CaptureProfile().Levels,l=>l.Id=="conf");
+        Assert.True(level.Muted);
+    }
+    [Fact]
+    public async Task AnOlderProfileLevelForAMicrophoneWithOnlyAMuteSetsOnlyItsMute()
+    {
+        using var f=new Fixture(
+            """{"profiles":[{"id":"profile","levels":[{"kind":"device","id":"conf","volume":100,"muted":true}]}]}""");
+        f.Native.More.Add(new("conf","Conference mic","input",false,100,false,0,1,HasVolume:false));
+        Assert.True((await f.Act("profile","profile")).Ok);
+        Assert.Equal([("conf",(int?)null,(bool?)true)],f.Native.DeviceWrites);
     }
     [Fact]
     public async Task ExplicitProfileOutputOverridesCapturedRoleSelection()

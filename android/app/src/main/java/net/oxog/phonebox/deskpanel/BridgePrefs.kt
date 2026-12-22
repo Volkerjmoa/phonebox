@@ -48,6 +48,17 @@ object BridgePrefs {
         PhoneMediaMonitor.sync(context)
     }
 
+    /**
+     * Notification badges on the Apps (this device) widget (see [AppBadges]). Needs the notification listener, so it also keeps
+     * that listener enabled. Off until the owner turns it on; the widget has its own option for how they look.
+     */
+    fun badgesEnabled(context: Context): Boolean = prefs(context).getBoolean("badges", false)
+
+    fun setBadgesEnabled(context: Context, on: Boolean) {
+        prefs(context).edit().putBoolean("badges", on).apply()
+        if (on) PhoneNotificationListener.seedBadges() else AppBadges.clear()
+    }
+
     /** The user-selected phone media player package (stays pinned until unpinned or another is picked), or "". */
     fun phoneMediaPlayer(context: Context): String = prefs(context).getString("phoneMediaPlayer", "").orEmpty()
 

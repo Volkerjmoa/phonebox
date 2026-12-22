@@ -10,7 +10,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Click the calendars to add:",
       "s.cal.macNone": "This Mac has no calendars.",
       "s.cal.macAllAdded": "Every calendar of this Mac is added already.",
-      "s.cal.macFailed": "The calendars of this Mac could not be read."
+      "s.cal.macFailed": "The calendars of this Mac could not be read.",
+      "s.cal.limit": "Up to 20 calendars: remove one to add another."
     }
   },
   "tr": {
@@ -22,7 +23,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Eklenecek takvimlere tıklayın:",
       "s.cal.macNone": "Bu Mac'te takvim yok.",
       "s.cal.macAllAdded": "Bu Mac'in tüm takvimleri zaten eklendi.",
-      "s.cal.macFailed": "Bu Mac'in takvimleri okunamadı."
+      "s.cal.macFailed": "Bu Mac'in takvimleri okunamadı.",
+      "s.cal.limit": "En fazla 20 takvim: yenisini eklemek için birini kaldırın."
     }
   },
   "de": {
@@ -34,7 +36,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Klicke auf die Kalender, die du hinzufügen möchtest:",
       "s.cal.macNone": "Dieser Mac hat keine Kalender.",
       "s.cal.macAllAdded": "Alle Kalender dieses Macs sind schon hinzugefügt.",
-      "s.cal.macFailed": "Die Kalender dieses Macs konnten nicht gelesen werden."
+      "s.cal.macFailed": "Die Kalender dieses Macs konnten nicht gelesen werden.",
+      "s.cal.limit": "Bis zu 20 Kalender: Entferne einen, um einen weiteren hinzuzufügen."
     }
   },
   "fr": {
@@ -46,7 +49,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Cliquez sur les calendriers à ajouter :",
       "s.cal.macNone": "Ce Mac n'a aucun calendrier.",
       "s.cal.macAllAdded": "Tous les calendriers de ce Mac sont déjà ajoutés.",
-      "s.cal.macFailed": "Les calendriers de ce Mac n'ont pas pu être lus."
+      "s.cal.macFailed": "Les calendriers de ce Mac n'ont pas pu être lus.",
+      "s.cal.limit": "Jusqu'à 20 calendriers : supprimez-en un pour en ajouter un autre."
     }
   },
   "es": {
@@ -58,7 +62,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Haz clic en los calendarios que quieras añadir:",
       "s.cal.macNone": "Este Mac no tiene calendarios.",
       "s.cal.macAllAdded": "Todos los calendarios de este Mac ya están añadidos.",
-      "s.cal.macFailed": "No se pudieron leer los calendarios de este Mac."
+      "s.cal.macFailed": "No se pudieron leer los calendarios de este Mac.",
+      "s.cal.limit": "Hasta 20 calendarios: quita uno para añadir otro."
     }
   },
   "it": {
@@ -70,7 +75,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Fai clic sui calendari da aggiungere:",
       "s.cal.macNone": "Questo Mac non ha calendari.",
       "s.cal.macAllAdded": "Tutti i calendari di questo Mac sono già stati aggiunti.",
-      "s.cal.macFailed": "Impossibile leggere i calendari di questo Mac."
+      "s.cal.macFailed": "Impossibile leggere i calendari di questo Mac.",
+      "s.cal.limit": "Fino a 20 calendari: rimuovine uno per aggiungerne un altro."
     }
   },
   "pt": {
@@ -82,7 +88,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Clique nos calendários a adicionar:",
       "s.cal.macNone": "Este Mac não tem calendários.",
       "s.cal.macAllAdded": "Todos os calendários deste Mac já foram adicionados.",
-      "s.cal.macFailed": "Não foi possível ler os calendários deste Mac."
+      "s.cal.macFailed": "Não foi possível ler os calendários deste Mac.",
+      "s.cal.limit": "Até 20 calendários: remova um para adicionar outro."
     }
   },
   "pt-BR": {
@@ -94,7 +101,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Clique nos calendários que deseja adicionar:",
       "s.cal.macNone": "Este Mac não tem calendários.",
       "s.cal.macAllAdded": "Todos os calendários deste Mac já foram adicionados.",
-      "s.cal.macFailed": "Não foi possível ler os calendários deste Mac."
+      "s.cal.macFailed": "Não foi possível ler os calendários deste Mac.",
+      "s.cal.limit": "Até 20 calendários: remova um para adicionar outro."
     }
   },
   "ro": {
@@ -106,7 +114,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Fă clic pe calendarele de adăugat:",
       "s.cal.macNone": "Acest Mac nu are calendare.",
       "s.cal.macAllAdded": "Toate calendarele acestui Mac sunt deja adăugate.",
-      "s.cal.macFailed": "Calendarele acestui Mac nu au putut fi citite."
+      "s.cal.macFailed": "Calendarele acestui Mac nu au putut fi citite.",
+      "s.cal.limit": "Cel mult 20 de calendare: elimină unul pentru a adăuga altul."
     }
   },
   "nl": {
@@ -118,7 +127,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Klik op de agenda's die je wilt toevoegen:",
       "s.cal.macNone": "Deze Mac heeft geen agenda's.",
       "s.cal.macAllAdded": "Alle agenda's van deze Mac zijn al toegevoegd.",
-      "s.cal.macFailed": "De agenda's van deze Mac konden niet worden gelezen."
+      "s.cal.macFailed": "De agenda's van deze Mac konden niet worden gelezen.",
+      "s.cal.limit": "Maximaal 20 agenda's: verwijder er een om een andere toe te voegen."
     }
   },
   "pl": {
@@ -130,7 +140,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Kliknij kalendarze, które chcesz dodać:",
       "s.cal.macNone": "Ten Mac nie ma kalendarzy.",
       "s.cal.macAllAdded": "Wszystkie kalendarze tego Maca są już dodane.",
-      "s.cal.macFailed": "Nie udało się odczytać kalendarzy tego Maca."
+      "s.cal.macFailed": "Nie udało się odczytać kalendarzy tego Maca.",
+      "s.cal.limit": "Maksymalnie 20 kalendarzy: usuń jeden, aby dodać kolejny."
     }
   },
   "ru": {
@@ -142,7 +153,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Нажмите на календари, которые нужно добавить:",
       "s.cal.macNone": "На этом Mac нет календарей.",
       "s.cal.macAllAdded": "Все календари этого Mac уже добавлены.",
-      "s.cal.macFailed": "Не удалось прочитать календари этого Mac."
+      "s.cal.macFailed": "Не удалось прочитать календари этого Mac.",
+      "s.cal.limit": "Не более 20 календарей: удалите один, чтобы добавить другой."
     }
   },
   "el": {
@@ -154,7 +166,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Κάντε κλικ στα ημερολόγια που θέλετε να προσθέσετε:",
       "s.cal.macNone": "Αυτό το Mac δεν έχει ημερολόγια.",
       "s.cal.macAllAdded": "Όλα τα ημερολόγια αυτού του Mac έχουν ήδη προστεθεί.",
-      "s.cal.macFailed": "Δεν ήταν δυνατή η ανάγνωση των ημερολογίων αυτού του Mac."
+      "s.cal.macFailed": "Δεν ήταν δυνατή η ανάγνωση των ημερολογίων αυτού του Mac.",
+      "s.cal.limit": "Έως 20 ημερολόγια: αφαιρέστε ένα για να προσθέσετε άλλο."
     }
   },
   "vi": {
@@ -166,7 +179,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Nhấp vào các lịch muốn thêm:",
       "s.cal.macNone": "Máy Mac này không có lịch nào.",
       "s.cal.macAllAdded": "Tất cả lịch của máy Mac này đã được thêm.",
-      "s.cal.macFailed": "Không đọc được lịch của máy Mac này."
+      "s.cal.macFailed": "Không đọc được lịch của máy Mac này.",
+      "s.cal.limit": "Tối đa 20 lịch: hãy xóa một lịch để thêm lịch khác."
     }
   },
   "zh": {
@@ -178,7 +192,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "点按要添加的日历：",
       "s.cal.macNone": "这台 Mac 没有日历。",
       "s.cal.macAllAdded": "这台 Mac 的所有日历都已添加。",
-      "s.cal.macFailed": "无法读取这台 Mac 的日历。"
+      "s.cal.macFailed": "无法读取这台 Mac 的日历。",
+      "s.cal.limit": "最多 20 个日历：请先移除一个，再添加新的。"
     }
   },
   "ja": {
@@ -190,7 +205,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "追加するカレンダーをクリックしてください：",
       "s.cal.macNone": "このMacにはカレンダーがありません。",
       "s.cal.macAllAdded": "このMacのカレンダーはすべて追加済みです。",
-      "s.cal.macFailed": "このMacのカレンダーを読み取れませんでした。"
+      "s.cal.macFailed": "このMacのカレンダーを読み取れませんでした。",
+      "s.cal.limit": "カレンダーは最大20件です：別のカレンダーを追加するには1件削除してください。"
     }
   },
   "ko": {
@@ -202,7 +218,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "추가할 캘린더를 클릭하세요:",
       "s.cal.macNone": "이 Mac에는 캘린더가 없습니다.",
       "s.cal.macAllAdded": "이 Mac의 모든 캘린더가 이미 추가되었습니다.",
-      "s.cal.macFailed": "이 Mac의 캘린더를 읽을 수 없습니다."
+      "s.cal.macFailed": "이 Mac의 캘린더를 읽을 수 없습니다.",
+      "s.cal.limit": "최대 20개의 캘린더: 다른 캘린더를 추가하려면 하나를 제거하세요."
     }
   },
   "id": {
@@ -214,7 +231,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Klik kalender yang ingin ditambahkan:",
       "s.cal.macNone": "Mac ini tidak memiliki kalender.",
       "s.cal.macAllAdded": "Semua kalender Mac ini sudah ditambahkan.",
-      "s.cal.macFailed": "Kalender Mac ini tidak dapat dibaca."
+      "s.cal.macFailed": "Kalender Mac ini tidak dapat dibaca.",
+      "s.cal.limit": "Maksimal 20 kalender: hapus satu untuk menambahkan yang lain."
     }
   },
   "th": {
@@ -226,7 +244,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "คลิกปฏิทินที่ต้องการเพิ่ม:",
       "s.cal.macNone": "Mac เครื่องนี้ไม่มีปฏิทิน",
       "s.cal.macAllAdded": "เพิ่มปฏิทินทั้งหมดของ Mac เครื่องนี้แล้ว",
-      "s.cal.macFailed": "อ่านปฏิทินของ Mac เครื่องนี้ไม่ได้"
+      "s.cal.macFailed": "อ่านปฏิทินของ Mac เครื่องนี้ไม่ได้",
+      "s.cal.limit": "สูงสุด 20 ปฏิทิน: ลบออกหนึ่งรายการเพื่อเพิ่มรายการอื่น"
     }
   },
   "uk": {
@@ -238,7 +257,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Натисніть календарі, які треба додати:",
       "s.cal.macNone": "На цьому Mac немає календарів.",
       "s.cal.macAllAdded": "Усі календарі цього Mac уже додано.",
-      "s.cal.macFailed": "Не вдалося прочитати календарі цього Mac."
+      "s.cal.macFailed": "Не вдалося прочитати календарі цього Mac.",
+      "s.cal.limit": "Не більше ніж 20 календарів: видаліть один, щоб додати інший."
     }
   },
   "hi": {
@@ -250,7 +270,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "जोड़ने के लिए कैलेंडर पर क्लिक करें:",
       "s.cal.macNone": "इस Mac पर कोई कैलेंडर नहीं है।",
       "s.cal.macAllAdded": "इस Mac के सभी कैलेंडर पहले से जोड़े जा चुके हैं।",
-      "s.cal.macFailed": "इस Mac के कैलेंडर पढ़े नहीं जा सके।"
+      "s.cal.macFailed": "इस Mac के कैलेंडर पढ़े नहीं जा सके।",
+      "s.cal.limit": "अधिकतम 20 कैलेंडर: दूसरा जोड़ने के लिए एक हटाएँ।"
     }
   },
   "cs": {
@@ -262,7 +283,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "Klikněte na kalendáře, které chcete přidat:",
       "s.cal.macNone": "Tento Mac nemá žádné kalendáře.",
       "s.cal.macAllAdded": "Všechny kalendáře tohoto Macu už jsou přidané.",
-      "s.cal.macFailed": "Kalendáře tohoto Macu se nepodařilo přečíst."
+      "s.cal.macFailed": "Kalendáře tohoto Macu se nepodařilo přečíst.",
+      "s.cal.limit": "Nejvíce 20 kalendářů: odeberte jeden, abyste mohli přidat další."
     }
   },
   "ar": {
@@ -274,7 +296,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "انقر على التقويمات التي تريد إضافتها:",
       "s.cal.macNone": "لا توجد تقويمات على هذا الـ Mac.",
       "s.cal.macAllAdded": "كل تقويمات هذا الـ Mac مضافة بالفعل.",
-      "s.cal.macFailed": "تعذّرت قراءة تقويمات هذا الـ Mac."
+      "s.cal.macFailed": "تعذّرت قراءة تقويمات هذا الـ Mac.",
+      "s.cal.limit": "بحد أقصى 20 تقويمًا: أزل واحدًا لإضافة آخر."
     }
   },
   "zh-Hant": {
@@ -286,7 +309,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "點按要加入的行事曆：",
       "s.cal.macNone": "這台 Mac 沒有行事曆。",
       "s.cal.macAllAdded": "這台 Mac 的所有行事曆都已加入。",
-      "s.cal.macFailed": "無法讀取這台 Mac 的行事曆。"
+      "s.cal.macFailed": "無法讀取這台 Mac 的行事曆。",
+      "s.cal.limit": "最多 20 個行事曆：請先移除一個，再加入新的。"
     }
   },
   "fa": {
@@ -298,7 +322,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.cal.macPick": "روی تقویم‌هایی که می‌خواهید اضافه شوند کلیک کنید:",
       "s.cal.macNone": "این Mac هیچ تقویمی ندارد.",
       "s.cal.macAllAdded": "همهٔ تقویم‌های این Mac از قبل اضافه شده‌اند.",
-      "s.cal.macFailed": "تقویم‌های این Mac خوانده نشد."
+      "s.cal.macFailed": "تقویم‌های این Mac خوانده نشد.",
+      "s.cal.limit": "حداکثر ۲۰ تقویم: برای افزودن تقویم دیگر، یکی را حذف کنید."
     }
   }
 }));

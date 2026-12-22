@@ -208,7 +208,7 @@ public sealed class AgentConfig
     public PhoneMicConfig PhoneMic { get; set; } = new();
     /// <summary>The user's corrections of the shipped interface text (Settings › System › Translations), by language and
     /// key: dictionary keys as they are, catalog and panel entries as "tc:" or "tp:" and their English text. Text only
-    /// (<see cref="TranslationOverrides"/>); the settings page and its panel preview show them.</summary>
+    /// (<see cref="TranslationOverrides"/>); the settings page, the panel preview and the phones show them.</summary>
     public Dictionary<string, Dictionary<string, TranslationOverride>> Translations { get; set; } = new(StringComparer.Ordinal);
     /// <summary>How many corrections the last read of config.json left out because they broke the rules (not saved).</summary>
     [JsonIgnore]
@@ -267,6 +267,9 @@ public sealed class AgentConfig
         // never the extra Codex homes: their folders stay on this computer (the quota cards carry the labels)
         codexBar = CodexBar.ForPhone(),
         night = Night,
+        // the user's corrections of the interface text (Settings › System › Translations), the text alone: the panel checks
+        // each one again against the English it ships, and an app older than the corrections ignores them
+        translations = TranslationOverrides.ForPhone(Translations),
         display = Display.ForPhone(standbyForPhone && DeviceSerial is { Length: > 0 } serial && UsesUsbDevice(serial), PhoneFor(deviceId)),
         // this device's own home page (Settings › Phones), when it has one among the pages it shows
         homePage = HomePageFor(deviceId),
@@ -479,7 +482,7 @@ public sealed class WeatherConfig
     public double Lat { get; set; } = 59.437;
     public double Lon { get; set; } = 24.745;
     /// <summary>
-    /// "celsius" or "fahrenheit": how the panel shows temperatures. The forecast is always fetched in °C and converted
+    /// "celsius" or "fahrenheit": how the panel shows weather temperatures. The forecast is always fetched in °C and converted
     /// on the phone, so a change applies to the cached forecast too and Custom HTML widgets keep Open-Meteo's values.
     /// </summary>
     [JsonConverter(typeof(WeatherUnitJsonConverter))]
@@ -585,6 +588,9 @@ public sealed class DisplayConfig
     /// default; the switch turns it off for a panel that can be on screen in a stream or a recording at midnight.</summary>
     public bool NewYearShow { get; set; } = true;
     public string WeekStart { get; set; } = "monday";
+    /// <summary>CPU, GPU and phone battery temperatures follow the weather unit unless explicitly overridden.</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string SensorTemperatureUnit { get; set; } = "weather";
     /// <summary>Display unit for network rates: bytes or bits per second.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string NetworkSpeedUnit { get; set; } = "bytes";
@@ -600,6 +606,13 @@ public sealed class DisplayConfig
     /// Turning it off removes only that second tap; the high-risk banner and the countdown stay (#1379).
     /// </summary>
     public bool ConfirmHighRiskSecondTap { get; set; } = true;
+    /// <summary>
+    /// A banner over the approval card when another computer this phone is paired with has a card waiting, with Switch
+    /// (#2169). The phone asks its other paired computers for their waiting cards' count, tool and project while the panel
+    /// is on screen; nothing of a card's text. Off by default. The phone reads it from the computer it is switched to.
+    /// </summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool OtherPcsAsking { get; set; }
     /// <summary>Pattern for a finished session: default (two pulses), single or long.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishVibrationPattern { get; set; } = "default";
@@ -611,6 +624,12 @@ public sealed class DisplayConfig
     /// <summary>How long that message stays, in seconds (3-30); 0 keeps it until it is tapped (#1164).</summary>
     [JsonConverter(typeof(FinishToastSecJsonConverter))]
     public int FinishToastSec { get; set; } = 3;
+    /// <summary>
+    /// How a session's finished, needs-input and failed messages show: banner (the toast) or card (a full-screen card
+    /// with the same timing, #2076).
+    /// </summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string FinishStyle { get; set; } = "banner";
     /// <summary>Play a chime when a session finishes.</summary>
     public bool FinishSound { get; set; }
     /// <summary>Play a chime when a permission prompt appears on the phone, at the finish sound's volume.</summary>
@@ -622,6 +641,9 @@ public sealed class DisplayConfig
     /// <summary>Play a short click on every tap that gives haptic feedback, at a third of the chimes' volume.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool TapSound { get; set; }
+    /// <summary>A small Minimize button in a corner of the panel (the All pages overview always has a Minimize entry). Off by default.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool MinimizeButton { get; set; }
     /// <summary>The tone each of the three sounds plays, one of <see cref="SoundTone.Names"/> (#1210). The defaults are what they played before there was a choice.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string FinishTone { get; set; } = SoundTone.Rising;
@@ -690,9 +712,17 @@ public sealed class DisplayConfig
     public int WidgetFill { get; set; } = 100;
     /// <summary>Text size of the permission prompt card as a percentage, 100 to 200 (#1924): the card's text, padding
     /// and button height scale with it and nothing else on the panel does. Anything else (below 100, above 200, null,
-    /// a string) reads as 100.</summary>
+    /// a string) reads as 100. It is kept on the Settings slider's 10 % steps: 155 reads as 160.</summary>
     [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
     public int ApprovalTextSize { get; set; } = 100;
+    [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
+    public int ToastTextSize { get; set; } = 100;
+    [JsonConverter(typeof(ApprovalTextSizeJsonConverter))]
+    public int ToastSize { get; set; } = 100;
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ToastBackground { get; set; } = "";
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string ToastTextColor { get; set; } = "";
     /// <summary>Accent colour (background glow, page dots), e.g. "#2dd4bf".</summary>
     public string Accent { get; set; } = "#2dd4bf";
     /// <summary>How the album art colours the background while music plays (#1802): "off"; "subtle", the faint glow of its
@@ -784,6 +814,9 @@ public sealed class DisplayConfig
     public int RotationSec { get; set; } = 15;
     /// <summary>Page ids to rotate through, in order; null or empty = every enabled page.</summary>
     public List<string>? RotationPages { get; set; }
+    /// <summary>Seconds a page stays up before the rotation steps on, by page id, for the pages that should not use
+    /// <see cref="RotationSec"/>. Only pages that are in the rotation are kept; null = every page uses the global value.</summary>
+    public Dictionary<string, int>? RotationPageSec { get; set; }
 }
 
 public sealed class UsbConfig
@@ -845,6 +878,12 @@ public sealed class ClaudeConfig
     public bool ShareConversation { get; set; }
     /// <summary>Only use the phone when the PC has been idle for a minute (you are away from the keyboard).</summary>
     public bool OnlyWhenAway { get; set; }
+    /// <summary>Keep a Claude Code permission prompt or question waiting until its time runs out even while no phone is
+    /// connected (asleep, reconnecting, switched to another computer), so a phone that connects in time still gets it.
+    /// Claude Code asks in the terminal meanwhile, as always. Off by default: without it, a prompt made while the phone
+    /// is away is left to the terminal at once.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool WaitForPhone { get; set; }
     /// <summary>When a Claude Code turn ends, put a card with a text field on the phone; a typed reply becomes Claude's
     /// next instruction (through the Stop hook). It lets the phone tell Claude what to do, so it stays off until you
     /// turn it on, and the session waits for the card until it is answered or its time runs out.</summary>
@@ -924,6 +963,11 @@ public sealed class ClaudeCredentialDir
     public const int MaxLabel = 20;
     public string Label { get; set; } = "";
     public string Dir { get; set; } = "";
+    /// <summary>Extra Claude folders only: no quota card for this folder, and no request for its quota. Its sessions are
+    /// still read. For a folder that holds no sign-in of its own, such as a copy of another machine's session files.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))] // a hand-edited string or null keeps it off, without rejecting the file
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] // only written when on: saved { label, dir } rows keep their shape
+    public bool NoQuota { get; set; }
     /// <summary>The folder with a leading ~ turned into the home folder.</summary>
     public string FullPath() => Dir.StartsWith('~') ? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile) + Dir[1..] : Dir;
     /// <summary>One identity for the folder however it is spelled: the full path without a trailing separator, case
@@ -1194,6 +1238,13 @@ public sealed class WorkBuddyConfig
     /// the workspace); 0 arms it at once. A value that is not a number reads as 10 instead of failing the whole file.</summary>
     [JsonConverter(typeof(AlwaysCountdownSecJsonConverter))]
     public int AlwaysCountdownSec { get; set; } = 10;
+    /// <summary>Short answer texts offered on the phone beside the text field of a form that expects a
+    /// typed answer (no enum). One list shared by every WorkBuddy chat, edited in Settings › General ›
+    /// WorkBuddy. At most six texts of at most 80 characters each; an empty list turns the feature off.
+    /// A form with fixed choices never gets these texts: its label is the enum value that comes back,
+    /// and a quick reply is not one of those values.</summary>
+    [JsonConverter(typeof(LenientStringListJsonConverter))]
+    public List<string> QuickReplies { get; set; } = [];
 }
 
 /// <summary>How far a session row itself draws a chat's step list: not at all (the details panel
@@ -1223,6 +1274,11 @@ public sealed class OpenCodeConfig
     /// <summary>Show each OpenCode session's title on the phone. OpenCode draws the titles from the conversation,
     /// so they stay off the phone until you turn this on, like Claude's shareSessionTitles.</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Let the phone open an OpenCode session's recent messages and steps, read from OpenCode's local
+    /// background service on this computer. They can contain your prompts and the assistant's replies, so this stays
+    /// off until you turn it on.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareConversation { get; set; }
 }
 
 /// <summary>
@@ -1319,6 +1375,11 @@ public sealed class PhotoBgConfig
 {
     public const string PhotosSource = "photos";
     public const string ImageSource = "image";
+    public const string CoverFit = "cover";
+    public const string ContainFit = "contain";
+    public const string TopPosition = "top";
+    public const string CenterPosition = "center";
+    public const string BottomPosition = "bottom";
 
     public bool Enabled { get; set; }
     /// <summary>How dark the photo is, 0–90 % (45 when unset), like the wallpaper's dim.</summary>
@@ -1327,6 +1388,12 @@ public sealed class PhotoBgConfig
     public int Blur { get; set; }
     /// <summary>"photos" (the Photo frame's pictures, the default) or "image" (this page's own uploaded picture).</summary>
     public string Source { get; set; } = PhotosSource;
+    /// <summary>"cover" (fill the page, cropping if needed; the default) or "contain" (show the whole picture over the page background).</summary>
+    [JsonConverter(typeof(PhotoBgFitJsonConverter))]
+    public string Fit { get; set; } = CoverFit;
+    /// <summary>Where the photo sits: "top", "center" (the default) or "bottom". Applies to "cover" and to "contain" along the axis with spare room.</summary>
+    [JsonConverter(typeof(PhotoBgPositionJsonConverter))]
+    public string Position { get; set; } = CenterPosition;
     /// <summary>Which part of the page's own picture is shown: from its left (0) to its right edge (100), in percent of
     /// what doesn't fit on the page. The uploaded picture itself is never cut.</summary>
     [JsonConverter(typeof(CropPlaceJsonConverter))]
@@ -1499,7 +1566,7 @@ public sealed class RuleConfig : RuleCondition
     [JsonIgnore]
     public string? LoadProblem { get; set; }
 
-    public static readonly string[] Triggers = ["session-waiting", "session-busy", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
+    public static readonly string[] Triggers = ["session-waiting", "session-busy", "session-ended", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
         "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always", "discord-joined", "discord-left"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
@@ -2357,18 +2424,31 @@ public sealed partial class ConfigStore(string path)
         c.Stocks = (c.Stocks ?? []).Select(StockService.NormalizeCode).OfType<string>()
             .Distinct(StringComparer.Ordinal).Take(20).ToList();
         c.WorkBuddy ??= new();
+        // Normalize quickReplies: trim texts, drop empty and overlong ones (a cut text would not be the
+        // answer the user saved), deduplicate, cap at six; a null list reads as empty
+        c.WorkBuddy.QuickReplies = (c.WorkBuddy.QuickReplies ?? [])
+            .Select(r => (r ?? "").Trim())
+            .Where(r => r.Length is > 0 and <= WorkBuddyElicitation.MaxLabel)
+            .Distinct(StringComparer.Ordinal)
+            .Take(WorkBuddyElicitation.MaxOptions)
+            .ToList();
         c.WorkBuddy.TimeoutSec = Math.Clamp(c.WorkBuddy.TimeoutSec, 10, 3600);
         c.Display ??= new();
         c.Display.Appearance?.Normalize();
         if (c.Display.Appearance is { } globalAppearance) globalAppearance.ArtTint = null; // the global level is display.artTint
         c.Display.CustomFontWeights = c.Display.CustomFontWeights?.Normalized();
         c.Display.WidgetFill = Math.Clamp(c.Display.WidgetFill, 0, 100);
-        if (c.Display.ApprovalTextSize is < 100 or > 200) c.Display.ApprovalTextSize = 100;
+        c.Display.ApprovalTextSize = c.Display.ApprovalTextSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ApprovalTextSize);
+        c.Display.ToastTextSize = c.Display.ToastTextSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ToastTextSize);
+        c.Display.ToastSize = c.Display.ToastSize is < 100 or > 200 ? 100 : ApprovalTextSizeJsonConverter.Step(c.Display.ToastSize);
+        c.Display.ToastBackground = c.Display.ToastBackground is { } background && HexColor().IsMatch(background) ? background.ToLowerInvariant() : "";
+        c.Display.ToastTextColor = c.Display.ToastTextColor is { } textColor && HexColor().IsMatch(textColor) ? textColor.ToLowerInvariant() : "";
         c.Display.Theme = c.Display.Theme is "amoled" or "midnight" or "warm" or "graphite" or "white" or "instrument" or "terminal" or "neumorphism" or "depth" or "umber" or "slate" or "paper" or "system" ? c.Display.Theme : "default";
         c.Display.FontStyle = c.Display.FontStyle is "rounded" or "serif" or "mono" ? c.Display.FontStyle : "system";
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
         c.Display.ArtTint = ArtTintJsonConverter.Normalize(c.Display.ArtTint);
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
+        c.Display.SensorTemperatureUnit = c.Display.SensorTemperatureUnit is "celsius" or "fahrenheit" ? c.Display.SensorTemperatureUnit : "weather";
         c.Display.NetworkSpeedUnit = c.Display.NetworkSpeedUnit is "bits" ? "bits" : "bytes";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
@@ -2394,6 +2474,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.HoldMaxMin = Math.Clamp(c.Display.HoldMaxMin, 0, 1440);
         c.Display.RotationSec = Math.Clamp(c.Display.RotationSec, 5, 3600);
         c.Display.FinishToastSec = FinishToastSecJsonConverter.Snap(c.Display.FinishToastSec);
+        c.Display.FinishStyle = c.Display.FinishStyle is "card" ? "card" : "banner";
         c.Display.FinishVibrationPattern = c.Display.FinishVibrationPattern is "single" or "long" ? c.Display.FinishVibrationPattern : "default";
         c.Display.FinishVibrationStrength = c.Display.FinishVibrationStrength is "soft" or "medium" or "strong" ? c.Display.FinishVibrationStrength : "default";
         c.Display.FinishSoundVolume = Math.Clamp(c.Display.FinishSoundVolume, 10, 100);
@@ -2417,10 +2498,13 @@ public sealed partial class ConfigStore(string path)
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
         c.Claude.ExtraCredentialDirs = (c.Claude.ExtraCredentialDirs ?? [])
             .OfType<ClaudeCredentialDir>()
-            .Select(d => new ClaudeCredentialDir { Label = d.Label?.Trim() ?? "", Dir = d.Dir?.Trim() ?? "" })
+            .Select(d => new ClaudeCredentialDir { Label = d.Label?.Trim() ?? "", Dir = d.Dir?.Trim() ?? "", NoQuota = d.NoQuota })
             .Select(d => (d, key: d.Label.Length is > 0 and <= ClaudeCredentialDir.MaxLabel && System.IO.Path.IsPathFullyQualified(d.FullPath()) ? d.TryKey() : null))
             .Where(x => x.key is not null && x.key != defaultClaude)
-            .DistinctBy(x => x.key).Select(x => x.d).DistinctBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
+            // one row per folder: the first row's label and folder stay, and a No quota card ticked on any of them counts
+            .GroupBy(x => x.key)
+            .Select(g => new ClaudeCredentialDir { Label = g.First().d.Label, Dir = g.First().d.Dir, NoQuota = g.Any(x => x.d.NoQuota) })
+            .DistinctBy(d => d.Label, StringComparer.OrdinalIgnoreCase).Take(10).ToArray();
         // the other accounts of the quota providers: a known provider, a label and a key or path, each account once
         var quotaAccounts = (c.QuotaAccounts ?? [])
             .OfType<QuotaAccount>()
@@ -2520,6 +2604,21 @@ public sealed partial class ConfigStore(string path)
             var existing = c.Pages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
             keep.RemoveAll(id => !existing.Contains(id));
             c.Display.RotationPages = keep.Count > 0 ? keep : null;
+        }
+        // a page's own rotation time: only for pages that are in the rotation (no list = every page), 5-3600 s like the
+        // global value; written back only when something is left
+        if (c.Display.RotationPageSec is { } pageSec)
+        {
+            var inRotation = c.Display.RotationPages is { } list
+                ? list.ToHashSet(StringComparer.Ordinal)
+                : c.Pages.Select(p => p.Id).ToHashSet(StringComparer.Ordinal);
+            var kept = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (var (key, sec) in pageSec)
+            {
+                var id = string.IsNullOrWhiteSpace(key) ? "" : PageId(key);
+                if (inRotation.Contains(id) && !kept.ContainsKey(id)) kept[id] = Math.Clamp(sec, 5, 3600);
+            }
+            c.Display.RotationPageSec = kept.Count > 0 ? kept : null;
         }
 
         var used = new HashSet<string>();
@@ -2845,6 +2944,18 @@ public sealed partial class ConfigStore(string path)
             return null;
         }
         if (Walk(r, 0) is { } error) return error;
+        if (r.Uses("session-ended"))
+        {
+            if (r.ForSec > 0 || r.Then == "night")
+                return $"Rule '{name}': a turn's end acts at once and cannot use forSec or night";
+            static bool NegatedEnd(RuleCondition c) =>
+                (c.Not && c.Uses("session-ended")) || (c.IsGroup && c.Conditions?.Any(x => x is not null && NegatedEnd(x)) == true);
+            if (NegatedEnd(r)) return $"Rule '{name}': a turn's end cannot be negated";
+            // the edge lasts one pass: a held value or toggle would only flicker —
+            // a turn-end rule acts once, like "Run once", never "while active"
+            if (r.Then != "notify" && r.WhileActive)
+                return $"Rule '{name}': a turn's end acts once and cannot hold a value or a switch while active";
+        }
         if (!r.HasDiscordEvent()) return null;
         if (r.ForSec > 0 || r.Then == "night")
             return $"Rule '{name}': Discord events cannot use forSec or night";
@@ -2887,6 +2998,8 @@ public sealed partial class ConfigStore(string path)
                 photoBg.CropY = Math.Clamp(photoBg.CropY, 0, 100);
                 photoBg.CropZoom = Math.Clamp(photoBg.CropZoom, 100, 400);
                 photoBg.Source = photoBg.Source == PhotoBgConfig.ImageSource ? PhotoBgConfig.ImageSource : PhotoBgConfig.PhotosSource;
+                photoBg.Fit = PhotoBgFitJsonConverter.Normalize(photoBg.Fit);
+                photoBg.Position = PhotoBgPositionJsonConverter.Normalize(photoBg.Position);
                 // turned off, a page's own picture keeps its choice (its picture stays on disk), so turning it on brings it back
                 if (!photoBg.Enabled && photoBg.Source != PhotoBgConfig.ImageSource) p.PhotoBg = null;
             }
@@ -3131,6 +3244,9 @@ public sealed partial class ConfigStore(string path)
 
     [GeneratedRegex("^[a-z0-9]{6,32}$")]
     private static partial Regex CameraId();
+
+    [GeneratedRegex(@"^#[0-9a-fA-F]{6}\z")]
+    private static partial Regex HexColor();
 }
 
 /// <summary>
@@ -3407,17 +3523,20 @@ internal sealed class ApprovalTextSizeJsonConverter : JsonConverter<int>
 {
     public override bool HandleNull => true;
 
+    /// <summary>The Settings slider's 10 % steps, a half step rounded up as the browser rounds a range input: 155 is 160.</summary>
+    internal static int Step(int size) => (size + 5) / 10 * 10;
+
     public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
     {
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var size) && size is >= 100 and <= 200)
-            return size;
+            return Step(size);
         if (reader.TokenType is JsonTokenType.StartObject or JsonTokenType.StartArray)
             using (JsonDocument.ParseValue(ref reader)) { }
         return 100;
     }
 
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) =>
-        writer.WriteNumberValue(value is >= 100 and <= 200 ? value : 100);
+        writer.WriteNumberValue(value is >= 100 and <= 200 ? Step(value) : 100);
 }
 
 internal sealed class PixelShiftDistanceJsonConverter : JsonConverter<int>
@@ -3530,13 +3649,16 @@ public sealed class CodexBarConfig
     public int RotateInterval { get; set; } = 8;
     /// <summary>Opt-in: poll live Codex quotas through the local Codex CLI app-server (off by default).</summary>
     public bool CodexLiveQuota { get; set; }
+    /// <summary>Opt-in: read a Grok Build sign-in with <c>grok usage --json</c> (off by default). A live xAI token still uses the billing host.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool GrokCliQuota { get; set; }
     /// <summary>Other Codex homes (CODEX_HOME), each with a quota card of its own next to ~/.codex and its sessions marked
     /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
     public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
 
     /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/>: a new field goes here too, unless it must stay on
     /// this computer (a test checks that nothing else is left out).</summary>
-    public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota };
+    public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota, GrokCliQuota };
 }
 
 /// <summary>
@@ -3633,6 +3755,45 @@ internal sealed class Hour12JsonConverter : JsonConverter<string>
         else if (value == "auto") writer.WriteStringValue("auto");
         else writer.WriteBooleanValue(false);
     }
+}
+
+/// <summary>photoBg.fit: "cover" (the default) or "contain"; a hand-edited null, non-string or unknown value reads as "cover".</summary>
+internal sealed class PhotoBgFitJsonConverter : JsonConverter<string>
+{
+    public static string Normalize(string? value) =>
+        string.Equals(value?.Trim(), PhotoBgConfig.ContainFit, StringComparison.OrdinalIgnoreCase)
+            ? PhotoBgConfig.ContainFit : PhotoBgConfig.CoverFit;
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return Normalize(reader.GetString());
+        reader.Skip();
+        return PhotoBgConfig.CoverFit;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(Normalize(value));
+}
+
+/// <summary>photoBg.position: "top", "center" (the default) or "bottom"; a hand-edited null, non-string or unknown value reads as "center".</summary>
+internal sealed class PhotoBgPositionJsonConverter : JsonConverter<string>
+{
+    public static string Normalize(string? value) => value?.Trim().ToLowerInvariant() switch
+    {
+        PhotoBgConfig.TopPosition => PhotoBgConfig.TopPosition,
+        PhotoBgConfig.BottomPosition => PhotoBgConfig.BottomPosition,
+        _ => PhotoBgConfig.CenterPosition,
+    };
+
+    public override string Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String) return Normalize(reader.GetString());
+        reader.Skip();
+        return PhotoBgConfig.CenterPosition;
+    }
+
+    public override void Write(Utf8JsonWriter writer, string value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(Normalize(value));
 }
 
 /// <summary>A picture's crop: a hand-edited null, string or object reads as the default, so the rest of the file still

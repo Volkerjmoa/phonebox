@@ -7,11 +7,22 @@ public sealed record PcBatteryReading(int Percent, string? Status, uint? Seconds
 
 public sealed partial class SystemMonitor
 {
-    // Read once per sample, and only while an enabled page shows the metric.
-    private PcBatteryReading? PcBatteryIfShown() =>
-        OperatingSystem.IsWindows() && config is not null && PcBatteryWanted(config.Get()) ? ReadWindowsPcBattery() : null;
+    // Read once per sample, and only while an enabled page shows the metric or an enabled battery-low rule
+    // watches it: the rule reads the same snapshot, so without this the computer's battery is never sampled.
+    private PcBatteryReading? PcBatteryIfShown()
+    {
+        if (config is null || !PcBatteryWanted(config.Get())) return null;
+        if (OperatingSystem.IsWindows()) return ReadWindowsPcBattery();
+#if !WINDOWS
+        if (OperatingSystem.IsMacOS()) return MacPowerSource.Read();
+        if (OperatingSystem.IsLinux()) return LinuxPowerSupply.Read();
+#endif
+        return null;
+    }
 
-    internal static bool PcBatteryWanted(AgentConfig cfg) => cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type switch
+    internal static bool PcBatteryWanted(AgentConfig cfg) =>
+        cfg.Rules.Any(r => r.Enabled && r.Uses("battery-low"))
+        || cfg.Widgets(enabledPagesOnly: true).Any(w => w.Type switch
     {
         "stat" or "gauge" => w.Str("metric") == "pcbattery",
         "chart" => w.Opt("metrics") is { ValueKind: JsonValueKind.Array } series

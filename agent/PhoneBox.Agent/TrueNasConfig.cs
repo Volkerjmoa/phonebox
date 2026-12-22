@@ -12,14 +12,22 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed class TrueNasServer
 {
-    /// <summary>The name on the phone, and what a TrueNAS widget's "Server" option matches.</summary>
+    /// <summary>The name on the phone, and what a NAS widget's "Server" option matches.</summary>
     public string? Name { get; set; }
+    /// <summary>
+    /// The kind of server, which picks the reader and the phone's drawing: "truenas" or "unraid". A server saved before
+    /// there was a choice, or with a value this version does not know, is a TrueNAS server, as it always was.
+    /// </summary>
+    public string? Type { get; set; }
     /// <summary>The server's IP address or host name on the local network.</summary>
     public string? Host { get; set; }
     /// <summary>The web interface's HTTPS port: 443 unless it was changed in System › General Settings › GUI.</summary>
     [JsonConverter(typeof(TrueNasPortJsonConverter))]
     public int Port { get; set; } = TrueNasConfig.DefaultPort;
-    /// <summary>The TrueNAS user the API key belongs to: TrueNAS 25.04 asks for both when logging in with a key.</summary>
+    /// <summary>
+    /// The TrueNAS user the API key belongs to: TrueNAS 25.04 asks for both when logging in with a key. An Unraid key needs
+    /// no user, so an Unraid server has none.
+    /// </summary>
     public string? Username { get; set; }
     /// <summary>The API key. Write-only: Settings gets "apiKeySet" instead.</summary>
     public string? ApiKey { get; set; }
@@ -31,12 +39,19 @@ public sealed class TrueNasServer
     public string? Fingerprint { get; set; }
 }
 
-/// <summary>TrueNAS servers (Settings › General › TrueNAS servers). Off by default.</summary>
+/// <summary>
+/// The NAS servers (Settings › General › NAS servers), each with its type. The section keeps its first name, "trueNas", so
+/// the settings saved before there was a type load unchanged. Off by default.
+/// </summary>
 public sealed class TrueNasConfig
 {
     /// <summary>A handful is plenty; every server shown is its own connection.</summary>
     public const int MaxServers = 4;
     public const int DefaultPort = 443;
+    /// <summary>The server types this version reads; the first one is the default.</summary>
+    public const string TrueNasType = "truenas";
+    public const string UnraidType = "unraid";
+    internal static readonly string[] Types = [TrueNasType, UnraidType];
     /// <summary>The longest server name kept.</summary>
     internal const int MaxName = 40;
 
@@ -59,11 +74,11 @@ public sealed class TrueNasConfig
         // two servers with one name could not be told apart by a widget: the later one gets a number, within the name's
         // length, so the numbered name stays as it is on the next save. A number is never one another server already has
         // as its own name, or that server would be renamed in turn
-        var reserved = new HashSet<string>(list.Select(n => n.Name ?? "TrueNAS"), StringComparer.OrdinalIgnoreCase);
+        var reserved = new HashSet<string>(list.Select(n => n.Name ?? DefaultName(n.Type)), StringComparer.OrdinalIgnoreCase);
         var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var n in list)
         {
-            var stem = n.Name ?? "TrueNAS";
+            var stem = n.Name ?? DefaultName(n.Type);
             var name = stem;
             if (!names.Add(name))
                 for (var i = 2; ; i++)
@@ -84,16 +99,32 @@ public sealed class TrueNasConfig
         var host = MqttConfig.CleanHost(s.Host);
         // the server is on the local network: any other address is never one (a name is checked when it connects)
         if (host is null || (System.Net.IPAddress.TryParse(host, out var ip) && !KlipperConfig.IsLocal(ip))) return null;
+        var type = CleanType(s.Type);
         return new TrueNasServer
         {
             Name = Clean(s.Name, MaxName),
+            Type = type,
             Host = host,
             Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
-            Username = CleanUser(s.Username),
+            Username = type == UnraidType ? null : CleanUser(s.Username),
             ApiKey = CleanKey(s.ApiKey),
             Fingerprint = MqttConfig.CleanFingerprint(s.Fingerprint),
         };
     }
+
+    /// <summary>The name a server with none gets on the phone: its product's.</summary>
+    internal static string DefaultName(string? type) => CleanType(type) == UnraidType ? "Unraid" : "TrueNAS";
+
+    /// <summary>
+    /// True for an address of Unraid's Strict mode (<c>&lt;ip&gt;.&lt;hash&gt;.myunraid.net</c>), which this version does not
+    /// support yet: only the Yes mode, a self-signed certificate at the server's own address, which is pinned.
+    /// </summary>
+    internal static bool IsMyUnraid(string? host) =>
+        host?.Trim().TrimEnd('.').EndsWith(".myunraid.net", StringComparison.OrdinalIgnoreCase) == true;
+
+    /// <summary>A known server type, in lower case; anything else (none, a typo, a newer version's type) is TrueNAS.</summary>
+    internal static string CleanType(string? text) =>
+        Types.FirstOrDefault(t => string.Equals(t, text?.Trim(), StringComparison.OrdinalIgnoreCase)) ?? TrueNasType;
 
     /// <summary>True for a typed IP address that is not on the local network (a name is checked when it connects).</summary>
     internal static bool IsPublicLiteral(string? host) => KlipperConfig.IsPublicLiteral(host);
@@ -132,7 +163,8 @@ public sealed class TrueNasConfig
 
     /// <summary>
     /// A save that leaves a server's key out (the page never had it) keeps the stored one; "" clears it. The key stays only
-    /// with the server it was saved for (the same address, port and user), so it never follows a changed address.
+    /// with the server it was saved for (the same type, address, port and user), so it never follows a changed address,
+    /// nor goes to another kind of server at the same one.
     /// </summary>
     internal static bool KeepApiKeys(AgentConfig? proposed, TrueNasConfig stored)
     {
@@ -166,9 +198,10 @@ public sealed class TrueNasConfig
     {
         var host = MqttConfig.CleanHost(s.Host);
         var port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort;
-        var user = CleanUser(s.Username);
+        var type = CleanType(s.Type);
+        var user = type == UnraidType ? null : CleanUser(s.Username);
         bool Same(TrueNasServer x) => x.Port == port && string.Equals(x.Host, host, StringComparison.OrdinalIgnoreCase)
-            && string.Equals(x.Username, user, StringComparison.Ordinal);
+            && string.Equals(x.Username, user, StringComparison.Ordinal) && CleanType(x.Type) == type;
         // names are unique, so two rows at one address are told apart by theirs; the address must still match. A renamed
         // row keeps its key only when no other saved row has the same address, port and user: else it could take that
         // row's key (and its pin), so the key has to be entered again

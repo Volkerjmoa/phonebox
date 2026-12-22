@@ -25,9 +25,13 @@ internal sealed class MacDeckAudio
     private (long At, DeckAudio Audio)? _cache;
 
     /// <summary>One device in one direction, as Core Audio reports it. Muted is null when the device has a mute that could
-    /// not be read (false when it has none: such a device is never muted).</summary>
+    /// not be read (false when it has none: such a device is never muted). HasVolume is false when the device has no
+    /// volume Core Audio can set (CanControl may still be true for a microphone with a mute). Unread marks a device
+    /// Core Audio lists whose UID or streams could not be read: it is left out of the devices, and the listing is
+    /// reported incomplete (DeckAudio.Complete), so a microphone missing from it is not taken for one that has
+    /// gone.</summary>
     internal sealed record Raw(uint Object, string Uid, string Name, string Direction, bool Default, int Volume, bool? Muted,
-        bool CanControl);
+        bool CanControl, bool HasVolume = true, bool Unread = false);
 
     /// <summary>True once Core Audio has listed the devices: from then on a failed listing is reported as unavailable, not
     /// replaced by the system output, so panic and "Mics off" never take a list without microphones for the full one.</summary>
@@ -90,13 +94,16 @@ internal sealed class MacDeckAudio
         // one channel each: per-channel volumes are not listed (see Device), so no balance is offered for them.
         // A mute that could not be read is listed as muted: panic and "Mics off" still mute the microphone (they mute
         // every controllable one), but it is never recorded as open, so "Unmute microphones" or a profile cannot open it
+        // a device that could not be read is left out, and the listing says it is incomplete
         var devices = raw
-            .Select(r => new DeckDevice(IdOf(r.Direction, r.Uid), r.Name, r.Direction, r.Default, r.Volume, r.Muted ?? true, 0, 1, r.CanControl))
+            .Where(r => !r.Unread)
+            .Select(r => new DeckDevice(IdOf(r.Direction, r.Uid), r.Name, r.Direction, r.Default, r.Volume,
+                r.Muted ?? true, 0, 1, r.CanControl, HasVolume: r.HasVolume))
             .ToList();
         var defaults = new Dictionary<string, string>();
         foreach (var d in devices.Where(d => d.Default))
             for (var role = 0; role < 3; role++) defaults[$"{d.Direction}:{role}"] = d.Id;
-        return new(true, null, devices, [], defaults);
+        return new(true, null, devices, [], defaults) { Complete = !raw.Any(r => r.Unread) };
     }
 
     /// <summary>Makes the device the default of its direction; true once Core Audio reports it as the default.</summary>
@@ -107,7 +114,7 @@ internal sealed class MacDeckAudio
         {
             if (Find(id) is not { } device) return false;
             if (device.Default) return true;
-            var ok = _setDefault(device.Direction, device.Object);
+            var ok = Write(() => _setDefault(device.Direction, device.Object));
             Forget();
             return ok && Read()?.Devices.FirstOrDefault(d => d.Id == id)?.Default == true;
         }
@@ -120,18 +127,38 @@ internal sealed class MacDeckAudio
 
     /// <summary>Sets a device's volume (0-100) and/or mute. A channel request is refused: the widget's balance needs
     /// per-channel volumes, which this backend does not list. A device listed as not controllable is refused too, so
-    /// push-to-talk never opens a microphone that panic and "Mics off" leave out.</summary>
+    /// push-to-talk never opens a microphone that panic and "Mics off" leave out. A volume request for a device without
+    /// a volume fails; a mute sent with it is still written.</summary>
     public bool Device(string id, int? volume, bool? muted, int? channel = null)
     {
         if (channel is not null) return false;
         lock (_writes)
         {
             if (Find(id) is not { CanControl: true } device) return false;
+            // a volume is never written to a device that has none (see HasVolume): a mute asked for with it still is,
+            // as when Core Audio refuses a volume, and the request fails
+            if (volume is not null && !device.HasVolume)
+            {
+                if (muted is not null)
+                {
+                    Write(() => _setLevel(device.Object, device.Direction, null, muted));
+                    Forget();
+                }
+                return false;
+            }
             if (volume is null && muted is null) return true;
-            var ok = _setLevel(device.Object, device.Direction, volume is { } v ? Math.Clamp(v, 0, 100) : null, muted);
+            var ok = Write(() => _setLevel(device.Object, device.Direction, volume is { } v ? Math.Clamp(v, 0, 100) : null, muted));
             Forget();
             return ok;
         }
+    }
+
+    /// <summary>A Core Audio write that throws is a failed write, as a listing that throws is no listing (see List); the
+    /// caller still forgets the kept listing, since part of the write may have been done.</summary>
+    private static bool Write(Func<bool> write)
+    {
+        try { return write(); }
+        catch { return false; }
     }
 
     /// <summary>The device behind an id, read fresh: a write must not act on a device that has just gone away.</summary>
@@ -139,10 +166,13 @@ internal sealed class MacDeckAudio
         Parse(id) is { } key ? List()?.FirstOrDefault(r => r.Direction == key.Direction && r.Uid == key.Uid) : null;
 
     /// <summary>
-    /// Whether a mute request ends as asked: written, or unmute on a device that has no mute at all (most HDMI and
-    /// DisplayPort outputs), which is never muted. Muting such a device fails: nothing would go quiet.
+    /// Whether a mute request ends as asked: already so (<paramref name="current"/>, read just before; nothing is
+    /// written, so a fixed mute that matches does not fail the request), written, or unmute on a device that has no
+    /// mute at all (most HDMI and DisplayPort outputs), which is never muted. Muting such a device fails: nothing would
+    /// go quiet.
     /// </summary>
-    internal static bool MuteDone(bool muted, bool exists, Func<bool> write) => exists ? write() : !muted;
+    internal static bool MuteDone(bool muted, bool exists, Func<bool> write, bool? current = null) =>
+        exists ? current == muted || write() : !muted;
 
     // ---- Core Audio ----------------------------------------------------------------------------------------------
 
@@ -155,35 +185,54 @@ internal sealed class MacDeckAudio
         foreach (var id in ids)
         {
             if (ReadUInt(id, Hidden, Global) is 1) continue;
-            if (ReadString(id, Uid) is not { Length: > 0 } uid) continue;
+            if (ReadString(id, Uid) is not { } uid) { list.Add(Unreadable(id)); continue; }
+            if (uid.Length == 0) continue;
             var name = ReadString(id, Name) ?? uid;
             foreach (var (direction, scope, isDefault) in new[] { ("output", Output, id == defaultOutput), ("input", Input, id == defaultInput) })
             {
-                if (Count(id, Streams, scope) == 0) continue;
-                var (volume, canControl) = Level(id, scope);
-                // a microphone with a mute but no volume is still one panic and "Mics off" must close
-                canControl = canControl || direction == "input" && Settable(id, Mute, scope, 0);
+                var streams = Count(id, Streams, scope);
+                if (streams is null) { list.Add(Unreadable(id)); continue; }
+                if (streams == 0) continue;
+                var (volume, hasVolume) = Level(id, scope);
+                // a device with a mute but no volume can still be muted: panic must close it, and "Mics off" a
+                // microphone. It is listed with HasVolume false, so nothing writes it a volume
+                var canControl = hasVolume || Settable(id, Mute, scope, 0);
                 bool? muted = !Exists(id, Mute, scope, 0) ? false : ReadUInt(id, Mute, scope) is { } m ? m == 1 : null;
-                list.Add(new(id, uid, name, direction, isDefault, volume, muted, canControl));
+                list.Add(new(id, uid, name, direction, isDefault, volume, muted, canControl, hasVolume));
             }
         }
         return list;
     }
+
+    /// <summary>A device whose UID or streams could not be read (it may be going away): it marks the listing
+    /// incomplete.</summary>
+    private static Raw Unreadable(uint id) => new(id, "", "", "", false, 0, null, false, Unread: true);
 
     /// <summary>The volume in percent: the virtual main volume (what System Settings shows), the main element, or the
     /// average of the first two channels; 100 and not controllable for a device without a volume (most HDMI outputs).</summary>
     private static (int Volume, bool CanControl) Level(uint id, uint scope)
     {
         var value = ReadFloat(id, VirtualMain, scope, 0) ?? ReadFloat(id, Volume, scope, 0);
-        var canControl = Settable(id, VirtualMain, scope, 0) || Settable(id, Volume, scope, 0);
+        var channels = new uint[] { 1, 2 }.Select(c => (Element: c, Value: ReadFloat(id, Volume, scope, c))).ToArray();
+        // the channels count even when the main volume can be read: WriteLevel falls back to them when it cannot be set
+        var canControl = Settable(id, VirtualMain, scope, 0) || Settable(id, Volume, scope, 0)
+            || ChannelsSettable(channels.Select(c =>
+                (c.Value is not null, c.Value is not null && Settable(id, Volume, scope, c.Element))));
         if (value is null)
         {
-            var channels = new[] { ReadFloat(id, Volume, scope, 1), ReadFloat(id, Volume, scope, 2) }
-                .Where(c => c is not null).Select(c => c!.Value).ToArray();
-            if (channels.Length > 0) value = channels.Average();
-            canControl = canControl || Settable(id, Volume, scope, 1) || Settable(id, Volume, scope, 2);
+            var read = channels.Where(c => c.Value is not null).Select(c => c.Value!.Value).ToArray();
+            if (read.Length > 0) value = read.Average();
         }
         return value is { } v ? ((int)Math.Round(Math.Clamp(v, 0f, 1f) * 100), canControl) : (100, false);
+    }
+
+    /// <summary>Whether WriteLevel's per-channel fallback can set the volume. It writes every channel it can read and
+    /// fails when one of them refuses, after the others have moved, so each readable channel must be settable (and one
+    /// must be readable).</summary>
+    internal static bool ChannelsSettable(IEnumerable<(bool Readable, bool Settable)> channels)
+    {
+        var readable = channels.Where(c => c.Readable).ToArray();
+        return readable.Length > 0 && readable.All(c => c.Settable);
     }
 
     private static bool WriteDefault(string direction, uint device) =>
@@ -208,7 +257,11 @@ internal sealed class MacDeckAudio
             }
         }
         if (muted is { } m)
-            ok = MuteDone(m, Exists(device, Mute, scope, 0), () => WriteUInt(device, Mute, scope, 0, m ? 1u : 0u)) && ok;
+        {
+            var exists = Exists(device, Mute, scope, 0);
+            bool? current = exists && ReadUInt(device, Mute, scope) is { } now ? now == 1 : null;
+            ok = MuteDone(m, exists, () => WriteUInt(device, Mute, scope, 0, m ? 1u : 0u), current) && ok;
+        }
         return ok;
     }
 }

@@ -13,6 +13,9 @@ async function show(page, widgets, display = { language: 'de' }) {
     }));
   }, { widgets, display });
   await page.reload();
+  // the panel loads the language packs for every other language after boot: a test that asserts another
+  // language's strings waits for that merge instead of racing it
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
 }
 
 test('a small agenda shows relative times in the panel language', async ({ page }) => {
@@ -118,6 +121,7 @@ test('Simplified Chinese moon phases and dates render without an English fallbac
 // A copied English label can pass a key-coverage check, so check the translations and their placeholders too.
 test('every translated key is really translated, and the rest fall back to English', async ({ page }) => {
   await page.goto('/panel/');
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
   const result = await page.evaluate(() => {
     const I18n = window.PhoneBoxI18n;
     const S = I18n.STRINGS;
@@ -155,6 +159,7 @@ test('every translated key is really translated, and the rest fall back to Engli
 
 test('microphone layouts are translated in every language', async ({ page }) => {
   await page.goto('/panel/');
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
   const gaps = await page.evaluate(() => {
     const { LANGUAGES, CATALOG, STRINGS } = window.PhoneBoxI18n;
     return LANGUAGES.filter(({ code }) => code !== 'en').flatMap(({ code }) =>
@@ -708,6 +713,7 @@ for (const language of ['ar', 'fa', 'de']) {
 // below are.
 test('every llama-swap panel string is translated, not copied English, and keeps its number slots', async ({ page }) => {
   await page.goto('/panel/');
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
   const problems = await page.evaluate(() => {
     const I18n = window.PhoneBoxI18n;
     const keys = [
@@ -737,6 +743,7 @@ test('every llama-swap panel string is translated, not copied English, and keeps
 // The MQTT widget: its catalog text (widgets.json) and its panel literals (tp), in every non-English dictionary.
 test('every MQTT widget string is translated and not copied English', async ({ page }) => {
   await page.goto('/panel/');
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
   const problems = await page.evaluate(() => {
     const I18n = window.PhoneBoxI18n;
     const catalog = [
@@ -768,6 +775,7 @@ test('every MQTT widget string is translated and not copied English', async ({ p
 // chooser's message when no picked device is connected (tp), in every non-English dictionary.
 test('every Devices to show string is translated and not copied English', async ({ page }) => {
   await page.goto('/panel/');
+  await page.waitForFunction(() => window.__pbLocalesReady === true, null, { timeout: 20000 });
   const problems = await page.evaluate(() => {
     const I18n = window.PhoneBoxI18n;
     return I18n.LANGUAGES.filter(({ code }) => code !== 'en').flatMap(({ code }) => {

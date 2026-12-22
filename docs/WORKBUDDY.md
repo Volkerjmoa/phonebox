@@ -55,6 +55,16 @@ line WorkBuddy wrote twice (an amended turn re-appended) is counted twice, becau
 carries no turn id to dedupe by. With the switch off the transcript is not opened for usage and
 the card is not drawn.
 
+## Context window monitoring
+
+Each WorkBuddy session row carries the token count from the newest `context-usage` record in that
+chat's own transcript tail — the same 64 KiB window the row already reads to name the chat. The
+count is shown as **Context** in the row's details, the same field Pi fills; no window size,
+percentage or warning is invented, and the record's other fields are not kept. The number rides
+**Show token and credit totals in the session details**: with that switch off it is not put on
+the row. It also needs **Show WorkBuddy sessions** on, because the number is drawn in a WorkBuddy
+row's details — without rows the transcript is not opened.
+
 A row that is busy or unknown — for example, a chat whose status file does not say it has finished — does **not**
 show a finish or failed toast. The toast only fires when the WorkBuddy file carries a `status` or `outcome` of
 `completed`, `stopped` or `failed`. With WorkBuddy 5.11.3's files those fields are not written, so the rows say
@@ -125,6 +135,10 @@ What the phone sees is the question text and the labels of up to six choices —
 context, no prompt text, and no schema descriptions or the hook's other fields (the session id, the working
 directory, the transcript path) ever leave the computer; the labels are also capped (80 characters). The answer
 itself is never logged.
+
+**Quick replies**: one list of short answer texts (one per line) edited in Settings › General › WorkBuddy; up to
+six texts, each at most 80 characters. On a form expecting a typed answer the phone offers them beside the text
+field; an empty list turns the feature off. Forms with fixed choices are unchanged.
 
 If no phone is there, the time runs out (the same **time to answer** as the permission prompts) or the form's
 shape is not one PhoneBox reads, the hook prints no output: the engine treats an empty output as a malformed

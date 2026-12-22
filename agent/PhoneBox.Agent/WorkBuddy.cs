@@ -44,7 +44,10 @@ public static class WorkBuddyNames
         {
             var slot = SlotOf(edition);
             if (stamp == slot.Stamp) return slot.Map;
-            var names = Read(file, out var settled);
+            // The compatibility layer is the only reader of workspace-display-names.json. It
+            // reads the file once and checks the schema version from the same bytes it parses,
+            // so a v1 reader can never parse data written by another schema (no TOCTOU window).
+            var names = WorkBuddyCompat.ReadDisplayNames(out var settled, homeDir, edition) ?? Empty;
             // A read that failed is not a refresh: the old names stay and the next request tries again. Storing the
             // stamp here would keep the folder fallback until something happened to touch the file.
             if (!settled) return file == slot.File ? slot.Map : Empty;
@@ -52,35 +55,6 @@ public static class WorkBuddyNames
             return names;
         }
     }
-
-    private static IReadOnlyDictionary<string, string> Read(string file, out bool settled)
-    {
-        settled = true;
-        try
-        {
-            using var doc = JsonDocument.Parse(SharedFile.ReadAllText(file));
-            if (doc.RootElement.ValueKind != JsonValueKind.Object
-                || !doc.RootElement.TryGetProperty("workspaces", out var workspaces)
-                || workspaces.ValueKind != JsonValueKind.Object) return Empty;
-            var names = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (var workspace in workspaces.EnumerateObject())
-            {
-                if (workspace.Value.ValueKind != JsonValueKind.Object) continue;
-                var name = Str(workspace.Value, "displayName");
-                if (string.IsNullOrWhiteSpace(name)) continue;
-                names[Normalize(workspace.Name)] = name;
-                // the entry carries the real path as well: use it in case the key is ever encoded differently
-                if (Str(workspace.Value, "path") is { Length: > 0 } path) names[Normalize(path)] = name;
-            }
-            return names;
-        }
-        // No WorkBuddy, or no file yet: that is a definite answer, and the card falls back to the folder name.
-        catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException) { return Empty; }
-        catch { settled = false; return Empty; }   // locked or half-written: try again on the next request
-    }
-
-    private static string? Str(JsonElement e, string name) =>
-        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
 }
 
 /// <summary>

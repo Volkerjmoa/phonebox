@@ -157,6 +157,40 @@ public sealed class LocalFileArtTests
         Assert.Null(LocalFileArt.Embedded(Id3(3, Frame(3, "APIC", Apic(0, 3, big)))));
     }
 
+    // #1756 follow-up: unsynchronisation puts a zero after every FF, so a v2.4 frame can be twice its picture; one under
+    // the artwork limit is still read
+    [Fact]
+    public void AnUnsynchronisedVersion24PictureUnderTheLimitIsRead()
+    {
+        byte[] picture = [.. Jpeg, .. Enumerable.Repeat((byte)0xff, MediaMonitor.MaxArtBytes - 1024)];
+        var body = Unsync(Apic(0, 3, picture));
+        Assert.True(body.Length > LocalFileArt.MaxPictureBlock); // the frame as stored is over the block limit
+        Assert.Equal(picture, LocalFileArt.Embedded(Id3(4, Frame(4, "APIC", body, format: 0x02)))!.Bytes);
+    }
+
+    // #1756 follow-up: an M4A may hold many small atoms; the scan stops between two of them once the lookup's deadline ends
+    [Fact]
+    public void TheAtomScanStopsWhenTheLookupIsCancelled()
+    {
+        byte[] file = [.. Atom("ftyp", "M4A "u8.ToArray()), .. Enumerable.Range(0, 1000).SelectMany(_ => Atom("free"))];
+        using var cts = new CancellationTokenSource();
+        using var stream = new CountingStream(file, 5, cts.Cancel);
+        Assert.Throws<OperationCanceledException>(() => LocalFileArt.Embedded(stream, cts.Token));
+        Assert.True(stream.Reads < 10, $"{stream.Reads} reads after the deadline ended at the 5th");
+    }
+
+    /// <summary>A file in memory that runs <paramref name="at"/> on its given read, as a deadline that ends mid-scan.</summary>
+    private sealed class CountingStream(byte[] data, int after, Action at) : MemoryStream(data, false)
+    {
+        public int Reads { get; private set; }
+
+        public override int Read(Span<byte> buffer)
+        {
+            if (++Reads == after) at();
+            return base.Read(buffer);
+        }
+    }
+
     [Fact]
     public void TruncatedFlacAndMp4FilesHaveNone()
     {
@@ -197,6 +231,38 @@ public sealed class LocalFileArtTests
             Assert.False(LocalFileArt.InCloudFolder(Path.Combine(home, "Music", "x.mp3"), home));
         }
         finally { Directory.Delete(home, true); }
+    }
+
+    [Fact]
+    public void ALegacyDropboxAndCloudFoldersReachedThroughALinkAreSkippedToo()
+    {
+        if (OperatingSystem.IsWindows()) return; // a symbolic link needs extra rights there; the lookup is macOS only
+        var home = Directory.CreateTempSubdirectory("pb-localart-").FullName;
+        var elsewhere = Directory.CreateTempSubdirectory("pb-localart-disk-").FullName;
+        try
+        {
+            Assert.True(LocalFileArt.InCloudFolder(Path.Combine(home, "Dropbox", "x.mp3"), home));
+            // a Dropbox folder moved to another disk, with a link left in the home: Spotlight gives the real path
+            Directory.CreateSymbolicLink(Path.Combine(home, "Dropbox"), elsewhere);
+            var moved = Path.Combine(elsewhere, "song.mp3");
+            File.WriteAllBytes(moved, Id3(3, Frame(3, "APIC", Apic(0, 3, Png))));
+            Assert.True(LocalFileArt.InCloudFolder(moved, home));
+            // a file in the home that is a link to one in a cloud folder
+            var cloud = Path.Combine(home, "Library", "CloudStorage", "GoogleDrive");
+            Directory.CreateDirectory(cloud);
+            var inCloud = Path.Combine(cloud, "c.mp3");
+            File.WriteAllBytes(inCloud, Id3(3, Frame(3, "APIC", Apic(0, 3, Png))));
+            Directory.CreateDirectory(Path.Combine(home, "Music"));
+            var link = Path.Combine(home, "Music", "c.mp3");
+            File.CreateSymbolicLink(link, inCloud);
+            Assert.True(LocalFileArt.InCloudFolder(link, home));
+            var with = Path.Combine(home, "Music", "b.mp3");
+            File.WriteAllBytes(with, Id3(3, Frame(3, "APIC", Apic(0, 3, Jpeg))));
+            Assert.False(LocalFileArt.InCloudFolder(with, home));
+            Assert.Equal(Jpeg, LocalFileArt.Find("505", "", "", CancellationToken.None,
+                (_, _) => [moved, link, with], home)!.Bytes);
+        }
+        finally { Directory.Delete(home, true); Directory.Delete(elsewhere, true); }
     }
 
     [Fact]
@@ -362,6 +428,44 @@ public sealed class LocalFileArtTests
         byte[] bad = Picture(3, junk), good = Picture(4, Png);
         byte[] flac = [.. "fLaC"u8, 0x06, .. Len(bad.Length), .. bad, 0x86, .. Len(good.Length), .. good];
         Assert.Equal(Png, LocalFileArt.Embedded(flac)!.Bytes);
+    }
+
+    [Fact]
+    public async Task TheSystemAndAppleScriptReadersShareOneLookupForTheSameSong()
+    {
+        if (!OperatingSystem.IsMacOS()) return; // the AppleScript reader is macOS only
+        var asked = 0;
+        var monitor = new MediaMonitor(NullLogger<MediaMonitor>.Instance)
+        {
+            ActivePollInterval = TimeSpan.FromMilliseconds(20),
+            IdlePollInterval = TimeSpan.FromMilliseconds(20),
+            AppPosition = _ => 0,
+            LocalArtWanted = () => true,
+            ReadPlatform = () =>
+                (new MediaSnapshot("Spotify", "505", "Arctic Monkeys", "Mix", true, 0, 1000, 0, true), ""),
+            FindLocalArt = (_, _, _, _) =>
+                { Interlocked.Increment(ref asked); return new AlbumArt(Jpeg, "image/jpeg"); },
+        };
+        var now = DateTimeOffset.UtcNow;
+        monitor.ReadMacSystemMedia(Local505, now);
+        await ReadSettled(monitor, Local505, now.AddSeconds(3));
+        Assert.Equal(1, Volatile.Read(ref asked));
+        // the AppleScript reader then reads the same song: it finds the same lookup, not a second search
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            var until = DateTime.UtcNow.AddSeconds(5);
+            while (DateTime.UtcNow < until && monitor.Snapshot() is not { Title: "505" }) await Task.Delay(10);
+            await Task.Delay(200); // several polls
+            // the AppleScript reading is published (its 1 s duration, not the system reading's 200 s), with the cover
+            var shown = monitor.Snapshot();
+            Assert.NotNull(shown);
+            Assert.Equal(("505", 1000L), (shown.Title, shown.DurMs));
+            Assert.NotEqual(0, shown.ArtId);
+            Assert.Equal(Jpeg, monitor.Art!.Bytes);
+            Assert.Equal(1, Volatile.Read(ref asked));
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
     }
 
     [Fact]

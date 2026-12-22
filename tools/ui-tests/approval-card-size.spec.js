@@ -178,3 +178,23 @@ test('with the controls on the left, a three-button card at 200 % keeps its coun
     expect(b.y + b.height, id).toBeLessThanOrEqual(card.y + card.height + 1);
   }
 });
+
+// #1924 follow-ups: a short question and a long tool name at 200 % on a screen with room for both
+test('a one-line question at 200 % on a wide screen keeps the whole 200 %', async ({ page }) => {
+  const yesNo = { ...QUESTION, detail: 'Which?', options: ['Yes', 'No'].map((v) => ({ value: v, label: v })) };
+  await show(page, 200, { width: 1280, height: 800, card: yesNo });
+  await expect(page.locator('#apChoices .ap-opt')).toHaveCount(2);
+  expect(await scaleOf(page), 'EXPECTED: one line of question is not a cut command').toBe(2);
+  expect(await page.locator('#apDetail').evaluate((el) => el.scrollHeight <= el.clientHeight + 1)).toBe(true);
+});
+
+test('a tool name with no break in it wraps inside the card at 200 %', async ({ page }) => {
+  const tool = 'Use ' + 'workspace_indexer_refresh_symbols_'.repeat(3) + 'now';
+  await show(page, 200, { width: 1280, height: 800, card: { ...CARD, tool } });
+  await expect(page.locator('#apTool')).toHaveText(tool);
+  const fit = await page.locator('#approval .ap-card').evaluate((card) => {
+    const title = card.querySelector('#apTool'), r = title.getBoundingClientRect(), c = card.getBoundingClientRect();
+    return { wide: title.scrollWidth <= title.clientWidth + 1, inside: r.right <= c.right - parseFloat(getComputedStyle(card).paddingRight) + 1 };
+  });
+  expect(fit).toEqual({ wide: true, inside: true });
+});
