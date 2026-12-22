@@ -371,9 +371,12 @@ W.truenas = {
       const want = String(o.server || '').trim().toLowerCase();
       const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
       if (!s) { box.replaceChildren(h('div', 'empty', t(want ? 'w.truenas.notFound' : 'w.truenas.none'))); return; }
-      // the type picks the drawing; Docker is an Unraid view, and anything else a view does not know is the overview
+      // the type picks the drawing; Docker is an Unraid view, and anything else a view does not know is
+      // the overview — an alerts view on a Synology server too: its API has no alerts, so an empty
+      // list (or a "role" note) would read like a permissions problem when none can fix it
       const view = s.type === 'unraid'
         ? { pools: uPools, alerts: uAlerts, disks: uDisks, docker: uDocker }[o.show]?.(s) || uOverview(s)
+        : s.type === 'synology' && o.show === 'alerts' ? overview(s)
         : { pools, alerts, disks }[o.show]?.(s) || overview(s);
       // a request that failed keeps the last answer on screen, and says how old it is
       box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));

@@ -104,8 +104,9 @@ public sealed class TrueNasConfig
             Name = Clean(s.Name, MaxName),
             Host = host,
             Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
-            // the credential: a Synology password keeps its characters, a TrueNAS or Unraid key follows the key's rules
-            Username = type == UnraidType ? null : CleanUser(s.Username),
+            // the credentials: a Synology user and password keep their characters, a TrueNAS or Unraid
+            // user and key follow their own rules
+            Username = type == UnraidType ? null : type == SynologyType ? CleanDsmUser(s.Username) : CleanUser(s.Username),
             ApiKey = type == SynologyType ? CleanSecret(s.ApiKey) : CleanKey(s.ApiKey),
             Fingerprint = MqttConfig.CleanFingerprint(s.Fingerprint),
         };
@@ -134,6 +135,16 @@ public sealed class TrueNasConfig
     {
         var u = (text ?? "").Trim();
         return u.Length is > 0 and <= 32 && u.All(ch => char.IsAsciiLetterOrDigit(ch) || ch is '.' or '_' or '-') ? u : null;
+    }
+
+    /// <summary>
+    /// A DSM account name: 1–64 characters, as DSM itself allows (its listed exclusions aside);
+    /// unlike a TrueNAS user name it may hold any other printable character, and non-ASCII ones.
+    /// </summary>
+    internal static string? CleanDsmUser(string? text)
+    {
+        var u = (text ?? "").Trim();
+        return u.Length is > 0 and <= 64 && !u.Any(ch => ch is ' ' or '"' or '\\' or ';' or '`' or '$' or '!' or '&' or '|' or '\'' or '*' or '<' or '>' or '?' or '(' or ')' or '[' or ']' or '{' or '}' || char.IsControl(ch)) ? u : null;
     }
 
     /// <summary>An API key as TrueNAS makes them ("&lt;id&gt;-&lt;64 characters&gt;"): printable ASCII without spaces, up to 256.</summary>
@@ -211,7 +222,7 @@ public sealed class TrueNasConfig
         var host = MqttConfig.CleanHost(s.Host);
         var port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort;
         var type = CleanType(s.Type);
-        var user = type == UnraidType ? null : CleanUser(s.Username);
+        var user = type == UnraidType ? null : type == SynologyType ? CleanDsmUser(s.Username) : CleanUser(s.Username);
         bool Same(TrueNasServer x) => x.Port == port && string.Equals(x.Host, host, StringComparison.OrdinalIgnoreCase)
             && string.Equals(x.Username, user, StringComparison.Ordinal) && CleanType(x.Type) == type;
         // names are unique, so two rows at one address are told apart by theirs; the address must still match. A renamed

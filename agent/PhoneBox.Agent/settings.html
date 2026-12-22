@@ -4023,7 +4023,7 @@ function nasServerType(w) {
   const servers = cfg.trueNas?.servers || [];
   const want = String(w.options?.server || '').trim().toLowerCase();
   const s = want ? servers.find((x) => String(x.name || '').trim().toLowerCase() === want) : servers[0];
-  return s?.type === 'unraid' ? 'unraid' : 'truenas';
+  return ['unraid', 'synology'].includes(s?.type) ? s.type : 'truenas';
 }
 function optionField(w, o, onValChange, stack) {
   if (o.type === 'stack-widgets' || (w.type === 'stack' && o.key === 'widgets')) {
@@ -4062,10 +4062,13 @@ function optionField(w, o, onValChange, stack) {
       // Cursor stay, and fill() keeps the ring's current choice.
       const ringOn = (choices) => o.key === 'provider' && w.type === 'quotaring'
         ? choices.filter(([k]) => { const base = String(k).split('@')[0]; return k === optVal(w, o) || !ALL_PROVIDERS.includes(base) || sharedProviders().includes(base); }) : choices;
-      // NAS: Docker is offered for an Unraid server only (the widget's server, or the first one); a widget that already
-      // shows it keeps it
-      const nasShow = (choices) => w.type === 'truenas' && o.key === 'show' && nasServerType(w) !== 'unraid'
-        ? choices.filter(([k]) => k !== 'docker' || k === optVal(w, o)) : choices;
+      // NAS: Docker is offered for an Unraid server only, Alerts for anything but a Synology one (its API has no
+      // alerts to read); a widget that already shows the dropped choice keeps it
+      const showType = nasServerType(w);
+      const nasShow = (choices) => w.type === 'truenas' && o.key === 'show'
+        ? choices.filter(([k]) =>
+          (k !== 'docker' || showType === 'unraid' || k === optVal(w, o))
+          && (k !== 'alerts' || showType !== 'synology' || k === optVal(w, o))) : choices;
       fill(nasShow(ringOn([...(o.choices || [])])));
       // Quota ring: offer every provider CodexBar / local quotas currently report.
       if (o.key === 'provider' && w.type === 'quotaring') {
@@ -6077,19 +6080,24 @@ function renderTrueNas() {
     // the saved key is never sent back: left out, the agent keeps it; "" (Remove the saved key) removes it
     const saved = !!p.apiKeySet && p.apiKey !== '';
     if (p.apiKeySet && p.apiKey === '') markRemoving(p);
+    // Synology signs in with the account's password, the other kinds with an API key: the field says so
+    const credential = nasType === 'synology' ? 's.truenas.password' : 's.truenas.key';
     const key = h('input', { type: 'password', autocomplete: 'new-password', spellcheck: 'false', maxlength: 256, value: typeof p.apiKey === 'string' ? p.apiKey : '',
-      placeholder: saved ? '••••••••' : t('s.truenas.key'), 'aria-label': t('s.truenas.key'), style: { flex: '1 1 140px', minWidth: '0' },
+      placeholder: saved ? '••••••••' : t(credential), 'aria-label': t(credential), style: { flex: '1 1 140px', minWidth: '0' },
       oninput: (e) => { if (e.target.value) p.apiKey = e.target.value; else if (p.apiKeySet && p.removing) p.apiKey = ''; else delete p.apiKey; edited(); changed(); } });
     const removeKey = saved ? h('button', { class: 'btn sm', onclick: () => { markRemoving(p); p.apiKey = ''; truenasEdited.add(p); renderTrueNas(); changed(); } }, t('s.klipper.removeKey')) : null;
     const unraid = p.type === 'unraid';
     // the type picks the reader and the phone's drawing; an Unraid key needs no user.
     // Synology's web interface listens on 5001 by default (TrueNAS/Unraid on 443); the port follows
-    // the type only while it has none of its own (a new row): one the user typed or that came with
-    // the saved row is theirs, whatever it is, and a change of type never overwrites it
+    // the type only while it still is the previous type's own default: one the user typed or that
+    // came with the saved row is theirs, whatever it is, and a change of type never overwrites it
     const type = h('select', { 'aria-label': t('s.truenas.type'), title: t('s.truenas.type'), style: { flex: '0 0 auto' },
       onchange: (e) => {
         const newType = e.target.value;
-        if (p.port === undefined) p.port = newType === 'synology' ? 5001 : 443;
+        // a port left at the previous type's default still follows; one already handed over by an
+        // earlier switch counts as the user's from then on only once it differs from a default
+        const previousDefault = (p.type || 'truenas') === 'synology' ? 5001 : 443;
+        if (p.port === undefined || p.port === previousDefault) p.port = newType === 'synology' ? 5001 : 443;
         if (newType === 'unraid') delete p.username; else p.username ??= '';
         p.type = newType; edited(); changed(); renderTrueNas();
       } },
@@ -6114,7 +6122,7 @@ function renderTrueNas() {
         // the row changed or was rebuilt while the test ran: its answer is not this server's, or has no row to show in
         if (run !== testRun || !row.isConnected) return;
         if (r.errorKind === 'unpinned' && r.fingerprint) { pin(r.fingerprint); text = t('s.truenas.pinRead'); }
-        else if (r.ok) text = t(unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
+        else if (r.ok) text = t(nasType === 'synology' ? 's.truenas.testOkSynology' : unraid ? 's.truenas.testOkUnraid' : 's.truenas.testOk', { host: r.hostname || '?', version: r.version || '?' });
         else if (r.errorKind === 'pinChanged' && r.fingerprint) {
           text = t('s.truenas.pinChanged');
           repin.hidden = false;
@@ -6125,11 +6133,12 @@ function renderTrueNas() {
     };
     const row = h('div', { class: 'ha-row truenas-server' },
       h('div', { class: 'row', style: { gap: '6px', flexWrap: 'wrap' } }, type, text('name', t('s.klipper.name'), '1 1 110px', 40), text('host', t('s.klipper.host'), '1 1 130px', 253), port,
-        unraid ? null : text('username', t('s.truenas.user'), '1 1 100px', 32), key,
+        unraid ? null : text('username', t('s.truenas.user'), '1 1 100px', nasType === 'synology' ? 64 : 32), key,
         h('button', { class: 'btn sm', title: t('s.ha.remove'), 'aria-label': t('s.ha.remove'), onclick: () => { rows.splice(i, 1); renderTrueNas(); changed(); } }, '✕')),
       h('div', { class: 'row', style: { gap: '8px', marginTop: '6px', flexWrap: 'wrap', alignItems: 'center' } }, h('button', { class: 'btn sm', onclick: runTest }, t('s.test')), repin, removeKey, state),
       h('div', { style: { marginTop: '4px', fontSize: '12px' } }, h('span', { class: 'hint' }, t('s.bambu.pin') + ' '), fp),
-      unraid ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.unraidHint')) : null);
+      unraid ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.unraidHint'))
+        : nasType === 'synology' ? h('div', { class: 'hint', style: { marginTop: '4px', fontSize: '12px' } }, t('s.truenas.synologyHint')) : null);
     row.truenasServer = p;
     return row;
   }));

@@ -35,15 +35,6 @@ public sealed record SynologyTestResult(bool Ok, string? ErrorKind, string? Fing
 internal sealed class SynologyRpc : IAsyncDisposable
 {
     private static readonly TimeSpan CallTimeout = TimeSpan.FromSeconds(20);
-    private static readonly HttpClient SharedHttp = new(new SocketsHttpHandler
-    {
-        AllowAutoRedirect = false,
-        UseCookies = false,
-        UseProxy = false,
-        ConnectTimeout = TimeSpan.FromSeconds(6),
-        MaxConnectionsPerServer = 1,
-    })
-    { Timeout = CallTimeout };
 
     private readonly HttpClient _http;
     private readonly string _baseUrl;
@@ -113,6 +104,8 @@ internal sealed class SynologyRpc : IAsyncDisposable
             },
         };
         var http = new HttpClient(handler) { Timeout = CallTimeout, MaxResponseContentBufferSize = KlipperMonitor.MaxBodyBytes };
+        // the agent's version, as PRIVACY.md discloses (the TrueNAS connection sends it on its WebSocket too)
+        http.DefaultRequestHeaders.UserAgent.ParseAdd("PhoneBox/" + AppPaths.Version);
         var host = s.Host!.Contains(':') ? $"[{s.Host}]" : s.Host;
         var baseUrl = $"https://{host}:{s.Port}";
 
@@ -274,10 +267,11 @@ internal static class SynologyReport
         double? cpu = null;
         if (e.TryGetProperty("cpu", out var cpuEl) && cpuEl.ValueKind == JsonValueKind.Object)
         {
-            if (cpuEl.TryGetProperty("system_load", out var load) && load.ValueKind == JsonValueKind.Number && load.TryGetDouble(out var l))
-                cpu = Math.Round(Math.Clamp(l, 0, 100), 1);
-            else if (cpuEl.TryGetProperty("total_load", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetDouble(out var t))
+            // total is the whole CPU's load; system alone would leave the user's share out
+            if (cpuEl.TryGetProperty("total_load", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetDouble(out var t))
                 cpu = Math.Round(Math.Clamp(t, 0, 100), 1);
+            else if (cpuEl.TryGetProperty("system_load", out var load) && load.ValueKind == JsonValueKind.Number && load.TryGetDouble(out var l))
+                cpu = Math.Round(Math.Clamp(l, 0, 100), 1);
         }
         double? cpuTemp = null;
         if (e.TryGetProperty("temperature", out var tempEl) && tempEl.ValueKind == JsonValueKind.Number && tempEl.TryGetDouble(out var tmp))

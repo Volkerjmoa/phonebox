@@ -611,10 +611,15 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             if (s is null) continue;
             var unraid = TrueNasConfig.CleanType(s.Type) == TrueNasConfig.UnraidType;
             if (unraid != (type == TrueNasConfig.UnraidType)) continue;
-            // as the phone draws it: anything it does not know (Docker on a TrueNAS server) is the overview
+            // as the phone draws it: anything it does not know (Docker on a TrueNAS server) is the overview,
+            // and an alerts view on a Synology server too: its API has no alerts to read, so the view shows
+            // the overview rather than an empty alerts list that would read like a permissions problem
+            var synology = TrueNasConfig.CleanType(s.Type) == TrueNasConfig.SynologyType;
             var view = w.Str("show") switch
             {
-                "pools" => Views.Pools, "alerts" => Views.Alerts, "disks" => Views.Disks,
+                "pools" => Views.Pools,
+                "disks" => Views.Disks,
+                "alerts" when !synology => Views.Alerts,
                 "docker" when type == TrueNasConfig.UnraidType => Views.Docker,
                 _ => Views.Overview,
             };
@@ -724,6 +729,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     private async Task RunSynologyAsync(TrueNasServer s, Link link, CancellationToken ct)
     {
         var wait = FirstRetry;
+        var sessionRetries = 0;
         while (!ct.IsCancellationRequested)
         {
             try
@@ -740,10 +746,18 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                     link.ErrorKind = null;
                     link.State = Connected;
                     wait = FirstRetry;
+                    sessionRetries = 0; // a read through: the session holds again
                     await Task.Delay(PollEvery, ct);
                 }
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (SynologyFailure f) when (f.Kind == "session" && sessionRetries < 3)
+            {
+                // a session DSM has closed ("session"): sign in again at once, as PRIVACY.md says;
+                // a few rounds in a row means something else is wrong, and the backoff below takes over
+                sessionRetries++;
+                if (link.ErrorKind != "session") log.LogInformation("Synology server {Name}: session", s.Name);
+            }
             catch (Exception e)
             {
                 var kind = e is SynologyFailure f ? f.Kind : "other";
@@ -751,8 +765,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 link.ErrorKind = kind;
                 link.State = Error;
                 link.Live = null;
-                // a session DSM has closed ("session") reconnects at once with a fresh login; a refused
-                // or expired login, a changed certificate or a bad config will not fix itself soon
+                // a refused or expired login, a changed certificate or a bad config will not fix itself soon
                 var lasting = kind is "auth" or "expired" or "pinChanged" or "config";
                 try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
                 if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
@@ -791,13 +804,17 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Pools = null; }
 
-        // Disks: SYNO.Storage.CGI.Disk
-        try
+        // Disks: SYNO.Storage.CGI.Disk — only when a disks view shows the server, as on TrueNAS: a
+        // pools-only configuration must not fail its whole round on a read nothing shows
+        if (link.Shows.HasFlag(Views.Disks))
         {
-            var disks = await rpc.CallAsync("SYNO.Storage.CGI.Disk", 1, "list", "/webapi/entry.cgi", null, ct);
-            link.Disks = SynologyReport.Disks(disks);
+            try
+            {
+                var disks = await rpc.CallAsync("SYNO.Storage.CGI.Disk", 1, "list", "/webapi/entry.cgi", null, ct);
+                link.Disks = SynologyReport.Disks(disks);
+            }
+            catch (SynologyFailure f) when (Optional(f)) { link.Disks = null; }
         }
-        catch (SynologyFailure f) when (Optional(f)) { link.Disks = null; }
 
         Interlocked.Exchange(ref link.Updated, now);
     }

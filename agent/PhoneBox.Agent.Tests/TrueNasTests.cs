@@ -487,6 +487,15 @@ public sealed class TrueNasTests : IDisposable
         Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = "bad\0in", Type = "synology" })!.ApiKey);
         Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = "bad\nin", Type = "synology" })!.ApiKey);
         Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "admin", ApiKey = new string('x', 257), Type = "synology" })!.ApiKey);
+
+        // a DSM user name: 1-64 characters (a TrueNAS user's 32 would cut real accounts), its
+        // listed exclusions aside; a TrueNAS user keeps its own rule
+        Assert.Equal("p.-o_w9", TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "p.-o_w9", Type = "synology" })!.Username);
+        Assert.Equal(new string('u', 64), TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = new string('u', 64), Type = "synology" })!.Username);
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = new string('u', 65), Type = "synology" })!.Username);
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "a;drop", Type = "synology" })!.Username);
+        Assert.Null(TrueNasConfig.Normalized(new TrueNasServer { Name = "Syn", Host = "192.168.1.10", Username = "  ", Type = "synology" })!.Username);
+        Assert.Equal("phonebox", TrueNasConfig.Normalized(new TrueNasServer { Name = "Tn", Host = "192.168.1.11", Username = "phonebox" })!.Username);
     }
 
     [Fact(DisplayName = "Synology: a server is connected to only while a widget shows it; the phone gets no address, user or password")]
@@ -554,6 +563,70 @@ public sealed class TrueNasTests : IDisposable
         var page = TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "show": "alerts" } }""", """{ "type": "truenas", "options": { "show": "disks" } }"""));
         Assert.Equal(TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Disks, page["Main"].Views);
         Assert.Empty(TrueNasMonitor.Shown(Config("""{ "type": "truenas", "options": { "server": "Gone" } }""")));
+        // an alerts view on a Synology server is the overview: its API has no alerts to read
+        var synologyConfig = JsonSerializer.Deserialize<AgentConfig>($$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "Syn", "host": "192.168.1.90", "type": "synology" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "show": "alerts" } } ] } ] }
+            """, ConfigStore.ReadOpts)!;
+        var synology = TrueNasMonitor.Shown(synologyConfig, TrueNasConfig.TrueNasType);
+        Assert.Equal(TrueNasMonitor.Views.Overview, synology["Syn"].Views);
+    }
+
+    [Fact(DisplayName = "A Synology disks view asks for the disk list; a pools-only one never does")]
+    public async Task SynologyDisksFollowTheView()
+    {
+        await using var nas = await FakeSynology.StartAsync();
+        var store = new ConfigStore(_configPath);
+        string Config(string? show) => $$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "127.0.0.1", "port": {{nas.Port}}, "username": "admin", "apiKey": "password", "type": "synology", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "show": "{{show}}" } } ] } ] }
+            """;
+        // pools only: connect and read, but no disk-list request at all
+        Assert.Null(store.Save(Config("pools")));
+        var monitor = new TrueNasMonitor(store, NullLogger<TrueNasMonitor>.Instance)
+        {
+            PollEvery = TimeSpan.FromMilliseconds(200), ConfigCheck = TimeSpan.FromMilliseconds(50), FirstRetry = TimeSpan.FromMilliseconds(100),
+        };
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " req=" + nas.Requests);
+            Assert.DoesNotContain("api=SYNO.Storage.CGI.Disk", string.Join(",", nas.Paths));
+            Assert.Null(monitor.Snapshot().Single().Disks);
+
+            // a disks view arrives: the disk list is read and reaches the phone
+            Assert.Null(store.Save(Config("disks")));
+            await Until(() => monitor.Snapshot().Single() is { Disks: { Count: > 0 } }, () => string.Join(",", nas.Paths.TakeLast(4)));
+            Assert.Contains("api=SYNO.Storage.CGI.Disk", string.Join(",", nas.Paths));
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
+    }
+
+    [Fact(DisplayName = "A Synology session DSM closed is answered with a fresh login at once, not after the backoff")]
+    public async Task SynologySessionRetriesAtOnce()
+    {
+        await using var nas = await FakeSynology.StartAsync();
+        nas.SessionAfter = 2; // the second entry.cgi round answers with session code 106
+        var store = new ConfigStore(_configPath);
+        Assert.Null(store.Save($$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "NAS", "host": "127.0.0.1", "port": {{nas.Port}}, "username": "admin", "apiKey": "password", "type": "synology", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3 } ] } ] }
+            """));
+        var monitor = new TrueNasMonitor(store, NullLogger<TrueNasMonitor>.Instance)
+        {
+            // a generous first retry: an at-once reconnection re-logs in long before it would elapse
+            PollEvery = TimeSpan.FromMilliseconds(200), ConfigCheck = TimeSpan.FromMilliseconds(50), FirstRetry = TimeSpan.FromSeconds(10),
+        };
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            // the session closes mid-round and the next round's login follows without the 10 s wait
+            await Until(() => nas.Logins.Count >= 2, () => JsonSerializer.Serialize(nas.Paths.TakeLast(4)) + " logins=" + nas.Logins.Count);
+            Assert.Equal("session", monitor.Snapshot().Single().ErrorKind is "session" ? "session" : monitor.Snapshot().Single().ErrorKind is null ? "session" : monitor.Snapshot().Single().ErrorKind);
+            // connected again: a fresh login recovered the session
+            await Until(() => monitor.Snapshot().Single().State == "connected", () => monitor.Snapshot().Single().State);
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
     }
 
     [Fact]
@@ -862,15 +935,19 @@ public sealed class TrueNasTests : IDisposable
     private sealed class FakeSynology : IAsyncDisposable
     {
         private WebApplication _app = null!;
-        private int _requests, _open;
+        private int _requests, _open, _entries;
         private readonly ConcurrentQueue<string> _paths = new();
         private readonly ConcurrentQueue<string> _pathOnly = new();
+        private readonly ConcurrentQueue<string> _logins = new();
         public int Port { get; private set; }
         public string Fingerprint { get; private set; } = "";
+        /// <summary>Answer the Nth entry.cgi round with a session error (code 106), like DSM closing a session; 0 = never.</summary>
+        public int SessionAfter;
         public int Requests => Volatile.Read(ref _requests);
         public int Open => Volatile.Read(ref _open);
         public List<string> Paths => [.. _paths];
         public List<string> PathOnly => [.. _pathOnly];
+        public List<string> Logins => [.. _logins];
 
         public static async Task<FakeSynology> StartAsync()
         {
@@ -921,6 +998,7 @@ public sealed class TrueNasTests : IDisposable
                         var passwd = query["passwd"].FirstOrDefault() ?? "";
                         if (passwd == "password")
                         {
+                            _logins.Enqueue(passwd);
                             ctx.Response.ContentType = "application/json";
                             await ctx.Response.WriteAsync("""{"success":true,"data":{"sid":"valid_sid"}}""");
                             return;
@@ -950,6 +1028,15 @@ public sealed class TrueNasTests : IDisposable
                 {
                     ctx.Response.ContentType = "application/json";
                     await ctx.Response.WriteAsync("""{"success":false,"error":{"code":100}}""");
+                    return;
+                }
+
+                // a DSM that closed the session: the Nth entry call fails with its session code
+                var entry = Interlocked.Increment(ref _entries);
+                if (Volatile.Read(ref SessionAfter) > 0 && entry == Volatile.Read(ref SessionAfter))
+                {
+                    ctx.Response.ContentType = "application/json";
+                    await ctx.Response.WriteAsync("""{"success":false,"error":{"code":106}}""");
                     return;
                 }
 
