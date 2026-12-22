@@ -168,7 +168,7 @@ test('a Synology row asks for a DSM password and its Test names DSM', async ({ p
   await expect(key).toHaveValue('');
   await expect(key).toHaveAttribute('placeholder', '••••••••');
   await expect(row(page)).toContainText('Synology DSM 7 or later');
-  await expect(row(page).getByRole('textbox', { name: 'DSM password' })).toHaveCount(0); // saved: dots, no empty box label
+  await expect(row(page)).toContainText('an administrator account'); // DSM refuses these reads to a normal user
   // the Test's answer names DSM, not TrueNAS
   await page.evaluate(() => { window.__answer = { ok: true, errorKind: null, hostname: 'diskstation', version: '7.2.1-69057 Update 5' }; });
   await testButton(page).click();
@@ -199,11 +199,12 @@ test('the widget editor offers Alerts for a Synology server only before one exis
   await expect(inspector.locator('.field', { has: page.getByText('Show', { exact: true }) }).locator('select option'))
     .toHaveText(['Overview', 'Pools', 'Alerts', 'Disks', 'Docker']);
   // a Synology first server: no Alerts in the list (its API has no alerts to read)
-  await server.fill('');
-  await server.blur();
   await page.evaluate((c) => localStorage.setItem('pb-demo-config', JSON.stringify(c)),
     { ...config([{ name: 'Syn', type: 'synology', host: '192.168.1.40', port: 5001 }, { name: 'NAS', host: '192.168.1.20', port: 443, username: 'u' }]),
       pages: [{ id: 'one', title: 'One', widgets: [] }] });
+  // the page's in-memory config is still the old one: a reload is what makes the new servers live
+  await page.reload();
+  await page.waitForFunction(() => cfg && cfg.pages && cfg.trueNas.servers[0].type === 'synology');
   await page.evaluate(() => {
     const p = curPage();
     p.widgets.push({ id: 'nas-syn', type: 'truenas', x: 0, y: 0, w: 6, h: 3, options: {} });

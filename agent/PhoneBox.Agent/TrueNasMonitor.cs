@@ -787,8 +787,8 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 link.ErrorKind = kind;
                 link.State = Error;
                 link.Live = null;
-                // a refused or expired login, a changed certificate or a bad config will not fix itself soon
-                var lasting = kind is "auth" or "expired" or "pinChanged" or "config";
+                // a refused, expired or blocked login, a changed certificate or a bad config will not fix itself soon
+                var lasting = kind is "auth" or "expired" or "blocked" or "pinChanged" or "config";
                 try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
                 if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
             }
@@ -796,13 +796,14 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     }
 
     /// <summary>
-    /// One round of Synology reads: system info, utilization, storage pools, and disks.
+    /// One round of Synology reads: system info, utilization, and one storage reply that carries the
+    /// volumes and the disks both (DSM lists the disks in it, not in an API of its own).
     /// </summary>
     private static async Task ReadSynologyAsync(SynologyRpc rpc, Link link, CancellationToken ct)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
 
-        // System info: SYNO.DSM.Info
+        // System info: SYNO.DSM.Info (its model, version and uptime; no host name, no temperature)
         try
         {
             var info = await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct);
@@ -810,7 +811,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Info = null; }
 
-        // Utilization: SYNO.Core.System.Utilization
+        // Utilization: SYNO.Core.System.Utilization (its temperature is the machine's, in SYNO.DSM.Info)
         try
         {
             var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 1, "get", "/webapi/entry.cgi", null, ct);
@@ -818,25 +819,17 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Live = null; }
 
-        // Storage pools: SYNO.Storage.CGI.Storage
+        // Storage: SYNO.Storage.CGI.Storage load_info, the volumes and the disks in one reply.
+        // A disks view only asks for them to be shown: the same reply already carries both, so the
+        // pools and the disks go up together, and a pools-only round reads nothing extra
         try
         {
             var storage = await rpc.CallAsync("SYNO.Storage.CGI.Storage", 1, "load_info", "/webapi/entry.cgi", null, ct);
-            link.Pools = SynologyReport.Pools(storage);
+            var (pools, disks) = SynologyReport.Storage(storage);
+            link.Pools = pools.Count > 0 ? pools : null;
+            link.Disks = disks.Count > 0 && link.Shows.HasFlag(Views.Disks) ? disks : null;
         }
-        catch (SynologyFailure f) when (Optional(f)) { link.Pools = null; }
-
-        // Disks: SYNO.Storage.CGI.Disk — only when a disks view shows the server, as on TrueNAS: a
-        // pools-only configuration must not fail its whole round on a read nothing shows
-        if (link.Shows.HasFlag(Views.Disks))
-        {
-            try
-            {
-                var disks = await rpc.CallAsync("SYNO.Storage.CGI.Disk", 1, "list", "/webapi/entry.cgi", null, ct);
-                link.Disks = SynologyReport.Disks(disks);
-            }
-            catch (SynologyFailure f) when (Optional(f)) { link.Disks = null; }
-        }
+        catch (SynologyFailure f) when (Optional(f)) { link.Pools = null; link.Disks = null; }
 
         Interlocked.Exchange(ref link.Updated, now);
     }

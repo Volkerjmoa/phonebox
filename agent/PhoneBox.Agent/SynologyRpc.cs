@@ -111,13 +111,24 @@ internal sealed class SynologyRpc : IAsyncDisposable
 
         try
         {
-            // Step 1: login to get SID
-            var loginUrl = $"{baseUrl}/webapi/auth.cgi?api=SYNO.API.Auth&version=6&method=login&account={Uri.EscapeDataString(s.Username ?? "")}&passwd={Uri.EscapeDataString(s.ApiKey ?? "")}&format=sid&session=FileStation";
+            // Step 1: login to get SID. As a POST form: DSM takes the same fields, but a URL keeps
+            // the password where a server or proxy log can read it, a body does not
+            var loginBody = new Dictionary<string, string>
+            {
+                ["api"] = "SYNO.API.Auth",
+                ["version"] = "6",
+                ["method"] = "login",
+                ["account"] = s.Username ?? "",
+                ["passwd"] = s.ApiKey ?? "",
+                ["session"] = "FileStation",
+                ["format"] = "sid",
+            };
+            using var loginContent = new FormUrlEncodedContent(loginBody);
             using var loginCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             loginCts.CancelAfter(TimeSpan.FromSeconds(10));
-            var loginResp = await http.GetAsync(loginUrl, loginCts.Token);
-            var loginBody = await loginResp.Content.ReadAsStringAsync(ct);
-            using var loginDoc = JsonDocument.Parse(loginBody);
+            var loginResp = await http.PostAsync($"{baseUrl}/webapi/auth.cgi", loginContent, loginCts.Token);
+            var loginText = await loginResp.Content.ReadAsStringAsync(ct);
+            using var loginDoc = JsonDocument.Parse(loginText);
             var loginRoot = loginDoc.RootElement;
 
             if (!loginRoot.TryGetProperty("success", out var success) || success.ValueKind != JsonValueKind.True || !success.GetBoolean())
@@ -126,12 +137,15 @@ internal sealed class SynologyRpc : IAsyncDisposable
                 http.Dispose();
                 throw errCode switch
                 {
-                    400 => new SynologyFailure("auth"),      // invalid credentials
-                    401 => new SynologyFailure("auth"),      // guest or disabled account
-                    402 => new SynologyFailure("expired"),   // permission denied
-                    403 => new SynologyFailure("expired"),   // OTP required
-                    408 => new SynologyFailure("auth"),      // timeout
-                    409 => new SynologyFailure("auth"),      // 2-factor required
+                    // a wrong account or password, a disabled or guest one
+                    400 => new SynologyFailure("auth"),
+                    401 => new SynologyFailure("auth"),
+                    // a blocked address or account (too many tries): trying again soon only locks it harder
+                    407 or 411 => new SynologyFailure("blocked"),
+                    // a password the server has expired
+                    408 or 409 or 410 => new SynologyFailure("expired"),
+                    // two-step sign-in or a code asked for: this sign-in cannot finish
+                    403 or 404 or 406 => new SynologyFailure("auth"),
                     _ => new SynologyFailure("auth"),
                 };
             }
@@ -159,18 +173,26 @@ internal sealed class SynologyRpc : IAsyncDisposable
     }
 
     /// <summary>
-    /// Calls a Synology DSM API method and returns the result element. The SID is appended to the query string.
+    /// Calls a Synology DSM API method and returns the result element. The SID and the fields go as a
+    /// POST form, like the login: a query would put the SID where a server or proxy log can read it.
     /// </summary>
     internal async Task<JsonElement> CallAsync(string api, int version, string method, string path, Dictionary<string, string>? extraParams, CancellationToken ct)
     {
-        var query = new StringBuilder($"{_baseUrl}{path}?api={Uri.EscapeDataString(api)}&version={version}&method={Uri.EscapeDataString(method)}&_sid={Uri.EscapeDataString(_sid)}");
+        var fields = new Dictionary<string, string>
+        {
+            ["api"] = api,
+            ["version"] = version.ToString(),
+            ["method"] = method,
+            ["_sid"] = _sid,
+        };
         if (extraParams is not null)
             foreach (var (k, v) in extraParams)
-                query.Append('&').Append(Uri.EscapeDataString(k)).Append('=').Append(Uri.EscapeDataString(v));
+                fields[k] = v;
 
         try
         {
-            var resp = await _http.GetAsync(query.ToString(), ct);
+            using var content = new FormUrlEncodedContent(fields);
+            var resp = await _http.PostAsync($"{_baseUrl}{path}", content, ct);
             var body = await resp.Content.ReadAsStringAsync(ct);
             using var doc = JsonDocument.Parse(body);
             var root = doc.RootElement;
@@ -232,10 +254,13 @@ internal sealed class SynologyRpc : IAsyncDisposable
         _disposed = true;
         try
         {
-            // logout: best-effort
-            var logoutUrl = $"{_baseUrl}/webapi/auth.cgi?api=SYNO.API.Auth&version=6&method=logout&_sid={Uri.EscapeDataString(_sid)}";
+            // logout: best-effort, as a POST form like every call (the SID out of the URL's logs)
+            using var content = new FormUrlEncodedContent(new Dictionary<string, string>
+            {
+                ["api"] = "SYNO.API.Auth", ["version"] = "6", ["method"] = "logout", ["_sid"] = _sid,
+            });
             using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(2));
-            try { await _http.GetAsync(logoutUrl, cts.Token); } catch { /* best-effort */ }
+            try { await _http.PostAsync($"{_baseUrl}/webapi/auth.cgi", content, cts.Token); } catch { /* best-effort */ }
         }
         finally
         {
@@ -245,19 +270,23 @@ internal sealed class SynologyRpc : IAsyncDisposable
 }
 
 /// <summary>
-/// Turns the Synology DSM API's answers into what the widget shows. Pure, so the tests feed it saved answers. Every field
-/// is optional: a value of the wrong type is left out, never guessed.
+/// Turns the Synology DSM API's answers into what the widget shows. Pure, so the tests feed it saved answers.
+/// The shapes are the real devices' (as recorded in py-synologydsm-api's tests): a utilization's memory in
+/// kilobytes, its network an array with a "total" device, a volume's space an object of strings, and the
+/// disks inside the storage reply. Every field is optional: a value of the wrong type is left out, never guessed.
 /// </summary>
 internal static class SynologyReport
 {
-    /// <summary>Parse system info from SYNO.DSM.Info.</summary>
+    /// <summary>Parse system info from SYNO.DSM.Info: no host name in it (the model stands in), the version.</summary>
     internal static TrueNasInfo? Info(JsonElement e, long now)
     {
         if (e.ValueKind != JsonValueKind.Object) return null;
-        var hostname = Text(e, "hostname", 64) ?? Text(e, "server_name", 64);
-        var version = Text(e, "version_string", 64) ?? Text(e, "version", 64);
         var model = Text(e, "model", 80);
-        return new TrueNasInfo(hostname, version, null, now, model, null, null);
+        var version = Text(e, "version_string", 64) ?? Text(e, "version", 64);
+        if (model is null && version is null) return null;
+        var uptime = e.TryGetProperty("uptime", out var up) && up.ValueKind == JsonValueKind.Number && up.TryGetDouble(out var s) && s >= 0
+            ? Math.Round(s) : (double?)null;
+        return new TrueNasInfo(null, version, uptime, now, model, null, null);
     }
 
     /// <summary>Parse live utilization from SYNO.Core.System.Utilization.</summary>
@@ -267,50 +296,66 @@ internal static class SynologyReport
         double? cpu = null;
         if (e.TryGetProperty("cpu", out var cpuEl) && cpuEl.ValueKind == JsonValueKind.Object)
         {
-            // total is the whole CPU's load; system alone would leave the user's share out
-            if (cpuEl.TryGetProperty("total_load", out var total) && total.ValueKind == JsonValueKind.Number && total.TryGetDouble(out var t))
-                cpu = Math.Round(Math.Clamp(t, 0, 100), 1);
-            else if (cpuEl.TryGetProperty("system_load", out var load) && load.ValueKind == JsonValueKind.Number && load.TryGetDouble(out var l))
-                cpu = Math.Round(Math.Clamp(l, 0, 100), 1);
+            // DSM sends no total: the whole CPU's load is the system's, the user's and the rest's, added up
+            cpu = SumLoads(cpuEl, "system_load", "user_load", "other_load");
         }
-        double? cpuTemp = null;
-        if (e.TryGetProperty("temperature", out var tempEl) && tempEl.ValueKind == JsonValueKind.Number && tempEl.TryGetDouble(out var tmp))
-            cpuTemp = tmp is > -50 and < 200 ? Math.Round(tmp, 1) : null;
-
         long? memTotal = null, memAvailable = null;
         if (e.TryGetProperty("memory", out var memEl) && memEl.ValueKind == JsonValueKind.Object)
         {
-            if (memEl.TryGetProperty("real_total", out var rt) && rt.ValueKind == JsonValueKind.Number && rt.TryGetInt64(out var rtl))
-                memTotal = rtl;
-            if (memEl.TryGetProperty("real_available", out var ra) && ra.ValueKind == JsonValueKind.Number && ra.TryGetInt64(out var ral))
-                memAvailable = ral;
+            // KB in, bytes out: total_real and avail_real are kilobytes (real_usage, a %, is not a size)
+            if (Kb(memEl, "total_real") is { } total) memTotal = total;
+            if (Kb(memEl, "avail_real") is { } avail) memAvailable = avail;
         }
 
         long? rx = null, tx = null;
-        if (e.TryGetProperty("network", out var netEl) && netEl.ValueKind == JsonValueKind.Object)
+        if (e.TryGetProperty("network", out var netEl) && netEl.ValueKind == JsonValueKind.Array)
         {
-            if (netEl.TryGetProperty("rx", out var rxEl) && rxEl.ValueKind == JsonValueKind.Number && rxEl.TryGetInt64(out var rxl))
-                rx = rxl;
-            if (netEl.TryGetProperty("tx", out var txEl) && txEl.ValueKind == JsonValueKind.Number && txEl.TryGetInt64(out var txl))
-                tx = txl;
+            // an array of devices; the one named "total" is the whole machine's
+            foreach (var dev in netEl.EnumerateArray())
+            {
+                if (dev.ValueKind != JsonValueKind.Object || Text(dev, "device", 32) != "total") continue;
+                if (dev.TryGetProperty("rx", out var rxEl) && rxEl.ValueKind == JsonValueKind.Number && rxEl.TryGetInt64(out var rxl))
+                    rx = rxl;
+                if (dev.TryGetProperty("tx", out var txEl) && txEl.ValueKind == JsonValueKind.Number && txEl.TryGetInt64(out var txl))
+                    tx = txl;
+                break;
+            }
         }
 
-        return new TrueNasLive(cpu, cpuTemp, memTotal, memAvailable, null, rx, tx, now);
+        return new TrueNasLive(cpu, null, memTotal, memAvailable, null, rx, tx, now);
     }
 
-    /// <summary>Parse storage pools from SYNO.Storage.CGI.Storage.</summary>
-    internal static List<TrueNasPool> Pools(JsonElement e)
+    /// <summary>The loads that make up the whole CPU's, in %, added up; any of them may be missing.</summary>
+    private static double? SumLoads(JsonElement cpu, params string[] names)
     {
-        var list = new List<TrueNasPool>();
-        if (e.ValueKind != JsonValueKind.Object) return list;
+        double sum = 0;
+        var any = false;
+        foreach (var name in names)
+            if (cpu.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d) && d >= 0)
+            {
+                sum += d;
+                any = true;
+            }
+        return any ? Math.Round(Math.Clamp(sum, 0, 100), 1) : null;
+    }
 
-        // Try volumes first
+    /// <summary>A size in kilobytes as bytes; a KB is 1024 bytes on a NAS as everywhere.</summary>
+    private static long? Kb(JsonElement o, string name) =>
+        o.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var kb) && kb >= 0 ? kb * 1024 : null;
+
+    /// <summary>Parse volumes and disks from one SYNO.Storage.CGI.Storage load_info reply.</summary>
+    internal static (List<TrueNasPool> Pools, List<TrueNasDisk> Disks) Storage(JsonElement e)
+    {
+        var pools = new List<TrueNasPool>();
+        var disks = new List<TrueNasDisk>();
+        if (e.ValueKind != JsonValueKind.Object) return (pools, disks);
+
+        // the volumes: id "volume_1", status, and size { total, used } as strings of bytes
         if (e.TryGetProperty("volumes", out var volumes) && volumes.ValueKind == JsonValueKind.Array)
-        {
             foreach (var vol in volumes.EnumerateArray())
             {
                 if (vol.ValueKind != JsonValueKind.Object) continue;
-                var name = Text(vol, "vol_name", 128) ?? Text(vol, "volume_name", 128);
+                var name = Text(vol, "id", 128) ?? Text(vol, "vol_name", 128);
                 if (name is null) continue;
                 // DSM's statuses mapped to what the widget knows: the widget reads any status but
                 // "ONLINE" as trouble, so a healthy volume reports "ONLINE" and a degraded or repairing
@@ -322,40 +367,48 @@ internal static class SynologyReport
                     : null;
                 var warning = status == "degraded" || status == "repairing" ? (bool?)true : null;
                 var widgetStatus = status is null ? null : healthy is true ? "ONLINE" : healthy is false ? "DEGRADED" : status;
-                var used = Long(vol, "used");
-                var size = Long(vol, "size") ?? Long(vol, "total");
-                var layout = Text(vol, "raid_type", 16);
-                list.Add(new TrueNasPool(name, widgetStatus, healthy, warning, used, size, layout, null, null, null, null));
+                var size = vol.TryGetProperty("size", out var sz) && sz.ValueKind == JsonValueKind.Object
+                    ? (Used: StringBytes(sz, "used"), Total: StringBytes(sz, "total"))
+                    : (Used: null, Total: null);
+                pools.Add(new TrueNasPool(name, widgetStatus, healthy, warning, size.Used, size.Total, Layout(vol), null, null, null, null));
             }
-        }
 
-        return list;
-    }
-
-    /// <summary>Parse disks from SYNO.Storage.CGI.Disk.</summary>
-    internal static List<TrueNasDisk> Disks(JsonElement e)
-    {
-        var list = new List<TrueNasDisk>();
-        if (e.ValueKind != JsonValueKind.Object) return list;
-
-        if (e.TryGetProperty("disks", out var disks) && disks.ValueKind == JsonValueKind.Array)
-        {
-            foreach (var d in disks.EnumerateArray())
+        // the disks, in the same reply: name, diskType, size_total as a string, temp, status
+        if (e.TryGetProperty("disks", out var diskEls) && diskEls.ValueKind == JsonValueKind.Array)
+            foreach (var d in diskEls.EnumerateArray())
             {
                 if (d.ValueKind != JsonValueKind.Object) continue;
-                var name = Text(d, "dev_name", 32) ?? Text(d, "disk_name", 32) ?? Text(d, "name", 32);
+                var name = Text(d, "name", 32) ?? Text(d, "dev_name", 32) ?? Text(d, "id", 32);
                 if (name is null) continue;
-                var type = Text(d, "disk_type", 16) ?? Text(d, "type", 16);
+                var type = Text(d, "diskType", 16) ?? Text(d, "disk_type", 16);
                 var model = Text(d, "model", 64);
-                var size = Long(d, "size") ?? Long(d, "size_total");
+                var size = StringBytes(d, "size_total") ?? Long(d, "size");
                 double? temp = null;
                 if (d.TryGetProperty("temp", out var t) && t.ValueKind == JsonValueKind.Number && t.TryGetDouble(out var tv))
                     temp = tv is > -40 and < 150 ? Math.Round(tv, 1) : null;
-                list.Add(new TrueNasDisk(name, type, model, size, null, temp, null, null));
+                disks.Add(new TrueNasDisk(name, type, model, size, null, temp, null, null));
             }
-        }
 
-        return list.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(32).ToList();
+        return (pools, disks.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(32).ToList());
+    }
+
+    /// <summary>A number DSM sends as a string of bytes, as its volumes' and disks' sizes come.</summary>
+    private static long? StringBytes(JsonElement o, string name)
+    {
+        if (o.ValueKind != JsonValueKind.Object || !o.TryGetProperty(name, out var v)) return null;
+        return v.ValueKind == JsonValueKind.String && long.TryParse(v.GetString(), out var n) && n >= 0 ? n
+            : v.ValueKind == JsonValueKind.Number && v.TryGetInt64(out var num) && num >= 0 ? num : null;
+    }
+
+    /// <summary>A volume's layout: the real one is the device type ("raid_5", "shr_…"); a volume
+    /// spans the storage pool below it, so its own "raidType" just says "multiple".</summary>
+    private static string? Layout(JsonElement vol)
+    {
+        var deviceType = Text(vol, "device_type", 24);
+        return deviceType is null ? Text(vol, "raid_type", 16)
+            : deviceType.StartsWith("raid_") ? deviceType["raid_".Length..].ToUpperInvariant()
+            : deviceType.StartsWith("shr") ? "SHR"
+            : deviceType.ToUpperInvariant();
     }
 
     internal static string? Text(JsonElement o, string name, int max)

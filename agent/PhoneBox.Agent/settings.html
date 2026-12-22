@@ -6081,10 +6081,9 @@ const TRUENAS_MAX = 4;
 // an Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode);
 // a Synology one ends the session at times, which the agent answers with a fresh login
 const truenasError = (kind, type) => {
-  const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network'
-    : ['notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(kind) ? kind : 'other';
+  const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network' : kind;
   if (type === 'unraid' && ['network', 'auth', 'role', 'notUnraid', 'strict', 'config'].includes(k)) return t('w.truenas.unraid.err.' + k);
-  return t('w.truenas.err.' + k);
+  return t('w.truenas.err.' + (['network', 'notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'].includes(k) ? k : 'other'));
 };
 const truenasTested = new WeakMap(); // server → when its test answered, so the live state does not overwrite the answer at once
 const truenasEdited = new WeakSet(); // servers edited since the settings were loaded: the live state is the saved server's, not theirs
