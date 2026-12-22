@@ -1747,6 +1747,7 @@ codex</pre>
             <label class="check"><input type="checkbox" id="cb_minimax"> MiniMax</label>
             <label class="check"><input type="checkbox" id="cb_kimi"> Kimi for Coding</label>
             <label class="check"><input type="checkbox" id="cb_stepfun"> StepFun</label>
+            <label class="check"><input type="checkbox" id="cb_nan"> NaN Builders</label>
             <label class="check"><input type="checkbox" id="cb_commandcode"> Command Code</label>
             <label class="check"><input type="checkbox" id="cb_cline"> Cline</label>
             <label class="check"><input type="checkbox" id="cb_kiro"> Kiro</label>
@@ -1764,6 +1765,7 @@ codex</pre>
           <span class="hint" data-i18n="s.quotas.opencodeGoHint">OpenCode Go (off by default) needs the API key of your plan: paste it below, or set the OPENCODE_GO_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks opencode.ai only while an enabled page shows OpenCode Go quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.kimiHint">Kimi for Coding (off by default) needs a Kimi Code API key: paste it below, or set the KIMI_CODE_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.kimi.com only while an enabled page shows Kimi quotas, and never sends the key to the phone or the log.</span>
           <span class="hint" data-i18n="s.quotas.stepfunHint">StepFun (off by default) needs a StepFun API key: paste it below, or set the STEP_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.stepfun.com only while an enabled page shows StepFun quotas, and never sends the key to the phone or the log.</span>
+          <span class="hint" data-i18n="s.quotas.nanHint">NaN Builders (off by default) needs a NaN Builders API key: paste it below, or set the NAN_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks api.nan.builders only while an enabled page shows NaN Builders quotas, and never sends the key to the phone or the log.</span>
         </div>
         <div class="grid2" style="margin-top:8px">
           <div class="field"><label for="ollamaKey" data-i18n="s.quotas.ollamaKey">Ollama API key</label><input id="ollamaKey" type="password" autocomplete="new-password" spellcheck="false">
@@ -1778,11 +1780,13 @@ codex</pre>
             <button class="btn sm" id="kimiKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
           <div class="field"><label for="stepfunKey" data-i18n="s.quotas.stepfunKey">StepFun API key</label><input id="stepfunKey" type="password" autocomplete="new-password" spellcheck="false">
             <button class="btn sm" id="stepfunKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
+          <div class="field"><label for="nanKey" data-i18n="s.quotas.nanKey">NaN Builders API key</label><input id="nanKey" type="password" autocomplete="new-password" spellcheck="false">
+            <button class="btn sm" id="nanKeyRemove" data-i18n="s.quotas.removeSavedKey" hidden>Remove the saved key</button></div>
         </div>
         <div class="field" style="margin-top:10px">
           <label data-i18n="s.quotas.accountsTitle">Other accounts</label>
           <span class="hint" data-i18n="s.quotas.accountsHint">Z.ai, Ollama and MiniMax can have more than one account. Each one gets a card of its own on the AI quotas widget, next to the card of the provider's own key. The keys are write-only: this page never shows them again, and PhoneBox asks a provider only while an enabled page shows its quotas.</span>
-          <span class="hint" data-i18n="s.quotas.accountsMoreHint">OpenCode Go, Kimi for Coding and StepFun are added with their API keys; Cline with its data folder (the one holding settings/providers.json) or its providers.json; Command Code with its app-state.json or the folder that holds it.</span>
+          <span class="hint" data-i18n="s.quotas.accountsMoreHint">OpenCode Go, Kimi for Coding, StepFun and NaN Builders are added with their API keys; Cline with its data folder (the one holding settings/providers.json) or its providers.json; Command Code with its app-state.json or the folder that holds it.</span>
           <div id="quotaAccountList"></div>
           <button class="btn sm" id="quotaAccountAdd" data-i18n="s.quotas.addAccount">＋ Add an account</button>
           <span class="hint" style="margin-top:10px" data-i18n="s.quotas.codexHomes">Other Codex profiles for the quota and sessions: a label and the folder used as CODEX_HOME. Only the label reaches the phone. The label is part of the card id: renaming it changes the id, so pick the profile again in widgets set to it.</span>
@@ -2084,6 +2088,7 @@ codex</pre>
 <script src="../panel/locale-zz-copilot.js"></script>
 <script src="../panel/locale-zz-kimi.js"></script>
 <script src="../panel/locale-zz-stepfun.js"></script>
+<script src="../panel/locale-zz-nan.js"></script>
 <script src="../panel/locale-zz-cpu-clock.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
@@ -2574,7 +2579,7 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // The providers ticked when nothing is saved yet. Ollama and OpenCode are known but not among them: Ollama needs an API key,
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
-const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'nan', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -5861,6 +5866,23 @@ $('stepfunKey').oninput = () => {
   changed();
 };
 $('stepfunKeyRemove').onclick = () => { markRemoving(cfg.stepfun); cfg.stepfun.apiKey = ''; $('stepfunKey').value = ''; renderStepFunKey(); changed(); };
+// NaN Builders: the API key is write-only like the other keys ("apiKeySet" instead); "Remove" sends an empty one
+function renderNanKey() {
+  cfg.nan ??= {};
+  const saved = !!cfg.nan.apiKeySet && cfg.nan.apiKey !== '';
+  if (cfg.nan.apiKeySet && cfg.nan.apiKey === '') markRemoving(cfg.nan);
+  $('nanKey').value = typeof cfg.nan.apiKey === 'string' ? cfg.nan.apiKey : '';
+  $('nanKey').placeholder = saved ? '••••••••' : '';
+  $('nanKeyRemove').hidden = !saved;
+}
+$('nanKey').oninput = () => {
+  if ($('nanKey').value) cfg.nan.apiKey = $('nanKey').value;
+  // emptied again: the stored one stays, unless it was removed first, and then it stays removed
+  else if (cfg.nan.apiKeySet && cfg.nan.removing) cfg.nan.apiKey = '';
+  else delete cfg.nan.apiKey;
+  changed();
+};
+$('nanKeyRemove').onclick = () => { markRemoving(cfg.nan); cfg.nan.apiKey = ''; $('nanKey').value = ''; renderNanKey(); changed(); };
 // a token with scopes outside the manifest: the agent lists them in /api/slack/scopes (local only) once it has asked Slack about the token
 async function renderSlackScopes() {
   if (document.hidden || !cfg?.slack) return;
@@ -6895,7 +6917,7 @@ $('codexHomeAdd').onclick = () => {
 };
 // Other accounts of the quota providers: each one gets a card of its own, next to the card of the provider's own
 // key. Blank rows are dropped by the agent when saving.
-const QUOTA_ACCOUNT_PROVIDERS = [['zai', 'Z.ai'], ['ollama', 'Ollama'], ['minimax', 'MiniMax'], ['opencodego', 'OpenCode Go'], ['kimi', 'Kimi for Coding'], ['stepfun', 'StepFun'], ['cline', 'Cline'], ['commandcode', 'Command Code']];
+const QUOTA_ACCOUNT_PROVIDERS = [['zai', 'Z.ai'], ['ollama', 'Ollama'], ['minimax', 'MiniMax'], ['opencodego', 'OpenCode Go'], ['kimi', 'Kimi for Coding'], ['stepfun', 'StepFun'], ['nan', 'NaN Builders'], ['cline', 'Cline'], ['commandcode', 'Command Code']];
 const QUOTA_ACCOUNT_PATHS = new Set(['cline', 'commandcode']);
 function renderQuotaAccounts() {
   const accounts = cfg.quotaAccounts ??= [];
@@ -8858,6 +8880,7 @@ function bindForm() {
   renderOpenCodeGoKey();
   renderKimiKey();
   renderStepFunKey();
+  renderNanKey();
   renderSlackScopes();
   renderClaudeDirs();
   renderQuotaAccounts();

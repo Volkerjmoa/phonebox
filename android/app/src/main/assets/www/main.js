@@ -2203,6 +2203,7 @@ export const Q_STYLE = {
   opencodego: { color: '#5eead4', light: '#115e59', logo: '◈' },
   kimi: { color: '#f0abfc', light: '#86198f', logo: '◐' },
   stepfun: { color: '#60a5fa', light: '#1e40af', logo: '跃' },
+  nan: { color: '#f97316', light: '#9a3412', logo: 'N' },
   cline: { color: '#7dd3fc', light: '#075985', logo: '⬡' },
   vibe: { color: '#9b59b6', light: '#6c3483', logo: '◇' },
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
