@@ -2887,12 +2887,17 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   transform: translateY(-12px) scale(0.98);
   z-index: 1;
 }
+/* One layer (#2201): the stack's own card is the only frame. The card inside draws none of its own, whatever the theme
+   or appearance gives a .card: no background, border, radius, shadow (depth, neumorphism, instrument, terminal) or blur */
 .stack-item > .w {
   width: 100%;
   height: 100%;
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .stack-dots {
   position: absolute;
@@ -2903,10 +2908,10 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  /* part of the card, not a pill of its own on top of it (#2201): the dots take the card's text colour */
+  color: var(--text);
   z-index: 10;
   pointer-events: auto;
 }
@@ -2914,7 +2919,8 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
+  background: currentColor;
+  opacity: 0.3;
   cursor: pointer;
   transition: width 0.25s ease, background 0.25s ease, border-radius 0.25s ease;
   border: none;
@@ -2922,16 +2928,15 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   outline: none;
 }
 .stack-dot:hover {
-  background: rgba(255, 255, 255, 0.6);
+  opacity: 0.6;
 }
 .stack-dot.active, .stack-dot.on {
   width: 14px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.85);
+  opacity: 0.85;
 }
 .stack-dots.paused {
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  background: rgba(20, 16, 8, 0.72);
+  border-color: rgba(245, 158, 11, 0.55);
 }
 .stack-dots.paused .stack-dot.active {
   background: #f59e0b;
@@ -2943,7 +2948,8 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   justify-content: center;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.65);
+  color: inherit;
+  opacity: 0.65;
   padding: 4px 6px;
   margin: -4px -5px -4px 1px;
   min-width: 24px;
@@ -2969,13 +2975,14 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 .stack-pause.on .i-pause { display: none; }
 .stack-pause.on .i-play { display: block; }
 .stack-pause:hover {
-  color: rgba(255, 255, 255, 0.9);
+  opacity: 0.9;
 }
 .stack-pause:focus-visible {
   box-shadow: 0 0 0 1.5px #f59e0b;
 }
 .stack-pause.on {
   color: #f59e0b;
+  opacity: 1;
 }
 
 
@@ -3606,7 +3613,7 @@ body.toast-bg #toast.ok { color: var(--toast-ok); }
 body.toast-bg #toast.warn { color: var(--toast-warn); }
 body.toast-bg #toast.err { color: var(--toast-err); }
 body[data-theme="white"] #dots i,
-body[data-theme="white"] .stack-dot { background: var(--line); }
+body[data-theme="white"] .stack-dot { background: var(--line); opacity: 1; } /* its own colours, not the faded text colour */
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
 body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active) { background: var(--accent); }
 body[data-theme="white"] .cal-d.today,
