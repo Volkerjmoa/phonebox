@@ -61,9 +61,11 @@ public sealed record UnraidAlert(string Level, string? Subject, string? Text, lo
 
 /// <summary>
 /// A Docker container: its name, its state (RUNNING, PAUSED or EXITED), its health when it has a health check (Docker
-/// says it only in the status text, "Up 2 days (unhealthy)"), and whether it starts on its own.
+/// says it only in the status text, "Up 2 days (unhealthy)"), whether it starts on its own, and from the same text how
+/// long it has been up (<paramref name="UpSec"/>), or how long ago it stopped and with which exit code. Docker rounds
+/// those times to one unit ("47 hours", "2 days", "About an hour"): they are rough, in seconds.
 /// </summary>
-public sealed record UnraidContainer(string Name, string State, bool? Healthy, bool? AutoStart);
+public sealed record UnraidContainer(string Name, string State, bool? Healthy, bool? AutoStart, long? UpSec = null, long? StoppedSec = null, int? ExitCode = null);
 
 /// <summary>
 /// Turns the Unraid API's answers into what the widget shows. Pure, so the tests feed it saved answers. Every field is
@@ -105,7 +107,7 @@ internal static class UnraidReport
             parts.Add("notifications { overview { unread { info warning alert } } warningsAndAlerts { subject title description importance timestamp } }");
         else if (views.HasFlag(TrueNasMonitor.Views.Overview) && Wanted("notifications"))
             parts.Add("notifications { overview { unread { info warning alert } } }");
-        if (views.HasFlag(TrueNasMonitor.Views.Docker) && Wanted("docker")) parts.Add("docker { containers { names state status autoStart } }");
+        if (ReadsDocker(views) && Wanted("docker")) parts.Add("docker { containers { names state status autoStart } }");
         return "{ " + string.Join(" ", parts) + " }";
     }
 
@@ -257,6 +259,9 @@ internal static class UnraidReport
         return alerts.OrderBy(a => a.Level == "ALERT" ? 0 : 1).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
     }
 
+    /// <summary>The containers are read for the Docker view, and for the overview, which counts them.</summary>
+    internal static bool ReadsDocker(TrueNasMonitor.Views views) => (views & (TrueNasMonitor.Views.Docker | TrueNasMonitor.Views.Overview)) != 0;
+
     /// <summary>The containers, by name (without Docker's leading '/'); at most 64.</summary>
     internal static List<UnraidContainer>? Containers(JsonElement docker)
     {
@@ -270,9 +275,38 @@ internal static class UnraidReport
             if (name is null) continue;
             var status = Text(c, "status", 160) ?? "";
             bool? healthy = status.Contains("(unhealthy)", StringComparison.Ordinal) ? false : status.Contains("(healthy)", StringComparison.Ordinal) ? true : null;
-            containers.Add(new UnraidContainer(name, Text(c, "state", 16) ?? "UNKNOWN", healthy, Bool(c, "autoStart")));
+            var (up, stopped, code) = Since(status);
+            containers.Add(new UnraidContainer(name, Text(c, "state", 16) ?? "UNKNOWN", healthy, Bool(c, "autoStart"), up, stopped, code));
         }
         return containers.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(64).ToList();
+    }
+
+    /// <summary>
+    /// How long a container has been up, or how long ago it stopped and with which exit code, from Docker's status text:
+    /// "Up 2 days (healthy)", "Up About an hour", "Exited (137) 9 days ago". Any other text (Created, Restarting, Dead)
+    /// gives nothing.
+    /// </summary>
+    internal static (long? Up, long? Stopped, int? Code) Since(string status)
+    {
+        var up = Regex.Match(status, @"^Up (.+?)(?: \(.*\))?$");
+        if (up.Success) return (Seconds(up.Groups[1].Value), null, null);
+        var exited = Regex.Match(status, @"^Exited \((-?\d{1,4})\) (.+) ago$");
+        return exited.Success ? (null, Seconds(exited.Groups[2].Value), int.Parse(exited.Groups[1].Value, CultureInfo.InvariantCulture)) : (null, null, null);
+    }
+
+    /// <summary>A time as Docker writes it, rounded to one unit ("47 hours", "About a minute"), in seconds; null for anything else.</summary>
+    private static long? Seconds(string text)
+    {
+        switch (text)
+        {
+            case "Less than a second": return 0;
+            case "About a minute": return 60;
+            case "About an hour": return 3600;
+        }
+        var m = Regex.Match(text, @"^(\d{1,6}) (second|minute|hour|day|week|month|year)s?$");
+        if (!m.Success) return null;
+        long unit = m.Groups[2].Value switch { "second" => 1, "minute" => 60, "hour" => 3600, "day" => 86_400, "week" => 604_800, "month" => 2_592_000, _ => 31_536_000 };
+        return long.Parse(m.Groups[1].Value, CultureInfo.InvariantCulture) * unit;
     }
 
     private static IEnumerable<JsonElement> Devices(JsonElement array, string name) =>
@@ -571,7 +605,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         link.Disks = disks;
         link.Notices = UnraidReport.Notices(notifications);
         link.Alerts = views.HasFlag(TrueNasMonitor.Views.Alerts) ? UnraidReport.Alerts(notifications) : null;
-        link.Docker = views.HasFlag(TrueNasMonitor.Views.Docker) ? UnraidReport.Containers(UnraidReport.Obj(data, "docker")) : null;
+        link.Docker = UnraidReport.ReadsDocker(views) ? UnraidReport.Containers(UnraidReport.Obj(data, "docker")) : null;
         link.Unanswered = unanswered.Count > 0 ? unanswered : null;
         Interlocked.Exchange(ref link.Updated, now);
     }

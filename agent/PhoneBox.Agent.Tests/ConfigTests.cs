@@ -508,6 +508,28 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>A hand-edited quickReplies value must not cost the rest of workBuddy: a non-list reads as empty
+    /// and non-text entries are dropped, then Normalize trims, drops empty/overlong/repeats and keeps six.</summary>
+    [Fact]
+    public void BadQuickRepliesDoNotDiscardOtherWorkBuddySettings()
+    {
+        // (a) a string instead of a list reads as empty, and the sibling setting still loads
+        var asString = Load("""{"workBuddy":{"quickReplies":"","timeoutSec":41}}""");
+        Assert.Empty(asString.WorkBuddy.QuickReplies);
+        Assert.Equal(41, asString.WorkBuddy.TimeoutSec);
+
+        // (b) a non-text entry is dropped, the text survives, and the sibling setting still loads
+        var withNumber = Load("""{"workBuddy":{"quickReplies":["OK",42],"timeoutSec":41}}""");
+        Assert.Equal(["OK"], withNumber.WorkBuddy.QuickReplies);
+        Assert.Equal(41, withNumber.WorkBuddy.TimeoutSec);
+
+        // (c) trim, drop null/number/blank/overlong/repeats, keep the first six, sibling intact
+        var overlong = new string('x', 81);
+        var mixed = Load($$$"""{"workBuddy":{"quickReplies":["  A  ",null,42,"   ","B","B","C ","{{{overlong}}}","D","E","F","G"],"timeoutSec":41}}""");
+        Assert.Equal(["A", "B", "C", "D", "E", "F"], mixed.WorkBuddy.QuickReplies);
+        Assert.Equal(41, mixed.WorkBuddy.TimeoutSec);
+    }
+
     [Theory]
     [InlineData("0", false)]
     [InlineData("1", false)]
@@ -773,6 +795,26 @@ public class ConfigTests
         Assert.True(on.Display.RingPages);
         var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.True(display.GetProperty("ringPages").GetBoolean());
+    }
+
+    // #2246: the page-wrap vibration is on by default, can be turned off, and reaches the phone through ToPublic
+    [Fact]
+    public void VibratePageWrapDefaultsOnAndIsPublic()
+    {
+        Assert.True(Load("{}").Display.VibratePageWrap);
+        Assert.True(Load("""{ "display": { "vibratePageWrap": true } }""").Display.VibratePageWrap);
+        var off = Load("""{ "display": { "vibratePageWrap": false, "idleReturnSec": 41 } }""");
+        Assert.False(off.Display.VibratePageWrap);
+        Assert.Equal(41, off.Display.IdleReturnSec);
+        var display = JsonSerializer.SerializeToElement(off.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.False(display.GetProperty("vibratePageWrap").GetBoolean());
+        // a malformed value reads as on and leaves the rest of the file in use
+        foreach (var bad in new[] { "null", "\"false\"", "0", "{ \"a\": [1] }" })
+        {
+            var c = Load($$"""{ "display": { "vibratePageWrap": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.True(c.Display.VibratePageWrap);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
     }
 
     // #1940: page edges in the cutout strip stay off by default and reach the phone through ToPublic
@@ -1596,6 +1638,27 @@ public class ConfigConcurrencyTests
             Thread.Sleep(20);
             Assert.Null(s.Save(With(s, c => c.Night.Start = "02:22"), null));        // scripts and backups send no version
             Assert.Equal("02:22", s.Get().Night.Start);
+        }
+        finally { File.Delete(path); File.Delete(path + ".bak"); }
+    }
+
+    [Theory]
+    [InlineData("{}", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":"fahrenheit"}""", "fahrenheit")]
+    [InlineData("""{"sensorTemperatureUnit":"celsius"}""", "celsius")]
+    [InlineData("""{"sensorTemperatureUnit":"unknown"}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":true}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":null}""", "weather")]
+    public void SensorTemperatureUnitSurvivesSaveAndReachesThePanel(string display, string expected)
+    {
+        var (store, path) = NewStore();
+        try
+        {
+            Assert.Null(store.Save("{\"display\":" + display + "}"));
+            var saved = new ConfigStore(path).Get();
+            Assert.Equal(expected, saved.Display.SensorTemperatureUnit);
+            var publicConfig = JsonSerializer.SerializeToElement(saved.ToPublic(), ConfigStore.WriteOpts);
+            Assert.Equal(expected, publicConfig.GetProperty("display").GetProperty("sensorTemperatureUnit").GetString());
         }
         finally { File.Delete(path); File.Delete(path + ".bak"); }
     }

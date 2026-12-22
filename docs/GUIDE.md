@@ -352,13 +352,20 @@ already shows, so a ring set to Grok still asks for Grok quotas after Grok is tu
 app keeps its own sign-in to itself, so with only the desktop app the widget shows the plan and says so; its sessions
 still show up in the Sessions widget.
 
-**Grok quotas** need the Grok CLI sign-in (`grok login`). PhoneBox reads the token in `~/.grok/auth.json`
-(`GROK_HOME` overrides that folder) and asks `cli-chat-proxy.grok.com` for the credit window, only while an enabled
-page shows Grok quotas (a Quotas, CodexBar or Quota ring widget, or a Clock status line, that includes Grok). It does
-not refresh the token, start `grok`, or send the token to the phone. When the file holds several sign-ins, a SuperGrok
-(`auth.x.ai`) sign-in comes before a legacy one, and among sign-ins of the same kind the one that expires last (the
-one the Grok CLI refreshed most recently) is used. The bar is the weekly or monthly included credits. A prepaid
-balance is shown in dollars only when the reply includes one. The included credits stay a percentage.
+**Grok quotas** need the Grok CLI sign-in (`grok login`). PhoneBox reads `~/.grok/auth.json`
+(`GROK_HOME` overrides that folder) only while an enabled page shows Grok quotas (a Quotas, CodexBar or Quota ring
+widget, or a Clock status line, that includes Grok). A live SuperGrok (`auth.x.ai`) or legacy
+(`accounts.x.ai`) token is sent to `cli-chat-proxy.grok.com` for the credit window. Grok Build 2.x keeps the live
+sign-in in `cursor::session`; that token is not a billing bearer. **Read Grok Build quotas with the Grok CLI** is
+off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` when only a
+Grok Build sign-in is live, or when Grok refuses a live xAI token, and show the plan window the CLI prints.
+PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH. If that file exists but cannot
+be started, PATH is not used.
+It does not refresh either token, and it does not send a token to the phone. When the
+file holds several xAI sign-ins, a SuperGrok sign-in comes before a legacy one, and among sign-ins of the same kind
+the one that expires last is used. The bar is the weekly or monthly
+included credits. A prepaid balance is shown in dollars only when the billing reply includes one. The included
+credits stay a percentage.
 
 **Vibe quotas** use the Vibe CLI sign-in on this computer (`vibe --setup` or `MISTRAL_API_KEY`). PhoneBox reads that key from
 `MISTRAL_API_KEY` env, `$VIBE_HOME/.env` (`~/.vibe/.env` by default), or the OS keyring entry service `ai.mistral.vibe`
@@ -822,7 +829,7 @@ section.
   In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
   does. Click the heading to fold or unfold them; with more than three they start folded.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
-- **General**: weather location search, the temperature unit (°C or °F, which the computer's sensor temperatures and the phone battery's follow too) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
+- **General**: weather location search, the weather temperature unit (°C or °F), **Hardware temperature unit** (CPU, GPU and phone battery temperatures follow weather by default, or choose °C or °F separately) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
   it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off), and the night screen at other times:
   whenever the room is dark (light sensor), when the computer is unreachable, and a hand near the phone to wake it; theme and accent colour, the album art tint (*Off*, *Subtle*, *Vivid* or *Immersive*, see [Appearance](APPEARANCE.md#album-art-tint); a page can have its own in **Page appearance**), orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
@@ -1467,6 +1474,18 @@ turned off (once the distro runs: a stopped distro is never started for it). Wit
 installed in a distro, the settings page does not look into WSL at all. That hook reaches the agent on `127.0.0.1`,
 which works when WSL shares the loopback with Windows
 (`networkingMode=mirrored` in `.wslconfig`); otherwise it fails and Cursor goes on as usual.
+
+Antigravity uses its documented `PreToolUse` hook in `~/.gemini/config/hooks.json`
+([Antigravity Hooks](https://antigravity.google/docs/hooks)). Prompts are off until you turn on **Ask on the phone for
+Antigravity** and press *Install hook* next to Antigravity in **Settings › General › AI coding agent permission
+prompts**: PhoneBox merges one `phonebox-approvals` entry into `~/.gemini/config/hooks.json` (preserving all other hooks
+and writing `hooks.json.phonebox.bak` first), and *Remove hook* removes only that entry. The default matcher covers
+mutating and external tools (`run_command`, `write_file`, `edit_file`, `call_mcp_tool`, `mcp_*`, `browser_*`,
+`manage_task`, `schedule`); read-only tools pass through to Antigravity untouched. While a phone is connected, each
+matched call waits for **Allow** or **Deny** on the phone; Allow returns `{"decision":"auto_approve"}` and Deny blocks
+execution with a reason. Without a phone, with the switch off, on timeout, or with PhoneBox closed, the hook prints
+nothing and fails open to Antigravity's own prompt. Start a new Antigravity session after installing or removing the
+hook so it reloads `hooks.json`.
 
 OpenCode needs no hook: prompts are off until you turn them on — press the **Ask on the phone** switch under
 **Settings › General › AI coding agent permission prompts** (or set `"phoneApprovals": true` in the `opencode` section

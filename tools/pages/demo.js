@@ -343,7 +343,7 @@
   function state(since) {
     const [title, artist, album, dur] = TRACKS[player.track];
     return {
-      update: window.__demoUpdate || null, ts: now(), host: 'DESK-PC', os: window.__demoOs || 'windows', phoneMic: window.__demoPhoneMic || null, cfgVersion: cfgVersion(), pushVersion, evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
+      update: window.__demoUpdate || null, ts: now(), host: 'DESK-PC', os: window.__demoOs || 'windows', phoneMic: window.__demoPhoneMic || null, cfgVersion: cfgVersion(), pushVersion, ...(window.__demoNoAgentVersion ? {} : { agentVersion: '__demoAgentVersion' in window ? window.__demoAgentVersion : VERSION }), evSeq: seq, rules: ['music'], rulesPaused: rulesPaused > now() ? rulesPaused : null,
       events: since == null ? [] : events.filter((e) => e.seq > since),
       pc: {
         cpu: Math.max(1, wave(37, 8, 46, 0, 6)), cpuName: 'AMD Ryzen 9 7950X 16-Core Processor', cpuTemp: wave(60, 52, 68), cpuPower: wave(41, 38, 96, 2, 4),
@@ -1444,7 +1444,7 @@
       const GB = 1e9, TB = 1e12, day = 86400000;
       const disk = (name, role, temp, size, more = {}) => ({ name, role, pool: role === 'pool' ? 'cache' : null, status: 'DISK_OK', healthy: true, temp, errors: 0,
         size, spinning: true, rotational: role !== 'pool', ...more });
-      const app = (name, state, healthy, autoStart = true) => ({ name, state, healthy, autoStart });
+      const app = (name, state, healthy, autoStart = true, upSec = null, stoppedSec = null, exitCode = null) => ({ name, state, healthy, autoStart, upSec, stoppedSec, exitCode });
       // Unraid: an array of three data disks and a parity disk, one of them spun down, a two-SSD cache pool and a few containers
       const unraid = (s) => !on ? { name: String(s.name || '').trim() || 'Unraid', type: 'unraid', state: 'off', errorKind: null, updated: null,
         info: null, array: null, pools: null, disks: null, notices: null, alerts: null, docker: null } : {
@@ -1457,8 +1457,8 @@
           disk('disk3', 'data', null, 8.0 * TB, { spinning: false }), disk('cache', 'pool', 41, 1.0 * TB), disk('cache2', 'pool', 43, 1.0 * TB)],
         notices: { info: 2, warning: 1, alert: 0 },
         alerts: [{ level: 'WARNING', subject: 'Disk 2 temperature', text: 'Disk 2 reached 46 °C', at: t - 5 * 3600000 }],
-        docker: [app('backup', 'EXITED', null, false), app('database', 'RUNNING', true), app('downloads', 'RUNNING', null),
-          app('streaming', 'RUNNING', true), app('photos', 'RUNNING', false), app('web', 'RUNNING', null)],
+        docker: [app('backup', 'EXITED', null, false, null, 9 * 86400, 0), app('database', 'RUNNING', true, true, 2 * 86400), app('downloads', 'RUNNING', null, true, 47 * 3600),
+          app('streaming', 'RUNNING', true, true, 2 * 86400), app('photos', 'RUNNING', false, true, 10 * 3600), app('web', 'RUNNING', null, true, 300)],
       };
       return json({ enabled: on, at: t, servers: (k.servers || []).slice(0, 4).map((s, i) => s.type === 'unraid' ? unraid(s) : !on ? { name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'off', errorKind: null, updated: null, info: null, pools: null, boot: null, live: null } : {
         name: String(s.name || '').trim() || 'TrueNAS', type: 'truenas', state: 'connected', errorKind: null, updated: t - 20000,
@@ -1968,6 +1968,7 @@
     if (path === '/api/workbuddy/hook') return json({ installed: false, path: '~/.workbuddy/settings.json' });
     // the Pet widget's own Claude Code hook (Settings › AI), off until installed
     if (path === '/api/pet/hook') return json({ installed: false, path: '' });
+    if (path === '/api/antigravity/hook') return json({ installed: false, path: '~/.gemini/config/hooks.json' });
     if (path === '/api/codex/mcp/copy' && method === 'POST') return new Response(null, { status: 204 });
     if (path === '/api/codex/mcp/registration' || path === '/api/codex/mcp/registration/status') {
       if (path.endsWith('/registration') && (method === 'POST' || method === 'DELETE')) store.set('pb-demo-codex-mcp', method === 'POST');

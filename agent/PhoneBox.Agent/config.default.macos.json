@@ -55,7 +55,7 @@
   // folder (~/.gentle-shell/agent), so its sessions are listed as their own entry next to Pi's
   "gentleShell": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false },
   // Antigravity chats on the AI sessions widget (off by default)
-  "antigravity": { "sessions": false, "shareSessionTitles": false },
+  "antigravity": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false },
   "vibe": { "sessions": false, "shareSessionTitles": false, "phoneApprovals": false, "timeoutSec": 90 },
   // zcode sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's own title
   "zcode": { "sessions": false, "shareSessionTitles": false },
@@ -74,7 +74,7 @@
   // Kiro sessions on the AI sessions widget (off by default); "shareSessionTitles" shows each session's title, "shareConversation" lets the phone open its recent messages
   "kiro": { "sessions": false, "shareSessionTitles": false, "shareConversation": false },
   // Live Codex quotas read through the Codex CLI (off by default; Settings › General › AI quotas & CodexBar)
-  "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false, "extraCodexHomes": [] },
+  "codexBar": { "providers": ["claude", "codex", "antigravity", "grok", "vibe"], "codexLiveQuota": false, "grokCliQuota": false, "extraCodexHomes": [] },
   // llama-swap (the local LLM router) stats on the phone: its address (empty = off) and the poll interval in seconds
   "llamaSwap": { "url": "", "refreshSeconds": 60 },
   // Corsair headsets, mice and keyboards, AULA / AJAZZ wireless keyboards and VGN wireless mice on their 2.4 GHz
@@ -195,7 +195,7 @@
 
   // Clock seconds, return to the first page after N idle seconds (0 = never), vibrate on session events, a message when a session finishes,
   // switch pages with the phone's volume keys
-  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "toastTextSize": 100, "toastSize": 100, "toastBackground": "", "toastTextColor": "", "showSeconds": true, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "otherPcsAsking": false, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "minimizeButton": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "callScreen": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null, "rotationPageSec": null },
+  "display": { "eInk": false, "fontStyle": "system", "noShadows": false, "widgetFill": 100, "approvalTextSize": 100, "toastTextSize": 100, "toastSize": 100, "toastBackground": "", "toastTextColor": "", "showSeconds": true, "newYearShow": true, "weekStart": "monday", "networkSpeedUnit": "bytes", "idleReturnSec": 90, "vibrate": true, "confirmHighRiskSecondTap": true, "otherPcsAsking": false, "finishVibrationPattern": "default", "finishVibrationStrength": "default", "finishToast": true, "finishToastSec": 3, "finishStyle": "banner", "finishSound": false, "approvalSound": false, "notifySound": false, "tapSound": false, "finishTone": "rising", "approvalTone": "beeps", "notifyTone": "beeps", "finishSoundVolume": 70, "volumeKeys": true, "pixelShift": false, "pixelShiftDistance": 2, "controlsTop": false, "minimizeButton": false, "controlsSide": "none", "tabletRows": false, "phoneCardEdit": false, "pageBar": "dots", "pageBarSide": "bottom", "pageAnimation": "slide", "pageSwipe": "normal", "ringPages": false, "vibratePageWrap": true, "pageEdgesCutout": false, "idleDimMin": 0, "nightWhenUnreachable": false, "unreachableNightDelayMin": 5, "wakeOnUnlock": false, "callScreen": false, "lockPhoneWithShortcut": false, "language": "auto", "wallpaper": { "dim": 45, "blur": 0 }, "customFontWeights": null, "standby": "off", "standbyGraceSec": 30, "rotationEnabled": false, "rotationSec": 15, "rotationPages": null, "rotationPageSec": null },
 
   // Plex music control (Caldera Amp or another Plex Companion player): the server address and token, and the player address.
   // None of these go to the phone; the token is sent only to the server, never to the player.

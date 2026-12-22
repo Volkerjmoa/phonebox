@@ -482,7 +482,7 @@ public sealed class WeatherConfig
     public double Lat { get; set; } = 59.437;
     public double Lon { get; set; } = 24.745;
     /// <summary>
-    /// "celsius" or "fahrenheit": how the panel shows temperatures. The forecast is always fetched in °C and converted
+    /// "celsius" or "fahrenheit": how the panel shows weather temperatures. The forecast is always fetched in °C and converted
     /// on the phone, so a change applies to the cached forecast too and Custom HTML widgets keep Open-Meteo's values.
     /// </summary>
     [JsonConverter(typeof(WeatherUnitJsonConverter))]
@@ -588,6 +588,9 @@ public sealed class DisplayConfig
     /// default; the switch turns it off for a panel that can be on screen in a stream or a recording at midnight.</summary>
     public bool NewYearShow { get; set; } = true;
     public string WeekStart { get; set; } = "monday";
+    /// <summary>CPU, GPU and phone battery temperatures follow the weather unit unless explicitly overridden.</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string SensorTemperatureUnit { get; set; } = "weather";
     /// <summary>Display unit for network rates: bytes or bits per second.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string NetworkSpeedUnit { get; set; } = "bytes";
@@ -768,6 +771,11 @@ public sealed class DisplayConfig
     /// today's jump. A malformed value (null, a string) reads as off.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool RingPages { get; set; }
+    /// <summary>Vibrate when a swipe wraps from the last page to the first or back (#2246). On by default, today's
+    /// behaviour; off keeps only the vibration silent (the tap sound, buttons and notifications are untouched). A malformed
+    /// value (null, a string) reads as on.</summary>
+    [JsonConverter(typeof(OptOutBoolJsonConverter))]
+    public bool VibratePageWrap { get; set; } = true;
     /// <summary>Let pages reach into the display cutout strip (#1940): .page leaves out the safe-area insets and keeps
     /// Page edge padding, the floors that keep the page dots clear and the other clearances. Off by default; a
     /// malformed value (null, a string) reads as off.</summary>
@@ -1055,6 +1063,9 @@ public sealed class AntigravityConfig
     public bool Sessions { get; set; }
     /// <summary>Show each Antigravity chat's title from its local annotation file on the phone (off by default).</summary>
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Show mutating and external Antigravity tool calls on the phone with Allow / Deny (needs the Antigravity
+    /// PreToolUse hook in ~/.gemini/config/hooks.json; off by default).</summary>
+    public bool PhoneApprovals { get; set; }
 }
 
 public sealed class ZcodeConfig
@@ -1236,6 +1247,13 @@ public sealed class WorkBuddyConfig
     /// the workspace); 0 arms it at once. A value that is not a number reads as 10 instead of failing the whole file.</summary>
     [JsonConverter(typeof(AlwaysCountdownSecJsonConverter))]
     public int AlwaysCountdownSec { get; set; } = 10;
+    /// <summary>Short answer texts offered on the phone beside the text field of a form that expects a
+    /// typed answer (no enum). One list shared by every WorkBuddy chat, edited in Settings › General ›
+    /// WorkBuddy. At most six texts of at most 80 characters each; an empty list turns the feature off.
+    /// A form with fixed choices never gets these texts: its label is the enum value that comes back,
+    /// and a quick reply is not one of those values.</summary>
+    [JsonConverter(typeof(LenientStringListJsonConverter))]
+    public List<string> QuickReplies { get; set; } = [];
 }
 
 /// <summary>How far a session row itself draws a chat's step list: not at all (the details panel
@@ -2415,6 +2433,14 @@ public sealed partial class ConfigStore(string path)
         c.Stocks = (c.Stocks ?? []).Select(StockService.NormalizeCode).OfType<string>()
             .Distinct(StringComparer.Ordinal).Take(20).ToList();
         c.WorkBuddy ??= new();
+        // Normalize quickReplies: trim texts, drop empty and overlong ones (a cut text would not be the
+        // answer the user saved), deduplicate, cap at six; a null list reads as empty
+        c.WorkBuddy.QuickReplies = (c.WorkBuddy.QuickReplies ?? [])
+            .Select(r => (r ?? "").Trim())
+            .Where(r => r.Length is > 0 and <= WorkBuddyElicitation.MaxLabel)
+            .Distinct(StringComparer.Ordinal)
+            .Take(WorkBuddyElicitation.MaxOptions)
+            .ToList();
         c.WorkBuddy.TimeoutSec = Math.Clamp(c.WorkBuddy.TimeoutSec, 10, 3600);
         c.Display ??= new();
         c.Display.Appearance?.Normalize();
@@ -2431,6 +2457,7 @@ public sealed partial class ConfigStore(string path)
         c.Display.Hour12 = Hour12JsonConverter.Normalize(c.Display.Hour12);
         c.Display.ArtTint = ArtTintJsonConverter.Normalize(c.Display.ArtTint);
         c.Display.WeekStart = c.Display.WeekStart is "auto" or "sunday" ? c.Display.WeekStart : "monday";
+        c.Display.SensorTemperatureUnit = c.Display.SensorTemperatureUnit is "celsius" or "fahrenheit" ? c.Display.SensorTemperatureUnit : "weather";
         c.Display.NetworkSpeedUnit = c.Display.NetworkSpeedUnit is "bits" ? "bits" : "bytes";
         c.Display.PageBar = c.Display.PageBar is "dots" or "auto" or "bar" or "hidden" ? c.Display.PageBar : "dots";
         c.Display.PageBarSide = c.Display.PageBarSide is "bottom" or "left" or "right" ? c.Display.PageBarSide : "bottom";
@@ -3631,13 +3658,16 @@ public sealed class CodexBarConfig
     public int RotateInterval { get; set; } = 8;
     /// <summary>Opt-in: poll live Codex quotas through the local Codex CLI app-server (off by default).</summary>
     public bool CodexLiveQuota { get; set; }
+    /// <summary>Opt-in: read a Grok Build sign-in with <c>grok usage --json</c> (off by default). A live xAI token still uses the billing host.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool GrokCliQuota { get; set; }
     /// <summary>Other Codex homes (CODEX_HOME), each with a quota card of its own next to ~/.codex and its sessions marked
     /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
     public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
 
     /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/>: a new field goes here too, unless it must stay on
     /// this computer (a test checks that nothing else is left out).</summary>
-    public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota };
+    public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota, GrokCliQuota };
 }
 
 /// <summary>
@@ -3810,6 +3840,21 @@ internal sealed class OptInBoolJsonConverter : JsonConverter<bool>
 
     public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) =>
         writer.WriteBooleanValue(value);
+}
+
+/// <summary>A switch that is on by default: only a real false turns it off, and any other value reads as on.</summary>
+internal sealed class OptOutBoolJsonConverter : JsonConverter<bool>
+{
+    public override bool HandleNull => true;
+
+    public override bool Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.False) return false;
+        reader.TrySkip(); // see OptInBoolJsonConverter
+        return true;
+    }
+
+    public override void Write(Utf8JsonWriter writer, bool value, JsonSerializerOptions options) => writer.WriteBooleanValue(value);
 }
 
 /// <summary>Vibe's prompt timeout: a hand-edited null, string or object reads as the default 90, so the rest

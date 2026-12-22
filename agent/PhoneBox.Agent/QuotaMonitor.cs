@@ -32,8 +32,9 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///  - Codex: live account quota through the signed-in Codex CLI app-server, with local session logs as fallback.
 ///  - Copilot: api.github.com/copilot_internal/user with the GitHub CLI sign-in, only while opted in and shown.
 ///  - Antigravity: a running local server, or the signed-in agy CLI's structured /usage command.
-///  - Grok: cli-chat-proxy.grok.com with the bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
-///    The token is only read and never refreshed; the Grok CLI refreshes it itself.
+///  - Grok: cli-chat-proxy.grok.com with a live xAI bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
+///    A Grok Build cursor::session is not sent there. grok usage --json reads that sign-in only when
+///    Settings turns it on. PhoneBox does not refresh either token.
 ///  - Ollama: ollama.com/api/balance with the API key in OLLAMA_API_KEY, only while a page shows Ollama quotas.
 ///  - Z.ai: api.z.ai/api/monitor/usage/quota/limit with the API key in ZAI_API_KEY, only while a page shows Z.ai quotas.
 ///  - MiniMax: the Token Plan usage endpoint of the key's own site (MINIMAX_API_KEY, or MINIMAX_CN_API_KEY for the
@@ -404,6 +405,12 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
 
     /// <summary>Grok is polled only while an enabled page shows Grok quotas. Unit tests without a config poll it.</summary>
     internal bool IsGrokEnabled() => config is null || config.Get().ShowGrokQuota();
+
+    /// <summary>
+    /// <c>grok usage</c> runs only when that switch is on. A live xAI token still uses the billing host.
+    /// Unit tests without a config may start the CLI.
+    /// </summary>
+    internal bool IsGrokCliEnabled() => config is null || config.Get().CodexBar.GrokCliQuota;
 
     /// <summary>Antigravity is polled only while an enabled page shows Antigravity quotas. Unit tests without a config poll it.</summary>
     internal bool IsAntigravityEnabled() => config is null || config.Get().ShowAntigravityQuota();
@@ -1347,6 +1354,16 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 limits.Add(new QuotaLimit(label, pct, resets, mins > 0 ? mins * 60 : null, pct >= 95 ? "critical" : pct >= 80 ? "warning" : "normal"));
             }
 
+            // Enterprise accounts have no ordinary windows: the spend-control limit is the whole quota (#2248).
+            if (rl.TryGetProperty("individual_limit", out var il) && il.ValueKind == JsonValueKind.Object
+                && Num(il, "remaining_percent") is { } remainingPercent && Str(il, "limit") is not "unlimited")
+            {
+                var monthly = Math.Max(0, 100 - remainingPercent);
+                var monthlyResets = il.TryGetProperty("resets_at", out var ir) && ir.TryGetInt64(out var ia) ? ia * 1000 : (long?)null;
+                limits.Add(new QuotaLimit("Monthly", monthly, monthlyResets, null,
+                    monthly >= 95 ? "critical" : monthly >= 80 ? "warning" : "normal"));
+            }
+
             string? extra = null;
             if (rl.TryGetProperty("credits", out var cr) && cr.ValueKind == JsonValueKind.Object)
             {
@@ -1430,7 +1447,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         if (minIndex == 0 && lines.Length > 0) lines[0] = lines[0].TrimStart('﻿'); // the first line may be partial when reading a tail slice
         for (var i = lines.Length - 1; i >= minIndex; i--)
         {
-            if (!lines[i].Contains(needle) || !lines[i].Contains("\"primary\"")) continue;
+            if (!lines[i].Contains(needle) || !(lines[i].Contains("\"primary\"") || lines[i].Contains("\"individual_limit\""))) continue;
             try
             {
                 using var _ = JsonDocument.Parse(lines[i]);

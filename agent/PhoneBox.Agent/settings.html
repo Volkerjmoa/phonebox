@@ -912,6 +912,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           </div>
           <div class="field"><label for="weatherUnit" data-i18n="s.weather.unit">Temperature unit</label>
             <select id="weatherUnit" data-bind="weather.unit"><option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option><option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option></select></div>
+          <div class="field"><label for="sensorTemperatureUnit" data-i18n="s.sensor.unit">Hardware temperature unit</label>
+            <select id="sensorTemperatureUnit" data-bind="display.sensorTemperatureUnit">
+              <option value="weather" data-i18n="s.sensor.follow">Follow weather</option>
+              <option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option>
+              <option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option>
+            </select></div>
           <div class="field"><label for="weatherModel" data-i18n="s.weather.model">Forecast model</label>
             <select id="weatherModel" data-bind="weather.model">
               <option value="" data-i18n="s.weather.modelAuto">Automatic (Open-Meteo best match)</option>
@@ -1408,6 +1414,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         </div>
         <span class="hint" data-i18n="s.display.pageBarHint">The page bar shows each page's icon and name; tap one to go there. Always shown, it takes a strip of the screen and the pages get a little smaller.</span>
         <label class="check"><input type="checkbox" data-bind="display.ringPages"> <span data-i18n="s.display.ringPages">Pages in a ring: past the last page, the first one comes in as you swipe</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.vibratePageWrap"> <span data-i18n="s.display.vibratePageWrap">Vibrate on page wrap: swiping from the last page to the first, and back</span></label>
         <div class="field" style="margin:10px 0 0"><label for="displayPageSwipe" data-i18n="s.display.pageSwipe">Swipe to turn the page</label>
           <select id="displayPageSwipe" data-bind="display.pageSwipe"><option value="off" data-i18n="s.display.pageSwipe.off">Off</option><option value="short" data-i18n="s.display.pageSwipe.short">Short</option><option value="normal" data-i18n="s.display.pageSwipe.normal">Normal</option><option value="long" data-i18n="s.display.pageSwipe.long">Long</option></select>
           <span class="hint" data-i18n="s.display.pageSwipeHint">How far a finger slides sideways before the page starts to turn. Short and Long wait for a longer slide than Normal, so a tap whose finger slips stays a tap. Off: only the dots, the page bar and the volume keys turn the page.</span></div>
@@ -1682,6 +1689,11 @@ codex</pre>
           <p class="hint" id="workBuddyAlwaysNone" style="margin:0" data-i18n="s.workbuddy.alwaysNone">Nothing is remembered.</p>
           <div id="workBuddyAlwaysList"></div>
         </div>
+        <div class="field" style="margin:4px 0 12px">
+          <label for="workBuddyQuickReplies" data-i18n="s.workbuddy.quickReplies">Quick replies</label>
+          <textarea id="workBuddyQuickReplies" data-bind="workBuddy.quickReplies" data-type="lines" rows="3" aria-describedby="workBuddyQuickRepliesHint" data-i18n-placeholder="s.workbuddy.quickRepliesNone" placeholder="No quick replies yet." spellcheck="false" autocomplete="off"></textarea>
+          <p id="workBuddyQuickRepliesHint" class="hint" style="margin:6px 0 0" data-i18n="s.workbuddy.quickRepliesList">Short answers offered on the phone beside the text field of a form that expects a typed answer, one per line. Up to six texts of at most 80 characters; an empty list turns them off. Forms with fixed choices are unchanged.</p>
+        </div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.sessions"> <span data-i18n="s.workbuddy.sessions">Show WorkBuddy sessions</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.showProgress"> <span data-i18n="s.workbuddy.showProgress">Show task progress and what the last turn changed</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.shareSessionTitles"> <span data-i18n="s.workbuddy.shareSessionTitles">Show step, file and chat names (they are read from your chat)</span></label>
@@ -1712,6 +1724,10 @@ codex</pre>
         <p class="hint" style="margin:-2px 0 12px" data-i18n="s.pi.approvalsHint">Every bash, write and edit tool call reaches the phone, a read-only command like pwd included. With no phone, no answer, or PhoneBox closed, the call goes ahead as usual. Install hook writes a small Pi extension into each agent folder it finds; Remove hook deletes it.</p>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="pi.phoneApprovals" aria-labelledby="piAskOnPhoneLabel"><span></span></label> <span id="piAskOnPhoneLabel" data-i18n="s.pi.askOnPhone">Ask on the phone for Pi</span></div>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="gentleShell.phoneApprovals" aria-labelledby="gentleShellAskOnPhoneLabel"><span></span></label> <span id="gentleShellAskOnPhoneLabel" data-i18n="s.gentleShell.askOnPhone">Ask on the phone for Gentle Shell</span></div>
+
+        <div class="row" style="margin:14px 0 8px"><b style="min-width:92px">Antigravity</b><button class="btn" id="antigravityHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="antigravityHookState"></span></div>
+        <p class="hint" style="margin:-2px 0 12px" data-i18n="s.antigravity.approvalsHint">Antigravity's PreToolUse hook runs before shell commands, file writes/edits, MCP calls and browser actions. While a phone is connected, each one waits for Allow or Deny there; without a phone, or with no answer, Antigravity falls back to its own prompt. Install hook merges one phonebox-approvals entry into ~/.gemini/config/hooks.json (backing up the existing file first); Remove hook removes only that entry.</p>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="antigravity.phoneApprovals" aria-labelledby="antigravityAskOnPhoneLabel"><span></span></label> <span id="antigravityAskOnPhoneLabel" data-i18n="s.antigravity.askOnPhone">Ask on the phone for Antigravity</span></div>
       </div>
 
       <div class="card" data-area="ai">
@@ -1738,7 +1754,7 @@ codex</pre>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
-          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
+          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox sends a live xAI token to Grok without refreshing it. A Grok Build sign-in uses grok usage only after that is turned on here, and only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
           <span class="hint" data-i18n="s.quotas.ollamaHint">Ollama (off by default) needs an API key: create one at ollama.com/settings/keys and paste it below, or set the OLLAMA_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks ollama.com only while an enabled page shows Ollama quotas, and never sends the key to the phone or the log.</span>
@@ -1775,6 +1791,10 @@ codex</pre>
         <div class="field" style="margin-top:10px">
           <label class="check"><input type="checkbox" data-bind="codexBar.codexLiveQuota"> <span data-i18n="s.quotas.codexLive">Read live Codex quotas with the Codex CLI</span></label>
           <span class="hint" data-i18n="s.quotas.codexLiveProviderHint">Runs codex in the background every few minutes when Codex is selected in the provider list (off by default). The Codex CLI manages its own sign-in and may refresh it.</span>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label class="check"><input type="checkbox" data-bind="codexBar.grokCliQuota"> <span data-i18n="s.quotas.grokCli">Read Grok Build quotas with the Grok CLI</span></label>
+          <span class="hint" data-i18n="s.quotas.grokCliHint">Runs grok usage in the background every few minutes when Grok is selected and either only a Grok Build sign-in is live, or Grok refuses a live xAI token (off by default). PhoneBox does not refresh the sign-in.</span>
         </div>
         <div class="row" style="gap:12px;margin-top:10px">
           <div class="field" style="max-width:180px"><label data-i18n="s.quotas.pageSize">Cards at a time</label><input type="number" min="0" max="6" data-bind="codexBar.pageSize" data-type="int"><span class="hint" data-i18n="s.quotas.pageSizeHint">0 = show all</span></div>
@@ -1973,6 +1993,8 @@ codex</pre>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
 <script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-minimize.js"></script>
+<script src="../panel/locale-zz-version.js"></script>
+<script src="../panel/locale-zz-vibrate-wrap.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -2090,6 +2112,7 @@ codex</pre>
 <script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-approval-scale.js"></script>
 <script src="../panel/locale-zz-toast-look.js"></script>
+<script src="../panel/locale-zz-clock-layout.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/locale-zz-usb-trust.js"></script>
 <script src="../panel/locale-zz-processes-group.js"></script>
@@ -2099,6 +2122,7 @@ codex</pre>
 <script src="../panel/locale-zz-worldclock.js"></script>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
 <script src="../panel/locale-zz-photobg-fit.js"></script>
+<script src="../panel/locale-zz-antigravity-approvals.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -4134,11 +4158,18 @@ function optionField(w, o, onValChange, stack) {
       let selected = typeof v === 'string' ? v : '';
       const select = h('select', { onchange: (e) => { selected = e.target.value; set(o.key, selected); } });
       const fill = (disks) => {
-        const names = (disks || []).map((d) => d.name);
-        const system = (disks || []).find((d) => d.isSystem === true)?.name;
+        // options carry each drive's unique id (its full path); the label stays the short name, with the path
+        // appended only when another drive shares it (two "data" mounts), so the two stay tellable apart here too
+        const list = disks || [];
+        const idOf = (d) => (typeof d.id === 'string' && d.id ? d.id : d.name);
+        const labelOf = (d) => list.filter((x) => x.name === d.name).length > 1 && idOf(d) !== d.name ? `${d.name} (${idOf(d)})` : d.name;
+        const ids = list.map(idOf);
+        // a config saved against an agent without ids holds the short name: show that drive as the picked one
+        const legacy = !ids.includes(selected) ? list.find((d) => d.name === selected) : null;
+        const system = list.find((d) => d.isSystem === true)?.name;
         select.replaceChildren(h('option', { value: '', selected: !selected }, system ? `${t('s.drive.system')} (${system})` : t('s.drive.system')),
-          ...names.map((name) => h('option', { value: name, selected: name === selected }, name)),
-          ...(selected && !names.includes(selected) ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
+          ...list.map((d) => h('option', { value: idOf(d), selected: idOf(d) === selected || d === legacy }, labelOf(d))),
+          ...(selected && !ids.includes(selected) && !legacy ? [h('option', { value: selected, selected: true }, disks ? t('s.js.unavailable') + ' ' + selected : selected)] : []));
       };
       let seq = 0;
       const load = async () => {
@@ -8710,6 +8741,7 @@ function bindForm() {
     // display.artTint was a switch: true and false stay the subtle and off levels, and are written back as such
     else if (type === 'artTint') el.value = v === false || v === 'off' ? 'off' : v === 'vivid' || v === 'immersive' ? v : 'subtle';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
+    else if (p === 'display.sensorTemperatureUnit') el.value = v === 'celsius' || v === 'fahrenheit' ? v : 'weather';
     else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
     else if (type === 'hex-opt') el.value = v || TOAST_THEME_COLOURS[p];
     else el.value = v ?? (p === 'display.widgetFill' || PERCENT_OUTPUTS[p] ? 100 : '');
@@ -9042,20 +9074,21 @@ async function loadInfo() {
     renderUpdate(await (await fetch('/api/update')).json());
     renderWebhooks(lan);
     loadClaudeRemote();
-    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook, petHook] = await Promise.all([
+    const [claudeHook, codexHook, cursorHook, workbuddyHook, piHook, petHook, antigravityHook] = await Promise.all([
       fetch('/api/claude/hook').then((r) => r.json()),
       fetch('/api/codex/hook').then((r) => r.json()),
       fetch('/api/cursor/hook').then((r) => r.json()),
       fetch('/api/workbuddy/hook').then((r) => r.json()),
       fetch('/api/pi/hook').then((r) => r.json()),
       fetch('/api/pet/hook').then((r) => r.json()),
+      fetch('/api/antigravity/hook').then((r) => r.json()),
     ]);
     // Cursor's hook can sit in several places (Windows and each running WSL distro): list the ones that have it
     cursorHook.path = (cursorHook.paths || []).filter((p) => p.installed).map((p) => p.path).join(', ');
     renderClaudeHookTargets(claudeHook.paths || []);
     // with other accounts, "Installed in" names the files that have it, like Cursor's
     if ((claudeHook.paths || []).length > 1) claudeHook.path = claudeHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
-    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook], ['pet', petHook]]) {
+    for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook], ['pet', petHook], ['antigravity', antigravityHook]]) {
       $(`${name}HookState`).textContent = hk.installed ? t('s.claude.installedIn', { path: hk.path }) : t('s.claude.notInstalled');
       const btn = $(`${name}HookBtn`);
       btn.dataset.i18n = hk.installed ? 's.claude.removeHook' : 's.claude.installHook';
@@ -9089,7 +9122,8 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+  cfg.display.vibratePageWrap = cfg.display.vibratePageWrap !== false; // on unless a real false
   cfg.display.minimizeButton = cfg.display.minimizeButton === true; // the agent reads only a real true, so the box must not show a stored "true" text as on
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   cfg.steam ??= { enabled: false };
@@ -9114,6 +9148,7 @@ function fillDefaults() {
   cfg.pi = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.pi };
   cfg.vibe = { sessions: false, shareSessionTitles: false, phoneApprovals: false, timeoutSec: 90, ...cfg.vibe };
   cfg.gentleShell = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.gentleShell };
+  cfg.antigravity = { sessions: false, shareSessionTitles: false, phoneApprovals: false, ...cfg.antigravity };
 }
 
 const sameSettingsValue = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -10062,7 +10097,7 @@ async function restartAgent(resume = '') {
   return true;
 }
 $('restartBtn').onclick = () => restartAgent();
-for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet']) $(`${name}HookBtn`).onclick = async () => {
+for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet', 'antigravity']) $(`${name}HookBtn`).onclick = async () => {
   // the agent installs with the saved settings (the seconds to answer, Cursor's "Also watch Cursor in WSL"): an
   // unsaved change would be silently left out
   if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
@@ -10070,7 +10105,7 @@ for (const name of ['codex', 'claude', 'cursor', 'workbuddy', 'pi', 'pet']) $(`$
   const r = await fetch(`/api/${name}/hook`, { method: remove ? 'DELETE' : 'POST' });
   const j = await r.json().catch(() => ({}));
   const successKey = remove ? 's.approvals.hookRemoved' : name === 'codex' ? 's.approvals.codexHookInstalled' : 's.approvals.hookInstalled';
-  r.ok ? toast(t(successKey, { agent: { codex: 'Codex', cursor: 'Cursor', workbuddy: 'WorkBuddy', pi: 'Pi', pet: t('s.pet.hook') }[name] || 'Claude Code' }))
+  r.ok ? toast(t(successKey, { agent: { codex: 'Codex', cursor: 'Cursor', workbuddy: 'WorkBuddy', pi: 'Pi', pet: t('s.pet.hook'), antigravity: 'Antigravity' }[name] || 'Claude Code' }))
     : toast(j.error || t('s.approvals.hookError'), true);
   loadInfo();
 };

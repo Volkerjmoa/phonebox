@@ -80,6 +80,35 @@ function bindCpuDetails(box) {
 // Each widget: { needs: [data kinds], bare?: no card background, create(box, ctx) -> { update(kind) } }
 // Data kinds: tick (every second), fast (4×/s), state, weather, quotas, work, procs, push, notes.
 
+/**
+ * The clock's date and weather lines in a narrow card (#2201): a line that would be cut takes a second one while the card
+ * has the height for it, the date first, and is cut as before when it hasn't. Returns the function that decides again; the
+ * clock calls it when the card, one of its parts or a text changes, not every second, since it measures.
+ */
+function fitClockLines(box, date, wx) {
+  const meta = wx?.querySelector('.wx-meta');
+  const lines = [date, ...(meta ? meta.children : [])].filter(Boolean);
+  const wrap = (d, w) => { box.classList.toggle('date-wrap', d); box.classList.toggle('wx-wrap', w); };
+  const fits = () => {
+    const room = box.getBoundingClientRect();
+    const parts = [...box.querySelectorAll('.status, .clock, .date, .wx, .wx-meta')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    return parts.every((r) => r.top >= room.top - 0.5 && r.bottom <= room.bottom + 0.5);
+  };
+  return () => {
+    wrap(false, false);
+    if (!box.clientWidth || !box.clientHeight) return;
+    const cut = (e) => e.scrollWidth > e.clientWidth + 1;
+    const d = !!date && cut(date), w = lines.some((e) => e !== date && cut(e));
+    if (!d && !w) return;
+    for (const [dd, ww] of [[d, w], [d, false], [false, w]]) {
+      if (!dd && !ww) continue;
+      wrap(dd, ww);
+      if (fits()) return;
+    }
+    wrap(false, false);
+  };
+}
+
 W.clock = {
   bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],
   create(box, { o }) {
@@ -89,8 +118,19 @@ W.clock = {
     const wx = o.weather !== false ? wxBlock() : null;
     box.classList.toggle('clock-centered', o.align === 'center');
     box.classList.toggle('no-colon-blink', o.blinkColon === false);
-    box.append(status || '', h('div', 'clock', hh, colon, mm, ss, ap), date || '', wx || '');
-    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date ? 0.11 : 0) - (wx ? 0.2 : 0)).toFixed(2));
+    const time = h('div', 'clock', hh, colon, mm, ss, ap);
+    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there
+    const side = o.layout === 'side' && !!(date || wx);
+    box.classList.toggle('clock-side', side);
+    if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date || '', wx || '')));
+    else box.append(status || '', time, date || '', wx || '');
+    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && !side ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
+    const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
+    const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+    // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
+    // longer hour or a status line's first text all change the room without changing the card. fit() decides from scratch,
+    // so the size it leaves is the same the next time and this settles. Not the seconds: they would measure every second.
+    if (watch) for (const part of [box, status, hh, ap, date, wx?.querySelector('.wx-temp'), wx?.querySelector('.wx-meta')]) if (part) watch.observe(part);
     return {
       // without the weather line the clock must not make the panel fetch the weather
       needs: wx ? W.clock.needs : W.clock.needs.filter((k) => k !== 'weather'),
@@ -106,11 +146,14 @@ W.clock = {
           // on every display refresh (120 a second on some phones) for something that changes once a second.
           // Blinking colon off leaves it steady; no-colon-blink also stops the Terminal theme's animation
           colon.classList.toggle('dim', o.blinkColon !== false && now.getSeconds() % 2 === 1);
-          if (date) date.textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+          const today = date ? now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+          if (date && date.textContent !== today) { date.textContent = today; fit(); }
           if (status && now.getSeconds() % 30 === 0) renderStatus(status, o); // battery
-        } else if (kind === 'weather') wx?.update();
+        } else if (kind === 'weather') { if (wx) { wx.update(); fit(); } }
         else if (status) renderStatus(status, o);
       },
+      theme: () => fit(),   // another font or theme has other widths
+      destroy: () => watch?.disconnect(),
     };
   },
 };

@@ -246,6 +246,17 @@ public sealed class TrueNasTests : IDisposable
         // a level TrueNAS might add later counts as INFO; anything not an object is skipped
         var odd = TrueNasReport.Alerts(JsonDocument.Parse("""[1, {"level": "LOUD", "formatted": "x"}]""").RootElement);
         Assert.Equal("INFO", Assert.Single(odd).Level);
+        Assert.Equal(new TrueNasAlertCount(2, 0), TrueNasReport.AlertCount(Answer("alert.list")));
+    }
+
+    [Fact(DisplayName = "alert.list: the list stops at 20, the counts do not, and leave the dismissed ones out")]
+    public void CountsEveryAlert()
+    {
+        var rows = Enumerable.Repeat("""{"level": "WARNING", "formatted": "w"}""", 21)
+            .Append("""{"level": "NOTICE", "formatted": "n"}""").Append("""{"level": "ERROR", "formatted": "e", "dismissed": true}""");
+        var list = JsonDocument.Parse("[" + string.Join(",", rows) + "]").RootElement;
+        Assert.Equal(20, TrueNasReport.Alerts(list).Count);
+        Assert.Equal(new TrueNasAlertCount(21, 1), TrueNasReport.AlertCount(list));
     }
 
     [Fact(DisplayName = "Disks: the stored disktemp graph matched to each disk, without its identifier or serial")]
@@ -446,20 +457,25 @@ public sealed class TrueNasTests : IDisposable
             Assert.Equal(0, nas.Requests); // no widget: no connection at all
             Assert.Equal("off", monitor.Snapshot().Single().State);
 
-            // pools only: read, but no live feed
+            // pools only: read, with the disks for each pool's hottest one, but no live feed
             Assert.Null(store.Save(Config("pools")));
-            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " " + string.Join(",", nas.Methods) + " req=" + nas.Requests);
+            await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 2, Disks.Count: 3 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " " + string.Join(",", nas.Methods) + " req=" + nas.Requests);
             var s = monitor.Snapshot().Single();
             Assert.Equal("nas", s.Info!.Hostname);
             Assert.Equal("boot-pool", s.Boot!.Name);
             Assert.Null(s.Live);
             Assert.DoesNotContain("core.subscribe", nas.Methods);
-            Assert.All(nas.Methods, m => Assert.Contains(m, (string[])["auth.login_ex", "system.info", "pool.query", "pool.dataset.query", "boot.get_state", "core.subscribe"]));
+            Assert.All(nas.Methods, m => Assert.Contains(m, (string[])["auth.login_ex", "system.info", "pool.query", "pool.dataset.query", "boot.get_state", "disk.query", "reporting.netdata_graphs", "reporting.netdata_get_data"]));
+            Assert.Equal(45.0, s.Disks![1].Temp);
+            Assert.Null(s.Alerts); // the pools alone do not ask for the alerts
 
-            // an overview: the live feed comes in
+            // an overview: the live feed comes in, and the alerts and the disks it counts; never a SMART query
             Assert.Null(store.Save(Config("overview")));
-            await Until(() => monitor.Snapshot().Single().Live is { Cpu: 12.6 });
+            await Until(() => monitor.Snapshot().Single() is { Live.Cpu: 12.6, Alerts.Count: 2, AlertCount.Look: 2, Disks.Count: 3 });
             Assert.Contains("core.subscribe", nas.Methods);
+            Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);
+            Assert.DoesNotContain("disk.temperatures", nas.Methods);
+            Assert.DoesNotContain("disk.temperature", nas.Methods);
 
             var phone = JsonSerializer.Serialize(new { enabled = true, servers = monitor.Snapshot() });
             Assert.DoesNotContain("127.0.0.1", phone);
@@ -467,11 +483,7 @@ public sealed class TrueNasTests : IDisposable
             Assert.DoesNotContain("phonebox", phone);
             Assert.DoesNotContain("SERIAL", phone);
             Assert.DoesNotContain(nas.Fingerprint, phone);
-            // neither the alerts nor the disks were asked for: no widget shows them
-            Assert.DoesNotContain("alert.list", nas.Methods);
-            Assert.DoesNotContain("disk.query", nas.Methods);
-
-            // the alerts and the disks: asked for once a widget shows them; never a SMART query
+            // the alerts and the disks views read the same
             Assert.Null(store.Save(Config("disks").Replace("""{ "type": "truenas",""", """{ "type": "truenas", "x": 4, "y": 0, "w": 4, "h": 3, "options": { "show": "alerts" } }, { "type": "truenas",""")));
             await Until(() => monitor.Snapshot().Single() is { Alerts.Count: 2, Disks.Count: 3 });
             Assert.Equal(45.0, monitor.Snapshot().Single().Disks![1].Temp);

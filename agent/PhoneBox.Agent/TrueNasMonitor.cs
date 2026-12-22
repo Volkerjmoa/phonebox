@@ -16,7 +16,10 @@ namespace PhoneBox.Agent;
 /// </summary>
 public sealed record TrueNasServerStatus(string Name, string Type, string State, string? ErrorKind, long? Updated,
     TrueNasInfo? Info, IReadOnlyList<TrueNasPool>? Pools, TrueNasPool? Boot, TrueNasLive? Live,
-    IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null);
+    IReadOnlyList<TrueNasAlert>? Alerts = null, IReadOnlyList<TrueNasDisk>? Disks = null, TrueNasAlertCount? AlertCount = null);
+
+/// <summary>How many alerts need a look (WARNING and worse) and how many only inform: all of them, not just the ones listed.</summary>
+public sealed record TrueNasAlertCount(int Look, int Notices);
 
 /// <summary>
 /// One alert from <c>alert.list</c> that is not dismissed: its level (INFO to EMERGENCY), its class, the text TrueNAS
@@ -175,7 +178,18 @@ internal static class TrueNasReport
     private static readonly string[] Levels = ["EMERGENCY", "ALERT", "CRITICAL", "ERROR", "WARNING", "NOTICE", "INFO"];
 
     /// <summary>The alerts from <c>alert.list</c> that are not dismissed, the most severe first, then the newest; at most 20.</summary>
-    internal static List<TrueNasAlert> Alerts(JsonElement list)
+    internal static List<TrueNasAlert> Alerts(JsonElement list) =>
+        AllAlerts(list).OrderBy(a => Array.IndexOf(Levels, a.Level)).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
+
+    /// <summary>The counts for the overview, over every alert that is not dismissed: the list stops at 20.</summary>
+    internal static TrueNasAlertCount AlertCount(JsonElement list)
+    {
+        var all = AllAlerts(list);
+        var notices = all.Count(a => a.Level is "NOTICE" or "INFO");
+        return new TrueNasAlertCount(all.Count - notices, notices);
+    }
+
+    private static List<TrueNasAlert> AllAlerts(JsonElement list)
     {
         var alerts = new List<TrueNasAlert>();
         if (list.ValueKind != JsonValueKind.Array) return alerts;
@@ -186,7 +200,7 @@ internal static class TrueNasReport
             alerts.Add(new TrueNasAlert(level, Text(a, "klass", 64), Text(a, "formatted", 400) ?? Text(a, "text", 400),
                 Date(a, "last_occurrence") ?? Date(a, "datetime")));
         }
-        return alerts.OrderBy(a => Array.IndexOf(Levels, a.Level)).ThenByDescending(a => a.At ?? 0).Take(20).ToList();
+        return alerts;
     }
 
     /// <summary>
@@ -506,7 +520,8 @@ internal sealed class TrueNasRpc : IAsyncDisposable
 /// <summary>
 /// The connections to the TrueNAS servers in the settings, each one only while a TrueNAS widget on an enabled page shows
 /// it. Each logs in with the server's read-only key, reads <c>system.info</c>, the pools (with their root datasets' space)
-/// and the boot pool every minute, and subscribes to <c>reporting.realtime</c> only while an overview shows the server. It
+/// and the boot pool every minute, and subscribes to <c>reporting.realtime</c> only while an overview shows the server; the
+/// alerts and the disks while their views or an overview (which counts them) show it. It
 /// calls nothing that changes the server, and never a method that reads a disk (<c>disk.temperatures</c> would wake a
 /// sleeping drive). A failure is retried with a longer wait each time, and only the kind of an error is kept.
 /// </summary>
@@ -520,6 +535,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     /// <summary>The views a server's widgets show: each one adds its own reads. Docker is offered for Unraid servers only.</summary>
     [Flags]
     internal enum Views { None = 0, Overview = 1, Pools = 2, Alerts = 4, Disks = 8, Docker = 16 }
+
+    /// <summary>The alerts are read for their view, and for the overview, which counts them.</summary>
+    internal static bool ReadsAlerts(Views views) => (views & (Views.Alerts | Views.Overview)) != 0;
+
+    /// <summary>The disks are read for their view, and for the overview and the pools, which show the hottest.</summary>
+    internal static bool ReadsDisks(Views views) => (views & (Views.Disks | Views.Overview | Views.Pools)) != 0;
 
     /// <summary>How often the disks' temperatures are read: the graph gets a reading a minute, a disk warms slowly.</summary>
     internal TimeSpan DisksEvery { get; init; } = TimeSpan.FromMinutes(5);
@@ -543,6 +564,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         public volatile TrueNasPool? Boot;
         public volatile TrueNasLive? Live;
         public volatile IReadOnlyList<TrueNasAlert>? Alerts;
+        public volatile TrueNasAlertCount? AlertCount;
         public volatile IReadOnlyList<TrueNasDisk>? Disks;
     }
 
@@ -582,12 +604,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         var at = Interlocked.Read(ref link.Updated);
         var live = link.Live is { } l && now - l.At <= LiveStale.TotalMilliseconds ? l : null;
         return new TrueNasServerStatus(s.Name!, type, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
-            link.Alerts, link.Disks);
+            link.Alerts, link.Disks, link.AlertCount);
     }
 
     /// <summary>
     /// The servers of <paramref name="type"/> a NAS widget on an enabled page (or in an enabled Smart Stack) shows, and the
-    /// views that show each (the live feed only for an overview, the alerts and the disks only for their views, Docker only
+    /// views that show each (the live feed only for an overview, the alerts for their view and the overview, the disks for theirs, the overview and the pools, Docker only
     /// for an Unraid server). A widget with no server name shows the first server. With no such widget, no server is
     /// connected.
     /// </summary>
@@ -778,12 +800,17 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         TrueNasPool? boot = null;
         try { boot = TrueNasReport.Pool(await rpc.CallAsync("boot.get_state", [], ct)); }
         catch (TrueNasFailure f) when (Optional(f)) { /* a key whose role may not read it sees no boot pool; the rest still shows */ }
-        if (link.Shows.HasFlag(Views.Alerts))
+        if (ReadsAlerts(link.Shows))
         {
-            try { link.Alerts = TrueNasReport.Alerts(await rpc.CallAsync("alert.list", [], ct)); }
-            catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; }
+            try
+            {
+                var alerts = await rpc.CallAsync("alert.list", [], ct);
+                link.Alerts = TrueNasReport.Alerts(alerts);
+                link.AlertCount = TrueNasReport.AlertCount(alerts);
+            }
+            catch (TrueNasFailure f) when (Optional(f)) { link.Alerts = null; link.AlertCount = null; }
         }
-        if (link.Shows.HasFlag(Views.Disks) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
+        if (ReadsDisks(link.Shows) && now - Interlocked.Read(ref link.DisksRead) >= disksEvery.TotalMilliseconds)
         {
             try { link.Disks = await ReadDisksAsync(rpc, ct); }
             catch (TrueNasFailure f) when (Optional(f)) { link.Disks = null; }
