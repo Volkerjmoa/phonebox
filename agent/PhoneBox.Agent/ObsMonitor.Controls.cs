@@ -80,8 +80,10 @@ public sealed partial class ObsMonitor : IVirtualCamera
             { try { return await Request(request, args, ct); } catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; } catch { return null; } }
             var rawInputs = (await Optional("GetInputList"))?["inputs"] as JsonArray;
             var inputs = new JsonArray();
-            foreach (var input in rawInputs?.Where(MayHaveAudio).Take(64) ?? [])
+            // up to 64 inputs in the list; an older OBS is asked about at most 256, since each may turn out to have no audio
+            foreach (var input in rawInputs?.Where(MayHaveAudio).Take(256) ?? [])
             {
+                if (inputs.Count == 64) break;
                 if (!_snap.Connected || !ReferenceEquals(_ws, session)) return DisconnectedDeck();
                 var name = input?["inputName"]?.GetValue<string>(); if (string.IsNullOrEmpty(name)) continue;
                 var args = new JsonObject { ["inputName"] = name };

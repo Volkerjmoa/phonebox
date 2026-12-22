@@ -210,8 +210,10 @@ public sealed class ObsTests : IDisposable
     [Fact]
     public async Task DeckWithoutInputCapsDropsWhatObsSaysHasNoAudio()
     {
-        _inputs = [new { inputName = "Image" }, new { inputName = "Busy mic" }, new { inputName = "Mic/Aux" }];
-        _refuseInput["Image"] = 604;    // "The specified input does not support audio."
+        // more images than the list takes come first: they do not use up its places
+        _inputs = [.. Enumerable.Range(0, 70).Select(i => (object)new { inputName = $"Image {i}" }),
+            new { inputName = "Busy mic" }, new { inputName = "Mic/Aux" }];
+        for (var i = 0; i < 70; i++) _refuseInput[$"Image {i}"] = 604; // "The specified input does not support audio."
         _refuseInput["Busy mic"] = 500; // any other refusal says nothing about audio: it stays, without a volume
         var obs = Monitor(Password);
         await obs.StartAsync(default);
