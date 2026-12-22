@@ -844,11 +844,12 @@ for this block. These are that one task's own totals, counted only from its tran
 memory and reused while the file's size, write time and the date stay unchanged; nothing is written to disk.
 
 The **Context** number in a WorkBuddy session row rides the same *Show token and credit totals in the session
-details* switch as that block (and **Show WorkBuddy sessions**, which creates the row). With those on, the row's
-own transcript tail — the same 64 KiB already read to name the chat — is searched for the newest
-`context-usage` record, and only its `contextTokens` number is kept and shown as Context in the details, the way
-Pi shows its last-input count. No wider read is made for it: an older record outside that tail stays on disk, and
-no window size, percentage or category is derived or sent. With the switch off the number is not put on the row.
+details* switch as that block (and **Show WorkBuddy sessions**, which creates the row). Whenever the row's own
+transcript tail — the same 64 KiB already read to name the chat — is read, it is searched for the newest
+`context-usage` record and its `contextTokens` number is kept; with the switch on the number is shown as Context
+in the details, the way Pi shows its last-input count, and with the switch off it is not put on the row. No wider
+read is made for it: an older record outside that tail stays on disk, and no window size, percentage or category
+is derived or sent.
 
 ## Connections made by default
 

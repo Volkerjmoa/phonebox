@@ -456,7 +456,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
         // a machine that has both (a CLI run on 5.11, the app on 5.12) gets one row and not two. The status file
         // is read first and wins: it carries a pid this computer can check, which the transcript cannot.
         var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var session in ReadWorkBuddyStatusFiles(home, alive, now, titles, edition))
+        foreach (var session in ReadWorkBuddyStatusFiles(home, alive, now, titles, edition, showUsage))
         {
             seen.Add(session.Id[edition.IdPrefix.Length..]);
             yield return session;
@@ -477,7 +477,7 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
     /// empty answer, not a failure: the transcript fallback below must keep running, and an
     /// exception out of here would be swallowed by the caller's catch and cost the chats their rows.
     /// </summary>
-    private static IEnumerable<AgentSession> ReadWorkBuddyStatusFiles(string home, Func<int, bool> alive, long now, bool titles, WorkBuddyEdition edition)
+    private static IEnumerable<AgentSession> ReadWorkBuddyStatusFiles(string home, Func<int, bool> alive, long now, bool titles, WorkBuddyEdition edition, bool showUsage = false)
     {
         var folder = Path.Combine(home, edition.Folder, "sessions");
         if (!Directory.Exists(folder)) yield break;
@@ -570,7 +570,14 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                     Heartbeat: heartbeat,
                     // the feed's freshness as this computer judges it, so the phone never compares
                     // its own clock against the computer's timestamps
-                    Recent: recent);
+                    Recent: recent,
+                    // FR-10, narrowed: a status-file row replaces the transcript row for the same
+                    // chat, so it carries the same Context count the transcript row would — read
+                    // through the same tail and cache, gated by the switch and by the transcript's
+                    // own freshness (a file written inside the last 90 s is a turn still running,
+                    // whose count is not settled yet). The pid was checked alive above, before the
+                    // tail is read only for the count.
+                    LastInputTokens: showUsage ? WorkBuddyTranscriptContextTokens(sessionId, home, edition, now) : null);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException)
             { /* The status file can be replaced between poll ticks. */ }
@@ -1185,6 +1192,45 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
                 WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, ended, title, contextTokens);
                 if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
                 return title;
+            }
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return null;
+    }
+
+    /// <summary>The newest context token count in a chat's transcript tail, read through the same
+    /// <see cref="WorkBuddyTailCache"/> the transcript rows use, or null when the switch is off,
+    /// the chat has no usable session id, the transcript is missing or too young to trust, or the
+    /// tail holds no <c>context-usage</c> record. A status-file row borrows this number the way it
+    /// borrows the title and the turn word: the file's sessionId is the transcript's own name, and
+    /// the same gates stand — a transcript written inside the last 90 s is a chat mid-answer,
+    /// whose tail (and the count in it) is not settled yet, so the row shows no Context until it
+    /// is. The read is shared with the transcript rows and the titles, so a status row and a
+    /// transcript row for the same file cost one read.</summary>
+    private static long? WorkBuddyTranscriptContextTokens(string? sessionId, string home, WorkBuddyEdition edition, long now)
+    {
+        if (string.IsNullOrWhiteSpace(sessionId) || !WorkBuddyIds.Usable(sessionId)) return null;
+        var root = Path.Combine(home, edition.Folder, "projects");
+        try
+        {
+            foreach (var folder in new DirectoryInfo(root).GetDirectories())
+            {
+                var file = new FileInfo(Path.Combine(folder.FullName, sessionId + ".jsonl"));
+                if (!file.Exists) continue;
+                var written = new DateTimeOffset(file.LastWriteTimeUtc).ToUnixTimeMilliseconds();
+                // the same window the transcript rows stand in, and the same 90 s a live append
+                // needs: a transcript written inside it is a turn still running, whose count is
+                // not settled yet (see WorkBuddyTranscriptTurn)
+                if (now - written >= (long)WorkBuddyTranscriptWindow.TotalMilliseconds || written > now || now - written < 90_000)
+                    return null;
+                var stamp = (file.Length, file.LastWriteTimeUtc.Ticks);
+                if (WorkBuddyTailCache.TryGetValue(file.FullName, out var cached) && cached.Stamp == stamp)
+                    return cached.ContextTokens;
+                if (!ReadWorkBuddyTranscriptTail(file.FullName, file.Length, out var cwd, out var oversized, out var endedAt, out var title, out var contextTokens))
+                    return null;
+                WorkBuddyTailCache[file.FullName] = (stamp, cwd, oversized, endedAt, title, contextTokens);
+                if (WorkBuddyTailCache.Count > MaxWorkBuddyTailCacheEntries) WorkBuddyTailCache.Clear();
+                return contextTokens;
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }

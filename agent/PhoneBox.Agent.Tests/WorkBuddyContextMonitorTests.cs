@@ -144,6 +144,65 @@ public sealed class WorkBuddyContextMonitorTests : IDisposable
         Assert.Null(row.LastInputTokens);
     }
 
+    // ---- status-file row tests (FR-10, narrowed) ----
+
+    private void WriteStatus(int pid, string sessionId, long heartbeat)
+    {
+        var dir = Directory.CreateDirectory(Path.Combine(_home, ".workbuddy", "sessions"));
+        File.WriteAllText(Path.Combine(dir.FullName, $"{pid}.json"), $$"""
+            {"pid":{{pid}},"kind":"interactive","sessionId":"{{sessionId}}","cwd":"D:/work","startedAt":100,
+             "lastHeartbeat":{{heartbeat}}}
+            """);
+    }
+
+    /// <summary>A status-file row replaces the transcript row for the same chat, so it carries
+    /// the same Context count — read through the same tail and cache, with the switch on.</summary>
+    [Fact]
+    public void StatusFileRowCarriesTheContextCountWithTheSwitchOn()
+    {
+        var sessionId = "aaaa0000-0000-0000-0000-000000000010";
+        WriteStatus(37, sessionId, _now - 5_000);
+        // the transcript beside it, settled (older than the 90 s live-append gate), carries the record
+        Write("d-work", sessionId, _now - 120_000,
+            Record("message", WorkspacePath),
+            ContextUsage(70_000, _now - 120_000));
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now, showUsage: true));
+        Assert.Equal(70_000, row.LastInputTokens);
+    }
+
+    /// <summary>With the switch off, the status-file row carries no Context count even though the
+    /// transcript tail has a record — the number is not put on the row.</summary>
+    [Fact]
+    public void StatusFileRowCarriesNoCountWithTheSwitchOff()
+    {
+        var sessionId = "aaaa0000-0000-0000-0000-000000000011";
+        WriteStatus(38, sessionId, _now - 5_000);
+        Write("d-work", sessionId, _now - 120_000,
+            Record("message", WorkspacePath),
+            ContextUsage(70_000, _now - 120_000));
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now));
+        Assert.Null(row.LastInputTokens);
+    }
+
+    /// <summary>A transcript written inside the last 90 s is a turn still running: its tail (and
+    /// the count in it) is not settled yet, so the status-file row shows no Context even with the
+    /// switch on — the same gate WorkBuddyTranscriptTurn uses for the turn word.</summary>
+    [Fact]
+    public void StatusFileRowSkipsTheCountWhileTheTranscriptIsStillBeingWritten()
+    {
+        var sessionId = "aaaa0000-0000-0000-0000-000000000012";
+        WriteStatus(39, sessionId, _now - 5_000);
+        // transcript written 5 s ago — inside the 90 s live-append gate
+        Write("d-work", sessionId, _now - 5_000,
+            Record("message", WorkspacePath),
+            ContextUsage(70_000, _now - 5_000));
+
+        var row = Assert.Single(SessionMonitor.ReadWorkBuddy(_home, pid => true, nowMs: _now, showUsage: true));
+        Assert.Null(row.LastInputTokens);
+    }
+
     public void Dispose()
     {
         try { Directory.Delete(_home, recursive: true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
