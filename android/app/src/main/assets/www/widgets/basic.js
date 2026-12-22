@@ -83,7 +83,7 @@ function bindCpuDetails(box) {
 /**
  * The clock's date and weather lines in a narrow card (#2201): a line that would be cut takes a second one while the card
  * has the height for it, the date first, and is cut as before when it hasn't. Returns the function that decides again; the
- * clock calls it when its size or one of the texts changes, not every second, since it measures.
+ * clock calls it when the card, one of its parts or a text changes, not every second, since it measures.
  */
 function fitClockLines(box, date, wx) {
   const meta = wx?.querySelector('.wx-meta');
@@ -127,7 +127,10 @@ W.clock = {
     box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && !side ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
     const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
     const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
-    watch?.observe(box);
+    // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
+    // longer hour or a status line's first text all change the room without changing the card. fit() decides from scratch,
+    // so the size it leaves is the same the next time and this settles. Not the seconds: they would measure every second.
+    if (watch) for (const part of [box, status, hh, ap, date, wx?.querySelector('.wx-temp'), wx?.querySelector('.wx-meta')]) if (part) watch.observe(part);
     return {
       // without the weather line the clock must not make the panel fetch the weather
       needs: wx ? W.clock.needs : W.clock.needs.filter((k) => k !== 'weather'),

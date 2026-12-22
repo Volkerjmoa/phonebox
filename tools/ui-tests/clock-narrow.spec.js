@@ -45,7 +45,8 @@ async function insideTheCard(box) {
 }
 
 test('a narrow card with height to spare shows the whole date and weather on two lines', async ({ page }) => {
-  const box = await clock(page, { width: 150, height: 260 });
+  // texts that take two lines with any system font, not three
+  const box = await clock(page, { width: 170, height: 280, desc: 'Partly cloudy', range: '↑24° ↓17°' });
   expect(await lines(box.locator('.date'))).toBe(2);
   for (const part of ['.date', '.wx-desc', '.wx-range']) expect(await cut(box.locator(part)), part).toBe(false);
   await insideTheCard(box);
@@ -75,6 +76,27 @@ test('it decides again when the card or the weather changes', async ({ page }) =
   await expect(box).toHaveClass(/wx-wrap/);
   await box.evaluate((e) => { e.style.width = '420px'; });
   await expect(box).not.toHaveClass(/-wrap/);
+});
+
+test('it decides again when the font changes, with the card the same size', async ({ page }) => {
+  const box = await clock(page, { width: 320, height: 320, desc: 'Clear', range: '↑24°' });
+  await expect(box).not.toHaveClass(/-wrap/);
+  await page.addStyleTag({ content: '#fixture .date { font-size: 34px; }' });   // a font or size that comes later
+  await expect(box).toHaveClass(/date-wrap/);
+  await page.addStyleTag({ content: '#fixture .date { font-size: 12px; }' });
+  await expect(box).not.toHaveClass(/date-wrap/);
+});
+
+test('side by side, a longer hour leaves the date less room and it wraps', async ({ page }) => {
+  const box = await clock(page, { width: 330, height: 160, options: { layout: 'side', weather: false } });
+  await page.addStyleTag({ content: '#fixture .clock { font-size: 60px; }' });   // the time must not shrink with the card here
+  const room = await box.locator('.date').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().width; });
+  await box.evaluate((e) => { e.querySelector('.hh').textContent = '1'; });
+  const time = (await box.locator('.clock').boundingBox()).width;
+  await box.evaluate((e, w) => { e.style.width = `${w}px`; }, Math.ceil(time + room + 330 * 0.04 + 8));
+  await expect(box).not.toHaveClass(/date-wrap/);
+  await box.evaluate((e) => { e.querySelector('.hh').textContent = '10'; });
+  await expect(box).toHaveClass(/date-wrap/);
 });
 
 test('a tick that changes no text does not measure', async ({ page }) => {
