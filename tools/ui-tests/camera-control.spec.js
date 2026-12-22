@@ -410,3 +410,17 @@ test('the video of the display shown before does not make the new one tappable',
   await tap();
   expect(await page.evaluate(() => window.__pad.map((m) => [m.type, m.delta]))).toEqual([['moveto', 2], ['click', 0]]);
 });
+
+test('the iOS app never asks for the video, which its bridge could not hand over', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__phoneboxIOS = true;
+    window.__sources = 0;
+    const Real = window.MediaSource;
+    window.MediaSource = class extends Real { constructor() { super(); window.__sources++; } };
+  });
+  const view = await control(page);
+  await page.waitForTimeout(500);
+  expect(await page.evaluate(() => window.__sources)).toBe(0);
+  await touch(view, [['pointerdown', 1, 390, 150], ['pointerup', 1, 390, 150]]);
+  expect((await page.evaluate(() => window.__pad)).at(-1).type).toBe('click');
+});

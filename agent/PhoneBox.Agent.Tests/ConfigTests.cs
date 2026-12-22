@@ -508,6 +508,28 @@ public class ConfigTests
         finally { File.Delete(path); }
     }
 
+    /// <summary>A hand-edited quickReplies value must not cost the rest of workBuddy: a non-list reads as empty
+    /// and non-text entries are dropped, then Normalize trims, drops empty/overlong/repeats and keeps six.</summary>
+    [Fact]
+    public void BadQuickRepliesDoNotDiscardOtherWorkBuddySettings()
+    {
+        // (a) a string instead of a list reads as empty, and the sibling setting still loads
+        var asString = Load("""{"workBuddy":{"quickReplies":"","timeoutSec":41}}""");
+        Assert.Empty(asString.WorkBuddy.QuickReplies);
+        Assert.Equal(41, asString.WorkBuddy.TimeoutSec);
+
+        // (b) a non-text entry is dropped, the text survives, and the sibling setting still loads
+        var withNumber = Load("""{"workBuddy":{"quickReplies":["OK",42],"timeoutSec":41}}""");
+        Assert.Equal(["OK"], withNumber.WorkBuddy.QuickReplies);
+        Assert.Equal(41, withNumber.WorkBuddy.TimeoutSec);
+
+        // (c) trim, drop null/number/blank/overlong/repeats, keep the first six, sibling intact
+        var overlong = new string('x', 81);
+        var mixed = Load($$$"""{"workBuddy":{"quickReplies":["  A  ",null,42,"   ","B","B","C ","{{{overlong}}}","D","E","F","G"],"timeoutSec":41}}""");
+        Assert.Equal(["A", "B", "C", "D", "E", "F"], mixed.WorkBuddy.QuickReplies);
+        Assert.Equal(41, mixed.WorkBuddy.TimeoutSec);
+    }
+
     [Theory]
     [InlineData("0", false)]
     [InlineData("1", false)]
@@ -826,6 +848,50 @@ public class ConfigTests
         c.Display.ApprovalTextSize = stored;
         var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
         Assert.Equal(read, display.GetProperty("approvalTextSize").GetInt32());
+    }
+
+    [Fact]
+    public void ToastSizesDefaultTo100AndStayOnTheSlidersSteps()
+    {
+        var d = Load("{}").Display;
+        Assert.Equal(100, d.ToastTextSize);
+        Assert.Equal(100, d.ToastSize);
+        foreach (var bad in new[] { "0", "99", "201", "-150", "null", "\"big\"", "true", "[150]" })
+        {
+            var c = Load($$"""{ "display": { "toastTextSize": {{bad}}, "toastSize": {{bad}}, "idleReturnSec": 41 } }""");
+            Assert.Equal(100, c.Display.ToastTextSize);
+            Assert.Equal(100, c.Display.ToastSize);
+            Assert.Equal(41, c.Display.IdleReturnSec);
+        }
+        var on = Load("""{ "display": { "toastTextSize": 155, "toastSize": 120 } }""");
+        Assert.Equal(160, on.Display.ToastTextSize);
+        Assert.Equal(120, on.Display.ToastSize);
+        var display = JsonSerializer.SerializeToElement(on.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(160, display.GetProperty("toastTextSize").GetInt32());
+        Assert.Equal(120, display.GetProperty("toastSize").GetInt32());
+    }
+
+    [Theory]
+    [InlineData("\"#FF1F3D\"", "#ff1f3d")]
+    [InlineData("\"#1c1a2b\"", "#1c1a2b")]
+    [InlineData("\"\"", "")]
+    [InlineData("\"red\"", "")]
+    [InlineData("\"#fff\"", "")]
+    [InlineData("\"#ff1f3d\\n\"", "")]
+    [InlineData("\"#ff1f3d; background: url(https://example.com/x)\"", "")]
+    [InlineData("\"url(https://example.com/x)\"", "")]
+    [InlineData("42", "")]
+    [InlineData("null", "")]
+    [InlineData("{}", "")]
+    public void ToastColoursKeepOnlyASixDigitHexColour(string stored, string read)
+    {
+        var c = Load($$"""{ "display": { "toastBackground": {{stored}}, "toastTextColor": {{stored}}, "idleReturnSec": 41 } }""");
+        Assert.Equal(read, c.Display.ToastBackground);
+        Assert.Equal(read, c.Display.ToastTextColor);
+        Assert.Equal(41, c.Display.IdleReturnSec);
+        var display = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("display");
+        Assert.Equal(read, display.GetProperty("toastBackground").GetString());
+        Assert.Equal(read, display.GetProperty("toastTextColor").GetString());
     }
 
     [Fact]
@@ -1552,6 +1618,27 @@ public class ConfigConcurrencyTests
             Thread.Sleep(20);
             Assert.Null(s.Save(With(s, c => c.Night.Start = "02:22"), null));        // scripts and backups send no version
             Assert.Equal("02:22", s.Get().Night.Start);
+        }
+        finally { File.Delete(path); File.Delete(path + ".bak"); }
+    }
+
+    [Theory]
+    [InlineData("{}", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":"fahrenheit"}""", "fahrenheit")]
+    [InlineData("""{"sensorTemperatureUnit":"celsius"}""", "celsius")]
+    [InlineData("""{"sensorTemperatureUnit":"unknown"}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":true}""", "weather")]
+    [InlineData("""{"sensorTemperatureUnit":null}""", "weather")]
+    public void SensorTemperatureUnitSurvivesSaveAndReachesThePanel(string display, string expected)
+    {
+        var (store, path) = NewStore();
+        try
+        {
+            Assert.Null(store.Save("{\"display\":" + display + "}"));
+            var saved = new ConfigStore(path).Get();
+            Assert.Equal(expected, saved.Display.SensorTemperatureUnit);
+            var publicConfig = JsonSerializer.SerializeToElement(saved.ToPublic(), ConfigStore.WriteOpts);
+            Assert.Equal(expected, publicConfig.GetProperty("display").GetProperty("sensorTemperatureUnit").GetString());
         }
         finally { File.Delete(path); File.Delete(path + ".bak"); }
     }

@@ -496,6 +496,32 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         report is not null && nowMs - report.At < PhoneReportFreshMs && report.Level >= (limit ?? 80)
             ? (true, $"Phone battery {report.Level}%") : (false, "");
 
+    /// <summary>The name the computer's own battery carries in a <c>battery-low</c> detail.</summary>
+    internal const string PcBatteryName = "This computer";
+
+    /// <summary>
+    /// A device battery, or the computer's own battery, at or below the limit (20 % by default) while not charging
+    /// (#1885): devices keep their old behaviour and come first, so a reading they already supply (the laptop's own
+    /// battery on Linux) is the one named. The computer's battery counts when the rule names no device ("any") or
+    /// names the computer itself ("computer", "pc" or "laptop"); a rule written for a mouse or headset does not start
+    /// firing for the computer. Only an explicit "charging" reading holds the computer's battery back, like a device
+    /// whose charging state is unknown; no reading at all never holds.
+    /// </summary>
+    internal static (bool Holds, string Detail) BatteryLow(IReadOnlyList<DeviceBattery> devices, string[] names, double? limit, PcBatteryReading? pc)
+    {
+        var lim = limit ?? 20;
+        var b = devices.FirstOrDefault(d => d.Level <= lim && d.Charging != true
+            && (names.Length == 0 || names.Any(n => d.Name.Contains(n, StringComparison.OrdinalIgnoreCase))));
+        if (b is not null) return (true, $"{b.Name} {b.Level}%");
+        var pcNamed = names.Length == 0
+            || names.Any(n => n.Equals(PcBatteryName, StringComparison.OrdinalIgnoreCase)
+                || n.Equals("computer", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("pc", StringComparison.OrdinalIgnoreCase)
+                || n.Equals("laptop", StringComparison.OrdinalIgnoreCase));
+        return pc is not null && pcNamed && pc.Percent <= lim && pc.Status != "charging"
+            ? (true, $"{PcBatteryName} {pc.Percent}%") : (false, "");
+    }
+
     /// <param name="latched">A push comparison with a release value crossed its threshold on the last pass and still holds
     /// until the value comes back over the release value.</param>
     /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
@@ -649,12 +675,8 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 return pr is null ? (false, "") : (true, $"CI failed: {pr.Repo}#{pr.Number}");
             }
             case "battery-low":
-            {
-                var limit = r.Value ?? 20;
-                var b = batteries.Snapshot().FirstOrDefault(d => d.Level <= limit && d.Charging != true
-                    && (names.Length == 0 || names.Any(n => d.Name.Contains(n, StringComparison.OrdinalIgnoreCase))));
-                return b is null ? (false, "") : (true, $"{b.Name} {b.Level}%");
-            }
+                // the computer's own battery (the pcbattery reading) alongside the devices; see BatteryLow
+                return BatteryLow(batteries.Snapshot(), names, r.Value, system.Snapshot()?.Battery);
             case "ping-high":
             {
                 var p = ping.Snapshot();

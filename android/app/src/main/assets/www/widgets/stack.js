@@ -101,6 +101,9 @@ W.stack = {
       const child = { item, inst: {}, needs: [], always: false, el: itemEl, asking: false };
       const subBox = h('div', `w w-${typeClass(item.type)}${def?.bare ? ' bare' : ' card'}`);
       PhoneBoxAppearance.widget(subBox, ctx.appearance, ctx.w.appearance);
+      // a shadow chosen in Appearance is the stack's frame, drawn on its own card: on the card inside it would draw a second
+      // one (#2201). "false" stays, which the depth theme reads for the keys and rows inside
+      if (subBox.dataset.widgetShadow === 'true') delete subBox.dataset.widgetShadow;
       itemEl.appendChild(subBox);
       wrap.appendChild(itemEl);
 
@@ -365,6 +368,10 @@ W.stack = {
         for (const child of children) {
           try { child.inst.theme?.(); } catch (e) { console.warn(child.item.type, e); }
         }
+      },
+      // a child that fills the screen (a Pet) keeps the stack updated whichever page is current (main.js: pinned)
+      pinned() {
+        return children.some((child) => { try { return child.inst?.pinned?.() === true; } catch (_) { return false; } });
       },
       /**
        * Handles periodic tick and widget data updates for the stack and its children.

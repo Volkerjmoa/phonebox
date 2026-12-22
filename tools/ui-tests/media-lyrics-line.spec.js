@@ -44,6 +44,33 @@ test('the media widget shows the sung line and follows the position', async ({ p
   await expect(lyric).toHaveText('second line');
 });
 
+test("switching tracks clears the previous song's line before the next lookup answers", async ({ page }) => {
+  await apply(page, track(15000));
+  const lyric = page.locator('[data-id="media-test"] .m-lyric');
+  await expect(lyric).toHaveText('first line');
+  // the next lookup (song B) is slow and stays pending
+  await page.evaluate(() => {
+    const inner = window.fetch;
+    window.fetch = (input, init) => {
+      if (String(input).includes('/lyrics?')) return new Promise((resolve) => { window.__resolveLyrics = resolve; });
+      return inner(input, init);
+    };
+  });
+  // at 25 s song A's lines would read "second line" if they were repainted at song B's position
+  await apply(page, { ...track(25000), title: 'Other song', artist: 'Someone else', durMs: 210000 });
+  await expect.poll(() => page.evaluate(() => typeof window.__resolveLyrics === 'function')).toBe(true);
+  await expect(lyric).toBeHidden();
+  await expect(lyric).toHaveText('');
+  // a later position for B still shows nothing of A while B's answer is in flight
+  await apply(page, { ...track(26000), title: 'Other song', artist: 'Someone else', durMs: 210000 });
+  await expect(lyric).toBeHidden();
+  await expect(lyric).toHaveText('');
+  await page.evaluate(() => window.__resolveLyrics(new Response(JSON.stringify({
+    status: 'ok', synced: '[00:10.00] B first line\n[00:20.00] B second line\n[00:30.00] B third line',
+  }), { headers: { 'Content-Type': 'application/json' } })));
+  await expect(lyric).toHaveText('B second line');
+});
+
 test('a pending computer answer does not paint on a phone track', async ({ page }) => {
   await page.evaluate(() => {
     const inner = window.fetch;

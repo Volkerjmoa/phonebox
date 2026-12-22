@@ -11,6 +11,7 @@ import './tones.js';
 import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
 import { showFinishCard, closeTopFinishCard } from './finish-card.js';
+import { watchOtherPcs } from './other-pcs.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -96,7 +97,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -121,7 +122,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -779,6 +780,35 @@ export function toast(msg, kind = '', title = '', seconds = 2.6, onTap = null, p
   if (!sticky) toastTimer = setTimeout(dismiss, Math.max(1, seconds) * 1000);
 }
 
+const HEX_COLOR = /^#[0-9a-f]{6}$/i;
+const TOAST_LEVEL_INKS = { '--toast-ok': ['#bbf7d0', '#17613a'], '--toast-warn': ['#fde68a', '#825306'], '--toast-err': ['#fecaca', '#a3212a'] };
+const hexLuminance = (hex) => luminanceOf(cssColour(hex).map((c) => toLinear(c / 255)));
+function readableOn(bg, inks) {
+  const under = hexLuminance(bg);
+  const contrast = (ink) => { const over = hexLuminance(ink); return (Math.max(over, under) + 0.05) / (Math.min(over, under) + 0.05); };
+  return inks.find((ink) => contrast(ink) >= 4.5) || (contrast('#ffffff') >= contrast('#000000') ? '#ffffff' : '#000000');
+}
+function applyToastLook(d) {
+  const style = document.body.style;
+  const scaleVar = (name, size) => {
+    if (Number.isInteger(size) && size > 100 && size <= 200) style.setProperty(name, String(size / 100));
+    else style.removeProperty(name);
+  };
+  scaleVar('--toast-text-scale', d.toastTextSize);
+  scaleVar('--toast-scale', d.toastSize);
+  const bg = typeof d.toastBackground === 'string' && HEX_COLOR.test(d.toastBackground) ? d.toastBackground : null;
+  const ownFg = typeof d.toastTextColor === 'string' && HEX_COLOR.test(d.toastTextColor) ? d.toastTextColor : null;
+  const fg = ownFg || (bg && readableOn(bg, ['#eef2f6', '#14181e']));
+  for (const [name, inks] of Object.entries(TOAST_LEVEL_INKS)) {
+    if (bg) style.setProperty(name, readableOn(bg, inks)); else style.removeProperty(name);
+  }
+  if (bg) style.setProperty('--toast-bg', bg); else style.removeProperty('--toast-bg');
+  if (fg) style.setProperty('--toast-fg', fg); else style.removeProperty('--toast-fg');
+  document.body.classList.toggle('toast-wrap', !!style.getPropertyValue('--toast-text-scale'));
+  document.body.classList.toggle('toast-bg', !!bg);
+  document.body.classList.toggle('toast-fg', !!fg);
+}
+
 // How long a finished-session toast stays (#1164): Settings › Display, 3 to 30 seconds, or 0 for "until tapped".
 // Only the finished toasts follow it: a session that needs input, a failure or a notification keeps its own timing.
 function finishToastSeconds() {
@@ -958,11 +988,11 @@ const memText = (m) => `${r1(m.used)} / ${Math.round(m.total)} ${tp('GB')}`;
 export const gpuPower = (g) => (g?.power != null ? `${Math.round(g.power)} ${tp("W")}` : g?.powerPct != null ? tpv('{n}% power', { n: Math.round(g.powerPct) }) : null);
 /** The fan: its duty in percent when the card reports one, otherwise its speed. */
 export const gpuFan = (g) => (g?.fan != null ? tpv('Fan {n}%', { n: Math.round(g.fan) }) : g?.fanRpm != null ? tpv('Fan {n} rpm', { n: Math.round(g.fanRpm) }) : null);
-// The agent and the phone report sensor temperatures in °C. They follow the same unit setting as the weather (Settings ›
-// General › Weather › Temperature unit), converted only where the number is drawn: history, scales and warning
-// thresholds stay in °C, so a gauge fills and turns red at the same heat in either unit and a unit switch never leaves
-// a chart with two scales in it.
-const fahrenheit = () => cfg.weather?.unit === 'fahrenheit';
+// Convert only at display time. Sensor history, gauge scales and warning thresholds stay in °C.
+const fahrenheit = () => {
+  const unit = cfg.display?.sensorTemperatureUnit;
+  return unit === 'celsius' || unit === 'fahrenheit' ? unit === 'fahrenheit' : cfg.weather?.unit === 'fahrenheit';
+};
 /** A sensor temperature (°C) rounded in the configured unit. */
 export const pcDeg = (c) => Math.round(fahrenheit() ? c * 9 / 5 + 32 : c);
 /** The configured unit's symbol: °C or °F. */
@@ -3229,6 +3259,8 @@ export function buildLayout() {
       const shade = h('div', 'page-bg-dim');
       shade.style.setProperty('--pb-dim', String(dim / 100));
       bg.style.setProperty('--pb-blur', `${pageBgBlur(p.photoBg)}px`);
+      bg.style.setProperty('--pb-fit', pageBgFit(p.photoBg));
+      bg.style.setProperty('--pb-crop', pageBgPos(p.photoBg));
       bg.append(...imgs, shade);
       sec.prepend(bg);
       // the tick drives the slideshow: fetch the list, then a new picture every minute on this page only
@@ -3261,7 +3293,9 @@ export function activeSet() {
   // in a ring the first and last pages are neighbours too: the one that comes in under the finger is already up to date
   return ringOn() && curPage < n ? new Set([(curPage + n - 1) % n, curPage, (curPage + 1) % n]) : new Set([curPage - 1, curPage, curPage + 1]);
 }
-export const pageOf = (kind) => mounted.filter((m) => m.pi === curPage && m.def.needs.includes(kind)).length > 0;
+// a pinned widget (pinned(): a Pet that fills the screen) is on screen whichever page is current
+const pinned = (m) => { try { return m.inst?.pinned?.() === true; } catch (_) { return false; } };
+export const pageOf = (kind) => mounted.filter((m) => (m.pi === curPage || pinned(m)) && m.def.needs.includes(kind)).length > 0;
 export const anyNeeds = (kind) => mounted.some((m) => m.def.needs.includes(kind));
 
 export function runUpdate(m, kind, background = false) {
@@ -3275,7 +3309,7 @@ export function emit(kind, alarmsOnly = false) {
     if (!m.def.needs.includes(kind)) continue;
     if (alarmsOnly) { if (m.def.always && kind === 'tick') runUpdate(m, kind, true); continue; }
     // alarms (timer, pomodoro) must go off on whatever page is showing, so those widgets get every tick
-    if (act.has(m.pi)) runUpdate(m, kind);
+    if (act.has(m.pi) || pinned(m)) runUpdate(m, kind);
     else if (m.def.always && kind === 'tick') runUpdate(m, kind, true);
     else m.dirty = true;
   }
@@ -3284,7 +3318,7 @@ export function emit(kind, alarmsOnly = false) {
 export function setActive(all = false) {
   const act = activeSet();
   for (const m of mounted) {
-    if ((m.dirty || all) && act.has(m.pi)) {
+    if ((m.dirty || all) && (act.has(m.pi) || pinned(m))) {
       m.dirty = false;
       for (const k of m.def.needs) runUpdate(m, k);
     }
@@ -3361,6 +3395,13 @@ const photoBg = new Map(); // page id -> { layer, front, inflight, nextAt, urls,
 function pageBgDim(pb) { return pb?.dim != null && Number.isFinite(+pb.dim) ? Math.max(0, Math.min(90, +pb.dim)) : 45; }
 // A photo background's blur, 0-20 px like the wallpaper's; anything else reads as none.
 function pageBgBlur(pb) { return Number.isFinite(+pb?.blur) ? Math.max(0, Math.min(20, +pb.blur)) : 0; }
+// A photo background's fit ("cover" by default, or "contain"); anything else reads as "cover".
+function pageBgFit(pb) { return typeof pb?.fit === 'string' && pb.fit.trim().toLowerCase() === 'contain' ? 'contain' : 'cover'; }
+// A photo background's vertical position ("top", "center" by default, or "bottom") as CSS object-position.
+function pageBgPos(pb) {
+  const v = typeof pb?.position === 'string' ? pb.position.trim().toLowerCase() : '';
+  return v === 'top' ? '50% 0%' : v === 'bottom' ? '50% 100%' : '50% 50%';
+}
 // The crop of a page's own picture or of the wallpaper: its place in percent (the middle when unset) and its zoom, 1-4. The picture grows
 // from that same place, so 0 and 100 stay the picture's edges at any zoom.
 function pictureCrop(pb) {
@@ -4216,6 +4257,25 @@ function renderMinimizeEntries() {
   }
 }
 
+/**
+ * The app's own version in the All pages overview (#2199), read-only. Hidden where the app can't say: a browser panel,
+ * the live preview, an app from before the bridge call.
+ */
+function renderAppVersion() {
+  const el = $('ovVer');
+  if (!el) return;
+  let v = '';
+  try { if (!PREVIEW) v = bridge?.version?.() || ''; } catch (_) {}
+  // when the computer's agent is another version than this app, say both; the agent's version rides in the state the phone gets.
+  // Only the plain numbers are compared: a suffix on a local build ("0.12.0-dev") is not a difference.
+  const plain = (x) => (/^\d+(?:\.\d+)*/.exec(x) || [x])[0];
+  const agent = typeof D.state?.agentVersion === 'string' ? D.state.agentVersion.trim() : '';
+  const drift = !!v && !!agent && plain(agent) !== plain(v);
+  el.hidden = !v;
+  el.dir = drift ? 'auto' : 'ltr'; // translated words may read right to left; "PhoneBox 0.12.0" is always left to right
+  el.textContent = !v ? '' : drift ? t('panel.appAgentVersion', { app: `\u2068${v}\u2069`, agent: `\u2068${agent}\u2069` }) : `PhoneBox ${v}`;
+}
+
 export function openOverview() {
   haptic();
   const ov = $('overview');
@@ -4239,6 +4299,7 @@ export function openOverview() {
   renderRulesBtn();
   renderAodBtn();
   renderGraphicsBtn();
+  renderAppVersion();
   // the phone's own Phone bridge screen (clipboard sharing with a Mac): only inside the Android app, and only when the agent
   // says it has a bridge (macOS). A Windows or Linux agent, or one from before the bridge, sends no such flag: no button.
   const ob = $('ovBridge');
@@ -5008,6 +5069,7 @@ export function setNight(on) {
   applyBrightness(true);
   if (on) invalidateMediaFlight();
   else watchMedia(true);
+  watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
 
 /** Turns AOD on (the night screen now, until turned off) or off (back to the page, like a tap on the night screen). */
@@ -5565,6 +5627,7 @@ export function applyDisplay() {
   const langChanged = (I18n ? I18n.setLang(d.language || 'auto') : false) || textChanged;
   LOCALE = I18n ? I18n.getLocale() : 'en-GB';
   I18n?.applyDom();
+  if (langChanged) renderAppVersion(); // the words of an open overview's "App · Agent" line follow the language
   const theme = applyTheme();
   applyEInk(d.eInk === true);
   applyNightText();
@@ -5592,6 +5655,7 @@ export function applyDisplay() {
   // Approval card text size (#1924): the card's text, padding and buttons scale together (fitApproval)
   approvalScale = Number.isInteger(d.approvalTextSize) && d.approvalTextSize > 100 && d.approvalTextSize <= 200 ? d.approvalTextSize / 100 : 1;
   fitApproval();
+  applyToastLook(d);
   applyPageSwipe();
   if (langChanged) { buildLayout(); renderApproval(); }
   ringSettle(); // the ring switched on or off, or reduced motion changed under it
@@ -5645,6 +5709,7 @@ export async function loadConfig() {
         // default one, shown before the first config arrives) must not take the next touch
         reconcileUnreachableNight();
       }
+      watchOtherPcs(); // Settings › Display › Show prompts waiting on my other computers
       loadWeather();
     }
     pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
@@ -5819,7 +5884,10 @@ export function applyState(s, replayGen = null) {
   if (fresh || replayGen === evGen) for (const e of s.events || []) evOffer(e);
   if (!fresh) return replayGen === evGen;
   const shownMedia = effectiveMedia(s.media); // s.media stays the agent's own reading (see above)
+  // the overview may be open before the first frame or when the agent changes (an update): its version label follows
+  const agentWas = D.state?.agentVersion;
   D.state = s;
+  if (s.agentVersion !== agentWas && $('overview') && !$('overview').hidden) renderAppVersion();
   media = shownMedia;
   setOnline(true);
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();
@@ -5874,12 +5942,18 @@ export function applyState(s, replayGen = null) {
         if (!hist[key]) hist[key] = [];
         pushHist(key, value);
       }
-      // one series per drive, so a chart of any drive has its history whichever one a widget picks
+      // one series per drive, so a chart of any drive has its history whichever one a widget picks;
+      // drop series for drives no longer reported so a drive returning later does not show stale history as recent
+      const seenDisks = new Set();
       for (const dk of Array.isArray(pc.disks) ? pc.disks : []) {
         if (!dk || typeof dk.name !== 'string' || !(dk.totalGb > 0)) continue;
         const k = diskHistKey(dk.name);
+        seenDisks.add(k);
         if (!hist[k]) hist[k] = [];
         pushHist(k, diskPct(dk));
+      }
+      for (const key of Object.keys(hist)) {
+        if (key.startsWith('disk:') && !seenDisks.has(key)) delete hist[key];
       }
     }
   }
@@ -5915,10 +5989,12 @@ window.onAppPause = (paused) => {
   appPaused = !!paused;
   if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
   if (was && !idle()) wokeUp();
+  watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
   else if (!appPaused) wokeUp();
+  watchOtherPcs();
 });
 // what the paused panel skipped is fetched at once, not at the next interval
 function wokeUp() {

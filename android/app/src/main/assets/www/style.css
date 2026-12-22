@@ -116,7 +116,7 @@ body.e-ink .album-tint .at-layer, body.night .album-tint .at-layer, body.e-ink::
    so the blurred edges stay out of sight (.page-bg clips them). --pb-crop and --pb-zoom are the crop of a page's own
    picture; the zoom would enlarge the blur too, so the blur is divided by it */
 .page-bg-img { position: absolute; top: calc(-2 * var(--pb-blur, 0px)); right: calc(-2 * var(--pb-blur, 0px)); bottom: calc(-2 * var(--pb-blur, 0px)); left: calc(-2 * var(--pb-blur, 0px)); width: calc(100% + 4 * var(--pb-blur, 0px)); height: calc(100% + 4 * var(--pb-blur, 0px));
-  object-fit: cover; object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
+  object-fit: var(--pb-fit, cover); object-position: var(--pb-crop, 50% 50%); transform: scale(var(--pb-zoom, 1)); transform-origin: var(--pb-crop, 50% 50%);
   opacity: 0; transition: opacity 1s ease; filter: blur(calc(var(--pb-blur, 0px) / var(--pb-zoom, 1))); }
 .page-bg-img.on { opacity: 1; }
 .page-bg-dim { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: rgba(0, 0, 0, var(--pb-dim, .45)); }
@@ -359,6 +359,7 @@ body.controls-top .battery-reminder { top: 84px; }
 .ov-head small { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-inline-start: 8px; }
 .ov-head small { flex: 1 1 24em; min-width: 0; }
 .ov-head .ov-pc { white-space: nowrap; }
+.ov-ver { font-size: 11.5px; font-weight: 400; color: var(--muted); white-space: nowrap; align-self: center; margin-inline-start: 8px; }
 #ovGrid { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n, 4), minmax(0, 1fr)); grid-auto-rows: minmax(66px, 1fr); gap: 10px; overflow-y: auto; }
 .ov-tile {
   display: flex; flex-direction: column; gap: 5px; padding: 7px; border-radius: 14px; min-height: 0;
@@ -451,14 +452,16 @@ body.night.shifted #wake { right: calc(var(--pad-r) + 4vmin); transform: transla
 body.night #navCard, body.night #navChip { display: none; }
 
 .toast {
-  position: fixed; z-index: 20; left: 50%; bottom: 24px; transform: translate(-50%, 20px);
+  position: fixed; z-index: 20; left: 50%; bottom: calc(24px * var(--toast-scale, 1)); transform: translate(-50%, 20px);
   display: flex; flex-direction: column; align-items: center; max-width: 80vw;
-  padding: 8px 16px; border-radius: 12px; font-size: 13px;
+  padding: calc(8px * var(--toast-scale, 1)) calc(16px * var(--toast-scale, 1)); border-radius: calc(12px * var(--toast-scale, 1));
+  font-size: calc(13px * var(--toast-text-scale, 1));
   background: rgba(20, 24, 30, .97); border: 1px solid var(--line);
   opacity: 0; pointer-events: none; transition: opacity .25s, transform .25s;
 }
 .toast span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.toast b { font-size: 13.5px; }
+.toast b { font-size: calc(13.5px * var(--toast-text-scale, 1)); }
+body.toast-fg .toast:not(.err):not(.ok):not(.warn) { color: var(--toast-fg); }
 .toast.on { opacity: 1; transform: translate(-50%, 0); }
 .toast.err { border-color: rgba(239, 68, 68, .5); color: #fecaca; }
 .toast.ok { border-color: rgba(34, 197, 94, .5); color: #bbf7d0; }
@@ -472,9 +475,16 @@ body.night #navCard, body.night #navChip { display: none; }
 .toast.open .tchev { transform: rotate(180deg); }
 /* the opened file list: a grid so every count lines up on the right however long the names are, and the toast widens
    to the widest name rather than ellipsing what the tap was meant to reveal */
-.toast.open { max-width: min(92vw, 460px); align-items: stretch; }
-.toast.reply-open { max-width: min(92vw, 460px); align-items: stretch; }
+.toast.open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); max-height: calc(100vh - 24px * var(--toast-scale, 1) - 12px); align-items: stretch; }
+.toast.open > .tmsg-row { flex-shrink: 0; }
+.toast.open .tchg { min-height: 0; overflow-y: auto; }
+.toast.reply-open { max-width: min(92vw, calc(460px * var(--toast-text-scale, 1))); align-items: stretch; }
 .toast.reply-open .tmsg { white-space: pre-wrap; overflow: visible; text-overflow: clip; max-height: 40vh; overflow-y: auto; }
+body.toast-wrap .toast:not(.open):not(.reply-open) { width: max-content; }
+body.toast-wrap .toast:not(.open):not(.reply-open) > span:not(.tmsg-row),
+body.toast-wrap .toast:not(.open):not(.reply-open) .tmsg {
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere;
+}
 
 /* The full-screen card for a session's messages (Settings › Display › Finished message, #2076): over the panel, its
    sheets and the toast, and under the night screen (30), the dimmer and an approval prompt, as the toast is. It rises
@@ -543,8 +553,8 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
   .fc-box { background-image: linear-gradient(var(--card-hi), var(--card-hi)); border: 1px solid var(--line); }
 }
 .tchg { display: grid; gap: 1px; margin-top: 7px; padding-top: 7px; border-top: 1px solid var(--line); text-align: start; }
-.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: 12px; color: var(--text); }
-.tchg-a { font-style: normal; font-size: 10px; color: var(--dim); }
+.tchg-row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: baseline; gap: 6px; font-size: calc(12px * var(--toast-text-scale, 1)); color: var(--text); }
+.tchg-a { font-style: normal; font-size: calc(10px * var(--toast-text-scale, 1)); color: var(--dim); }
 .tchg-a.create { color: var(--ok); }
 .tchg-a.delete { color: var(--err); }
 .tchg-n { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -553,6 +563,10 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
 .tchg-c .add { color: var(--ok); }
 .tchg-c .del { color: var(--err); }
 .tchg-row.more { grid-template-columns: 1fr; color: var(--muted); }
+body.toast-fg .tchg-row { color: var(--toast-fg); }
+body.toast-bg .toast .tchev, body.toast-bg .tchg-a { color: var(--toast-fg); }
+body.toast-bg .tchg-a.create, body.toast-bg .tchg-c .add { color: var(--toast-ok); }
+body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-err); }
 
 /* ---------- clock ---------- */
 .w-clock { display: flex; flex-direction: column; justify-content: center; padding-inline-start: 2px; text-align: start; }
@@ -602,6 +616,24 @@ html[dir="rtl"] .fc-bar i { transform-origin: right center; }
 .wx-meta { display: flex; flex-direction: column; font-size: 11.5px; font-size: clamp(10px, 5.4cqh, 13px); line-height: 1.35; min-width: 0; }
 .wx-meta span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @container (max-height: 80px) { .w-clock .date, .w-clock .wx-meta { display: none; } }
+/* a narrow card with height to spare: the date and the weather take a second line (fitClockLines in basic.js) */
+.w-clock.date-wrap .date, .w-clock.wx-wrap .wx-meta span {
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: break-word;
+}
+.w-clock.date-wrap .date { line-height: 1.2; flex-shrink: 0; }
+.w-clock.wx-wrap .wx { flex-shrink: 0; }
+/* nor may the lines above give up their height for it: a second line that needs it does not fit */
+.w-clock.date-wrap > .status, .w-clock.wx-wrap > .status, .w-clock.date-wrap > .clock-row, .w-clock.wx-wrap > .clock-row { flex-shrink: 0; }
+/* Layout: Side by side */
+.clock-row { display: flex; align-items: center; min-width: 0; min-height: 0; }
+.clock-row > .clock { flex: none; }
+.clock-info { flex: 1; min-width: 0; margin-inline-start: 4%; }
+.clock-info .date { margin-top: 0; }
+.w-clock.clock-centered .clock-row { justify-content: center; }
+.w-clock.clock-centered .clock-info { flex: 0 1 auto; text-align: start; }
+@supports (font-size: 1cqh) {
+  .clock-row > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
+}
 
 /* ---------- weather & forecast ---------- */
 .w-weather { display: flex; align-items: center; padding: 0 clamp(8px, 6cqmin, 18px); }
@@ -824,7 +856,13 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .chip { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: rgba(255, 255, 255, .06); color: #cdd5df; white-space: nowrap; }
 .w-chart canvas { flex: 1; width: calc(100% + 24px); margin: 4px -12px 0; min-height: 0; }
 .chart-missing { margin-block: 2px 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
-.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; justify-content: space-evenly; min-height: 0; }
+/* Evenly spread through auto margins, not justify-content: with rows taller than the card, space-evenly centres them in an
+   older WebView (108 in #2227), which pushes the first one up over the header. Auto margins become 0 then, and the list
+   scrolls. */
+.meters { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; flex: 1; min-height: 0; overflow-x: hidden; overflow-y: auto; touch-action: pan-x pan-y; }
+.meters > * { flex-shrink: 0; margin-bottom: auto; }
+.meters > :first-child { margin-top: auto; }
+.w-meters .s-head { flex-shrink: 0; }
 .m-row { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 3px; }
 .m-row span:last-child { color: #d5dce5; }
 .track { height: 6px; border-radius: 3px; background: rgba(255, 255, 255, .08); overflow: hidden; }
@@ -1386,7 +1424,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 @media (prefers-reduced-motion: reduce) { .ib-wrap, .ib-x { transition: none; } }
 /* the small picture a computer notification came with (an app's icon or the sender's photo) */
 .n-pic { width: 16px; height: 16px; border-radius: 4px; object-fit: cover; vertical-align: -3px; margin-inline-end: 6px; }
-.n-pic.toast-pic { width: 20px; height: 20px; border-radius: 5px; vertical-align: -5px; }
+.n-pic.toast-pic { width: calc(20px * var(--toast-text-scale, 1)); height: calc(20px * var(--toast-text-scale, 1)); border-radius: 5px; vertical-align: -5px; }
 
 /* ---------- analog clock ---------- */
 .w-analog { display: flex; flex-direction: column; align-items: center; justify-content: center; }
@@ -2653,6 +2691,14 @@ body[data-theme="white"] .cpt-bar { background: var(--line); }
 .im-cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 10px 6px; font-size: 12px; background: linear-gradient(transparent, rgba(0, 0, 0, .75)); }
 
 /* ---------- permission prompt ---------- */
+/* another paired computer has a prompt waiting (#2169): a bar over the top edge, above the approval card, which moves down for it */
+#otherPcAsk { position: fixed; top: 8px; left: 50%; transform: translateX(-50%); z-index: 92; box-sizing: border-box; max-width: calc(100% - 24px); display: flex; align-items: center; gap: 10px; padding: 5px 5px 5px 14px; border-radius: 999px; background: #10131a; border: 1px solid rgba(217, 119, 87, .55); box-shadow: 0 6px 24px rgba(0, 0, 0, .5); color: #eef2f6; font-size: 13px; }
+#otherPcAsk[hidden], body.night #otherPcAsk { display: none; }
+#otherPcAsk .op-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#otherPcAsk .op-more { flex: none; color: #8a94a3; white-space: nowrap; }
+#otherPcAsk .op-more:empty { display: none; }
+#otherPcAsk .op-switch { flex: none; border: 0; border-radius: 999px; padding: 7px 16px; background: #d97757; color: #10131a; font: inherit; font-weight: 600; }
+#otherPcAsk:not([hidden]) ~ #approval { padding-top: 52px; }
 #approval { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 90; background: rgba(4, 5, 8, .88); display: flex; align-items: center; justify-content: center; padding: 14px var(--pad-r) 14px var(--pad-l); }
 .ap-card {
   width: 100%; height: 100%; display: flex; flex-direction: column; gap: calc(6px * var(--approval-scale, 1)); padding: calc(14px * var(--approval-scale, 1)) calc(18px * var(--approval-scale, 1));
@@ -2865,12 +2911,17 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   transform: translateY(-12px) scale(0.98);
   z-index: 1;
 }
+/* One layer (#2201): the stack's own card is the only frame. The card inside draws none of its own, whatever the theme
+   or appearance gives a .card: no background, border, radius, shadow (depth, neumorphism, instrument, terminal) or blur */
 .stack-item > .w {
   width: 100%;
   height: 100%;
   background: transparent !important;
   border: none !important;
   border-radius: 0 !important;
+  box-shadow: none !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 .stack-dots {
   position: absolute;
@@ -2881,10 +2932,12 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   align-items: center;
   gap: 5px;
   padding: 3px 7px;
+  border: 1px solid transparent;
   border-radius: 999px;
-  background: rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  /* part of the card, not a pill of its own on top of it (#2201): the dots take the card's text colour, with a thin halo
+     of the theme's background so they still read over a photo or an image card that fills the stack */
+  color: var(--text);
+  filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2.5px var(--bg));
   z-index: 10;
   pointer-events: auto;
 }
@@ -2892,7 +2945,9 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   width: 5px;
   height: 5px;
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.35);
+  background: currentColor;
+  /* 0.45: at 0.3 an inactive dot fell under 3:1 against a dark card or photo */
+  opacity: 0.45;
   cursor: pointer;
   transition: width 0.25s ease, background 0.25s ease, border-radius 0.25s ease;
   border: none;
@@ -2900,16 +2955,15 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   outline: none;
 }
 .stack-dot:hover {
-  background: rgba(255, 255, 255, 0.6);
+  opacity: 0.6;
 }
 .stack-dot.active, .stack-dot.on {
   width: 14px;
   border-radius: 3px;
-  background: rgba(255, 255, 255, 0.85);
+  opacity: 0.85;
 }
 .stack-dots.paused {
-  border: 1px solid rgba(245, 158, 11, 0.55);
-  background: rgba(20, 16, 8, 0.72);
+  border-color: rgba(245, 158, 11, 0.55);
 }
 .stack-dots.paused .stack-dot.active {
   background: #f59e0b;
@@ -2921,7 +2975,8 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   justify-content: center;
   border: none;
   background: transparent;
-  color: rgba(255, 255, 255, 0.65);
+  color: inherit;
+  opacity: 0.65;
   padding: 4px 6px;
   margin: -4px -5px -4px 1px;
   min-width: 24px;
@@ -2947,13 +3002,14 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 .stack-pause.on .i-pause { display: none; }
 .stack-pause.on .i-play { display: block; }
 .stack-pause:hover {
-  color: rgba(255, 255, 255, 0.9);
+  opacity: 0.9;
 }
 .stack-pause:focus-visible {
   box-shadow: 0 0 0 1.5px #f59e0b;
 }
 .stack-pause.on {
   color: #f59e0b;
+  opacity: 1;
 }
 
 
@@ -3135,6 +3191,16 @@ body.controls-left #approval.with-always .ap-btn, body.controls-right #approval.
   -webkit-tap-highlight-color: transparent; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .w-pet .pet-svg:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; border-radius: 12px; }
 .w-pet .pt-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the screen face fills its box edge to edge: the box is the screen */
+.w-pet.pet-screen-box { padding: 0; overflow: hidden; }
+.w-pet .pet-screen { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+.w-pet .pet-screen:focus-visible { outline: 2px solid var(--accent, #38bdf8); outline-offset: -2px; }
+.w-pet .ps-zzz { font-family: system-ui, sans-serif; font-weight: 700; }
+/* the Pet's "Fill the screen" layer (pet-full.js): over the pages (and their chrome), under the overview (15), notices,
+   the night screen (30) and approval cards (90). top/right/bottom/left, not inset: Chromium 80. */
+#petFull { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 14; display: none; background: #000; }
+#petFull.on { display: flex; }
+#petFull > * { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
 /* a character from PNG frames instead of the slime (widgets/pet-sprites.js): it fills the card, a caption on top */
 .w-pet.pet-sprite { position: relative; }
 .w-pet .pet-canvas { flex: 1; min-width: 0; min-height: 0; width: 100%; height: 100%; display: block; cursor: pointer;
@@ -3569,8 +3635,15 @@ body[data-theme="white"] :is(#dots.pagebar, #dots.paused, .sub-back, #overview, 
   #navCard, #navChip, .toast, .p-sheet, .ap-card, .session-panel, .session-panel-head, .ap-detail, .ap-custom input) {
   background: var(--bg);
 }
+body.toast-bg #toast.toast { background: var(--toast-bg); }
+body.toast-bg #toast.ok { color: var(--toast-ok); }
+body.toast-bg #toast.warn { color: var(--toast-warn); }
+body.toast-bg #toast.err { color: var(--toast-err); }
 body[data-theme="white"] #dots i,
-body[data-theme="white"] .stack-dot { background: var(--line); }
+body[data-theme="white"] .stack-dot { background: var(--line); opacity: 1; } /* its own colours, not the faded text colour */
+/* light themes: the grey and accent dots don't stand out against a near-white photo, and a white halo cannot help them
+   there, so a soft dark edge comes after the white one (a near-black photo still gets the white one) */
+body[data-theme="white"] .stack-dots { filter: drop-shadow(0 0 1px var(--bg)) drop-shadow(0 0 2px rgba(0, 0, 0, 0.55)); }
 body[data-theme="white"] #dots :is(i.on, .dot.aim i),
 body[data-theme="white"] :is(.cal-d.today, .nv-btn.go, .stack-dot.active) { background: var(--accent); }
 body[data-theme="white"] .cal-d.today,

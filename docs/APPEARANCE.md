@@ -234,8 +234,10 @@ keeps it until the picture changes, while the Android app loads it again each ti
 for the pictures of all its pages that use one when it builds its pages, not only for the page on screen. Uploading
 and removing stay on this computer
 (`/api/settings/wallpaper?page=<id>`). In `config.json` the options are the page's `photoBg`:
-`{ "enabled": true, "dim": 45, "blur": 0, "source": "photos", "cropX": 50, "cropY": 50, "cropZoom": 100 }`, where
-`source` is `photos` or `image`; any other value reads as `photos`. `cropX` and `cropY` (0–100, from the left and top
+`{ "enabled": true, "dim": 45, "blur": 0, "source": "photos", "fit": "cover", "position": "center", "cropX": 50, "cropY": 50, "cropZoom": 100 }`, where
+`source` is `photos` or `image`; any other value reads as `photos`. `fit` (`cover` or `contain`, default `cover`) and
+`position` (`top`, `center` or `bottom`, default `center`) control the Photo frame pictures; with `contain`, the space
+around the photo stays the page's own background under the same dim. `cropX` and `cropY` (0–100, from the left and top
 edge to the right and bottom one) and `cropZoom` (100–400) are used by the page's own picture only.
 
 ## Configuration

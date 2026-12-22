@@ -19,6 +19,7 @@ namespace PhoneBox.Agent;
 public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyzer> log) : IDisposable
 {
     public const string WidgetType = "spectrum";
+    private const string PetWidgetType = "pet";
     public const string HtmlWidgetType = "html";
     /// <summary>Bands per frame; the widget merges them into its own number of bars.</summary>
     public const int Bands = 48;
@@ -43,7 +44,14 @@ public sealed class SpectrumAnalyzer(ConfigStore config, ILogger<SpectrumAnalyze
     public int[]? Frame() => _frame;
 
     public bool Shown() => config.Get().Widgets(enabledPagesOnly: true)
-        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true && !IsWebAddress(w.Str("url"))));
+        .Any(w => w.Type == WidgetType || (w.Type == HtmlWidgetType && w.Bool("spectrum") == true && !IsWebAddress(w.Str("url")))
+            || IsSingingPet(w));
+
+    // The Pet's screen face opens its mouth with the music (pet-screen.js): it asks for the spectrum whenever its sound
+    // reaction is on, which it is unless switched off, as the panel reads the option (petOptions). A character folder
+    // (sprites) wins over the look in the panel (pet.js), and a PNG character never uses the spectrum.
+    private static bool IsSingingPet(WidgetConfig w) => w.Type == PetWidgetType && w.Str("look") == "screen"
+        && w.Bool("reactMusic") != false && string.IsNullOrWhiteSpace(w.Str("sprites"));
 
     // A Custom HTML widget with a web page address shows that page instead of its HTML and never gets the spectrum (pc.js httpUrl).
     // The test is the panel's: JavaScript's trim() and \s, whose whitespace has U+FEFF but not U+0085 as .NET's has, so the
