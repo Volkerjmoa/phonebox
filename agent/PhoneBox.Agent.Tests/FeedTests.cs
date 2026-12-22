@@ -33,6 +33,48 @@ public sealed class FeedParserTests
     private static readonly Uri Base = new("https://example.com/blog/feed.xml");
     private static List<FeedItem> Parse(string xml, int max = 50) => FeedParser.Parse(Encoding.UTF8.GetBytes(xml), Base, "k", max);
 
+    // A media:title (Media RSS) before the item's own title is a picture's or a video's caption, not the headline
+    [Fact]
+    public void TheItemsOwnTitleWinsOverAnEarlierMediaTitle()
+    {
+        var rss = Parse("""
+            <?xml version="1.0"?>
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>C</title>
+              <item><media:content url="https://example.com/a.jpg"><media:title>Photo caption</media:title></media:content>
+                <media:title>Video caption</media:title><title>The headline</title><link>https://example.com/a</link></item>
+            </channel></rss>
+            """);
+        Assert.Equal("The headline", Assert.Single(rss).Title);
+
+        var atom = Parse("""
+            <?xml version="1.0"?>
+            <feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>C</title>
+              <entry><media:title>Video caption</media:title><title>Atom headline</title><link href="https://example.com/b"/>
+                <updated>2026-12-21T10:00:00Z</updated></entry>
+            </feed>
+            """);
+        Assert.Equal("Atom headline", Assert.Single(atom).Title);
+
+        // a feed whose items carry only a media:title still shows it, as before
+        var mediaOnly = Parse("""
+            <?xml version="1.0"?>
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>C</title>
+              <item><media:title>Only a caption</media:title><link>https://example.com/c</link></item>
+            </channel></rss>
+            """);
+        Assert.Equal("Only a caption", Assert.Single(mediaOnly).Title);
+
+        // an empty title of its own does not hide the caption, in either order
+        var emptyOwn = Parse("""
+            <?xml version="1.0"?>
+            <rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>C</title>
+              <item><media:title>Caption first</media:title><title></title><link>https://example.com/d</link></item>
+              <item><title> </title><media:title>Caption last</media:title><link>https://example.com/e</link></item>
+            </channel></rss>
+            """);
+        Assert.Equal(["Caption first", "Caption last"], emptyOwn.Select(i => i.Title));
+    }
+
     [Fact]
     public void Rss2ItemsKeepTitleLinkAndDate()
     {

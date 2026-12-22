@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PhoneBox Settings</title>
+<link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png">
 <link rel="icon" href="/favicon.ico">
 <script>
 // Apply the saved color scheme before the first paint so the page doesn't flash the wrong one.
@@ -911,6 +912,12 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           </div>
           <div class="field"><label for="weatherUnit" data-i18n="s.weather.unit">Temperature unit</label>
             <select id="weatherUnit" data-bind="weather.unit"><option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option><option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option></select></div>
+          <div class="field"><label for="sensorTemperatureUnit" data-i18n="s.sensor.unit">Hardware temperature unit</label>
+            <select id="sensorTemperatureUnit" data-bind="display.sensorTemperatureUnit">
+              <option value="weather" data-i18n="s.sensor.follow">Follow weather</option>
+              <option value="celsius" data-i18n="s.weather.unitC">Celsius (°C)</option>
+              <option value="fahrenheit" data-i18n="s.weather.unitF">Fahrenheit (°F)</option>
+            </select></div>
           <div class="field"><label for="weatherModel" data-i18n="s.weather.model">Forecast model</label>
             <select id="weatherModel" data-bind="weather.model">
               <option value="" data-i18n="s.weather.modelAuto">Automatic (Open-Meteo best match)</option>
@@ -1246,7 +1253,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <p class="hint" style="margin:6px 0 0" data-i18n="s.phoneMic.muteNote">Mute only silences the mic on this computer; while the phone mic is on, the phone keeps recording. Turn it off to stop recording.</p>
       </div>
 
-      <div class="card" data-status="night.enabled" data-area="device">
+      <div class="card" data-status="night.enabled,display.nightWhenDark,display.nightWhenUnreachable" data-area="device" id="nightCard">
         <h3 data-i18n="s.night.title">Night mode</h3>
         <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="night.enabled"><span></span></label> <span data-i18n="s.night.enable">Dim the screen at night and show only the clock</span></div>
         <div class="grid2">
@@ -1264,6 +1271,10 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field"><label for="nightTextColor" data-i18n="s.night.textColor">Night screen text</label>
             <select id="nightTextColor" data-bind="night.textColor"><option value="warm" data-i18n="s.night.textColor.warm">Warm and dim (for a bedroom)</option><option value="white" data-i18n="s.night.textColor.white">White</option><option value="accent" data-i18n="s.night.textColor.accent">Accent colour</option></select></div>
         </div>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
+        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
+        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
       </div>
 
       <div class="card" data-area="device">
@@ -1289,6 +1300,19 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px">
           <label for="approvalTextSize"><span data-i18n="s.display.approvalTextSize">Approval card text size</span> <output id="approvalTextSizeValue" for="approvalTextSize">100%</output></label>
           <input id="approvalTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.approvalTextSize" data-type="int">
+        </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastTextSize"><span data-i18n="s.display.toastTextSize">Message banner text size</span> <output id="toastTextSizeValue" for="toastTextSize">100%</output></label>
+          <input id="toastTextSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastTextSize" data-type="int">
+        </div>
+        <div class="field" style="max-width:420px">
+          <label for="toastSize"><span data-i18n="s.display.toastSize">Message banner size</span> <output id="toastSizeValue" for="toastSize">100%</output></label>
+          <input id="toastSize" type="range" min="100" max="200" step="10" value="100" data-bind="display.toastSize" data-type="int">
+        </div>
+        <div class="row" style="gap:16px;margin-bottom:12px;align-items:flex-end;flex-wrap:wrap">
+          <div class="field" style="margin:0"><label for="toastBackground" data-i18n="s.display.toastBackground">Message banner background</label><input id="toastBackground" type="color" data-bind="display.toastBackground" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <div class="field" style="margin:0"><label for="toastTextColor" data-i18n="s.display.toastTextColor">Message banner text colour</label><input id="toastTextColor" type="color" data-bind="display.toastTextColor" data-type="hex-opt" style="width:56px;height:36px;padding:2px"></div>
+          <button class="btn sm" type="button" id="toastColorsReset" data-i18n="s.display.toastColorsReset">Theme colours</button>
         </div>
         <div class="field" style="max-width:640px"><label data-i18n="s.display.wallpaper">Wallpaper</label>
           <div class="row" style="align-items:center;gap:8px;flex-wrap:wrap">
@@ -1376,12 +1400,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px"><label data-i18n="s.display.finishSoundVolume">Sound volume (% of the phone's media volume)</label><input type="number" min="10" max="100" data-bind="display.finishSoundVolume" data-type="int"></div>
         <label class="check"><input type="checkbox" data-bind="display.volumeKeys"> <span data-i18n="s.display.volumeKeys">The phone's volume keys switch pages</span></label>
         <label class="check"><input type="checkbox" data-bind="display.autoBrightness"> <span data-i18n="s.display.autoBrightness">Brightness follows the room (light sensor)</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenDark"> <span data-i18n="s.display.nightWhenDark">Show the night screen whenever the room is dark</span></label>
-        <label class="check"><input type="checkbox" data-bind="display.nightWhenUnreachable"> <span data-i18n="s.display.nightWhenUnreachable">Show the night screen when the computer is unreachable</span></label>
-        <div class="field" style="max-width:420px"><label data-i18n="s.display.unreachableNightDelay">Minutes before the night screen comes on</label><input type="number" min="1" max="30" data-bind="display.unreachableNightDelayMin" data-type="int"></div>
-        <label class="check"><input type="checkbox" data-bind="display.proximityWake"> <span data-i18n="s.display.proximityWake">A hand near the phone wakes the night screen</span></label>
         <label class="check"><input type="checkbox" id="controlsTopOpt" data-bind="display.controlsTop"> <span data-i18n="s.display.controlsTop">Page dots and the Allow / Deny buttons at the top of the screen</span></label>
         <label class="check"><input type="checkbox" data-bind="display.minimizeButton"> <span data-i18n="s.display.minimizeButton">A small Minimize button in the corner of the panel</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.otherPcsAsking"> <span data-i18n="s.display.otherPcsAsking">Show prompts waiting on my other computers: while the panel is on screen, this phone asks the other computers it is paired with how many prompts wait there (never their text) and offers to switch</span></label>
         <div class="field" style="max-width:420px"><label for="controlsSide" data-i18n="s.display.controlsSide">Page dots and the Allow / Deny buttons on a side of the screen</label>
           <select id="controlsSide" aria-describedby="controlsSideHint" data-bind="display.controlsSide"><option value="none" data-i18n="s.display.controlsSide.none">No</option><option value="left" data-i18n="s.display.pageBarSide.left">Left</option><option value="right" data-i18n="s.display.pageBarSide.right">Right</option></select>
           <span class="hint" id="controlsSideHint" data-i18n="s.display.controlsSideHint">Left or Right wins over the top option above. A page bar set to Bottom goes to the same side.</span></div>
@@ -1666,6 +1687,11 @@ codex</pre>
           <p class="hint" id="workBuddyAlwaysNone" style="margin:0" data-i18n="s.workbuddy.alwaysNone">Nothing is remembered.</p>
           <div id="workBuddyAlwaysList"></div>
         </div>
+        <div class="field" style="margin:4px 0 12px">
+          <label for="workBuddyQuickReplies" data-i18n="s.workbuddy.quickReplies">Quick replies</label>
+          <textarea id="workBuddyQuickReplies" data-bind="workBuddy.quickReplies" data-type="lines" rows="3" aria-describedby="workBuddyQuickRepliesHint" data-i18n-placeholder="s.workbuddy.quickRepliesNone" placeholder="No quick replies yet." spellcheck="false" autocomplete="off"></textarea>
+          <p id="workBuddyQuickRepliesHint" class="hint" style="margin:6px 0 0" data-i18n="s.workbuddy.quickRepliesList">Short answers offered on the phone beside the text field of a form that expects a typed answer, one per line. Up to six texts of at most 80 characters; an empty list turns them off. Forms with fixed choices are unchanged.</p>
+        </div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.sessions"> <span data-i18n="s.workbuddy.sessions">Show WorkBuddy sessions</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.showProgress"> <span data-i18n="s.workbuddy.showProgress">Show task progress and what the last turn changed</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.shareSessionTitles"> <span data-i18n="s.workbuddy.shareSessionTitles">Show step, file and chat names (they are read from your chat)</span></label>
@@ -1722,7 +1748,7 @@ codex</pre>
           </div>
           <span class="hint" data-i18n="s.quotas.sharedHint">Clock, AI quotas and CodexBar widgets follow this list unless a widget has its own Providers list. The Quota ring picker offers only these (plus Cursor), and a ring keeps the provider it already shows.</span>
           <span class="hint" data-i18n="s.quotas.copilotHint">Copilot is off by default. Sign in with gh auth login. PhoneBox sends that token only to api.github.com, at most every 5 minutes and only when Copilot is checked here and an enabled page shows its quotas.</span>
-          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox reads that token without refreshing it, and asks Grok only while an enabled page shows Grok quotas.</span>
+          <span class="hint" data-i18n="s.quotas.grokHint">Grok uses the Grok CLI sign-in on this computer (grok login). PhoneBox sends a live xAI token to Grok without refreshing it. A Grok Build sign-in uses grok usage only after that is turned on here, and only while an enabled page shows Grok quotas.</span>
           <span class="hint" data-i18n="s.quotas.vibeHint">Mistral Vibe uses the Vibe CLI sign-in on this computer (vibe --setup or MISTRAL_API_KEY). PhoneBox reads that key without refreshing it, and asks api.mistral.ai only while an enabled page shows Vibe quotas.</span>
           <span class="hint" data-i18n="s.quotas.clineHint">Cline (off by default) uses the sign-in of the Cline CLI on this computer (cline auth). PhoneBox reads that token without refreshing it, and asks api.cline.bot only while an enabled page shows Cline quotas.</span>
           <span class="hint" data-i18n="s.quotas.ollamaHint">Ollama (off by default) needs an API key: create one at ollama.com/settings/keys and paste it below, or set the OLLAMA_API_KEY environment variable. The key is write-only: this page never shows it again. PhoneBox asks ollama.com only while an enabled page shows Ollama quotas, and never sends the key to the phone or the log.</span>
@@ -1759,6 +1785,10 @@ codex</pre>
         <div class="field" style="margin-top:10px">
           <label class="check"><input type="checkbox" data-bind="codexBar.codexLiveQuota"> <span data-i18n="s.quotas.codexLive">Read live Codex quotas with the Codex CLI</span></label>
           <span class="hint" data-i18n="s.quotas.codexLiveProviderHint">Runs codex in the background every few minutes when Codex is selected in the provider list (off by default). The Codex CLI manages its own sign-in and may refresh it.</span>
+        </div>
+        <div class="field" style="margin-top:10px">
+          <label class="check"><input type="checkbox" data-bind="codexBar.grokCliQuota"> <span data-i18n="s.quotas.grokCli">Read Grok Build quotas with the Grok CLI</span></label>
+          <span class="hint" data-i18n="s.quotas.grokCliHint">Runs grok usage in the background every few minutes when Grok is selected and either only a Grok Build sign-in is live, or Grok refuses a live xAI token (off by default). PhoneBox does not refresh the sign-in.</span>
         </div>
         <div class="row" style="gap:12px;margin-top:10px">
           <div class="field" style="max-width:180px"><label data-i18n="s.quotas.pageSize">Cards at a time</label><input type="number" min="0" max="6" data-bind="codexBar.pageSize" data-type="int"><span class="hint" data-i18n="s.quotas.pageSizeHint">0 = show all</span></div>
@@ -1957,6 +1987,7 @@ codex</pre>
 <script src="../panel/locale-zz-finish-vibration.js"></script>
 <script src="../panel/locale-zz-tap-sound.js"></script>
 <script src="../panel/locale-zz-minimize.js"></script>
+<script src="../panel/locale-zz-version.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -2064,6 +2095,7 @@ codex</pre>
 <script src="../panel/locale-zz-logitech.js"></script>
 <script src="../panel/locale-zz-claude-remote.js"></script>
 <script src="../panel/locale-zz-wait-for-phone.js"></script>
+<script src="../panel/locale-zz-other-pcs.js"></script>
 <script src="../panel/locale-zz-codex-profiles.js"></script>
 <script src="../panel/locale-zz-screens-key.js"></script>
 <script src="../panel/locale-zz-lyric-styles.js"></script>
@@ -2072,6 +2104,8 @@ codex</pre>
 <script src="../panel/locale-zz-quota-ring.js"></script>
 <script src="../panel/locale-zz-html-spectrum.js"></script>
 <script src="../panel/locale-zz-approval-scale.js"></script>
+<script src="../panel/locale-zz-toast-look.js"></script>
+<script src="../panel/locale-zz-clock-layout.js"></script>
 <script src="../panel/locale-zz-usb-reconnect.js"></script>
 <script src="../panel/locale-zz-usb-trust.js"></script>
 <script src="../panel/locale-zz-processes-group.js"></script>
@@ -2080,6 +2114,7 @@ codex</pre>
 <script src="../panel/locale-zz-battery-setup.js"></script>
 <script src="../panel/locale-zz-worldclock.js"></script>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
+<script src="../panel/locale-zz-photobg-fit.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -2898,6 +2933,9 @@ function renderPageEditor() {
   const pbBlur = pb?.blur ?? 0;
   const pbBlurOutput = h('output', { style: { fontVariantNumeric: 'tabular-nums' } }, pbBlur + ' px');
   const pbBlurRange = h('input', { type: 'range', min: 0, max: 20, step: 1, value: pbBlur, 'aria-label': t('s.js.photoBgBlur'), style: { flex: '1', minWidth: '120px' }, oninput: (e) => { p.photoBg.blur = Number(e.target.value); pbBlurOutput.textContent = e.target.value + ' px'; changed(); const thumb = $('pagePicCrop')?.firstChild; if (thumb) drawCrop(thumb, cropOf(p.photoBg), p.photoBg.blur, previewViewport(editorScreen())); } });
+  const pbFit = typeof pb?.fit === 'string' && pb.fit.trim().toLowerCase() === 'contain' ? 'contain' : 'cover';
+  const pbPosRaw = typeof pb?.position === 'string' ? pb.position.trim().toLowerCase() : '';
+  const pbPos = pbPosRaw === 'top' || pbPosRaw === 'bottom' ? pbPosRaw : 'center';
   // The page head is one compact row (icon, name, Shown, home page) and a Page settings panel with the rest. The panel
   // keeps its state in pageSettingsOpen because this function rebuilds the head on every home, photo or clear click.
   const settingsPanel = h('div', { id: 'pageSettings', class: 'pe-panel', role: 'group', 'aria-label': t('s.js.pageSettings'), hidden: !pageSettingsOpen },
@@ -2935,7 +2973,7 @@ function renderPageEditor() {
     h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px' } },
       h('label', { class: 'check', title: t('s.js.photoBgHint') }, h('label', { class: 'switch' },
         h('input', { type: 'checkbox', checked: pbEnabled, 'aria-label': t('s.js.photoBg'), onchange: (e) => {
-          p.photoBg = { ...pb, enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: pb?.source === 'image' ? 'image' : 'photos' };
+          p.photoBg = { ...pb, enabled: e.target.checked, dim: pb?.dim ?? 45, blur: pb?.blur ?? 0, source: pb?.source === 'image' ? 'image' : 'photos', fit: pbFit, position: pbPos };
           // the agent keeps a page picture's options while it is off, so they come back when it is turned on
           changed(); renderPageEditor();
         } }), h('span')), t('s.js.photoBg')),
@@ -2947,7 +2985,18 @@ function renderPageEditor() {
           h('option', { value: 'photos', selected: pb.source !== 'image' }, t('s.js.photoBgPhotos')),
           h('option', { value: 'image', selected: pb.source === 'image' }, t('s.js.photoBgImage'))),
         h('span', { class: 'spacer' }), h('label', {}, t('s.js.photoBgBlur')), pbBlurRange, pbBlurOutput),
-      ...(pb.source === 'image' ? [pagePictureRow(p)] : [])] : []),
+      ...(pb.source === 'image' ? [pagePictureRow(p)] : [
+        h('div', { class: 'row', style: { gap: '10px', alignItems: 'center', marginTop: '10px', flexWrap: 'wrap' } },
+          h('label', {}, t('s.js.photoBgFit')),
+          h('select', { 'aria-label': t('s.js.photoBgFit'), onchange: (e) => { p.photoBg.fit = e.target.value; changed(); } },
+            h('option', { value: 'cover', selected: pbFit !== 'contain' }, t('s.js.photoBgFitCover')),
+            h('option', { value: 'contain', selected: pbFit === 'contain' }, t('s.js.photoBgFitContain'))),
+          h('span', { class: 'spacer' }),
+          h('label', {}, t('s.js.photoBgPosition')),
+          h('select', { 'aria-label': t('s.js.photoBgPosition'), onchange: (e) => { p.photoBg.position = e.target.value; changed(); } },
+            h('option', { value: 'top', selected: pbPos === 'top' }, t('s.js.photoBgPosTop')),
+            h('option', { value: 'center', selected: pbPos === 'center' }, t('s.js.photoBgPosCenter')),
+            h('option', { value: 'bottom', selected: pbPos === 'bottom' }, t('s.js.photoBgPosBottom'))))])] : []),
     appearanceEditor(p, () => [cfg.display?.appearance], t('s.js.pageAppearance')));
   $('peHead').replaceChildren(
     h('div', { class: 'card pe-card' },
@@ -6857,7 +6906,7 @@ const TRIGGERS = {
   'quota-stale': { label: 'an AI quota has not been updated for', value: 'minutes', def: 60, match: 'any (or: claude|codex)' },
   'review-requested': { label: 'a GitHub review is requested', match: 'any repo (or: api|web)' },
   'ci-failed': { label: 'CI fails on my pull request', match: 'any repo (or: api|web)' },
-  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device (or: mouse|headset)' },
+  'battery-low': { label: 'a device battery is below', value: '%', def: 20, match: 'any device or this computer (or: mouse|headset|computer)' },
   'ping-high': { label: 'the network is slow', value: 'ms (or unreachable)', def: 150 },
   'website-down': { label: 'a website is down', match: 'any site (or: home|blog)' },
   'trello-due': { label: 'a Trello card is due (today or overdue)', match: 'any board (or: work|home)' },
@@ -8661,8 +8710,15 @@ function bindLanguage() {
   if ($('displayLangSel')) $('displayLangSel').onchange = (e) => onPick(e.target.value);
 }
 
+const PERCENT_OUTPUTS = { 'display.approvalTextSize': 'approvalTextSizeValue', 'display.toastTextSize': 'toastTextSizeValue', 'display.toastSize': 'toastSizeValue' };
+const TOAST_THEME_COLOURS = { 'display.toastBackground': '#14181e', 'display.toastTextColor': '#eef2f6' };
+function drawToastColorsReset() {
+  $('toastColorsReset').disabled = !cfg.display?.toastBackground && !cfg.display?.toastTextColor;
+}
+
 function bindForm() {
   drawWallpaperCrop();
+  drawToastColorsReset();
   renderAppearanceSettings();
   renderControlSettings();
   bindLanguage();
@@ -8677,10 +8733,12 @@ function bindForm() {
     // display.artTint was a switch: true and false stay the subtle and off levels, and are written back as such
     else if (type === 'artTint') el.value = v === false || v === 'off' ? 'off' : v === 'vivid' || v === 'immersive' ? v : 'subtle';
     else if (p === 'display.pixelShiftDistance') el.value = v === 4 || v === 8 ? v : 2;
+    else if (p === 'display.sensorTemperatureUnit') el.value = v === 'celsius' || v === 'fahrenheit' ? v : 'weather';
     else if (p === 'display.networkSpeedUnit') el.value = v === 'bits' ? 'bits' : 'bytes';
-    else el.value = v ?? (p === 'display.widgetFill' || p === 'display.approvalTextSize' ? 100 : '');
+    else if (type === 'hex-opt') el.value = v || TOAST_THEME_COLOURS[p];
+    else el.value = v ?? (p === 'display.widgetFill' || PERCENT_OUTPUTS[p] ? 100 : '');
     if (p === 'display.widgetFill') $('widgetFillValue').textContent = el.value + '%';
-    if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = el.value + '%';
+    if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = el.value + '%';
     el.oninput = el.onchange = () => {
       let val = el.type === 'checkbox' ? el.checked : el.value;
       if (type === 'num') val = parseFloat(val);
@@ -8694,7 +8752,8 @@ function bindForm() {
       if (p === 'adbPath' && val === '') val = null;
       setPath(cfg, p, val);
       if (p === 'display.widgetFill') $('widgetFillValue').textContent = val + '%';
-      if (p === 'display.approvalTextSize') $('approvalTextSizeValue').textContent = val + '%';
+      if (PERCENT_OUTPUTS[p]) $(PERCENT_OUTPUTS[p]).textContent = val + '%';
+      if (type === 'hex-opt') drawToastColorsReset();
       if (p === 'libreHardwareMonitorPort') renderLhmSetup();
       if (p === 'display.rotationSec') rotationPlaceholders();
       $('nbv').textContent = Math.round(cfg.night.brightness * 100) + '%';
@@ -9086,14 +9145,68 @@ const settingsRecord = value => value !== null && typeof value === 'object' && !
 const settingsIdList = rows => rows.every(row => typeof row?.id === 'string' && row.id)
   && new Set(rows.map(row => row.id)).size === rows.length;
 
+// Connection identity for id-less lists whose rows have no id field: matches server rows by their connection tuple
+// rather than array position, so concurrent adds/removals or normalization cannot rebase one row onto another (#1646).
+const KEYED_SETTINGS_LISTS = new Set([
+  '.mail.accounts',
+  '.klipper.printers',
+  '.octoPrint.printers',
+  '.bambu.printers',
+  '.trueNas.servers',
+]);
+function settingsRowKey(path, row) {
+  if (!settingsRecord(row)) return null;
+  if (path === '.mail.accounts') return mailHost(row) ? mailId(row) : null;
+  if (path === '.klipper.printers' || path === '.octoPrint.printers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const def = path === '.klipper.printers' ? 7125 : 80;
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : def;
+    return JSON.stringify([host, port]);
+  }
+  if (path === '.bambu.printers') {
+    const serial = String(row.serial ?? '').trim().toUpperCase();
+    return serial || null;
+  }
+  if (path === '.trueNas.servers') {
+    const host = mailHost(row);
+    if (!host) return null;
+    const type = String(row.type ?? '').trim().toLowerCase() === 'unraid' ? 'unraid' : 'truenas';
+    const n = Number(row.port);
+    const port = Number.isInteger(n) && n >= 1 && n <= 65535 ? n : 443;
+    const user = type === 'unraid' ? '' : String(row.username ?? '').trim();
+    return JSON.stringify([type, host, port, user]);
+  }
+  return null;
+}
+
+// Remember each row object's index at save time so rebaseSettings can follow rows without ids (new pages reordered
+// during save, or id-less lists such as mail accounts) by object identity instead of position (#1646).
+function captureSettingsRows(value, path = '', rows = new WeakMap()) {
+  if (Array.isArray(value)) {
+    value.forEach((item, index) => {
+      if (settingsRecord(item)) {
+        rows.set(item, { path, index });
+        captureSettingsRows(item, `${path}[${index}]`, rows);
+      }
+    });
+  } else if (settingsRecord(value)) {
+    for (const [key, child] of Object.entries(value)) captureSettingsRows(child, `${path}.${key}`, rows);
+  }
+  return rows;
+}
+
 // Replay only edits newer than the PUT. The returned settings can include normalized fields, newly assigned ids or another tab's changes.
-function rebaseSettings(submitted, draft, server) {
+function rebaseSettings(submitted, draft, server, submittedRows = null, path = '') {
   if (sameSettingsValue(submitted, draft)) return server;
   if (settingsRecord(submitted) && settingsRecord(draft) && settingsRecord(server)) {
     const values = new Map(Object.entries(server));
     for (const key of Object.keys(submitted)) if (!Object.prototype.hasOwnProperty.call(draft, key)) values.delete(key);
     for (const [key, value] of Object.entries(draft)) {
-      if (!sameSettingsValue(submitted[key], value)) values.set(key, rebaseSettings(submitted[key], value, server[key]));
+      if (!sameSettingsValue(submitted[key], value)) {
+        values.set(key, rebaseSettings(submitted[key], value, server[key], submittedRows, `${path}.${key}`));
+      }
     }
     const result = Object.fromEntries(values);
     if (Object.getOwnPropertyDescriptor(draft, 'removing')?.enumerable === false) markRemoving(result);
@@ -9101,22 +9214,109 @@ function rebaseSettings(submitted, draft, server) {
   }
   if ([submitted, draft, server].every(Array.isArray)) {
     if ([submitted, draft, server].every(settingsIdList)) {
-      const before = new Map(submitted.map(row => [row.id, row]));
+      const before = new Map(submitted.map((row, i) => [row.id, { row, i }]));
       const local = new Map(draft.map(row => [row.id, row]));
       const latest = new Map(server.map(row => [row.id, row]));
       const reordered = submitted.length !== draft.length || submitted.some((row, i) => row.id !== draft[i]?.id);
       const order = reordered ? [...local.keys(), ...latest.keys()] : [...latest.keys(), ...local.keys()];
       return [...new Set(order)].flatMap(id => {
-        const original = before.get(id), edited = local.get(id), savedRow = latest.get(id);
+        const entry = before.get(id), original = entry?.row, edited = local.get(id), savedRow = latest.get(id);
         if (!edited) return !original && savedRow ? [savedRow] : [];
-        const row = rebaseSettings(original, edited, savedRow);
+        const row = rebaseSettings(original, edited, savedRow, submittedRows, entry ? `${path}[${entry.i}]` : '');
         return row === undefined ? [] : [row];
       });
     }
-    // Newly added rows may still have blank ids when sent. If the lists keep their shape, use the id assigned at that position.
-    if (submitted.length === draft.length && submitted.length === server.length && submitted.every((row, i) =>
-      typeof row?.id === 'string' && settingsRecord(server[i]) && row.id === draft[i]?.id && (!row.id || row.id === server[i].id))) {
-      return draft.map((row, i) => rebaseSettings(submitted[i], row, server[i]));
+    // Lists of records where rows may have blank ids (newly added pages) or no ids at all (mail accounts, printers).
+    // Pair submitted rows to server rows first (by unique id, then by submitted order), then follow each draft row by
+    // its captured object identity so reordering never swaps server ids and edits keep server-only fields like passwordSet.
+    if ([submitted, draft, server].every(arr => arr.every(settingsRecord))) {
+      const uniqueIds = (arr) => {
+        const counts = new Map();
+        for (const r of arr) if (typeof r.id === 'string' && r.id) counts.set(r.id, (counts.get(r.id) || 0) + 1);
+        const map = new Map();
+        arr.forEach((r, i) => { if (typeof r.id === 'string' && r.id && counts.get(r.id) === 1) map.set(r.id, i); });
+        return map;
+      };
+      const subById = uniqueIds(submitted);
+      const srvById = uniqueIds(server);
+      const srvForSub = new Map();
+      const usedSrv = new Set();
+      for (const [id, si] of subById) {
+        const j = srvById.get(id);
+        if (j !== undefined) { srvForSub.set(si, j); usedSrv.add(j); }
+      }
+      const unmatchedSub = [];
+      for (let i = 0; i < submitted.length; i++) if (!srvForSub.has(i)) unmatchedSub.push(i);
+      const unmatchedSrv = [];
+      for (let j = 0; j < server.length; j++) if (!usedSrv.has(j)) unmatchedSrv.push(j);
+      const keyed = KEYED_SETTINGS_LISTS.has(path);
+      const subByKey = new Map();
+      if (keyed) {
+        // Match connection-keyed lists by their connection tuple regardless of list length, never by index:
+        // two different accounts or printers at the same position must not rebase onto each other.
+        const srvByKey = new Map();
+        for (const j of unmatchedSrv) {
+          const key = settingsRowKey(path, server[j]);
+          if (key !== null) srvByKey.set(key, srvByKey.has(key) ? -1 : j);
+        }
+        for (const si of unmatchedSub) {
+          const key = settingsRowKey(path, submitted[si]);
+          if (key !== null) subByKey.set(key, subByKey.has(key) ? -1 : si);
+        }
+        for (const si of unmatchedSub) {
+          const key = settingsRowKey(path, submitted[si]);
+          if (key === null || subByKey.get(key) !== si) continue;
+          const j = srvByKey.get(key);
+          if (j !== undefined && j >= 0 && !usedSrv.has(j)) { srvForSub.set(si, j); usedSrv.add(j); }
+        }
+      } else if (unmatchedSub.length === unmatchedSrv.length) {
+        // Positional pairing only when counts match (e.g. blank-id pages receiving server-assigned ids in submitted order).
+        unmatchedSub.forEach((si, k) => { srvForSub.set(si, unmatchedSrv[k]); usedSrv.add(unmatchedSrv[k]); });
+      }
+
+      if (submittedRows) {
+        // If Apply JSON recreated every row object in unchanged order during save, fall back to index matching
+        // for blank-id rows so they still receive their server-assigned ids.
+        const allRecreated = draft.length > 0 && draft.every(row => !submittedRows.has(row));
+        const sameOrderFallback = !keyed && allRecreated && submitted.length === draft.length
+          && submitted.every((s, i) => (s.id ?? '') === (draft[i].id ?? ''));
+        const claimedSub = new Set();
+        const out = [];
+        for (let i = 0; i < draft.length; i++) {
+          const row = draft[i];
+          const tracked = submittedRows.get(row);
+          let origIdx;
+          if (tracked && tracked.path === path && !claimedSub.has(tracked.index)) {
+            origIdx = tracked.index;
+          } else if (typeof row.id === 'string' && row.id && subById.has(row.id) && !claimedSub.has(subById.get(row.id))) {
+            origIdx = subById.get(row.id);
+          } else if (keyed) {
+            const key = settingsRowKey(path, row);
+            const idx = key !== null ? subByKey.get(key) : undefined;
+            if (idx !== undefined && idx >= 0 && !claimedSub.has(idx)) origIdx = idx;
+          } else if (sameOrderFallback && !claimedSub.has(i)) {
+            origIdx = i;
+          }
+          if (origIdx !== undefined) {
+            claimedSub.add(origIdx);
+            const srvIdx = srvForSub.get(origIdx);
+            if (srvIdx !== undefined) {
+              out.push(rebaseSettings(submitted[origIdx], row, server[srvIdx], submittedRows, `${path}[${origIdx}]`));
+            } else if (!sameSettingsValue(submitted[origIdx], row)) {
+              out.push(row);
+            }
+          } else {
+            out.push(row);
+          }
+        }
+        // Keep rows added concurrently on the server that were not part of this save.
+        for (let j = 0; j < server.length; j++) if (!usedSrv.has(j)) out.push(server[j]);
+        return out;
+      }
+      if (submitted.length === draft.length && submitted.length === server.length && submitted.every((row, i) =>
+        (!row.id || row.id === server[i].id) && (row.id ?? '') === (draft[i].id ?? ''))) {
+        return draft.map((row, i) => rebaseSettings(submitted[i], row, server[i], null, `${path}[${i}]`));
+      }
     }
   }
   return draft;
@@ -9131,7 +9331,7 @@ function renderSettings() {
   renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderCharge(); bindForm();
 }
 
-async function load({ keepView = false, submitted } = {}) {
+async function load({ keepView = false, submitted, submittedRows = null } = {}) {
   // next to the settings page as ../panel/ (the agent serves the panel there, so does the web demo)
   if (!gridLib) gridLib = await import('../panel/grid.js');
   if (!catalogRaw) catalogRaw = await (await fetch('/api/catalog')).json();
@@ -9158,7 +9358,7 @@ async function load({ keepView = false, submitted } = {}) {
   // get back to a clean state
   saved = JSON.stringify(cfg);
   if (edits) {
-    cfg = rebaseSettings(JSON.parse(submitted), edits, cfg);
+    cfg = rebaseSettings(JSON.parse(submitted), edits, cfg, submittedRows);
     [selPage, selWidget] = selection;
     renderSettings();
   }
@@ -9204,6 +9404,7 @@ async function doSave() {
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
   const submitted = JSON.stringify(cfg);
+  const submittedRows = captureSettingsRows(cfg);
   let r;
   try {
     r = await fetch('/api/settings', { method: 'PUT', headers, body: submitted });
@@ -9214,9 +9415,12 @@ async function doSave() {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) { toast(j.error || t('s.couldNotSave'), true); return false; }
   picsBefore.clear(); // only a save keeps the new pictures: Phone mic's Set up reads the settings again too
-  try { await load({ keepView: true, submitted }); } // the settings were just read again: the same field stays under the pointer
+  try { await load({ keepView: true, submitted, submittedRows }); } // the settings were just read again: the same field stays under the pointer
   catch (_) {
-    toast(t('s.couldNotSave'), true);
+    // the PUT already succeeded, so the settings are saved on the agent: only reading them back failed.
+    // Return false so callers like the setup guide do not proceed on stale baseline state or overwrite this toast.
+    const edited = JSON.stringify(cfg) !== submitted;
+    toast(t(edited ? 's.savedReloadFailedEdits' : 's.savedReloadFailed'), true);
     return false;
   }
   // Another tab may have disabled an opt-in during installation. Refresh status only, never retry the write.
@@ -10472,6 +10676,14 @@ $('wallpaperFile').onchange = (e) => {
 };
 $('wallpaperCrop').onclick = () => openCrop($('wallpaperPreview').src, cfg.display.wallpaper, wallpaperScreen(), (c) => setCrop(cfg.display.wallpaper, c), 'wallpaperCrop');
 $('wallpaperRemove').onclick = () => queuePicture(() => sendWallpaper('DELETE'));
+$('toastColorsReset').onclick = () => {
+  for (const p of Object.keys(TOAST_THEME_COLOURS)) {
+    setPath(cfg, p, '');
+    $(p === 'display.toastBackground' ? 'toastBackground' : 'toastTextColor').value = TOAST_THEME_COLOURS[p];
+  }
+  drawToastColorsReset();
+  changed();
+};
 refreshWallpaper();
 $('customFontFile').onchange = (e) => {
   const f = e.target.files[0];

@@ -176,6 +176,42 @@ test('an answer to an older request does not replace the newer one (A → B → 
   expect(errors).toEqual([]);
 });
 
+test("switching tracks clears the previous song's lines while the next lookup is pending", async ({ page }) => {
+  const errors = watchErrors(page);
+  await showPage(page, [{ id: 'l', type: 'lyrics', x: 0, y: 0, w: 12, h: 6, options: { lookup: true } }]);
+  const lyrics = page.locator('.w-lyrics');
+  await expect(lyrics).toHaveClass(/timed/);
+  const firstLine = (await lyrics.locator('.ly-line').allTextContents()).find((x) => x.trim());
+  // the next song's lookup is slow and stays pending
+  await page.evaluate(() => {
+    const real = window.fetch;
+    let slowOne = true;
+    window.fetch = (url, ...rest) => {
+      if (slowOne && String(url).includes('/api/lyrics')) {
+        slowOne = false;
+        return new Promise((resolve) => {
+          window.__answerSlowOne = () => resolve(new Response(JSON.stringify({
+            status: 'ok', plain: 'B plain one\nB plain two', synced: null, instrumental: false,
+          }), { headers: { 'content-type': 'application/json' } }));
+        });
+      }
+      return real(url, ...rest);
+    };
+  });
+  await page.evaluate(() => fetch('/agent/api/media/next', { method: 'POST' }));
+  await expect.poll(() => page.evaluate(() => typeof window.__answerSlowOne)).toBe('function');
+  // nothing of song A may remain on screen (to be repainted at song B's position) while B is looked up
+  await expect(lyrics.locator('.ly-line')).toHaveCount(0);
+  await expect(lyrics.locator('.ly-note')).toHaveText('Looking for lyrics…');
+  await expect(lyrics).not.toContainText(firstLine);
+  await page.evaluate(() => window.__answerSlowOne());
+  await expect(lyrics).toHaveClass(/plain/, { timeout: 8000 });
+  await expect(lyrics.locator('.ly-line')).toHaveCount(2);
+  await expect(lyrics.locator('.ly-line').first()).toHaveText('B plain one');
+  await expect(lyrics).not.toContainText(firstLine);
+  expect(errors).toEqual([]);
+});
+
 test('nothing the agent can look up reads as nothing playing, never as empty lyrics', async ({ page }) => {
   const errors = watchErrors(page);
   await page.goto('/panel/');

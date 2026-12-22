@@ -1,15 +1,15 @@
 const { test, expect } = require('@playwright/test');
 
-// The computer's sensor temperatures follow Settings › General › Weather › Temperature unit (#2035).
-async function show(page, weather) {
+// The computer's sensor temperatures default to Settings › General › Weather › Temperature unit (#2035).
+async function show(page, weather, sensorTemperatureUnit) {
   await page.goto('/panel/style.css');
-  await page.evaluate((weather) => {
+  await page.evaluate(({ weather, sensorTemperatureUnit }) => {
     localStorage.clear();
-    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], ...(weather ? { weather } : {}),
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { sensorTemperatureUnit }, ...(weather ? { weather } : {}),
       pages: [{ id: 'temps', title: 'Temps', widgets: [
         { id: 't', type: 'stat', x: 0, y: 0, w: 3, h: 2, options: { metric: 'cputemp' } },
         { id: 'g', type: 'gauge', x: 3, y: 0, w: 2, h: 3, options: { metric: 'cputemp' } }] }] }));
-  }, weather);
+  }, { weather, sensorTemperatureUnit });
   await page.goto('/panel/');
   await expect(page.locator('.w-stat .t-label')).toHaveText('CPU TEMP');
 }
@@ -43,3 +43,17 @@ test('CPU temperature follows the Fahrenheit setting in the tile, the gauge and 
   // scale and warning thresholds stay in °C, next to a history kept in °C: only the drawn number changes
   expect(await sample(page)).toEqual({ tile: ['72', '°F'], sensors: '72°F · 40 W', hot: [75, 85], max: 100 });
 });
+
+for (const [weather, hardware, symbol, forecast] of [
+  ['fahrenheit', 'celsius', '°C', 72],
+  ['celsius', 'fahrenheit', '°F', 22],
+  ['fahrenheit', 'weather', '°F', 72],
+]) {
+  test(`hardware set to ${hardware} with weather in ${weather}`, async ({ page }) => {
+    await show(page, { unit: weather }, hardware);
+    await expect(page.locator('.w-stat .t-val small')).toHaveText(symbol);
+    await expect(page.locator('.w-gauge .g-val small')).toHaveText(symbol);
+    expect(await page.evaluate(async () => (await import('/panel/main.js')).wxDeg(22.2))).toBe(forecast);
+    expect(await sample(page)).toMatchObject({ tile: [symbol === '°C' ? '22' : '72', symbol], hot: [75, 85], max: 100 });
+  });
+}

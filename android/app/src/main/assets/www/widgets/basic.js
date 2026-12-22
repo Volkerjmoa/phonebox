@@ -1,8 +1,8 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
-import { lyricAt, createLyricFetcher } from './lyrics.js';
+import { lyricAt, lyricKeyOf, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
 import { every, emptyHider } from './helpers.js';
 
@@ -80,6 +80,35 @@ function bindCpuDetails(box) {
 // Each widget: { needs: [data kinds], bare?: no card background, create(box, ctx) -> { update(kind) } }
 // Data kinds: tick (every second), fast (4×/s), state, weather, quotas, work, procs, push, notes.
 
+/**
+ * The clock's date and weather lines in a narrow card (#2201): a line that would be cut takes a second one while the card
+ * has the height for it, the date first, and is cut as before when it hasn't. Returns the function that decides again; the
+ * clock calls it when the card, one of its parts or a text changes, not every second, since it measures.
+ */
+function fitClockLines(box, date, wx) {
+  const meta = wx?.querySelector('.wx-meta');
+  const lines = [date, ...(meta ? meta.children : [])].filter(Boolean);
+  const wrap = (d, w) => { box.classList.toggle('date-wrap', d); box.classList.toggle('wx-wrap', w); };
+  const fits = () => {
+    const room = box.getBoundingClientRect();
+    const parts = [...box.querySelectorAll('.status, .clock, .date, .wx, .wx-meta')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
+    return parts.every((r) => r.top >= room.top - 0.5 && r.bottom <= room.bottom + 0.5);
+  };
+  return () => {
+    wrap(false, false);
+    if (!box.clientWidth || !box.clientHeight) return;
+    const cut = (e) => e.scrollWidth > e.clientWidth + 1;
+    const d = !!date && cut(date), w = lines.some((e) => e !== date && cut(e));
+    if (!d && !w) return;
+    for (const [dd, ww] of [[d, w], [d, false], [false, w]]) {
+      if (!dd && !ww) continue;
+      wrap(dd, ww);
+      if (fits()) return;
+    }
+    wrap(false, false);
+  };
+}
+
 W.clock = {
   bare: true, needs: ['tick', 'state', 'weather', 'quotas', 'work'],
   create(box, { o }) {
@@ -89,8 +118,19 @@ W.clock = {
     const wx = o.weather !== false ? wxBlock() : null;
     box.classList.toggle('clock-centered', o.align === 'center');
     box.classList.toggle('no-colon-blink', o.blinkColon === false);
-    box.append(status || '', h('div', 'clock', hh, colon, mm, ss, ap), date || '', wx || '');
-    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date ? 0.11 : 0) - (wx ? 0.2 : 0)).toFixed(2));
+    const time = h('div', 'clock', hh, colon, mm, ss, ap);
+    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there
+    const side = o.layout === 'side' && !!(date || wx);
+    box.classList.toggle('clock-side', side);
+    if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date || '', wx || '')));
+    else box.append(status || '', time, date || '', wx || '');
+    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && !side ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
+    const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
+    const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+    // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
+    // longer hour or a status line's first text all change the room without changing the card. fit() decides from scratch,
+    // so the size it leaves is the same the next time and this settles. Not the seconds: they would measure every second.
+    if (watch) for (const part of [box, status, hh, ap, date, wx?.querySelector('.wx-temp'), wx?.querySelector('.wx-meta')]) if (part) watch.observe(part);
     return {
       // without the weather line the clock must not make the panel fetch the weather
       needs: wx ? W.clock.needs : W.clock.needs.filter((k) => k !== 'weather'),
@@ -106,11 +146,14 @@ W.clock = {
           // on every display refresh (120 a second on some phones) for something that changes once a second.
           // Blinking colon off leaves it steady; no-colon-blink also stops the Terminal theme's animation
           colon.classList.toggle('dim', o.blinkColon !== false && now.getSeconds() % 2 === 1);
-          if (date) date.textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
+          const today = date ? now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+          if (date && date.textContent !== today) { date.textContent = today; fit(); }
           if (status && now.getSeconds() % 30 === 0) renderStatus(status, o); // battery
-        } else if (kind === 'weather') wx?.update();
+        } else if (kind === 'weather') { if (wx) { wx.update(); fit(); } }
         else if (status) renderStatus(status, o);
       },
+      theme: () => fit(),   // another font or theme has other widths
+      destroy: () => watch?.disconnect(),
     };
   },
 };
@@ -329,18 +372,29 @@ W.media = {
     // uses (authorized for a media widget only with this option on), showing just the line being sung
     const lyricEl = o.lyrics === true ? q('.m-lyric') : null;
     let lyricLines = [];
+    let lyricTrack = '';
     const lyricFetcher = lyricEl ? createLyricFetcher(`widget=${encodeURIComponent(widgetKey)}`, true) : null;
     const paintLyric = (m) => {
       if (!lyricEl) return;
       const at = lyricLines.length && m ? lyricAt(lyricLines, mediaPosMs(m)) : -1;
       const line = at >= 0 ? lyricLines[at].text : '';
       lyricEl.hidden = !line;
-      if (line && lyricEl.textContent !== line) lyricEl.textContent = line;
+      if (line) { if (lyricEl.textContent !== line) lyricEl.textContent = line; }
+      else if (lyricEl.textContent) lyricEl.textContent = '';
     };
     // timed lines only: a plain-lyrics first line is not "the line being sung", so it stays hidden here
     const fetchLyrics = async (m) => {
       if (!lyricFetcher) return;
+      const key = lyricKeyOf(m);
+      if (key !== lyricTrack) {
+        // a new song: drop the previous song's lines before awaiting its lookup, so a delayed answer cannot
+        // repaint them at this song's position (the fetcher clears its own copy, this widget held another)
+        lyricTrack = key;
+        lyricLines = [];
+        paintLyric(m);
+      }
       const snap = await lyricFetcher.load(m);
+      if (key !== lyricKeyOf(current())) return; // a newer track superseded this lookup while it was in flight
       lyricLines = snap.status === 'ok' && !snap.instrumental ? snap.lines : [];
       paintLyric(current());
     };
@@ -1389,6 +1443,7 @@ W.sessions = {
     let histBeforeMs = null;
     let histNowMs = 0; // the agent's clock from the last answer: the phone's own clock may be wrong (#1693)
     let histNowAt = 0; // phone's Date.now() when histNowMs was set, so ages advance between frames (#1693)
+    let histUnavailableAt = 0; // phone's Date.now() of the last available:false answer, 0 when none is pending: such a read is not final (#1693)
     let histGen = 0; // bumped when the title switch moves, so an answer in flight cannot repaint stale rows
     let histPending = false; // synchronous in-flight guard: a rapid second click cannot start a parallel read
     let histFetchSeq = 0; // only the newest in-flight fetch may clear the guard (#1693)
@@ -1452,8 +1507,11 @@ W.sessions = {
     const histRender = (data, append, gen) => {
       if (gen !== histGen) return; // a title-switch change made this answer stale while it was in flight (#1693)
       if (Number(data.now)) { histNowMs = Number(data.now); histNowAt = Date.now(); } // set before the rows are built: they read it for their age
-      if (!data.enabled) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
-      if (!data.available) { histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
+      if (!data.enabled) { histLoaded = false; histUnavailableAt = 0; histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is off. Turn on WorkBuddy sessions in Settings.'))); return; }
+      // An available:false answer is not a loaded history: clearing histLoaded keeps the fold retryable, so
+      // the next poll (update below) or a close/reopen asks again instead of never asking (#1693).
+      if (!data.available) { histLoaded = false; histUnavailableAt = Date.now(); histBody.replaceChildren(h('div', 'empty', tp('WorkBuddy history is not available on this computer.'))); return; }
+      histLoaded = true; histUnavailableAt = 0;
       if (!append) histRows.clear(); // a fresh first page replaces everything read before
       for (const r of data.items || []) if (!histIds.has(r.id)) { histIds.add(r.id); histRows.set(r.id, r); }
       // The cursor alone decides whether another page exists. `total` is from a snapshot that drifts while pages
@@ -1476,6 +1534,7 @@ W.sessions = {
       // drop the stale button, and offer a Retry for the same page; clearing histLoaded also lets a close/reopen
       // start over — and an unavailable answer stops being final the same way. #1693
       histLoaded = false;
+      histUnavailableAt = 0; // a failed read retries only from its Retry button, never from the poll
       const retry = h('button', 'wb-history-more', tp('Retry'));
       retry.type = 'button';
       // the click handler re-checks the guard too: dispatchEvent can fire on a disabled button, and a second
@@ -1811,7 +1870,7 @@ W.sessions = {
         if (histOn) {
         const wbOn = cfg.workBuddy?.sessions === true;
         if (!wbOn && histLoaded) {
-          histLoaded = false; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
+          histLoaded = false; histUnavailableAt = 0; histOpen = false; histBody.hidden = true; histWrap.classList.remove('open'); histIds.clear(); histRows.clear();
           histToggle.setAttribute('aria-expanded', 'false');
         }
         // Title sharing governs whether the agent sends chat titles at all. A flip invalidates everything read
@@ -1826,10 +1885,17 @@ W.sessions = {
           histCursor = null;
           histBeforeMs = null;
           histLoaded = false;
+          histUnavailableAt = 0;
           histBody.replaceChildren();
           // a title flip supersedes the older answer on purpose: force past the in-flight guard (#1693)
           if (histOpen) { histLoaded = true; histFetch(false, null, true); }
-        } else if (histOpen && histRows.size) {
+        } else if (histOpen && histUnavailableAt && !histPending && !idle() && Date.now() - histUnavailableAt >= 5000) {
+          // The last answer said available:false, which no longer counts as loaded: a later poll asks
+          // again (throttled, so a computer that stays unavailable is not probed every tick). A
+          // close/reopen in between retries immediately through the toggle. #1693
+          histLoaded = true;
+          histFetch(false);
+        } else if (histOpen && histRows.size && !histUnavailableAt) {
           // A live chat's row is hidden, not dropped: when it leaves the live list its kept
           // history row must come back without a refetch. Nothing else repaints the fold on a
           // frame, so this is the one place visibility is reconciled — the rows are already

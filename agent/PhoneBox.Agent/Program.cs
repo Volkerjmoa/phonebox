@@ -610,6 +610,8 @@ app.MapGet("/cast", (HttpRequest req) =>
     return Results.Content(r.ReadToEnd(), "text/html; charset=utf-8");
 });
 app.MapGet("/favicon.ico", () => AppPaths.Resource("phonebox.ico") is { } s ? Results.Stream(s, "image/x-icon") : Results.NotFound());
+// Safari shows no icon from an ICO whose entries are PNG, as phonebox.ico's are: the settings page names this one first (#2201)
+app.MapGet("/favicon-32.png", () => AppPaths.Resource("favicon-32.png") is { } s ? Results.Stream(s, "image/png") : Results.NotFound());
 
 // The version lets the settings page save only over what it loaded (X-Config-Version, see ConfigStore.Save).
 app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res) =>
@@ -948,6 +950,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
         cfgVersion = cfgStore.CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
         pushVersion = push.Version,
+        agentVersion = AppPaths.Version, // read-only: the overview shows it beside the app's own when the two differ (#2199)
         evSeq = push.Seq,
         events = ev is { } since ? push.Since(since).Where(e => e.Reaches(device)).ToList() : [],
         pc = sp.GetRequiredService<SystemMonitor>().Read(), // a panel reads it: GPU data is wanted (#1474)

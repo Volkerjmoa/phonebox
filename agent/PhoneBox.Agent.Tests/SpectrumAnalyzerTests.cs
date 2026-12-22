@@ -170,6 +170,31 @@ public sealed class SpectrumAnalyzerTests : IDisposable
     }
 
     [Fact]
+    public void AScreenFacePetThatReactsToSoundCountsTowardCapture()
+    {
+        using var screen = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen"}}]""");
+        Assert.True(screen.Shown());
+
+        using var slime = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"slime"}}]""");
+        Assert.False(slime.Shown());
+
+        using var noLook = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3}]""");
+        Assert.False(noLook.Shown());
+
+        using var character = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"polvo"}}]""");
+        Assert.False(character.Shown());
+
+        using var blankCharacter = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","sprites":"  "}}]""");
+        Assert.True(blankCharacter.Shown());
+
+        using var deaf = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen","reactMusic":false}}]""");
+        Assert.False(deaf.Shown());
+
+        using var disabledPage = Analyzer("""[{"id":"pt","type":"pet","x":0,"y":0,"w":3,"h":3,"options":{"look":"screen"}}]""", pageEnabled: false);
+        Assert.False(disabledPage.Shown());
+    }
+
+    [Fact]
     public void CustomHtmlCountsTowardCaptureOnlyWithTheOptionOnAndAnEnabledPage()
     {
         using var withoutOption = Analyzer("""[{"id":"h","type":"html","x":0,"y":0,"w":3,"h":2,"options":{"html":"<p>hi</p>"}}]""");

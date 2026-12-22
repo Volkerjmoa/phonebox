@@ -65,6 +65,8 @@
     <EmbeddedResource Include="config.default.linux.json" LogicalName="config.default.linux.json" />
     <EmbeddedResource Include="config.default.macos.json" LogicalName="config.default.macos.json" />
     <EmbeddedResource Include="phonebox.ico" LogicalName="phonebox.ico" />
+    <!-- the same 32 px picture as a PNG: Safari shows no icon from an ICO whose entries are PNG (#2201) -->
+    <EmbeddedResource Include="favicon-32.png" LogicalName="favicon-32.png" />
     <EmbeddedResource Include="Unix/notifier.swift" LogicalName="notifier.swift" />
     <EmbeddedResource Include="Unix/calendar.swift" LogicalName="calendar.swift" />
     <EmbeddedResource Include="settings.html" LogicalName="settings.html" />

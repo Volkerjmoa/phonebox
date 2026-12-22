@@ -34,7 +34,7 @@
 <div id="pagePauseOverlay" aria-hidden="true"></div>
 
 <div id="overview" hidden>
-  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovPhoneMedia" hidden></button><button class="ov-pc" id="ovConn" hidden></button><button class="ov-pc" id="ovGfx" hidden></button><button class="ov-pc" id="ovMin" hidden></button></div>
+  <div class="ov-head"><span data-i18n="panel.allPages">All pages</span> <small data-i18n="panel.overviewHint">tap one to jump · volume keys flip pages · long-press a page to come back here</small><button class="ov-pc" id="ovRules" hidden></button><button class="ov-pc" id="ovAod" hidden></button><button class="ov-pc" id="ovBridge" hidden></button><button class="ov-pc" id="ovPhoneMedia" hidden></button><button class="ov-pc" id="ovConn" hidden></button><button class="ov-pc" id="ovGfx" hidden></button><button class="ov-pc" id="ovMin" hidden></button><span class="ov-ver" id="ovVer" dir="ltr" hidden></span></div>
   <div id="ovPcs" class="ov-pcs" hidden></div>
   <div id="ovGfxMenu" class="ov-pcs" hidden></div>
   <div id="ovGrid"></div>
@@ -50,6 +50,9 @@
   <div class="ps-list" id="psList"></div>
 </div>
 
+<!-- another paired computer has a prompt waiting (#2169, other-pcs.js): a bar over the top edge, above the approval card,
+     which moves down for it. Switch only: the card is answered on its own computer once the phone has switched to it -->
+<div id="otherPcAsk" hidden><span class="op-text" role="status"></span><span class="op-more"></span><button type="button" class="op-switch" data-i18n="panel.otherPcSwitch">Switch</button></div>
 <div id="approval" hidden>
   <div class="ap-card">
     <div class="ap-head"><span class="ap-logo" id="apLogo" aria-hidden="true">◆</span><span id="apSource">AI agent</span><span class="ap-remote" id="apRemote" hidden></span><span class="ap-count" id="apCount"></span></div>
@@ -325,6 +328,7 @@
 <script defer src="locale-zz-finish-vibration.js"></script>
 <script defer src="locale-zz-tap-sound.js"></script>
 <script defer src="locale-zz-minimize.js"></script>
+<script defer src="locale-zz-version.js"></script>
 <script defer src="locale-zz-network-scale.js"></script>
 <script defer src="locale-zz-quota-remaining.js"></script>
 <script defer src="locale-zz-metric-details.js"></script>
@@ -431,6 +435,7 @@
 <script defer src="locale-zz-logitech.js"></script>
 <script defer src="locale-zz-claude-remote.js"></script>
 <script defer src="locale-zz-wait-for-phone.js"></script>
+<script defer src="locale-zz-other-pcs.js"></script>
 <script defer src="locale-zz-codex-profiles.js"></script>
 <script defer src="locale-zz-screens-key.js"></script>
 <script defer src="locale-zz-lyric-styles.js"></script>
@@ -439,6 +444,8 @@
 <script defer src="locale-zz-quota-ring.js"></script>
 <script defer src="locale-zz-html-spectrum.js"></script>
 <script defer src="locale-zz-approval-scale.js"></script>
+<script defer src="locale-zz-toast-look.js"></script>
+<script defer src="locale-zz-clock-layout.js"></script>
 <script defer src="locale-zz-truenas.js"></script>
 <script defer src="locale-zz-usb-reconnect.js"></script>
 <script defer src="locale-zz-usb-trust.js"></script>
@@ -448,6 +455,7 @@
 <script defer src="locale-zz-battery-setup.js"></script>
 <script defer src="locale-zz-worldclock.js"></script>
 <script defer src="locale-zz-extra-folder-quota.js"></script>
+<script defer src="locale-zz-photobg-fit.js"></script>
 <script defer src="i18n.js"></script>
 <script>
 // Load the per-language packs the boot did not need and merge them into i18n's exposed dictionaries, so a

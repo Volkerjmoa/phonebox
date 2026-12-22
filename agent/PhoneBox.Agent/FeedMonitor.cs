@@ -359,7 +359,7 @@ internal static partial class FeedParser
         var list = new List<FeedItem>();
         foreach (var e in entries)
         {
-            var title = atom ? AtomText(Child(e, "title")) : Clean(Child(e, "title")?.Value);
+            var title = TitleOf(e, atom);
             var link = atom ? AtomLink(e, baseUri) : RssLink(e, baseUri);
             var key = (atom ? Child(e, "id")?.Value : Child(e, "guid")?.Value)?.Trim();
             if (string.IsNullOrEmpty(key)) key = link ?? title;
@@ -377,7 +377,18 @@ internal static partial class FeedParser
     internal static string IdOf(string feedKey, string itemKey) =>
         Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(feedKey + "\n" + itemKey)))[..16];
 
-    private static XElement? Child(XElement e, string local) => e.Elements().FirstOrDefault(c => c.Name.LocalName == local);
+    // the item's own element first (RSS 2.0's no namespace, RSS 1.0's or Atom's): an extension with the same local name
+    // that comes earlier, such as Media RSS's media:title (a picture's or a video's caption), is not the item's own; it is
+    // still taken when the item has nothing else
+    private static XElement? Child(XElement e, string local) =>
+        e.Element(e.Name.Namespace + local) ?? e.Elements().FirstOrDefault(c => c.Name.LocalName == local);
+
+    // the first title with text, the item's own before an extension's: an empty <title/> does not hide a media:title
+    private static string TitleOf(XElement e, bool atom) =>
+        e.Elements().Where(c => c.Name.LocalName == "title")
+            .OrderBy(c => c.Name.Namespace == e.Name.Namespace ? 0 : 1) // stable, so the feed's order holds within each group
+            .Select(c => atom ? AtomText(c) : Clean(c.Value))
+            .FirstOrDefault(t => t.Length > 0) ?? "";
 
     private static string AtomText(XElement? t)
     {

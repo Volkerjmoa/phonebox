@@ -175,3 +175,43 @@ test('every language has the disk metric strings', async ({ page }) => {
   });
   expect(missing).toEqual([]);
 });
+
+test('a drive that leaves the list drops its history so returning later starts fresh', async ({ page }) => {
+  await show(page, [
+    { id: 'c', type: 'chart', x: 0, y: 0, w: 6, h: 3, options: { metrics: ['disk'], drive: 'E:' } },
+  ]);
+  await report(page, [
+    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', usedGb: 800, totalGb: 1000 },
+  ]);
+  await report(page, [
+    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', usedGb: 850, totalGb: 1000 },
+  ]);
+  const before = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    return { e: m.hist[m.diskHistKey('E:')], c: m.hist[m.diskHistKey('C:')] };
+  });
+  expect(before.e.slice(-2)).toEqual([80, 85]);
+  expect(before.c.length).toBeGreaterThan(0);
+
+  // E: is disconnected: its series must be dropped while C: stays
+  await report(page, [{ name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true }]);
+  const whileGone = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    return { hasE: Object.prototype.hasOwnProperty.call(m.hist, m.diskHistKey('E:')), cLen: m.hist[m.diskHistKey('C:')].length };
+  });
+  expect(whileGone.hasE).toBe(false);
+  expect(whileGone.cLen).toBeGreaterThan(0);
+
+  // E: comes back later at 20%: its history must only hold the fresh reading, never the old 80/85
+  await report(page, [
+    { name: 'C:', usedGb: 500, totalGb: 1000, isSystem: true },
+    { name: 'E:', usedGb: 200, totalGb: 1000 },
+  ]);
+  const after = await page.evaluate(async () => {
+    const m = await import('/panel/main.js');
+    return m.hist[m.diskHistKey('E:')];
+  });
+  expect(after).toEqual([20]);
+});

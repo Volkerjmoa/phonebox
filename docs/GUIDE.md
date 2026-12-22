@@ -127,8 +127,13 @@ Choose **Computer battery** in a **Metric tile**, **Gauge** or **Chart** to see 
 charging or power status, and time remaining when the system reports it (Windows, macOS and Linux). macOS reads the
 system's power-source information in the agent itself; Linux reads `/sys/class/power_supply` and leaves out device
 batteries such as a mouse's. Without a battery reading, the metric is empty. The agent reads it locally, once a second,
-only while an enabled page shows the metric. This is separate from the phone's **Battery care** and the
-**Device batteries** widget.
+only while an enabled page shows the metric or an enabled rule watches it. This is separate from the phone's
+**Battery care** and the **Device batteries** widget.
+
+The **a device battery is below** rule condition also watches the computer's own battery: at or below its percentage
+while not charging, the rule holds for *This computer* — with no device named in the rule, and also when the rule names
+the computer (`computer`, `pc` or `laptop`). A rule that names a device, such as a mouse, still only watches that
+device, and a device battery that is low is still the one named when both are low.
 
 | Category | Widgets |
 |---|---|
@@ -347,13 +352,20 @@ already shows, so a ring set to Grok still asks for Grok quotas after Grok is tu
 app keeps its own sign-in to itself, so with only the desktop app the widget shows the plan and says so; its sessions
 still show up in the Sessions widget.
 
-**Grok quotas** need the Grok CLI sign-in (`grok login`). PhoneBox reads the token in `~/.grok/auth.json`
-(`GROK_HOME` overrides that folder) and asks `cli-chat-proxy.grok.com` for the credit window, only while an enabled
-page shows Grok quotas (a Quotas, CodexBar or Quota ring widget, or a Clock status line, that includes Grok). It does
-not refresh the token, start `grok`, or send the token to the phone. When the file holds several sign-ins, a SuperGrok
-(`auth.x.ai`) sign-in comes before a legacy one, and among sign-ins of the same kind the one that expires last (the
-one the Grok CLI refreshed most recently) is used. The bar is the weekly or monthly included credits. A prepaid
-balance is shown in dollars only when the reply includes one. The included credits stay a percentage.
+**Grok quotas** need the Grok CLI sign-in (`grok login`). PhoneBox reads `~/.grok/auth.json`
+(`GROK_HOME` overrides that folder) only while an enabled page shows Grok quotas (a Quotas, CodexBar or Quota ring
+widget, or a Clock status line, that includes Grok). A live SuperGrok (`auth.x.ai`) or legacy
+(`accounts.x.ai`) token is sent to `cli-chat-proxy.grok.com` for the credit window. Grok Build 2.x keeps the live
+sign-in in `cursor::session`; that token is not a billing bearer. **Read Grok Build quotas with the Grok CLI** is
+off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` when only a
+Grok Build sign-in is live, or when Grok refuses a live xAI token, and show the plan window the CLI prints.
+PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH. If that file exists but cannot
+be started, PATH is not used.
+It does not refresh either token, and it does not send a token to the phone. When the
+file holds several xAI sign-ins, a SuperGrok sign-in comes before a legacy one, and among sign-ins of the same kind
+the one that expires last is used. The bar is the weekly or monthly
+included credits. A prepaid balance is shown in dollars only when the billing reply includes one. The included
+credits stay a percentage.
 
 **Vibe quotas** use the Vibe CLI sign-in on this computer (`vibe --setup` or `MISTRAL_API_KEY`). PhoneBox reads that key from
 `MISTRAL_API_KEY` env, `$VIBE_HOME/.env` (`~/.vibe/.env` by default), or the OS keyring entry service `ai.mistral.vibe`
@@ -817,13 +829,13 @@ section.
   In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
   does. Click the heading to fold or unfold them; with more than three they start folded.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
-- **General**: weather location search, the temperature unit (°C or °F, which the computer's sensor temperatures and the phone battery's follow too) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
+- **General**: weather location search, the weather temperature unit (°C or °F), **Hardware temperature unit** (CPU, GPU and phone battery temperatures follow weather by default, or choose °C or °F separately) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when
-  it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off); theme and accent colour, the album art tint (*Off*, *Subtle*, *Vivid* or *Immersive*, see [Appearance](APPEARANCE.md#album-art-tint); a page can have its own in **Page appearance**), orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
+  it has none; a tap, the chosen 1, 5 or 15 minutes, or leaving the app turns it off), and the night screen at other times:
+  whenever the room is dark (light sensor), when the computer is unreachable, and a hand near the phone to wake it; theme and accent colour, the album art tint (*Off*, *Subtle*, *Vivid* or *Immersive*, see [Appearance](APPEARANCE.md#album-art-tint); a page can have its own in **Page appearance**), orientation (landscape, portrait or follow the phone; how a page looks upright is set in **Pages**), clock seconds,
   vibration, including the **Completion vibration pattern** and **Completion vibration strength** in Display.
   Android phones can play the selected pattern at their normal strength, with adjustable strength on compatible models.
-  Display also controls the message when a session finishes and how long it stays (3 to 30 seconds, or until tapped), volume-key paging and the phone's sensors (brightness that follows the room, the night screen when the
-  room goes dark, wave to wake it); [OLED burn-in protection](#appearance); [page switching](#rules) (home page, countdown, back home after);
+  Display also controls the message when a session finishes and how long it stays (3 to 30 seconds, or until tapped), volume-key paging and brightness that follows the room (light sensor); [OLED burn-in protection](#appearance); [page switching](#rules) (home page, countdown, back home after);
   kiosk options (screen pinning, the panel as the phone's home screen so it starts after a reboot, keep the phone
   awake on the charger (or let it sleep when the computer is gone: [power standby](#power-standby)), open the
   panel when the phone is plugged in, which you can turn off for a phone you also
@@ -1312,6 +1324,18 @@ other machines (each machine keeps its limit of 20 waiting cards), but not the r
 holds the turn while it waits, nor the other agents, whose hooks may wait for the answer. With a long time to answer
 (up to 3600 seconds, set for the hook too) a phone that was away for a while still gets the prompt.
 
+**Show prompts waiting on my other computers** (Settings › General › Display; off by default) is
+for a phone paired with more than one computer. While the panel is on screen (not in standby, on the night screen or
+in the background), the phone asks its other paired computers, one at a time and at most every 15 seconds, how many
+prompts wait there, and shows a banner over the top edge such as "Ubuntu PC is asking: Run a command in app", with
+**Switch**. Switch is the same as picking that computer in the overview: the panel reloads from it and its card rings
+as usual. The banner has no Allow or Deny, and it never shows a prompt's text: that stays on its computer until you
+switch. For Claude Code, the other computer needs **Keep prompts waiting while the phone is away** turned on to hold the card
+until you switch: without it, a prompt made while the phone shows another computer goes to the terminal at once, and
+there is nothing to switch to. The other tools keep their own rules for a phone that is away. The phone reaches the other computers at the addresses stored when it was paired with them, and a
+computer that does not answer is asked less often (up to every 5 minutes). Asking never counts as the phone being
+there, so the other computer sends it nothing more because of it. No banner shows while the panel is served over the USB cable: picking another computer does not move a cabled panel off its computer. The switch is read from the computer the phone shows.
+
 **Reply from the phone when Claude Code finishes a turn** (Settings › General, next to the Claude Code options; off by
 default) turns the end of a turn into a card with a text field. What you type and send becomes Claude Code's next
 instruction: *Install hook* also adds a `Stop` hook, which answers with `{"decision":"block","reason":"<your reply>"}`,
@@ -1652,8 +1676,8 @@ See [Voice channel rules](DISCORD.md#voice-channel-rules) for filters and exampl
 | OBS is recording or streaming | |
 | the CPU stays above a percentage for 15 s | |
 | the CPU temperature stays at or above a limit (85 °C by default) for 15 s, read from the hardware sensors; no reading, no trigger | |
-| the phone's battery temperature is at or above a limit (40 °C by default), from the battery report the Android app sends every 30 s; a report older than 3 minutes no longer counts. The iOS app sends no battery report, so this never fires for an iOS panel | |
-| the phone's battery level is at or below a limit (20 % by default) while the phone is not charging (it ends as soon as charging starts, so to act while the phone charges use Battery care), or at or above a limit (80 % by default), charging or not: from the same battery report, so a report older than 3 minutes no longer counts and an iOS panel never triggers them | |
+| the phone's battery temperature is at or above a limit (40 °C by default), from the battery report the phone app sends every 30 s; a report older than 3 minutes no longer counts. iOS gives apps no battery temperature, so this never fires for an iOS panel | |
+| the phone's battery level is at or below a limit (20 % by default) while the phone is not charging (it ends as soon as charging starts, so to act while the phone charges use Battery care), or at or above a limit (80 % by default), charging or not: from the same battery report (the iOS app sends one too), so a report older than 3 minutes no longer counts | |
 | you have been away from the keyboard for N minutes | |
 | it is between two times (`22:00-07:00`) | |
 | a pushed value is on, or above / at least / below / at most / equal to a value (a webhook from Home Assistant, a doorbell…) | run a shortcut |
