@@ -1354,6 +1354,16 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 limits.Add(new QuotaLimit(label, pct, resets, mins > 0 ? mins * 60 : null, pct >= 95 ? "critical" : pct >= 80 ? "warning" : "normal"));
             }
 
+            // Enterprise accounts have no ordinary windows: the spend-control limit is the whole quota (#2248).
+            if (rl.TryGetProperty("individual_limit", out var il) && il.ValueKind == JsonValueKind.Object
+                && Num(il, "remaining_percent") is { } remainingPercent && Str(il, "limit") is not "unlimited")
+            {
+                var monthly = Math.Max(0, 100 - remainingPercent);
+                var monthlyResets = il.TryGetProperty("resets_at", out var ir) && ir.TryGetInt64(out var ia) ? ia * 1000 : (long?)null;
+                limits.Add(new QuotaLimit("Monthly", monthly, monthlyResets, null,
+                    monthly >= 95 ? "critical" : monthly >= 80 ? "warning" : "normal"));
+            }
+
             string? extra = null;
             if (rl.TryGetProperty("credits", out var cr) && cr.ValueKind == JsonValueKind.Object)
             {
@@ -1437,7 +1447,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         if (minIndex == 0 && lines.Length > 0) lines[0] = lines[0].TrimStart('﻿'); // the first line may be partial when reading a tail slice
         for (var i = lines.Length - 1; i >= minIndex; i--)
         {
-            if (!lines[i].Contains(needle) || !lines[i].Contains("\"primary\"")) continue;
+            if (!lines[i].Contains(needle) || !(lines[i].Contains("\"primary\"") || lines[i].Contains("\"individual_limit\""))) continue;
             try
             {
                 using var _ = JsonDocument.Parse(lines[i]);
