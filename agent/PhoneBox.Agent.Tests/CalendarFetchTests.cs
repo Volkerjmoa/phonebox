@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Sockets;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
+using PhoneBox.Agent;
 using Xunit;
 
 namespace PhoneBox.Agent.Tests;
@@ -68,6 +69,25 @@ public sealed class CalendarFetchTests : IDisposable
         var big = new byte[CalendarMonitor.MaxBytes + 1];
         using var over = Monitor(new FeedHttpTests.Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StreamContent(new MemoryStream(big)) }));
         await Assert.ThrowsAsync<HttpRequestException>(() => over.FetchAsync("https://calendar.example/a.ics", CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ACalendarWithItsWholeHistoryStillFindsTheUpcomingEvents()
+    {
+        // Google's secret iCal address sends the whole history: years of a busy calendar pass 8 MB (#2244)
+        var now = DateTime.UtcNow;
+        var ics = new StringBuilder("BEGIN:VCALENDAR\r\nVERSION:2.0\r\n");
+        var past = now.AddYears(-8);
+        for (var day = 0; ics.Length < 10 * 1024 * 1024 - 4096; day++)
+            ics.Append($"BEGIN:VEVENT\r\nUID:past{day}\r\nDTSTART:{past.AddDays(day):yyyyMMdd'T'HHmmss'Z'}\r\n")
+               .Append($"SUMMARY:Past event {day}\r\nDESCRIPTION:{new string('x', 1500)}\r\nEND:VEVENT\r\n");
+        ics.Append($"BEGIN:VEVENT\r\nUID:soon\r\nDTSTART:{now.AddDays(1):yyyyMMdd'T'HHmmss'Z'}\r\nSUMMARY:Upcoming meeting\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n");
+        var body = ics.ToString();
+        Assert.True(body.Length > 8 * 1024 * 1024);
+        using var monitor = Monitor(new FeedHttpTests.Fake(_ => new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(body, Encoding.UTF8, "text/calendar") }));
+        var text = await monitor.FetchAsync("https://calendar.google.com/calendar/ical/x/private-y/basic.ics", CancellationToken.None);
+        var events = PhoneBox.Agent.Ics.Parse(text, now.Date.AddDays(-1), now.Date.AddDays(15), TimeZoneInfo.Utc).ToList();
+        Assert.Contains(events, e => e.Title == "Upcoming meeting");
     }
 
     [Fact]

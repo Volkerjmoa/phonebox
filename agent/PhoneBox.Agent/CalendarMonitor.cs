@@ -28,8 +28,11 @@ public sealed record CalendarSnapshot(IReadOnlyList<CalendarEvent> Events, long 
 public sealed class CalendarMonitor(ConfigStore config, ILogger<CalendarMonitor> log, IMacCalendars? mac = null) : BackgroundService
 {
     private const int DaysAhead = 14;
-    /// <summary>A year of a busy shared calendar is a few MB of ICS: more room than a news feed gets.</summary>
-    internal const int MaxBytes = 8 * 1024 * 1024;
+    /// <summary>
+    /// More room than a news feed gets: Google's secret iCal address sends the calendar's whole history, not only the
+    /// upcoming events (a busy calendar from 2018 passes 10 MB, #2244), while the cap still bounds a hostile or broken answer.
+    /// </summary>
+    internal const int MaxBytes = 32 * 1024 * 1024;
     private const string Accept = "text/calendar, */*;q=0.1";
     private volatile CalendarSnapshot _snap = new([], 0, []);
     private string _sourcesKey = "";
