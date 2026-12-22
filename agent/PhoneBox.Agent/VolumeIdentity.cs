@@ -46,7 +46,8 @@ internal static class VolumeIdentity
         var devices = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var (point, mounts) in byPoint)
         {
-            var top = mounts.Where(m => !mounts.Any(o => o.Parent == m.Id)).ToList();
+            // a namespace's root may name itself as its parent: that is not a mount on top of it
+            var top = mounts.Where(m => !mounts.Any(o => o.Id != m.Id && o.Parent == m.Id)).ToList();
             if (top.Count == 1) devices[point] = top[0].Dev;
         }
         return devices;

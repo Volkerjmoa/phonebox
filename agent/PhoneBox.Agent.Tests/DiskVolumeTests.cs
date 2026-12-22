@@ -125,6 +125,10 @@ public sealed class DiskVolumeTests
             """.Replace("20 22 8:17", "20 50 8:17"));
         Assert.Equal("8:17", moved["/mnt/b"]);
         Assert.Equal("8:33", moved["/mnt/c"]);
+        // a namespace root that is its own parent keeps its identity, so the same filesystem elsewhere is one row (#2255)
+        var selfRoot = VolumeIdentity.MountDevices("22 22 8:17 / / rw - ext4 /dev/sda1 rw\n40 22 8:17 / /mnt/root rw - ext4 /dev/sda1 rw");
+        Assert.Equal("8:17", selfRoot["/"]);
+        Assert.Equal(["/"], Listed(m => selfRoot.GetValueOrDefault(m), ("/", Tb, 300 * Gb), ("/mnt/root", Tb, 300 * Gb + 5)));
         // two mounts at one point that name no single top (a broken record): left to the size
         Assert.False(VolumeIdentity.MountDevices("30 22 8:17 / /mnt/x rw - ext4 a rw\n31 22 8:33 / /mnt/x rw - ext4 b rw").ContainsKey("/mnt/x"));
         Assert.Equal(@"a\b c", VolumeIdentity.Unescape(@"a\134b\040c"));
