@@ -491,6 +491,26 @@ public sealed class QuotaAccountTests : IDisposable
     }
 
     [Fact]
+    public async Task OnlyTheSelectedStepFunAccountIsAsked()
+    {
+        var path = Path.Combine(_root, "stepfun-scope.json");
+        await File.WriteAllTextAsync(path, """
+            {"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"w","type":"quotas","enabled":true,"options":{"providers":["stepfun@work"]}}]}],
+             "quotaAccounts":[{"provider":"stepfun","label":"work","apiKey":"fixture-work-key"},{"provider":"stepfun","label":"personal","apiKey":"fixture-personal-key"}]}
+            """);
+        var store = new ConfigStore(path);
+        var http = new Script();
+        http.Reply = _ => Json("""{"plan":{"name":"Token Plan"},"quota":{"credit_buckets":[{"type":"subscription","total":"1000","remaining":"750","used_percent":25}]}}""");
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey], http.Tokens);
+        Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun@work");
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "stepfun@personal");
+    }
+
+    [Fact]
     public async Task AClineAccountReadsTheSignInAtItsOwnFolder()
     {
         var dir = Directory.CreateDirectory(Path.Combine(_root, "cline-work", "settings")).FullName;

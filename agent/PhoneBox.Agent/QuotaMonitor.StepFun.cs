@@ -32,6 +32,21 @@ public sealed partial class QuotaMonitor
     /// <summary>StepFun is polled only while an enabled page shows its quotas. Unit tests without a config poll it.</summary>
     internal bool IsStepFunEnabled() => config is null || config.Get().ShowStepFunQuota();
 
+    private string? _stepFunKeyPrint;
+
     /// <summary>One pass of the usage loop for StepFun (see <see cref="KeyedQuotaReader"/>).</summary>
-    internal Task StepFunTickAsync(long nowMs, CancellationToken ct) => StepFunReader.TickAsync(nowMs, ct);
+    internal Task StepFunTickAsync(long nowMs, CancellationToken ct)
+    {
+        // A reading belongs to the key it was fetched with. Drop it before a replacement key (or no key) is tried,
+        // so a failed request cannot leave the previous account's limits on the primary card.
+        var key = StepFunKeySource();
+        var print = key is null ? null : Fingerprint(key);
+        if (!string.Equals(print, _stepFunKeyPrint, StringComparison.Ordinal))
+        {
+            _stepFunReader = null;
+            _stepfun = null;
+            _stepFunKeyPrint = print;
+        }
+        return StepFunReader.TickAsync(nowMs, ct);
+    }
 }

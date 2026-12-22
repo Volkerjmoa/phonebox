@@ -158,6 +158,32 @@ public sealed class StepFunQuotaTests
     }
 
     [Fact]
+    public void TheSharedProviderListKeepsStepFunOnNormalize()
+    {
+        var config = new AgentConfig { CodexBar = new CodexBarConfig { Providers = ["claude", "stepfun"] } };
+        var normalized = ConfigStore.Normalize(config);
+        Assert.Contains("stepfun", normalized.CodexBar.Providers);
+    }
+
+    [Fact]
+    public async Task ReplacingTheKeyDropsThePreviousReadingBeforeTheNextResult()
+    {
+        var key = Key;
+        var http = new Script();
+        http.Reply = _ => Json(UsageBody);
+        var agent = new QuotaMonitor(new ListLog()) { StepFunKeySource = () => key, HttpHandler = http };
+        await agent.StepFunTickAsync(Now, default);
+        Assert.Single(Assert.Single(agent.Snapshot(Now), p => p.Id == "stepfun").Limits);
+
+        key = "replacement-key";
+        http.Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized);
+        await agent.StepFunTickAsync(Now + 1, default);
+        var card = Assert.Single(agent.Snapshot(Now + 1), p => p.Id == "stepfun");
+        Assert.Contains("did not accept", card.Error!, StringComparison.Ordinal);
+        Assert.Empty(card.Limits);
+    }
+
+    [Fact]
     public void TheSettingsPageNeverSeesTheKeyAndASaveWithoutItKeepsIt()
     {
         var stored = new AgentConfig { StepFun = new StepFunConfig { ApiKey = "secret" } };

@@ -32,7 +32,7 @@ public sealed partial class QuotaMonitor
             var pathAccount = QuotaAccount.PathProviders.Contains(a.Provider, StringComparer.OrdinalIgnoreCase);
             if (pathAccount && string.IsNullOrWhiteSpace(a.Path))
             {
-                if (IsProviderEnabled(a.Provider))
+                if (IsAccountEnabled(a))
                     view.Add(AccountCard(a, "This account has no folder or file. Add one in Settings › AI quotas & CodexBar."));
                 continue;
             }
@@ -41,7 +41,7 @@ public sealed partial class QuotaMonitor
             // settings so it can be fixed, but nothing is read for it.
             if (pathAccount && !Path.IsPathFullyQualified(a.Path.Trim()))
             {
-                if (IsProviderEnabled(a.Provider))
+                if (IsAccountEnabled(a))
                     view.Add(AccountCard(a, "This account needs a full folder or file path. Fix it in Settings › AI quotas & CodexBar."));
                 continue;
             }
@@ -76,7 +76,7 @@ public sealed partial class QuotaMonitor
                         ClineSettingsPath = ClineQuota.ResolveSettingsPath(a.Path),
                         // the reader has no settings of its own: the plan lookup that follows a balance asks this monitor
                         // whether the account and its provider are still wanted, so a row removed mid-request sends nothing more
-                        ClineStillWanted = () => IsProviderEnabled("cline") && StillConfigured(a),
+                        ClineStillWanted = () => IsAccountEnabled(a) && StillConfigured(a),
                     },
                     "commandcode" => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http, CommandCodeStatePath = CommandCodeQuota.ResolveStatePath(a.Path) },
                     _ => new QuotaMonitor(log) { HttpHandler = HttpHandler, SharedHttp = Http },
@@ -84,7 +84,7 @@ public sealed partial class QuotaMonitor
                 _extraAccounts[key] = m;
                 _extraAccountKeys[key] = credential;
             }
-            if (!IsProviderEnabled(a.Provider)) continue;
+            if (!IsAccountEnabled(a)) continue;
             if (!pathAccount && string.IsNullOrWhiteSpace(a.ApiKey))
             {
                 // an account without a key is asked nothing: its card says so
@@ -97,6 +97,8 @@ public sealed partial class QuotaMonitor
             try { await TickAccountAsync(m, a.Provider, nowMs + clock.ElapsedMilliseconds, ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception ex) { log.LogWarning("quota ({Provider} {Label}): {Msg}", a.Provider, a.Label, ex.Message); }
+            // The account may have been removed, renamed or hidden while its request was in flight.
+            if (!StillConfigured(a) || !IsAccountEnabled(a)) continue;
             if (AccountReading(m, a.Provider) is not { } reading) continue;
             view.Add(reading with { Id = a.Provider + "@" + a.Label, Name = reading.Name + " · " + a.Label });
         }
@@ -155,17 +157,7 @@ public sealed partial class QuotaMonitor
         _ => null,
     };
 
-    /// <summary>Whether an enabled page shows this provider's quotas: nothing is asked for the others.</summary>
-    private bool IsProviderEnabled(string provider) => provider switch
-    {
-        "zai" => IsZaiEnabled(),
-        "ollama" => IsOllamaEnabled(),
-        "minimax" => IsMiniMaxEnabled(),
-        "opencodego" => IsOpenCodeGoEnabled(),
-        "kimi" => IsKimiEnabled(),
-        "stepfun" => IsStepFunEnabled(),
-        "cline" => IsClineEnabled(),
-        "commandcode" => IsCommandCodeEnabled(),
-        _ => false,
-    };
+    /// <summary>Whether an enabled page shows this exact account, or its provider (which shows every account).</summary>
+    private bool IsAccountEnabled(QuotaAccount a) =>
+        config is null || config.Get().ShowsQuota(a.Provider + "@" + a.Label);
 }
