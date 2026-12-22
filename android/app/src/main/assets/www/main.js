@@ -1639,6 +1639,9 @@ export function mediaFrom(prev, m) {
         ? { ...next, posMs: prev.posMs, at: prev.at, hold: prev.hold, seek: prev.seek }
         : { ...next, posMs: target, at: now, hold: prev.hold, seek: prev.seek };
     }
+    // the sample has the new position: the hold ends, but the seek's mark stays for this one reading, or a widget that
+    // has not drawn since the seek would never see that there was one
+    next.seek = prev.seek;
   }
   if (!prev || !prev.playing || !m.playing || prev.title !== m.title || prev.app !== m.app || prev.durMs !== m.durMs || mediaRate(prev) !== mediaRate(next)) return next;
   const shown = mediaPosMs(prev, now);
