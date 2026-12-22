@@ -20,6 +20,7 @@ android/.kotlin/
 
 # Build output
 dist/
+publish/
 
 # iOS / Xcode: the project is generated from ios/PhoneBox/project.yml by XcodeGen
 ios/PhoneBox/PhoneBox.xcodeproj/

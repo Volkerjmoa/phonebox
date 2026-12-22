@@ -592,7 +592,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         return shown;
     }
 
-    private static string Signature(TrueNasServer s) => $"{s.Host}|{s.Port}|{s.Username}|{s.ApiKey}|{s.Fingerprint}";
+    private static string Signature(TrueNasServer s) => $"{s.Host}|{s.Port}|{s.Username}|{s.ApiKey}|{s.Fingerprint}|{s.Type ?? "truenas"}";
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -635,6 +635,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     /// <summary>One server: connect, log in, read every minute until the connection drops; wait longer each time it fails.</summary>
     private async Task RunAsync(TrueNasServer s, Link link, CancellationToken ct)
     {
+        if (s.Type == "synology") { await RunSynologyAsync(s, link, ct); return; }
         var live = link.Shows.HasFlag(Views.Overview);
         var wait = FirstRetry;
         while (!ct.IsCancellationRequested)
@@ -688,6 +689,86 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         }
     }
 
+    /// <summary>One Synology server: connect, log in, read every minute until the connection drops; wait longer each time it fails.</summary>
+    private async Task RunSynologyAsync(TrueNasServer s, Link link, CancellationToken ct)
+    {
+        var wait = FirstRetry;
+        while (!ct.IsCancellationRequested)
+        {
+            try
+            {
+                if (s.Fingerprint is null || s.Username is null || s.ApiKey is null) throw new SynologyFailure("config");
+                link.State = Connecting;
+                var trust = new SynologyRpc.Trust();
+                await using var rpc = await SynologyRpc.ConnectAsync(s, Resolve, trust, ct);
+                var reported = link.ErrorKind is not null;
+                while (!ct.IsCancellationRequested)
+                {
+                    await ReadSynologyAsync(rpc, link, ct);
+                    if (reported) { log.LogInformation("Synology server {Name}: connected", s.Name); reported = false; }
+                    link.ErrorKind = null;
+                    link.State = Connected;
+                    wait = FirstRetry;
+                    await Task.Delay(PollEvery, ct);
+                }
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
+            catch (Exception e)
+            {
+                var kind = e is SynologyFailure f ? f.Kind : "other";
+                if (link.ErrorKind != kind) log.LogInformation("Synology server {Name}: {Kind}", s.Name, kind);
+                link.ErrorKind = kind;
+                link.State = Error;
+                link.Live = null;
+                var lasting = kind is "auth" or "expired" or "pinChanged" or "config";
+                try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
+                if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
+            }
+        }
+    }
+
+    /// <summary>
+    /// One round of Synology reads: system info, utilization, storage pools, and disks.
+    /// </summary>
+    private static async Task ReadSynologyAsync(SynologyRpc rpc, Link link, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+
+        // System info: SYNO.DSM.Info
+        try
+        {
+            var info = await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct);
+            link.Info = SynologyReport.Info(info, now);
+        }
+        catch (SynologyFailure f) when (Optional(f)) { /* leave info as null */ }
+
+        // Utilization: SYNO.Core.System.Utilization
+        try
+        {
+            var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 1, "get", "/webapi/entry.cgi", null, ct);
+            link.Live = SynologyReport.Live(util, now);
+        }
+        catch (SynologyFailure f) when (Optional(f)) { /* leave live as null */ }
+
+        // Storage pools: SYNO.Storage.CGI.Storage
+        try
+        {
+            var storage = await rpc.CallAsync("SYNO.Storage.CGI.Storage", 1, "load_info", "/webapi/entry.cgi", null, ct);
+            link.Pools = SynologyReport.Pools(storage);
+        }
+        catch (SynologyFailure f) when (Optional(f)) { /* leave pools as null */ }
+
+        // Disks: SYNO.Storage.CGI.Disk
+        try
+        {
+            var disks = await rpc.CallAsync("SYNO.Storage.CGI.Disk", 1, "list", "/webapi/entry.cgi", null, ct);
+            link.Disks = SynologyReport.Disks(disks);
+        }
+        catch (SynologyFailure f) when (Optional(f)) { /* leave disks as null */ }
+
+        Interlocked.Exchange(ref link.Updated, now);
+    }
+
     /// <summary>
     /// The disks and the last hour of their <c>disktemp</c> graph, which smartd fills in on its own schedule. Never
     /// <c>disk.temperatures</c> or another SMART query: those can wake a sleeping disk.
@@ -725,7 +806,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     /// An optional read that may be left out: one the key's role may not make or this version does not have. A lost
     /// connection or a timeout is not: it fails the round, which is then retried.
     /// </summary>
-    private static bool Optional(TrueNasFailure f) => f.Kind is "role" or "version";
+    private static bool Optional(Exception e) => e switch
+    {
+        TrueNasFailure f => f.Kind is "role" or "version",
+        SynologyFailure f => f.Kind is "version" or "auth",
+        _ => false,
+    };
 
     /// <summary>
     /// One round of reads: the system, the pools with their root datasets' space, and the boot pool; the alerts when an
@@ -793,6 +879,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     internal static async Task<TrueNasTestResult> TestAsync(TrueNasServer? s, CancellationToken ct, Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
     {
         if (s is null) return new(false, "config", null, null, null);
+        if (s.Type == "synology") return await TestSynologyAsync(s, ct, resolve);
         resolve ??= Dns.GetHostAddressesAsync;
         await TestGate.WaitAsync(ct);
         try
@@ -827,6 +914,50 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (TrueNasFailure f) { return new(false, f.Kind, f.Kind == "pinChanged" ? trust.Seen : null, null, null); }
             catch (Exception e) { return new(false, TrueNasRpc.KindOf(e, trust, s.Fingerprint), null, null, null); }
+        }
+        finally { TestGate.Release(); }
+    }
+
+    /// <summary>
+    /// Settings › Test for a Synology server. A server with no pin yet: only the TLS handshake, to read the certificate
+    /// for the page to show and pin; the key goes on the next Test, to that certificate only. With a pin: another
+    /// certificate is refused before anything is sent ("pinChanged", with its fingerprint); else the key logs in and
+    /// <c>SYNO.DSM.Info</c> answers the server's name and version.
+    /// </summary>
+    internal static async Task<TrueNasTestResult> TestSynologyAsync(TrueNasServer? s, CancellationToken ct, Func<string, CancellationToken, Task<IPAddress[]>>? resolve = null)
+    {
+        if (s is null) return new(false, "config", null, null, null);
+        resolve ??= Dns.GetHostAddressesAsync;
+        await TestGate.WaitAsync(ct);
+        try
+        {
+            if (s.Fingerprint is null)
+            {
+                try
+                {
+                    var local = await KlipperMonitor.LocalAddressesAsync(s.Host!, resolve, ct);
+                    for (var i = 0; ; i++)
+                    {
+                        try { return new(false, "unpinned", await BambuMonitor.ReadCertificateAsync(local[i].ToString(), s.Port, ct), null, null); }
+                        catch (MqttFailure) when (i < local.Count - 1) { }
+                    }
+                }
+                catch (KlipperMonitor.NotLocalException) { return new(false, "notLocal", null, null, null); }
+                catch (SocketException) { return new(false, "dns", null, null, null); }
+                catch (MqttFailure f) { return new(false, f.Kind, null, null, null); }
+            }
+            if (s.Username is null || s.ApiKey is null) return new(false, "config", null, null, null);
+            var trust = new SynologyRpc.Trust();
+            try
+            {
+                await using var rpc = await SynologyRpc.ConnectAsync(s, resolve, trust, ct);
+                var info = SynologyReport.Info(await rpc.CallAsync("SYNO.DSM.Info", 1, "getinfo", "/webapi/entry.cgi", null, ct), 0);
+                if (info is null) return new(false, "notTrueNas", null, null, null);
+                return new(true, null, trust.Seen, info.Hostname, info.Version);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (SynologyFailure f) { return new(false, f.Kind, f.Kind == "pinChanged" ? trust.Seen : null, null, null); }
+            catch (Exception e) { return new(false, SynologyRpc.KindOf(e, trust, s.Fingerprint), null, null, null); }
         }
         finally { TestGate.Release(); }
     }

@@ -1,0 +1,88 @@
+{
+  "SYNO.DSM.Info": {
+    "hostname": "diskstation",
+    "server_name": "DiskStation",
+    "version_string": "DSM 7.2.1-69057 Update 5",
+    "version": "7.2.1-69057",
+    "model": "DS920+"
+  },
+  "SYNO.Core.System.Utilization": {
+    "cpu": {
+      "system_load": 15.3,
+      "total_load": 15.3,
+      "user_load": 8.1,
+      "iowait": 1.2
+    },
+    "memory": {
+      "real_total": 17179869184,
+      "real_available": 8589934592,
+      "real_used": 8589934592,
+      "cache": 4294967296,
+      "buffer": 1073741824
+    },
+    "network": {
+      "rx": 1048576,
+      "tx": 524288
+    },
+    "temperature": 52.0
+  },
+  "SYNO.Storage.CGI.Storage": {
+    "volumes": [
+      {
+        "vol_name": "Volume_1",
+        "volume_name": "Volume_1",
+        "status": "normal",
+        "raid_type": "SHR",
+        "used": 4294967296000,
+        "size": 8589934592000,
+        "total": 8589934592000
+      },
+      {
+        "vol_name": "Volume_2",
+        "volume_name": "Volume_2",
+        "status": "degraded",
+        "raid_type": "RAID5",
+        "used": 2147483648000,
+        "size": 4294967296000,
+        "total": 4294967296000
+      }
+    ]
+  },
+  "SYNO.Storage.CGI.Disk": {
+    "disks": [
+      {
+        "dev_name": "sda",
+        "disk_name": "sda",
+        "name": "sda",
+        "disk_type": "SSD",
+        "type": "SSD",
+        "model": "Samsung SSD 860 EVO 500GB",
+        "size": 500107862016,
+        "size_total": 500107862016,
+        "temp": 35.0
+      },
+      {
+        "dev_name": "sdb",
+        "disk_name": "sdb",
+        "name": "sdb",
+        "disk_type": "HDD",
+        "type": "HDD",
+        "model": "WD Red 4TB",
+        "size": 4000787030016,
+        "size_total": 4000787030016,
+        "temp": 42.5
+      },
+      {
+        "dev_name": "sdc",
+        "disk_name": "sdc",
+        "name": "sdc",
+        "disk_type": "HDD",
+        "type": "HDD",
+        "model": "Seagate IronWolf 4TB",
+        "size": 4000787030016,
+        "size_total": 4000787030016,
+        "temp": 41.0
+      }
+    ]
+  }
+}
