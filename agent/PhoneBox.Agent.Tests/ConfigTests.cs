@@ -657,6 +657,11 @@ public class ConfigTests
     {
         Assert.False(Load("{}").Display.NotifySound);
         Assert.Equal(on, Load($$"""{ "display": { "notifySound": {{value}} } }""").Display.NotifySound);
+        Assert.False(Load("{}").Display.NotifySpeak);
+        var speak = Load($$"""{ "display": { "notifySpeak": {{value}} } }""");
+        Assert.Equal(on, speak.Display.NotifySpeak);
+        // the phone gets it, so it can stay silent
+        Assert.Equal(on, JsonSerializer.SerializeToElement(speak.ToPublic(), ConfigStore.WriteOpts).GetProperty("display").GetProperty("notifySpeak").GetBoolean());
         var rules = Load($$"""{ "rules": [ { "when": "always", "then": "notify" }, { "when": "always", "then": "notify", "sound": {{value}} } ] }""").Rules;
         Assert.Equal([false, on], rules.Select(r => r.Sound));
     }

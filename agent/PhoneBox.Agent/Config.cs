@@ -703,6 +703,10 @@ public sealed class DisplayConfig
     /// <summary>Play a chime when a notification arrives, at the finish sound's volume. A notification's own "sound" wins.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool NotifySound { get; set; }
+    /// <summary>Let a notification be spoken: its "speak" and "audio" fields, and GET /api/voice/{id}. Off by default, since
+    /// anyone with the webhook key can send one and the phone's text-to-speech may use an online voice.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool NotifySpeak { get; set; }
     /// <summary>Play a short click on every tap that gives haptic feedback, at a third of the chimes' volume.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool TapSound { get; set; }

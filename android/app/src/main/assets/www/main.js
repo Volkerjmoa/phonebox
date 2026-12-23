@@ -98,7 +98,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setCallScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'speakNotification', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -123,7 +123,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -279,9 +279,9 @@ const CHIME_RESUME_LEAD = 0.4;
 /**
  * Plays a sound made with Web Audio on the panel's one AudioContext. Silent on the night screen, like buzz().
  * schedule(ctx, lead) schedules the sound to start lead seconds after the context's clock and returns how long it
- * lasts, in seconds.
+ * lasts, in seconds. onDropped() is called when the output did not wake in time and the sound was left out.
  */
-export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) => {
+export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false, onDropped } = {}) => {
   try {
     if (nightOn) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -323,9 +323,10 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
       if (!nightOn && performance.now() - asked < 3000) { play(CHIME_RESUME_LEAD); return; }
       // dropped: let the output sleep again, as it would have after the sound
       sleepAfter(1);
+      onDropped?.();
     };
     const r = ctx.resume();
-    if (r && r.then) r.then(resumed, () => {}); else resumed();
+    if (r && r.then) r.then(resumed, () => onDropped?.()); else resumed();
   } catch (_) {}
 };
 /**
@@ -373,7 +374,7 @@ export const soundContext = () => {
 };
 const customSounds = new Map();
 /** Plays a decoded clip. onSource gets its source node right before it starts, to stop it later; false keeps it from starting. */
-export const playBuffer = (buf, volume, onSource) => {
+export const playBuffer = (buf, volume, onSource, onDropped) => {
   playSound((ctx, lead) => {
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -384,7 +385,7 @@ export const playBuffer = (buf, volume, onSource) => {
     if (onSource && onSource(src) === false) return 0;
     src.start(ctx.currentTime + lead);
     return buf.duration || 0;
-  });
+  }, { onDropped });
 };
 /** Plays the user's uploaded clip for a sound ('finish', 'approval', 'notify') when present, falling back to its built-in tone (#1339). */
 export const playConfiguredSound = (sound, volume, canPlay) => {
@@ -2598,6 +2599,7 @@ export const levelOf = (v) => v.level || (typeof v.value === 'string' ? (/^(ok|p
 // ---------------------------------------------------------------- notifications (POST /api/notify)
 let notifyChimeAt = -Infinity; // performance.now() of the last chime: the wall clock can step back
 export function handleNotify(d) {
+  if (d.stopSpeaking === true && !d.title && !d.text) { stopNotifyVoice(); return; } // nothing to show, and no chime
   const level = d.level === 'error' ? 'err' : d.level === 'ok' || d.level === 'success' ? 'ok' : d.level === 'warn' ? 'warn' : '';
   // before the night screen wakes: chime() keeps quiet at night. The notification's own sound wins over the option.
   // Not while the panel is paused or hidden, and one chime for notifications that come together (a backlog handled
@@ -5735,6 +5737,7 @@ export async function loadConfig() {
     const previousCharge = cfg.charge;
     const first = cfgVersion === null;
     cfg = { ...DEFAULT_CFG, ...r.config };
+    if (cfg.display?.notifySpeak !== true) stopNotifyVoice(); // switched off while one is speaking
     cfgVersion = r.version;
     nightKnown = true;
     appliedConfigRequest = request;

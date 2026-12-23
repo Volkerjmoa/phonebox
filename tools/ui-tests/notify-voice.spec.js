@@ -5,12 +5,12 @@ const { test, expect } = require('@playwright/test');
 // text-to-speech are faked, so the tests see what would have been heard.
 const A = 'a'.repeat(32), B = 'b'.repeat(32);
 
-async function load(page, { night = { enabled: false }, app = true, widget = null } = {}) {
-  await page.addInitScript(({ night: n, app: inApp, widget: w }) => {
+async function load(page, { night = { enabled: false }, app = true, widget = null, display = { notifySpeak: true } } = {}) {
+  await page.addInitScript(({ night: n, app: inApp, widget: w, display: d }) => {
     window.__voice = []; // what was heard, in order
     if (inApp) {
       window.Android = {
-        speakHaVoice: (key, text, lang) => { window.__voice.push(`say ${text}|${lang}`); return true; },
+        speakNotification: (key, text, lang) => { window.__voice.push(`say ${text}|${lang}`); return true; },
         stopHaVoice: () => { window.__voice.push('hush'); },
         canListen: () => true,
         listen: () => { window.__voice.push('listen'); return 7; },
@@ -19,8 +19,11 @@ async function load(page, { night = { enabled: false }, app = true, widget = nul
     }
     const param = { setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {} };
     window.AudioContext = class {
-      constructor() { this.currentTime = 0; this.state = 'running'; this.destination = {}; }
-      resume() { this.state = 'running'; return Promise.resolve(); }
+      constructor() { this.currentTime = 0; this.state = window.__asleep ? 'suspended' : 'running'; this.destination = {}; }
+      resume() {
+        if (window.__asleep) return Promise.reject(new Error('no output'));
+        this.state = 'running'; return Promise.resolve();
+      }
       suspend() { this.state = 'suspended'; return Promise.resolve(); }
       createGain() { return { connect() {}, gain: { ...param } }; }
       createOscillator() { return { connect() {}, frequency: { ...param }, start() {}, stop() {} }; }
@@ -29,19 +32,20 @@ async function load(page, { night = { enabled: false }, app = true, widget = nul
         return { connect() {}, start() { window.__voice.push('play ' + this.buffer.name); }, stop() { window.__voice.push('stop ' + this.buffer.name); } };
       }
     };
-    const config = JSON.stringify({ night: n, rules: [], shortcuts: [], display: {}, pages: [{ id: 'p', title: 'P', widgets: w ? [w] : [] }] });
+    const config = JSON.stringify({ night: n, rules: [], shortcuts: [], display: d, pages: [{ id: 'p', title: 'P', widgets: w ? [w] : [] }] });
     localStorage.setItem('cfg', config);
     localStorage.setItem('pb-demo-config', config);
-  }, { night, app, widget });
+  }, { night, app, widget, display });
   await page.goto('/panel/');
   await page.evaluate(async () => {
     await import('/panel/main.js');
     // each clip answers when the test says so
-    window.__clips = {};
+    window.__clips = {}; window.__clipHeaders = {};
     const real = window.fetch;
     window.fetch = (url, init) => {
       const id = /\/api\/voice\/(\w+)$/.exec(String(url))?.[1];
       if (!id) return real(url, init);
+      window.__clipHeaders[id] = init?.headers;
       return new Promise((answer) => { window.__clips[id] = (status) => answer(new Response(status === 200 ? id[0] : '', { status })); });
     };
   });
@@ -62,6 +66,41 @@ test('a plain notification says nothing', async ({ page }) => {
   expect(await settled(page)).toEqual([]);
 });
 
+for (const [name, display] of [['by default', {}], ['switched off', { notifySpeak: false }], ['with a malformed value', { notifySpeak: 'true' }]]) {
+  test(`Let notifications speak is off ${name}: the notification only shows`, async ({ page }) => {
+    await load(page, { display });
+    await notify(page, { text: 'first', speak: true });
+    await notify(page, { text: 'second', audio: A, speak: 'other words' });
+    await expect(page.locator('#toast')).toContainText('second');
+    expect(await settled(page)).toEqual([]);
+    expect(await page.evaluate(() => Object.keys(window.__clips))).toEqual([]);
+  });
+}
+
+test('the settings page has the switch, off until it is ticked', async ({ page }) => {
+  await page.goto('/settings/');
+  const box = page.locator('[data-bind="display.notifySpeak"]');
+  await expect(box).toHaveCount(1);
+  await expect(box).not.toBeChecked();
+  await expect(page.locator('label', { has: box })).toContainText('Let notifications speak');
+  await box.evaluate((b) => b.click());
+  expect(await page.evaluate(() => cfg.display.notifySpeak)).toBe(true);
+});
+
+test('turning Let notifications speak off ends the voice', async ({ page }) => {
+  await load(page);
+  await notify(page, { speak: true });
+  expect(await settled(page)).toEqual(['say done|']);
+  await page.evaluate(async () => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    localStorage.setItem('pb-demo-config', JSON.stringify({ ...c, display: { notifySpeak: false } }));
+    await (await import('/panel/main.js')).loadConfig();
+  });
+  expect(await settled(page)).toEqual(['say done|', 'hush']);
+  await notify(page, { speak: true });
+  expect(await settled(page)).toEqual(['say done|', 'hush']);
+});
+
 for (const [name, extra, said] of [
   ['true reads the text', { speak: true, lang: 'tr-TR' }, ['say done|tr-TR']],
   ['true reads the title of a notification without a text', { speak: true, text: '' }, ['say Build|']],
@@ -80,6 +119,17 @@ test('a clip plays instead of the phone\'s voice', async ({ page }) => {
   await asked(page, A);
   await answer(page, A);
   expect(await settled(page)).toEqual(['play a']);
+  // the app's bridge must wait as long as the panel does
+  expect(await page.evaluate((id) => window.__clipHeaders[id]['X-PhoneBox-Timeout'], A)).toBe('15000');
+});
+
+test('a clip whose sound output does not wake falls back to the phone\'s voice', async ({ page }) => {
+  await page.addInitScript(() => { window.__asleep = true; });
+  await load(page);
+  await notify(page, { audio: A, speak: true });
+  await asked(page, A);
+  await answer(page, A);
+  await expect.poll(() => heard(page)).toEqual(['say done|']);
 });
 
 test('a clip that is gone falls back to the phone\'s voice, or to the toast alone without "speak"', async ({ page }) => {
@@ -115,8 +165,12 @@ test('stopSpeaking ends a playing clip and one still loading', async ({ page }) 
   await asked(page, A);
   await answer(page, A);
   await expect.poll(() => heard(page)).toEqual(['play a']);
-  await notify(page, { stopSpeaking: true });
+  // sent alone it only stops: no toast without words, nothing in the Notifications widget
+  const notes = () => page.evaluate(async () => (await import('/panel/main.js')).D.notes.length);
+  const before = await notes();
+  await page.evaluate(async () => (await import('/panel/main.js')).handleEvent({ kind: 'notify', data: { stopSpeaking: true } }));
   expect(await settled(page)).toEqual(['play a', 'stop a']);
+  expect(await notes()).toBe(before);
   await notify(page, { audio: B, speak: true });
   await asked(page, B);
   await notify(page, { stopSpeaking: true });

@@ -1682,16 +1682,23 @@ same as `true`. The option covers every notification the panel shows, Slack's in
 either way, a panel that is paused or hidden doesn't chime, and notifications that arrive together chime once.
 The tone is the one chosen next to that option.
 
-A notification can also be **spoken**. `"speak": true` reads its text with the phone's own text-to-speech (the Android
-app; the voice and its speed are the ones in the phone's settings), a string reads that text instead of the one shown,
-and `lang` picks the language (`en-US`; the phone's own without it). To use a voice made on the computer, save it as
-`<id>.mp3`, `.ogg` or `.wav` (up to 8 MB; the id is 32 hex characters, a UUID without its dashes) in the `voice/out`
-folder next to `agent.log` (Windows: `%LOCALAPPDATA%\PhoneBox\voice\out`, Linux: `~/.local/share/PhoneBox/voice/out`,
-macOS: `~/Library/Application Support/PhoneBox/voice/out`), and send that id as `audio`. With `speak` in the same
-notification, the phone's voice takes over when the clip can't be played. PhoneBox makes no clips and deletes none:
-whatever writes them cleans them up. A new voice replaces the one playing, and `"stopSpeaking": true` only stops it. Like
-the chime, a voice stays silent on the night screen and on a paused or hidden panel, and also while a microphone of the
-panel is open or a Home Assistant answer is being read.
+A notification can also be **spoken**, once **Settings › General › Display › Let notifications speak** is on. It is off
+by default: anyone with the webhook key can send a notification, and the phone's text-to-speech may use an online voice.
+While it is off, `speak` and `audio` do nothing and the notification only shows.
+
+`"speak": true` reads its text with the phone's own text-to-speech (the Android app; the voice and its speed are the
+ones in the phone's settings), a string reads that text instead of the one shown, and `lang` picks the language
+(`en-US`; the phone's own without it). To use a voice made on the computer, save it as `<id>.mp3`, `.ogg` or `.wav` (up
+to 8 MB; the id is 32 hex characters, a UUID without its dashes) in the `voice/out` folder next to `agent.log` (Windows:
+`%LOCALAPPDATA%\PhoneBox\voice\out`, Linux: `~/.local/share/PhoneBox/voice/out`, macOS:
+`~/Library/Application Support/PhoneBox/voice/out`), and send that id as `audio`. With `speak` in the same notification,
+the phone's voice takes over when the clip can't be played. PhoneBox makes no clips and deletes none: whatever writes
+them cleans them up.
+
+A clip plays at the volume of the finish sound, **Sound volume** in the same settings; the phone's own voice follows the
+phone's volume alone. A new voice replaces the one playing, and `"stopSpeaking": true` stops it (sent alone, it shows
+nothing). Like the chime, a voice stays silent on the night screen and on a paused or hidden panel, and also while a
+microphone of the panel is open or a Home Assistant answer is being read.
 
 ```sh
 curl -X POST http://127.0.0.1:8765/api/notify -H "Content-Type: application/json" \

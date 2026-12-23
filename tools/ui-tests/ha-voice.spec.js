@@ -78,6 +78,8 @@ async function layout(page, options, extraWidgets = [], size = { w: 12, h: 6 }, 
         window.onHaVoiceSpeechChanged(true);
         return true;
       },
+      // shares the engine, but only the widget's own speech is reported to it (HaVoiceTts.kt)
+      speakNotification: (key, text, lang) => { window.__haVoiceTts.push({ text, lang }); return true; },
       stopHaVoice: () => {
         window.__haVoiceStopped += 1;
         window.__haVoiceSpeechActive = false;
@@ -115,6 +117,7 @@ async function layout(page, options, extraWidgets = [], size = { w: 12, h: 6 }, 
     localStorage.clear();
     localStorage.setItem('pb-demo-config', JSON.stringify({
       night: { enabled: false },
+      display: { notifySpeak: true },
       shortcuts: [],
       pages: [{
         id: 'test', title: 'Test', enabled: true,

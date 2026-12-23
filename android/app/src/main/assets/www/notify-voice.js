@@ -1,5 +1,6 @@
 // Spoken notifications (POST /api/notify): "audio" names a voice clip a program on the computer made, "speak" is read by
-// the phone's own text-to-speech, also when the clip can't be played. One voice at a time: the newest wins.
+// the phone's own text-to-speech, also when the clip can't be played. One voice at a time: the newest wins. Nothing speaks
+// until Settings › General › Display › Let notifications speak (display.notifySpeak) is on.
 import { API, PANEL_HEADERS, PREVIEW, bridge, cfg, idle, nightOn, playBuffer, soundContext } from './main.js';
 import { dictationSessions } from './widgets/dictation-session.js';
 import { haVoiceSpeaking } from './widgets/ha-voice.js';
@@ -12,9 +13,9 @@ let turn = 0;         // changes with every new voice and every stop, so a clip 
 let source = null;    // the clip playing now
 let onPhone = false;  // the phone's text-to-speech was last started from here
 
-// Nobody listens, or somebody else talks: an open microphone would hear the voice and type it on the computer, and the
-// Home Assistant widget's answer uses the same text-to-speech engine.
-const quiet = () => PREVIEW || !!nightOn || idle() || dictationSessions.size > 0 || haVoiceSpeaking();
+// Switched off, nobody listens, or somebody else talks: an open microphone would hear the voice and type it on the
+// computer, and the Home Assistant widget's answer uses the same text-to-speech engine.
+const quiet = () => cfg.display?.notifySpeak !== true || PREVIEW || !!nightOn || idle() || dictationSessions.size > 0 || haVoiceSpeaking();
 
 export function stopNotifyVoice() {
   turn++;
@@ -31,7 +32,8 @@ async function loadClip(id) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), CLIP_TIMEOUT_MS);
   try {
-    const r = await fetch(`${API}/voice/${id}`, { headers: PANEL_HEADERS, signal: ctl.signal });
+    const r = await fetch(`${API}/voice/${id}`, { signal: ctl.signal,
+      headers: { ...PANEL_HEADERS, 'X-PhoneBox-Timeout': String(CLIP_TIMEOUT_MS) } }); // else the app gives up after 4 s
     if (!r.ok) throw new Error('HTTP ' + r.status);
     return await ctx.decodeAudioData(await r.arrayBuffer());
   } finally { clearTimeout(timer); }
@@ -46,6 +48,10 @@ export async function notifyVoice(d) {
   if ((!clip && !text) || quiet()) return;
   stopNotifyVoice();
   const mine = turn;
+  const say = () => {
+    if (mine !== turn || quiet() || !text || !bridge?.speakNotification) return;
+    try { onPhone = bridge.speakNotification(text, typeof d.lang === 'string' ? d.lang.trim() : '') === true; } catch (_) {}
+  };
   if (clip) {
     const buf = await loadClip(clip).catch(() => null);
     if (mine !== turn || quiet()) return;
@@ -56,10 +62,9 @@ export async function notifyVoice(d) {
         source = src;
         src.onended = () => { if (source === src) source = null; };
         return true;
-      });
+      }, say); // the output did not wake
       return;
     }
   }
-  if (!text || !bridge?.speakHaVoice) return;
-  try { onPhone = bridge.speakHaVoice(text, typeof d.lang === 'string' ? d.lang.trim() : '') === true; } catch (_) {}
+  say();
 }

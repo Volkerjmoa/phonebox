@@ -23,10 +23,17 @@ public sealed class VoiceClips(string? dir = null)
         if (!IsValidId(id)) return null;
         foreach (var (extension, contentType) in Formats)
         {
-            var file = new FileInfo(Path.Combine(_dir, id + extension));
-            if (!file.Exists) continue;
-            if (file.Length is 0 or > MaxBytes) return null;
-            try { return (File.ReadAllBytes(file.FullName), contentType); }
+            var path = Path.Combine(_dir, id + extension);
+            if (!File.Exists(path)) continue;
+            try
+            {
+                // the size of the opened file, and no more than that is read: it may be replaced or still growing
+                using var file = File.OpenRead(path);
+                if (file.Length is 0 or > MaxBytes) return null;
+                var bytes = new byte[file.Length];
+                file.ReadExactly(bytes);
+                return (bytes, contentType);
+            }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         }
         return null;

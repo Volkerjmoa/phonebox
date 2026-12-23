@@ -2205,6 +2205,17 @@ class MainActivity : Activity(), SensorEventListener {
             return true
         }
 
+        /** Reads a notification aloud (Let notifications speak). Shares the engine with [speakHaVoice]; no text is stored or logged. */
+        @JavascriptInterface
+        fun speakNotification(key: String, text: String, lang: String): Boolean {
+            if (!ok(key) || destroyed || !resumed) return false
+            runOnUiThread {
+                if (ok(key) && !destroyed && resumed)
+                    haVoiceTts.speak(text, lang.take(20).filter { it.isLetterOrDigit() || it == '-' }, report = false)
+            }
+            return true
+        }
+
         @JavascriptInterface
         fun stopHaVoice(key: String) {
             runOnUiThread {
