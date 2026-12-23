@@ -358,7 +358,9 @@ public static class Ics
         var freq = r.GetValueOrDefault("FREQ", "").ToUpperInvariant();
         var interval = int.TryParse(r.GetValueOrDefault("INTERVAL"), out var iv) && iv > 0 ? iv : 1;
         var count = int.TryParse(r.GetValueOrDefault("COUNT"), out var c) ? c : int.MaxValue;
-        DateTime? until = r.TryGetValue("UNTIL", out var u) && ToUtc(new Prop("UNTIL", [], u), out _, localZone) is { } ut ? ut : null;
+        // UNTIL can be a plain date on an event with a time of day (Google Calendar writes some): that day is the last one, on the event's own clock
+        var untilIsDate = false;
+        var until = r.TryGetValue("UNTIL", out var u) ? ToUtc(new Prop("UNTIL", [], u), out untilIsDate, localZone) : null;
         // each list holds a value once, and every value no period has becomes one that matches nothing (the 0th, the 54th
         // weekday): a rule listing them by the million would otherwise keep one period busy for hours, between two looks at
         // the cancellation token. They are not dropped, as an empty list means no filter and would repeat every day.
@@ -423,7 +425,7 @@ public static class Ics
                 any = true;
                 if (l < local) continue;
                 var utc = ToUtcTime(l);
-                if (until is not null && utc > until) yield break;
+                if (until is not null && (untilIsDate ? l.Date : utc) > until) yield break;
                 if (utc >= toUtc) yield break;
                 if (++emitted > count) yield break;
                 yield return utc;
