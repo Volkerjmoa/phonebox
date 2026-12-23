@@ -28,10 +28,11 @@ public sealed class ChargeGuardShortcutTests
     [InlineData("builtin:lock", null, true)]
     [InlineData(" Builtin:Monitor-Off ", null, true)]
     [InlineData("builtin:screens", null, true)]
-    [InlineData("plug.exe", "builtin:mute", true)]
+    [InlineData("plug.exe", "builtin:mute", true, true)]
+    [InlineData("plug.exe", "builtin:mute", false, false)] // not an on / off key: the leftover off command never runs
     [InlineData("uhubctl", null, false)]
     [InlineData("builtin:macro", null, false)] // its steps may switch a plug
-    [InlineData("https://plug.local/off", "https://plug.local/on", false)]
-    public void OnlyKeysForTheComputerItselfAreRefused(string cmd, string? offCmd, bool refused) =>
-        Assert.Equal(refused, ChargeGuard.ActsOnComputer(new Shortcut { Cmd = cmd, OffCmd = offCmd }));
+    [InlineData("https://plug.local/off", "https://plug.local/on", false, true)]
+    public void OnlyKeysForTheComputerItselfAreRefused(string cmd, string? offCmd, bool refused, bool toggle = false) =>
+        Assert.Equal(refused, ChargeGuard.ActsOnComputer(new Shortcut { Cmd = cmd, OffCmd = offCmd, Toggle = toggle }));
 }

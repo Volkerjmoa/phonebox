@@ -74,7 +74,7 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
     /// A shortcut that can't be a switch for the phone's power: it acts on this computer's session, screens or sound. With
     /// "Lock" picked as "power off", the computer locked every ten minutes for as long as the phone stayed plugged in (#2289).
     /// </summary>
-    internal static bool ActsOnComputer(Shortcut s) => new[] { s.Cmd, s.OffCmd }.Any(cmd =>
+    internal static bool ActsOnComputer(Shortcut s) => new[] { s.Cmd, s.Toggle ? s.OffCmd : null }.Any(cmd =>
         cmd?.Trim().ToLowerInvariant() is "builtin:lock" or "builtin:monitor-off" or "builtin:screens" or "builtin:mute");
 
     /// <summary>What to do for a battery reading: "on", "off" or null (leave the power as it is).</summary>
