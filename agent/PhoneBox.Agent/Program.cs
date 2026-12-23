@@ -2304,7 +2304,7 @@ app.MapDelete("/api/settings/sound", (string kind, HttpRequest req, ConfigStore 
 });
 
 // the Trackpad's virtual touchpad on Linux goes when the agent stops
-app.Lifetime.ApplicationStopping.Register(() => { try { KeySender.TrackpadClosed(); } catch { } });
+app.Lifetime.ApplicationStopping.Register(() => { try { KeySender.TrackpadStopping(); } catch { } });
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("PhoneBox agent {Version} ready on http://127.0.0.1:{Port}, phone USB port {UsbPort} (config: {Path})",
         AppPaths.Version, Port, usb.Port, configPath));

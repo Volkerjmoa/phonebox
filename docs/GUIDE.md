@@ -238,8 +238,9 @@ desktop takes its touchpad gestures from libinput (tested on Hyprland). It needs
 access `ydotool` needs (see [SETUP.md](SETUP.md)); without it the gestures are ignored and the agent's log says so once.
 
 The pad answers each touch with its own vibration: a tick for a click, two for a right click, a firmer one when a drag
-starts and a longer one when a gesture fires (only where gestures work, a Mac or Linux as above: elsewhere the computer
-ignores them, so the phone does not vibrate for them). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
+starts and a longer one when a gesture fires (only where the agent says gestures work: a Mac, or Linux with access to
+`/dev/uinput` as above; elsewhere the computer ignores them, so the phone does not vibrate for them. The vibration says
+the gesture was sent, not that the computer has something bound to it). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
 settings, **Haptic feedback** sets how strong they are (no vibration, light, normal or strong). The vibrations follow the
 display's vibration switch and night mode like the panel's other ones.
 

@@ -8,8 +8,10 @@ namespace PhoneBox.Agent;
 /// gestures do (Hyprland's <c>gesture</c> lines, say): PhoneBox decides nothing about what a gesture means.
 /// It needs write access to <c>/dev/uinput</c>, the same access ydotool's service has. PhoneBox never asks for root nor
 /// changes permissions: without that access the gestures are ignored, with one line in the log.
-/// The device exists while the Trackpad is in use: it is removed when the last Trackpad socket closes, after a minute
-/// without any Trackpad input, and when the agent stops (and by the kernel if the agent dies).
+/// The device exists while the Trackpad is in use: it is removed when the last Trackpad socket closes (unless a phone on USB
+/// used it lately), after a minute without any Trackpad input, and when the agent stops (and by the kernel if the agent dies).
+/// Everything that touches the device runs under one lock; closing the Trackpad starts a new session, and work queued in an
+/// earlier one is dropped.
 /// </summary>
 internal static class LinuxGestures
 {
@@ -122,9 +124,15 @@ internal static class LinuxGestures
     /// <paramref name="stop"/> says so. Whatever happens, once a frame was written the fingers are lifted again, so the desktop
     /// is never left with fingers down. True when the whole gesture was played.
     /// </summary>
-    internal static bool Play(Plan plan, Func<Input[], bool> write, Action<int> pause, Func<bool> stop)
+    internal static bool Play(Plan plan, Func<Input[], bool> write, Action<int> pause, Func<bool> stop) =>
+        Play(plan, write, pause, stop, out _);
+
+    /// <param name="liftFailed">True when fingers went down and lifting them failed: the caller removes the device, which
+    /// releases every contact.</param>
+    internal static bool Play(Plan plan, Func<Input[], bool> write, Action<int> pause, Func<bool> stop, out bool liftFailed)
     {
         var touched = false;
+        liftFailed = false;
         try
         {
             foreach (var frame in plan.Frames)
@@ -137,7 +145,9 @@ internal static class LinuxGestures
         }
         finally
         {
-            if (touched) try { write(plan.Lift); } catch { }
+            if (touched)
+                try { liftFailed = !write(plan.Lift); }
+                catch { liftFailed = true; }
         }
     }
 
@@ -162,42 +172,59 @@ internal static class LinuxGestures
 
     private static readonly object Gate = new();
     private static int _fd = -1;
-    private static long _createdAt, _lastUsedAt, _lastRunAt, _checkedAt;
+    private static long _createdAt, _lastUsedAt, _lastRequestAt, _checkedAt, _failedAt;
     private static bool _canOpen, _reported;
-    private static int _nextTrackingId = 1;
-    private static volatile bool _closing;
+    private static string _failure = NoAccess;
+    private static int _nextTrackingId = 1, _session, _queued, _creating;
+    private static volatile bool _stopping;
     private static Timer? _idle;
-    private const int ReadyMs = 500, IdleMs = 60_000;
+    private const int ReadyMs = 500, IdleMs = 60_000, RetryMs = 30_000, MaxQueued = 2;
 
     /// <summary>
-    /// Whether gestures work here: <c>/dev/uinput</c> could really be opened for writing (checked at most every 10 s), so the
-    /// phone vibrates for a gesture only where one does something.
+    /// Whether gestures work here, so the phone vibrates for one: the device is there, or <c>/dev/uinput</c> opens for writing
+    /// (checked at most every 10 s) and making the device has not just failed.
     /// </summary>
-    public static bool Available
+    public static bool Available =>
+        OperatingSystem.IsLinux() && (Volatile.Read(ref _fd) >= 0 || (Volatile.Read(ref _failedAt) == 0 && CanOpen()));
+
+    private static bool CanOpen()
     {
-        get
+        var now = Environment.TickCount64;
+        if (_checkedAt == 0 || now - _checkedAt >= 10_000)
         {
-            if (!OperatingSystem.IsLinux()) return false;
-            if (Volatile.Read(ref _fd) >= 0) return true;
-            var now = Environment.TickCount64;
-            if (_checkedAt == 0 || now - _checkedAt >= 10_000)
-            {
-                var fd = Open();
-                if (fd >= 0) close(fd);
-                _canOpen = fd >= 0;
-                _checkedAt = now;
-            }
-            return _canOpen;
+            var fd = Open();
+            if (fd >= 0) close(fd);
+            _canOpen = fd >= 0;
+            _checkedAt = now;
         }
+        return _canOpen;
     }
 
-    /// <summary>Any Trackpad input: makes the device ahead of a gesture (libinput takes a moment to see it) and keeps it.</summary>
-    public static void Touch()
+    private static bool RetryLater(long now)
+    {
+        var failed = Volatile.Read(ref _failedAt);
+        return failed != 0 && now - failed < RetryMs;
+    }
+
+    /// <summary>
+    /// Any Trackpad input: makes the device ahead of a gesture (libinput takes a moment to see it) and keeps it.
+    /// <paramref name="byRequest"/>: it came by HTTP request (USB, or Wi-Fi without its socket), which no socket close covers.
+    /// </summary>
+    public static void Touch(bool byRequest)
     {
         if (!OperatingSystem.IsLinux()) return;
-        Volatile.Write(ref _lastUsedAt, Environment.TickCount64);
-        if (Volatile.Read(ref _fd) >= 0 || !Available) return;
-        Task.Run(() => { lock (Gate) Create(out _); });
+        var now = Environment.TickCount64;
+        Volatile.Write(ref _lastUsedAt, now);
+        if (byRequest) Volatile.Write(ref _lastRequestAt, now);
+        // one attempt at a time, and after a failure none for a while: not one per message
+        if (Volatile.Read(ref _fd) >= 0 || RetryLater(now) || !CanOpen() || Interlocked.Exchange(ref _creating, 1) == 1) return;
+        var session = Volatile.Read(ref _session);
+        Task.Run(() =>
+        {
+            try { lock (Gate) if (session == _session && !_stopping) Create(out _); }
+            catch { }
+            finally { Volatile.Write(ref _creating, 0); }
+        });
     }
 
     /// <summary>Plays the gesture the phone sent; false for a name that is no gesture.</summary>
@@ -205,15 +232,21 @@ internal static class LinuxGestures
     {
         if (!OperatingSystem.IsLinux() || Gesture(type) is null) return false;
         Volatile.Write(ref _lastUsedAt, Environment.TickCount64);
+        // the phone sends one gesture per touch; at most one plays and one waits, so no client can pile up work here
+        if (Interlocked.Increment(ref _queued) > MaxQueued)
+        {
+            Interlocked.Decrement(ref _queued);
+            return true;
+        }
+        var session = Volatile.Read(ref _session);
         Task.Run(() =>
         {
             try
             {
                 lock (Gate)
                 {
-                    // one touch makes one gesture; a repeat that follows at once is the same swipe, not a second one
-                    var now = Environment.TickCount64;
-                    if (now - _lastRunAt < 350) return;
+                    // sent before the Trackpad closed (or the phone lost its permission, which closes it): dropped
+                    if (session != _session || _stopping) return;
                     if (!Create(out var why))
                     {
                         if (!_reported) { _reported = true; onFailure?.Invoke(new LinuxGesturesUnavailable(why)); }
@@ -224,33 +257,43 @@ internal static class LinuxGestures
                     var plan = Gesture(type, _nextTrackingId)!;
                     _nextTrackingId = _nextTrackingId > 60_000 ? 1 : _nextTrackingId + plan.Fingers;
                     var fd = _fd;
-                    Play(plan, events => Write(fd, events), Thread.Sleep, () => _closing);
-                    _lastRunAt = Environment.TickCount64;
+                    Play(plan, events => Write(fd, events), Thread.Sleep, () => _stopping || session != Volatile.Read(ref _session), out var liftFailed);
+                    if (liftFailed) Destroy(); // removing the device releases every contact the lift could not
                 }
             }
             catch (Exception ex) { onFailure?.Invoke(ex); }
+            finally { Interlocked.Decrement(ref _queued); }
         });
         return true;
     }
 
-    /// <summary>Removes the device: the Trackpad closed or the agent stops. A gesture under way lifts its fingers first.</summary>
-    public static void Close()
+    /// <summary>
+    /// The last Trackpad socket closed: gestures still waiting are dropped, one under way lifts its fingers, and the device goes.
+    /// A phone that used the Trackpad by HTTP request lately (USB) has no socket to close: then the idle timer removes it.
+    /// </summary>
+    public static void SessionClosed()
     {
-        if (!OperatingSystem.IsLinux() || Volatile.Read(ref _fd) < 0) return;
-        _closing = true;
-        try
-        {
-            lock (Gate) Destroy();
-        }
-        finally { _closing = false; }
+        if (!OperatingSystem.IsLinux() || Environment.TickCount64 - Volatile.Read(ref _lastRequestAt) < IdleMs) return;
+        Interlocked.Increment(ref _session);
+        lock (Gate) Destroy();
+    }
+
+    /// <summary>The agent stops: nothing plays any more, a gesture under way lifts its fingers, and the device goes.</summary>
+    public static void Stop()
+    {
+        if (!OperatingSystem.IsLinux()) return;
+        _stopping = true;
+        Interlocked.Increment(ref _session);
+        lock (Gate) Destroy();
     }
 
     private static bool Create(out string why)
     {
-        why = NoAccess;
+        why = _failure;
         if (_fd >= 0) return true;
+        if (RetryLater(Environment.TickCount64)) return false;
         var fd = Open();
-        if (fd < 0) return false;
+        if (fd < 0) { why = NoAccess; return false; }
         try
         {
             Set(fd, UI_SET_EVBIT, EV_SYN);
@@ -277,18 +320,23 @@ internal static class LinuxGestures
         catch (Exception ex)
         {
             close(fd);
-            why = "Trackpad gestures are ignored: the virtual touchpad could not be made (" + ex.Message + ")";
+            // gestures count as unavailable until a later try (after RetryMs) works
+            why = _failure = "Trackpad gestures are ignored: the virtual touchpad could not be made (" + ex.Message + ")";
+            Volatile.Write(ref _failedAt, Math.Max(1, Environment.TickCount64));
             return false;
         }
+        Volatile.Write(ref _failedAt, 0);
         _fd = fd;
         _createdAt = Environment.TickCount64;
         _idle = new Timer(_ => CloseWhenIdle(), null, 15_000, 15_000);
         return true;
     }
 
+    /// <summary>Idle for a minute: decided under the lock, so input that came meanwhile (and a gesture playing) keeps it.</summary>
     private static void CloseWhenIdle()
     {
-        if (Environment.TickCount64 - Volatile.Read(ref _lastUsedAt) >= IdleMs) Close();
+        lock (Gate)
+            if (Environment.TickCount64 - Volatile.Read(ref _lastUsedAt) >= IdleMs) Destroy();
     }
 
     private static void Destroy()

@@ -141,6 +141,21 @@ public class LinuxGestureTests
     }
 
     [Fact]
+    public void ALiftThatFailsIsReportedSoTheDeviceCanGo()
+    {
+        // the caller removes the device then, which releases every contact the lift could not
+        var plan = Gesture("swipe3up")!;
+        Assert.True(Play(plan, e => !ReferenceEquals(e, plan.Lift), _ => { }, () => false, out var failed));
+        Assert.True(failed);
+        Assert.True(Play(plan, e => ReferenceEquals(e, plan.Lift) ? throw new IOException("gone") : true, _ => { }, () => false, out failed));
+        Assert.True(failed);
+        Assert.True(Play(plan, _ => true, _ => { }, () => false, out failed));
+        Assert.False(failed);
+        Assert.False(Play(plan, _ => true, _ => { }, () => true, out failed)); // nothing went down: nothing to lift
+        Assert.False(failed);
+    }
+
+    [Fact]
     public void NothingTouchedNothingLifted()
     {
         var written = new List<Input[]>();

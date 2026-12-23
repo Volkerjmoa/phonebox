@@ -376,10 +376,13 @@ public static class KeySender
     public static bool GesturesWork => false;
 
     /// <summary>The Trackpad is in use (Linux keeps its virtual touchpad ready).</summary>
-    public static void TrackpadUsed() { }
+    public static void TrackpadUsed(bool byRequest) { }
 
     /// <summary>The last Trackpad socket closed (Linux removes its virtual touchpad).</summary>
     public static void TrackpadClosed() { }
+
+    /// <summary>The agent stops (Linux removes its virtual touchpad).</summary>
+    public static void TrackpadStopping() { }
 #else
     /// <summary>Presses one parsed combo; false when xdotool, wtype or ydotool failed (macOS throws when it refuses).</summary>
     public static bool SendCombo(List<string> combo)
@@ -767,14 +770,20 @@ public static class KeySender
     /// </summary>
     public static bool GesturesWork => OperatingSystem.IsMacOS() || LinuxGestures.Available;
 
-    /// <summary>The Trackpad is in use: Linux makes its virtual touchpad ahead of a gesture and keeps it.</summary>
-    public static void TrackpadUsed()
+    /// <summary>
+    /// The Trackpad is in use: Linux makes its virtual touchpad ahead of a gesture and keeps it. <paramref name="byRequest"/>:
+    /// the input came by HTTP request (USB), not over the Trackpad's socket.
+    /// </summary>
+    public static void TrackpadUsed(bool byRequest)
     {
-        if (TestMouseSink is null) LinuxGestures.Touch();
+        if (TestMouseSink is null) LinuxGestures.Touch(byRequest);
     }
 
     /// <summary>The last Trackpad socket closed: Linux removes its virtual touchpad.</summary>
-    public static void TrackpadClosed() => LinuxGestures.Close();
+    public static void TrackpadClosed() => LinuxGestures.SessionClosed();
+
+    /// <summary>The agent stops: Linux removes its virtual touchpad, lifting the fingers of a gesture under way.</summary>
+    public static void TrackpadStopping() => LinuxGestures.Stop();
 
 #endif
 }

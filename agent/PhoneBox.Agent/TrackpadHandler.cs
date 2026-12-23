@@ -31,7 +31,7 @@ public static class TrackpadHandler
 
     /// <summary>False when this phone may not move the pointer.</summary>
     public static bool ProcessPayload(ReadOnlySpan<byte> utf8, ConfigStore config, ILogger? log = null, CameraRoute route = CameraRoute.Local,
-        string? deviceId = null)
+        string? deviceId = null, bool overSocket = false)
     {
         try
         {
@@ -47,7 +47,7 @@ public static class TrackpadHandler
             {
                 try
                 {
-                    KeySender.TrackpadUsed();
+                    KeySender.TrackpadUsed(byRequest: !overSocket);
                     Execute(msg, ex => ReportFailure(log, ex), deviceId);
                 }
                 catch (Exception ex)
@@ -135,6 +135,7 @@ public static class TrackpadHandler
         }
     }
 
+    private static readonly object SocketsGate = new();
     private static int _openSockets;
     private static volatile bool _leftButtonDown;
     private static volatile string _heldBy = "";
@@ -184,7 +185,7 @@ public static class TrackpadHandler
             catch { }
         }
 
-        Interlocked.Increment(ref _openSockets);
+        lock (SocketsGate) _openSockets++;
         Action? onPoke = stillAuthorized is null ? null : CheckAuth;
         if (onPoke is not null) StateSignal.Changed += onPoke;
         using var watch = stillAuthorized is null ? null : new System.Threading.Timer(_ => CheckAuth(), null, 500, 500);
@@ -214,7 +215,7 @@ public static class TrackpadHandler
                 {
                     try
                     {
-                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route, deviceId);
+                        ProcessPayload(buffer.AsSpan(0, result.Count), config, log, route, deviceId, overSocket: true);
                     }
                     catch (Exception ex)
                     {
@@ -240,9 +241,11 @@ public static class TrackpadHandler
                 _leftButtonDown = false;
                 try { KeySender.MouseUp(); } catch { }
             }
-            // the last Trackpad closed: Linux's virtual touchpad goes with it (over USB there is no socket; it goes when idle)
-            if (Interlocked.Decrement(ref _openSockets) == 0)
-                try { KeySender.TrackpadClosed(); } catch { }
+            // the last Trackpad closed: Linux's virtual touchpad goes with it (over USB there is no socket; it goes when idle).
+            // Counting and closing share one lock, so a socket opening meanwhile waits and its gestures are not cut short
+            lock (SocketsGate)
+                if (--_openSockets == 0)
+                    try { KeySender.TrackpadClosed(); } catch { }
         }
     }
 
