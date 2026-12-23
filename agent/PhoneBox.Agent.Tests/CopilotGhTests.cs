@@ -49,6 +49,20 @@ public sealed class CopilotGhTests
         });
     }
 
+    [Theory]
+    [InlineData("gh: Forbidden (HTTP 403)", "404 retries")]
+    [InlineData("404 retries", "gh: HTTP 403\n404 retries")]
+    public async Task LargeStderrPrefersExplicitStatusOverBareNumericLines(string prefix, string tail)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await WithFakeGhAsync($"printf '%s\\n' '{prefix}' >&2; head -c 262144 /dev/zero >&2; printf '\\n%s\\n' '{tail}' >&2; exit 1", async () =>
+        {
+            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
+            Assert.Equal(403, response.StatusCode);
+            Assert.Null(response.Body);
+        });
+    }
+
     [Fact]
     public async Task DefaultApiPreservesCallerCancellation()
     {

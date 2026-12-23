@@ -12,7 +12,7 @@ internal static class GitHubCli
     private const int MaxApiBodyBytes = 64 * 1024;
     private static readonly UTF8Encoding GhEncoding = new(encoderShouldEmitUTF8Identifier: false);
     private static readonly Regex HttpStatus = new(
-        @"\(HTTP[ \t]+(?<status>[1-5][0-9]{2})\)[ \t\r]*$|^[ \t]*(?:gh:[ \t]*)?(?:HTTP[ \t]+)?(?<status>[1-5][0-9]{2})(?=[: \t\r]|$):?",
+        @"\((?<http>HTTP)[ \t]+(?<status>[1-5][0-9]{2})\)[ \t\r]*$|^[ \t]*(?:gh:[ \t]*)?(?:(?<http>HTTP)[ \t]+)?(?<status>[1-5][0-9]{2})(?=[: \t\r]|$):?",
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static async Task<GhApiResponse> ApiAsync(string host, string path, CancellationToken ct,
@@ -35,8 +35,12 @@ internal static class GitHubCli
         if (run.ExitCode == 0)
             return new GhApiResponse(200, !stdoutTruncated && outputBytes <= MaxApiBodyBytes ? run.Output : null, null);
 
-        var match = (errorTail is null ? null : HttpStatus.Matches(errorTail).LastOrDefault()) ?? HttpStatus.Match(run.Error);
-        int? status = match.Success ? int.Parse(match.Groups["status"].Value) : null;
+        static bool ExplicitStatus(Match match) => match.Groups["http"].Success;
+        var prefixMatches = HttpStatus.Matches(run.Error);
+        var tailMatches = errorTail is null ? null : HttpStatus.Matches(errorTail);
+        var match = tailMatches?.LastOrDefault(ExplicitStatus) ?? prefixMatches.FirstOrDefault(ExplicitStatus)
+            ?? tailMatches?.LastOrDefault() ?? prefixMatches.FirstOrDefault();
+        int? status = match is null ? null : int.Parse(match.Groups["status"].Value);
         var separator = run.Output.Length > 0 && run.Error.Length > 0 ? "\n" : "";
         var body = !stdoutTruncated && errorTail is null &&
             GhEncoding.GetByteCount(run.Error) <= MaxApiBodyBytes - outputBytes - separator.Length
