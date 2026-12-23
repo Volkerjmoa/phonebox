@@ -19,6 +19,9 @@ const err = (kind, type) => {
   // a version error on a Synology server is the agent and DSM disagreeing, not a TrueNAS
   // version's: the generic words would point a DSM user at a version they have not got
   if (type === 'synology' && k === 'version') return t('w.truenas.err.blockedSynVersion');
+  // DSM auth/expired errors need their own words, not the TrueNAS API key messages
+  if (type === 'synology' && k === 'auth') return t('w.truenas.err.synAuth');
+  if (type === 'synology' && k === 'expired') return t('w.truenas.err.synExpired');
   return t('w.truenas.err.' + (ERRORS.includes(k) ? k : 'other'));
 };
 
@@ -105,7 +108,7 @@ const top = (ico, label, right, cls = 'tn-k') => h('div', 'tn-top', icon(ico, 't
 
 /** How long a line goes back, and the longest wait between two readings it still joins, in ms:
  * a TrueNAS server answers every 5 s, a Synology one every 60 s (its poll is the agent's round). */
-const HISTORY = 300_000, GAP = 30_000, SYN_GAP = 90_000;
+const HISTORY = 300_000, GAP = 30_000, SYN_GAP = 120_000; // 60 s wait plus three 20 s DSM calls
 
 /**
  * Adds a reading to a server's last ones: those older than five minutes go, and after a gap (the

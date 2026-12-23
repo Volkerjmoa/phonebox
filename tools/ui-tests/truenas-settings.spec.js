@@ -168,7 +168,7 @@ test('a Synology row asks for a DSM password and its Test names DSM', async ({ p
   await expect(key).toHaveValue('');
   await expect(key).toHaveAttribute('placeholder', '••••••••');
   await expect(row(page)).toContainText('Synology DSM 7 or later');
-  await expect(row(page)).toContainText('an administrator account'); // DSM refuses these reads to a normal user
+  await expect(row(page)).toContainText('administrator account'); // DSM refuses these reads to a normal user
   // the Test's answer names DSM, not TrueNAS
   await page.evaluate(() => { window.__answer = { ok: true, errorKind: null, hostname: 'diskstation', version: '7.2.1-69057 Update 5' }; });
   await testButton(page).click();
