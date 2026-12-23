@@ -118,18 +118,34 @@ public sealed partial class QuotaMonitor
                 previous = new(_copilotStates);
             }
 
+            // Both locks are held through launch or publication, never across the await.
+            bool StillSelected(string host)
+            {
+                if (_copilotHosts.Latest is { } latest && GitHubHosts.Select(latest, cfg)
+                    .Any(entry => entry.Host == host && snapshot.Hosts.Contains(entry))) return true;
+                _copilotStates.Remove(host);
+                previous.Remove(host);
+                return false;
+            }
+
             async Task PublishAsync(string host)
             {
                 var token = probes[host].Token;
-                // CancelAsync marks consent immediately, before cancellation reaches linked host tokens.
-                if (consent.IsCancellationRequested || token.IsCancellationRequested) return;
-                QuotaProvider? provider;
-                try { provider = await ProbeCopilotAsync(host, active.Length, token); }
-                catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested) { return; }
-                var completed = CopilotClock.GetTimestamp();
+                Task<QuotaProvider?> probe;
+                lock (_copilotHosts.DiscoveryLock)
                 lock (_copilotGate)
                 {
-                    if (token.IsCancellationRequested || consent.IsCancellationRequested) return;
+                    if (consent.IsCancellationRequested || token.IsCancellationRequested || !StillSelected(host)) return;
+                    probe = ProbeCopilotAsync(host, active.Length, token);
+                }
+                QuotaProvider? provider;
+                try { provider = await probe; }
+                catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested) { return; }
+                var completed = CopilotClock.GetTimestamp();
+                lock (_copilotHosts.DiscoveryLock)
+                lock (_copilotGate)
+                {
+                    if (token.IsCancellationRequested || consent.IsCancellationRequested || !StillSelected(host)) return;
                     _copilotStates[host] = new(provider, completed,
                         provider is null ? completed + 86400L * CopilotClock.TimestampFrequency : null);
                 }
@@ -196,6 +212,8 @@ public sealed partial class QuotaMonitor
             foreach (var host in active)
                 if (_copilotStates.GetValueOrDefault(host)?.Provider is { } card)
                     cards.Add(card with { Name = CopilotNameFor(host, active.Length) });
+            if (active.Contains(GitHubHosts.DefaultHost) && _copilotStates.GetValueOrDefault(GitHubHosts.DefaultHost) is { Unsupported: true })
+                return cards;
         }
         var local = cards.FirstOrDefault(p => p.Id == CopilotId);
         if (local is { Error: not null } && !CodexBar.IsFreshReading(external, now)) return cards;

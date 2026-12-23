@@ -309,6 +309,53 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task DiscoveryRemovalBetweenLaunchesSkipsEnterpriseCommand()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        gh.Reply = async (host, ct) =>
+        {
+            if (host == "github.com")
+            {
+                gh.EnterprisePresent = false;
+                await gh.Hosts.RefreshAsync(ct);
+            }
+            return new GhRun(0, Paid, "");
+        };
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal("github.com", Assert.Single(gh.Calls));
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot()).Id);
+    }
+
+    [Fact]
+    public async Task DiscoveryRemovalDuringProbeDiscardsReadingAndCooldown()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        var blocked = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        gh.Reply = (host, _) => host == "github.com" ? Result(200, Paid) : blocked.Task;
+        var tick = monitor.CopilotTickAsync(default);
+        Assert.False(tick.IsCompleted);
+        gh.EnterprisePresent = false;
+        await gh.Hosts.RefreshAsync(default);
+        blocked.SetResult(new(0, Free, ""));
+        await tick;
+        gh.EnterprisePresent = true;
+        await gh.Hosts.RefreshAsync(default);
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot(NowMs)).Id);
+        gh.Reply = (_, _) => Result(200, Paid);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(5, gh.Calls.Count);
+        Assert.Single(monitor.Snapshot(NowMs)[1].Limits);
+    }
+
+    [Fact]
     public async Task DeselectingBlockedHostKeepsCompletedHostAndItsCooldown()
     {
         var store = Store();
@@ -378,6 +425,30 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Theory]
+    [InlineData(404)]
+    [InlineData(403)]
+    public async Task UnsupportedBaseSuppressesFreshAndStaleCodexBarOnlyWhileOptedIn(int status)
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var external = monitor.Snapshot(NowMs)[0] with { Source = "codexbar" };
+        monitor.SetStateForTest(external: [external]);
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copilot-no-seat-403.json"));
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        gh.Reply = (host, _) => host == "github.com" ? Result(status, fixture) : Result(200, Paid);
+        await monitor.CopilotTickAsync(default);
+        var peer = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal(Enterprise, peer.Id);
+        Assert.Single(peer.Limits);
+        Assert.Equal(peer, Assert.Single(monitor.Snapshot(NowMs + CodexBar.FreshExternalMs + 1)));
+        Configure(store, "[]", hosts: Both);
+        Assert.Equal(external, Assert.Single(monitor.Snapshot(NowMs)));
+    }
+
+    [Theory]
     [InlineData(200)]
     [InlineData(401)]
     public async Task OnlyBaseCardMergesFreshCodexBar(int status)
@@ -409,6 +480,9 @@ public sealed class CopilotQuotaTests : IDisposable
 
     private sealed class Gh
     {
+        public Gh() => Hosts = new GitHubHosts { Run = Run };
+        public GitHubHosts Hosts { get; }
+        public bool EnterprisePresent { get; set; } = true;
         public Clock Clock { get; } = new();
         public int Commands;
         public List<string> Calls { get; } = [];
@@ -416,7 +490,7 @@ public sealed class CopilotQuotaTests : IDisposable
         public Func<string, CancellationToken, Task<GhRun>> Reply { get; set; } = (_, _) => Result(200, Paid);
 
         public QuotaMonitor Monitor(ConfigStore store, int timeout = 15000) =>
-            new(store, NullLogger<QuotaMonitor>.Instance, new GitHubHosts { Run = Run })
+            new(store, NullLogger<QuotaMonitor>.Instance, Hosts)
             { CopilotClock = Clock, CopilotTimeout = TimeSpan.FromMilliseconds(timeout) };
 
         private Task<GhRun> Run(string[] args, CancellationToken token)
@@ -426,6 +500,7 @@ public sealed class CopilotQuotaTests : IDisposable
             if (args is ["auth", "status", "--json", "hosts", "--no-refresh"])
             {
                 OnDiscovery?.Invoke();
+                if (!EnterprisePresent) return Result(200, """{"hosts":{"github.com":[{"state":"success","active":true}]}}""");
                 return Result(200, """
                     {"hosts":{"github.com":[{"state":"success","active":true}],
                     "example.ghe.com":[{"state":"success","active":true}],
