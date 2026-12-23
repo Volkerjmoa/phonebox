@@ -25,6 +25,12 @@ function Get-Process { }
 function Stop-Process { param([Parameter(ValueFromPipeline)]$InputObject, [switch]$Force) process { throw 'Nothing should be stopped' } }
 function Start-Process { }
 function Start-Sleep { }
+function Remove-Item {
+    param($Path, $LiteralPath, [switch]$Recurse, [switch]$Force, $ErrorAction)
+    # the installer cleans the real Startup folder, which LOCALAPPDATA does not redirect
+    if ("$Path$LiteralPath" -like '*DeskAgent.lnk') { return }
+    Microsoft.PowerShell.Management\Remove-Item @PSBoundParameters
+}
 function New-Object {
     $link = [pscustomobject]@{ TargetPath = ''; WorkingDirectory = ''; Description = '' }
     $link | Add-Member ScriptMethod Save { }
