@@ -6,8 +6,10 @@ using Xunit;
 // The GitHub widget lists the unread notifications themselves, not only their count.
 public sealed class GitHubNotificationTests
 {
-    [Fact]
-    public void NotificationsBecomeRows()
+    [Theory]
+    [InlineData("github.com")]
+    [InlineData("example.ghe.com")]
+    public void NotificationsBecomeRows(string host)
     {
         using var doc = JsonDocument.Parse("""
             [
@@ -20,13 +22,14 @@ public sealed class GitHubNotificationTests
                "subject":{"title":"Crash on start","url":"https://api.github.com/repos/org/lib/issues/7","type":"Issue"}}
             ]
             """);
-        var rows = GitHubMonitor.ParseNotifications(doc.RootElement, 12);
+        var rows = GitHubMonitor.ParseNotifications(doc.RootElement, 12, host);
         Assert.Equal(3, rows.Count);
         Assert.Equal(new GhNote("me/app", "Fix login", "PullRequest", "review_requested", 42,
-            DateTimeOffset.Parse("2026-11-29T12:00:00Z").ToUnixTimeMilliseconds()), rows[0]);
+            DateTimeOffset.Parse("2026-11-29T12:00:00Z").ToUnixTimeMilliseconds(), host), rows[0]);
+        Assert.All(rows, row => Assert.Equal(host, row.Host));
         Assert.Equal(0, rows[1].Number); // a release has no issue number
         Assert.Equal(("Issue", 7), (rows[2].Type, rows[2].Number));
-        Assert.Single(GitHubMonitor.ParseNotifications(doc.RootElement, 1));
+        Assert.Single(GitHubMonitor.ParseNotifications(doc.RootElement, 1, host));
     }
 
     private static AgentConfig Settings(string json) => JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts)!;

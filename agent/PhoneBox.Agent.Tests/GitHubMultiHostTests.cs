@@ -1,0 +1,205 @@
+using System.Collections.Concurrent;
+using Microsoft.Extensions.Logging.Abstractions;
+using PhoneBox.Agent;
+using Xunit;
+
+public sealed class GitHubMultiHostTests : IDisposable
+{
+    private readonly DirectoryInfo _dir = Directory.CreateTempSubdirectory("pb-gh-hosts-");
+    private readonly ConcurrentQueue<string[]> _apiCalls = new();
+    private string _auth = """
+        {"hosts":{
+          "github.com":[{"state":"success","active":true,"login":"public-user"}],
+          "example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]
+        }}
+        """;
+    private string _version = "gh version 2.81.0";
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task PollMergesSelectedHostsAndHonorsNotificationOptIn(bool withNotes)
+    {
+        var (monitor, config) = Create("[\"github.com\",\"example.ghe.com\"]", withNotes);
+
+        await monitor.PollAsync(default);
+
+        AssertCalls("github.com", "example.ghe.com");
+        var snap = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+        Assert.Equal([new GhHostView("github.com", "public-user"), new GhHostView("example.ghe.com", "enterprise-user")], snap.Hosts);
+        Assert.Null(snap.User);
+        Assert.Null(snap.Error);
+        Assert.Empty(snap.Errors);
+        Assert.True(snap.UpdatedAt > 0);
+        Assert.Equal(3, snap.Notifications);
+        Assert.Equal([("example.ghe.com", "owner/repo", 42), ("github.com", "owner/repo", 42)],
+            snap.MyPrs.Select(pr => (pr.Host, pr.Repo, pr.Number)));
+        Assert.Equal([("github.com", "owner/repo", 43), ("example.ghe.com", "owner/repo", 43)],
+            snap.ReviewRequests.Select(pr => (pr.Host, pr.Repo, pr.Number)));
+
+        if (withNotes)
+        {
+            Assert.Equal([("example.ghe.com", "Enterprise note"), ("github.com", "Public note")],
+                snap.NotificationItems.Select(note => (note.Host, note.Title)));
+            Assert.Null(config.Save(ConfigJson("[\"github.com\",\"example.ghe.com\"]", false)));
+            Assert.Empty(monitor.Snapshot()!.NotificationItems);
+        }
+        else
+        {
+            Assert.Empty(snap.NotificationItems);
+            Assert.Null(config.Save(ConfigJson("[\"github.com\",\"example.ghe.com\"]", true)));
+            Assert.Empty(monitor.Snapshot()!.NotificationItems);
+        }
+    }
+
+    [Fact]
+    public async Task PollKeepsOptedInCountersWithMultipleHosts()
+    {
+        const string selected = "[\"github.com\",\"example.ghe.com\"]";
+        var (monitor, config) = Create(selected, withNotes: false);
+        Assert.Null(config.Save(ConfigJson(selected, false).Replace("\"notifications\":false", "\"countMentions\":true")));
+
+        await monitor.PollAsync(default);
+
+        var counters = Assert.IsType<GhCounters>(monitor.Snapshot()!.Counters);
+        Assert.Equal(2, counters.Mentions);
+        Assert.Null(counters.CiFailed); // missing aliases remain unavailable
+        Assert.Empty(monitor.Snapshot()!.NotificationItems);
+    }
+
+    [Theory]
+    [InlineData("[\"github.com\",\"github.example.com\"]", "gh version 2.81.0", "public-user")]
+    [InlineData("null", "gh version 2.80.0", null)]
+    public async Task PollPreservesSingleHostSnapshot(string selected, string version, string? discoveredUser)
+    {
+        _version = version;
+        var (monitor, _) = Create(selected, withNotes: true);
+
+        await monitor.PollAsync(default);
+
+        AssertCalls("github.com");
+        var snap = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+        Assert.Equal("public-user", snap.User);
+        Assert.Equal(new GhHostView("github.com", discoveredUser), Assert.Single(snap.Hosts));
+        Assert.Null(snap.Error);
+        Assert.Empty(snap.Errors);
+        Assert.Equal(1, snap.Notifications);
+        Assert.Equal("Public PR", Assert.Single(snap.MyPrs).Title);
+        Assert.Equal("Public review", Assert.Single(snap.ReviewRequests).Title);
+        Assert.Equal("Public note", Assert.Single(snap.NotificationItems).Title);
+    }
+
+    [Theory]
+    [InlineData("[]", false)]
+    [InlineData("[\"github.com\"]", true)]
+    public async Task PollWithNoSelectedDiscoveredHostsPublishesEmptySnapshot(string selected, bool emptyDiscovery)
+    {
+        if (emptyDiscovery) _auth = """{"hosts":{}}""";
+        var (monitor, _) = Create(selected, withNotes: true);
+
+        await monitor.PollAsync(default);
+
+        Assert.Empty(_apiCalls);
+        var snap = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+        Assert.Null(snap.User);
+        Assert.Null(snap.Error);
+        Assert.Null(snap.UpdatedAt);
+        Assert.Equal(0, snap.Notifications);
+        Assert.Empty(snap.Hosts);
+        Assert.Empty(snap.Errors);
+        Assert.Empty(snap.MyPrs);
+        Assert.Empty(snap.ReviewRequests);
+        Assert.Empty(snap.NotificationItems);
+    }
+
+    [Fact]
+    public async Task FailedDiscoveryOnlyUsesAPreviouslyHealthyList()
+    {
+        var (monitor, _) = Create("[\"github.com\"]", withNotes: false);
+        var healthy = _auth;
+        _auth = "invalid JSON";
+
+        await monitor.PollAsync(default);
+
+        Assert.Equal("Could not list GitHub hosts.", monitor.Snapshot()!.Error);
+        Assert.Empty(monitor.Snapshot()!.Hosts);
+        Assert.Empty(_apiCalls);
+
+        _auth = healthy;
+        await monitor.PollAsync(default);
+        AssertCalls("github.com");
+        _apiCalls.Clear();
+        _auth = "invalid JSON";
+
+        await monitor.PollAsync(default);
+
+        AssertCalls("github.com");
+        Assert.Null(monitor.Snapshot()!.Error);
+        Assert.Single(monitor.Snapshot()!.MyPrs);
+    }
+
+    private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes)
+    {
+        var path = Path.Combine(_dir.FullName, "config.json");
+        File.WriteAllText(path, ConfigJson(selected, withNotes));
+        var config = new ConfigStore(path);
+        var hosts = new GitHubHosts { Run = (args, _) => Task.FromResult(Run(args)) };
+        return (new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, config, hosts), config);
+    }
+
+    private static string ConfigJson(string selected, bool withNotes) => $$"""
+        {"github":{"hosts":{{selected}}},"pages":[{"id":"p","title":"p","enabled":true,"widgets":[
+          {"id":"g","type":"github","x":0,"y":0,"w":5,"h":6,"options":{"notifications":{{(withNotes ? "true" : "false")}}} }
+        ]}]}
+        """;
+
+    private GhRun Run(string[] args)
+    {
+        if (args is ["--version"]) return new(0, _version, "");
+        if (args is ["auth", "status", "--json", "hosts", "--no-refresh"]) return new(0, _auth, "");
+        _apiCalls.Enqueue(args);
+        return args switch
+        {
+            ["api", "--hostname", "github.com", "graphql", "-f", _] => new(0, GraphQl("Public", "public-user", 1, 2), ""),
+            ["api", "--hostname", "example.ghe.com", "graphql", "-f", _] => new(0, GraphQl("Enterprise", "enterprise-user", 2, 1), ""),
+            ["api", "--hostname", "github.com", "notifications?per_page=50"] => new(0, $"[{Notification("Public", 1)}]", ""),
+            ["api", "--hostname", "example.ghe.com", "notifications?per_page=50"] => new(0, $"[{Notification("Enterprise", 2)},{{}}]", ""),
+            _ => throw new InvalidOperationException(string.Join(' ', args))
+        };
+    }
+
+    private void AssertCalls(params string[] hosts)
+    {
+        Assert.Equal(hosts.Length * 2, _apiCalls.Count);
+        foreach (var host in hosts)
+        {
+            var calls = _apiCalls.Where(args => args.Length >= 3 && args[2] == host).ToArray();
+            Assert.Collection(calls,
+                args =>
+                {
+                    Assert.Equal(6, args.Length);
+                    Assert.Equal(["api", "--hostname", host, "graphql", "-f"], args[..5]);
+                    Assert.StartsWith("query=", args[5]);
+                },
+                args => Assert.Equal(["api", "--hostname", host, "notifications?per_page=50"], args));
+        }
+    }
+
+    private static string GraphQl(string title, string login, int prDay, int reviewDay) => $$$"""
+        {"data":{"viewer":{"login":"{{{login}}}","pullRequests":{"nodes":[
+          {"number":42,"title":"{{{title}}} PR","updatedAt":"2026-12-0{{{prDay}}}T00:00:00Z",
+           "isDraft":false,"reviewDecision":null,"repository":{"nameWithOwner":"owner/repo"},"commits":{"nodes":[]}}
+        ]}},"search":{"nodes":[
+          {"number":43,"title":"{{{title}}} review","updatedAt":"2026-12-0{{{reviewDay}}}T00:00:00Z",
+           "isDraft":true,"repository":{"nameWithOwner":"owner/repo"},"author":{"login":"reviewer"}}
+        ]}}
+        }
+        """;
+
+    private static string Notification(string title, int day) => $$$"""
+        {"reason":"mention","updated_at":"2026-12-0{{{day}}}T00:00:00Z","repository":{"full_name":"owner/repo"},
+         "subject":{"title":"{{{title}}} note","url":null,"type":"Issue"}}
+        """;
+
+    public void Dispose() => _dir.Delete(recursive: true);
+}

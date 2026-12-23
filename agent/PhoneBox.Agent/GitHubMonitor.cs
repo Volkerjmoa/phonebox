@@ -11,10 +11,14 @@ internal sealed class GhProcessException(string output, string message) : Except
     public string Output { get; } = output;
 }
 
-public sealed record GhPr(string Repo, int Number, string Title, string? Author, bool Draft, string? Review, string? Ci, long Updated);
+public sealed record GhPr(string Repo, int Number, string Title, string? Author, bool Draft, string? Review, string? Ci, long Updated, string Host = "github.com");
 
 /// <summary>An unread GitHub notification: what it is about (PullRequest, Issue, Release, ...), why it came and when.</summary>
-public sealed record GhNote(string Repo, string Title, string Type, string? Reason, int Number, long Updated);
+public sealed record GhNote(string Repo, string Title, string Type, string? Reason, int Number, long Updated, string Host = "github.com");
+
+public sealed record GhHostView(string Host, string? User);
+
+public sealed record GhHostError(string Host, string Error);
 
 public sealed record GhToReview(int Me, int Team, bool Available);
 
@@ -38,14 +42,16 @@ public sealed record GhSnapshot(string? User, int Notifications, IReadOnlyList<G
     /// enabled page has "List the unread notifications" on (off by default): the titles can come from private repositories.
     /// </summary>
     public IReadOnlyList<GhNote> NotificationItems { get; init; } = [];
+    public IReadOnlyList<GhHostView> Hosts { get; init; } = [];
+    public IReadOnlyList<GhHostError> Errors { get; init; } = [];
 
-    /// <summary>Counter values for the GitHub widget. Null when no counter option is enabled — and not serialized at all then, so an all-off payload is exactly today's.</summary>
+    /// <summary>Optional review-inbox counters.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GhCounters? Counters { get; init; }
 }
 
 /// <summary>Collects a pull request and notification summary through the GitHub CLI (gh) every 3 minutes, while something shows or watches it.</summary>
-public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? config = null) : BackgroundService
+public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? config = null, GitHubHosts? hosts = null) : BackgroundService
 {
     private const string Query = """
         query {
@@ -68,6 +74,18 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         """;
 
     private volatile GhSnapshot? _snap;
+    private readonly GitHubHosts _hosts = hosts ?? new();
+    private readonly object _snapshotLock = new();
+    private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
+
+    private sealed class HostState(GitHubHost host)
+    {
+        public GitHubHost Host { get; } = host;
+        public GhSnapshot? Data { get; set; }
+        public string? Error { get; set; }
+        public (IReadOnlyList<string> Teams, string? Login, bool Known) Teams { get; set; } = ([], null, false);
+    }
+
     // Teams of the current gh viewer, discovered by the previous poll and reused to build the next team search
     // (the search qualifiers must be known before the query is sent). Instance-bound: they belong to one agent run.
     private volatile IReadOnlyList<string> _teams = [];
@@ -130,7 +148,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 await Task.Delay(DemandCheck, ct); // a widget or a rule added later is filled within seconds
                 continue;
             }
-            try { _snap = await Fetch(NotesWanted, CountersWanted, ct); }
+            try { await PollAsync(ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex)
             {
@@ -143,20 +161,131 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
+    internal async Task PollAsync(CancellationToken ct)
+    {
+        var discovery = await _hosts.RefreshAsync(ct);
+        ct.ThrowIfCancellationRequested();
+        if (discovery.Error is { } discoveryError)
+        {
+            _snap = new GhSnapshot(null, 0, [], [], null, discoveryError);
+            return;
+        }
+
+        var cfg = config?.Get();
+        var selected = GitHubHosts.Select(discovery, cfg);
+        var withNotes = NotesWantedBy(cfg);
+        var withCounters = CountersWantedBy(cfg);
+        var selectedNames = selected.Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
+        foreach (var name in _states.Keys.Where(name => !selectedNames.Contains(name)).ToArray())
+            _states.Remove(name);
+        var states = selected.Select(host =>
+        {
+            if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
+                _states[host.Host] = state = new HostState(host);
+            return state;
+        }).ToArray();
+
+        _snap = BuildSnapshot(states);
+        await Task.WhenAll(states.Select(PollHostAsync));
+
+        async Task PollHostAsync(HostState state)
+        {
+            GhSnapshot? data = null;
+            string? error = null;
+            try
+            {
+                data = await Fetch(state, withNotes, withCounters, RunHostApi, ct);
+            }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex)
+            {
+                log.LogDebug("github ({Host}): {Msg}", state.Host.Host, ex.Message);
+                error = ex.Message;
+            }
+
+            lock (_snapshotLock)
+            {
+                ct.ThrowIfCancellationRequested();
+                state.Data = data;
+                state.Error = error;
+                _snap = BuildSnapshot(states);
+            }
+        }
+    }
+
+    private async Task<string> RunHostApi(string host, string[] apiArgs, CancellationToken ct) =>
+        ReadOutput(await _hosts.Run(["api", "--hostname", host, .. apiArgs], ct));
+
+    private static GhSnapshot BuildSnapshot(HostState[] states)
+    {
+        var successes = states.Select(state => state.Data).OfType<GhSnapshot>().ToArray();
+        var errors = states.Where(state => state.Error != null)
+            .Select(state => new GhHostError(state.Host.Host, state.Error!)).ToArray();
+        var single = states.Length == 1 ? states[0] : null;
+        var error = single != null ? single.Error
+            : successes.Length == 0 && errors.Length > 0 ? string.Join("; ", errors.Select(e => $"{e.Host}: {e.Error}"))
+            : null;
+        return new GhSnapshot(single?.Data?.User ?? single?.Host.User, successes.Sum(s => s.Notifications),
+            successes.SelectMany(s => s.ReviewRequests).OrderByDescending(pr => pr.Updated).ToArray(),
+            successes.SelectMany(s => s.MyPrs).OrderByDescending(pr => pr.Updated).ToArray(),
+            successes.Max(s => s.UpdatedAt), error)
+        {
+            Hosts = states.Select(state => new GhHostView(state.Host.Host, state.Host.User)).ToArray(),
+            Errors = errors,
+            NotificationItems = successes.SelectMany(s => s.NotificationItems).OrderByDescending(note => note.Updated).ToArray(),
+            Counters = MergeCounters(successes)
+        };
+    }
+
+    private static GhCounters? MergeCounters(GhSnapshot[] successes)
+    {
+        if (successes.Length <= 1) return successes.SingleOrDefault()?.Counters;
+        var counters = successes.Select(s => s.Counters).OfType<GhCounters>().ToArray();
+        if (counters.Length != successes.Length) return null;
+
+        int? SumKnown(Func<GhCounters, int?> select) => counters.All(c => select(c).HasValue) ? counters.Sum(select) : null;
+        var reviewAvailable = counters.All(c => c.ToReview.Available);
+        return new GhCounters
+        {
+            ToReview = new GhToReview(counters.Sum(c => c.ToReview.Me),
+                reviewAvailable ? counters.Sum(c => c.ToReview.Team) : 0, reviewAvailable),
+            MyPrs = SumKnown(c => c.MyPrs),
+            NeedsMe = new GhNeedsMe(SumKnown(c => c.NeedsMe.ChangesRequested), counters.Sum(c => c.NeedsMe.UnansweredThreads)),
+            CiFailed = SumKnown(c => c.CiFailed),
+            Mentions = SumKnown(c => c.Mentions)
+        };
+    }
+
+    // Keep the existing single-host fetch seam for the counter tests.
     internal async Task<GhSnapshot> Fetch(bool withNotes, bool withCounters, CancellationToken ct)
     {
-        var allValidTeams = _teams.Where(t => ValidTeamSlugRegex.IsMatch(t)).ToList();
+        var state = new HostState(new GitHubHost(GitHubHosts.DefaultHost, null))
+            { Teams = (_teams, _lastViewerLogin, _teamsKnown) };
+        var result = await Fetch(state, withNotes, withCounters,
+            GhRunner is { } run ? (_, args, token) => run(["api", .. args], token) : RunHostApi, ct);
+        (_teams, _lastViewerLogin, _teamsKnown) = state.Teams;
+        return result;
+    }
+
+    private async Task<GhSnapshot> Fetch(HostState state, bool withNotes, bool withCounters,
+        Func<string, string[], CancellationToken, Task<string>> runApi, CancellationToken ct)
+    {
+        var host = state.Host.Host;
+        var (teams, lastViewerLogin, _) = state.Teams;
+        var allValidTeams = teams.Where(t => ValidTeamSlugRegex.IsMatch(t)).ToList();
         // GitHub search allows at most 5 OR operators (6 qualifiers): beyond that the team count would silently
         // leave teams out, so it is reported unavailable instead of partial.
         var teamsCapped = allValidTeams.Count > 6;
-        var loginKnown = _lastViewerLogin != null; // the query carries userLogins only when the login is known
-        var query = withCounters ? BuildQuery(allValidTeams, _lastViewerLogin) : Query;
+        var loginKnown = lastViewerLogin != null; // the query carries userLogins only when the login is known
+        var query = withCounters ? BuildQuery(allValidTeams, lastViewerLogin) : Query;
         string graphqlResponse;
         bool usedFallback = false;
 
+        Task<string> GraphQl(string q) => runApi(host, ["graphql", "-f", "query=" + q], ct);
+
         try
         {
-            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + query], ct);
+            graphqlResponse = await GraphQl(query);
         }
         catch (GhProcessException ghex) when (withCounters)
         {
@@ -168,19 +297,15 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 {
                     var errorData = errorRoot.GetProperty("data");
                     var errorViewer = errorData.GetProperty("viewer");
-                    CacheTeams(errorData, Str(errorViewer, "login"), loginKnown);
+                    state.Teams = CacheTeams(state.Teams, errorData, Str(errorViewer, "login"), loginKnown);
                     var errorHasTeamsError = HasTeamsError(errorRoot);
-                    return await BuildSnapshot(errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, _teamsKnown, teamsCapped, GhRunner ?? Gh, ct);
+                    return await BuildHostSnapshot(host, errorData, errorViewer, errorRoot, withNotes, withCounters, errorHasTeamsError, state.Teams.Known, teamsCapped, runApi, ct);
                 }
             }
             // No usable JSON body from the failed GraphQL call, fall back to base query
             log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ghex.Message);
             usedFallback = true;
-            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + Query], ct);
-        }
-        catch (GhProcessException) when (!withCounters)
-        {
-            throw;
+            graphqlResponse = await GraphQl(Query);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -190,7 +315,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         {
             log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ex.Message);
             usedFallback = true;
-            graphqlResponse = await (GhRunner ?? Gh)(["api", "graphql", "-f", "query=" + Query], ct);
+            graphqlResponse = await GraphQl(Query);
         }
 
         using var gqlDoc = JsonDocument.Parse(graphqlResponse);
@@ -199,11 +324,11 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         var viewer = data.GetProperty("viewer");
 
         if (withCounters && !usedFallback)
-            CacheTeams(data, Str(viewer, "login"), loginKnown);
+            state.Teams = CacheTeams(state.Teams, data, Str(viewer, "login"), loginKnown);
 
         var hasTeamsError = withCounters && !usedFallback && HasTeamsError(root);
 
-        return await BuildSnapshot(data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, _teamsKnown, teamsCapped, GhRunner ?? Gh, ct);
+        return await BuildHostSnapshot(host, data, viewer, root, withNotes, withCounters && !usedFallback, hasTeamsError, state.Teams.Known, teamsCapped, runApi, ct);
     }
 
     /// <summary>
@@ -211,22 +336,16 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     /// on the first poll the login is not known yet, so that unfiltered result is discarded and the login is learned
     /// from the response for the next poll. An empty team list is a known answer (zero teams), not "unknown".
     /// </summary>
-    internal void CacheTeams(JsonElement data, string? viewerLogin, bool loginKnown)
+    internal void CacheTeams(JsonElement data, string? viewerLogin, bool loginKnown) =>
+        (_teams, _lastViewerLogin, _teamsKnown) = CacheTeams((_teams, _lastViewerLogin, _teamsKnown), data, viewerLogin, loginKnown);
+
+    private static (IReadOnlyList<string> Teams, string? Login, bool Known) CacheTeams(
+        (IReadOnlyList<string> Teams, string? Login, bool Known) cache, JsonElement data, string? viewerLogin, bool loginKnown)
     {
-        if (viewerLogin != null && viewerLogin != _lastViewerLogin)
-        {
-            // the active gh account changed: the cached slugs belong to the previous identity
-            _lastViewerLogin = viewerLogin;
-            _teams = [];
-            _teamsKnown = false;
-            return;
-        }
+        if (viewerLogin != null && viewerLogin != cache.Login)
+            return ([], viewerLogin, false); // cached slugs belong to the previous identity
         var newTeams = ParseTeams(data);
-        if (newTeams != null && loginKnown)
-        {
-            _teams = newTeams;
-            _teamsKnown = true;
-        }
+        return newTeams != null && loginKnown ? (newTeams, cache.Login, true) : cache;
     }
 
     internal static bool TryParseJsonWithData(string json, out JsonDocument doc, out JsonElement root)
@@ -251,7 +370,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
-    private static async Task<GhSnapshot> BuildSnapshot(JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, bool teamsKnown, bool teamsCapped, Func<string[], CancellationToken, Task<string>> gh, CancellationToken ct)
+    private static async Task<GhSnapshot> BuildHostSnapshot(string host, JsonElement data, JsonElement viewer, JsonElement root, bool withNotes, bool withCounters, bool hasTeamsError, bool teamsKnown, bool teamsCapped, Func<string, string[], CancellationToken, Task<string>> runApi, CancellationToken ct)
     {
         var mine = viewer.GetProperty("pullRequests").GetProperty("nodes").EnumerateArray().Select(n =>
         {
@@ -259,12 +378,12 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             var commits = n.GetProperty("commits").GetProperty("nodes");
             if (commits.GetArrayLength() > 0 && commits[0].GetProperty("commit").GetProperty("statusCheckRollup") is { ValueKind: JsonValueKind.Object } r)
                 ci = r.GetProperty("state").GetString();
-            return Pr(n, null, ci, Str(n, "reviewDecision"));
+            return Pr(n, null, ci, Str(n, "reviewDecision"), host);
         }).ToList();
 
         var reviews = data.GetProperty("search").GetProperty("nodes").EnumerateArray()
             .Where(n => n.TryGetProperty("number", out _))
-            .Select(n => Pr(n, n.TryGetProperty("author", out var a) && a.ValueKind == JsonValueKind.Object ? Str(a, "login") : null, null, null))
+            .Select(n => Pr(n, n.TryGetProperty("author", out var a) && a.ValueKind == JsonValueKind.Object ? Str(a, "login") : null, null, null, host))
             .ToList();
 
         var notifications = 0;
@@ -272,10 +391,10 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         int? mentions = null; // null = the notifications read failed: unavailable, never a fake 0
         try
         {
-            using var nd = JsonDocument.Parse(await gh(["api", "notifications?per_page=50"], ct));
+            using var nd = JsonDocument.Parse(await runApi(host, ["notifications?per_page=50"], ct));
             var notifs = nd.RootElement;
             notifications = notifs.GetArrayLength();
-            if (withNotes) notes = ParseNotifications(notifs, 12);
+            if (withNotes) notes = ParseNotifications(notifs, 12, host);
             if (withCounters) mentions = CountMentions(notifs);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -295,7 +414,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     }
 
     /// <summary>The REST notifications list (newest first) as widget rows; the number comes from the subject's API url.</summary>
-    internal static List<GhNote> ParseNotifications(JsonElement list, int max)
+    internal static List<GhNote> ParseNotifications(JsonElement list, int max, string host)
     {
         var notes = new List<GhNote>();
         if (list.ValueKind != JsonValueKind.Array) return notes;
@@ -308,19 +427,19 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             var tail = url[(url.LastIndexOf('/') + 1)..];
             var number = (Str(s, "type") is "PullRequest" or "Issue") && int.TryParse(tail, out var num) ? num : 0;
             notes.Add(new GhNote(repo, Str(s, "title") ?? "", Str(s, "type") ?? "", Str(n, "reason"), number,
-                DateTimeOffset.TryParse(Str(n, "updated_at"), out var u) ? u.ToUnixTimeMilliseconds() : 0));
+                DateTimeOffset.TryParse(Str(n, "updated_at"), out var u) ? u.ToUnixTimeMilliseconds() : 0, host));
         }
         return notes;
     }
 
-    private static GhPr Pr(JsonElement n, string? author, string? ci, string? review) => new(
+    private static GhPr Pr(JsonElement n, string? author, string? ci, string? review, string host) => new(
         n.GetProperty("repository").GetProperty("nameWithOwner").GetString() ?? "",
         n.GetProperty("number").GetInt32(),
         Str(n, "title") ?? "",
         author,
         n.TryGetProperty("isDraft", out var d) && d.ValueKind == JsonValueKind.True,
         review, ci,
-        DateTimeOffset.TryParse(Str(n, "updatedAt"), out var u) ? u.ToUnixTimeMilliseconds() : 0);
+        DateTimeOffset.TryParse(Str(n, "updatedAt"), out var u) ? u.ToUnixTimeMilliseconds() : 0, host);
 
     internal static string BuildQuery(IReadOnlyList<string> teams, string? viewerLogin = null)
     {
@@ -497,12 +616,11 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         return count;
     }
 
-    internal static Task<string> Gh(string[] args, CancellationToken ct)
-    {
-        var psi = new ProcessStartInfo("gh");
-        foreach (var a in args) psi.ArgumentList.Add(a);
-        return RunGh(psi, ct);
-    }
+    internal static async Task<string> Gh(string[] args, CancellationToken ct) =>
+        ReadOutput(await GitHubCli.RunAsync(args, ct));
+
+    private static string ReadOutput(GhRun result) => result.ExitCode == 0 ? result.Output
+        : throw new GhProcessException(result.Output, "gh: " + result.Error.Trim().Split('\n')[0]);
 
     // gh writes UTF-8 whatever the console's code page. Left unset, the Windows agent decodes it with a legacy code page,
     // so "relatório" in a pull request title showed as "relatÃ³rio" (#1203). Only gh is pinned here: other tools run
@@ -514,8 +632,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         psi.StandardOutputEncoding ??= GhEncoding;
         psi.StandardErrorEncoding ??= GhEncoding;
         var result = await ToolProcess.RunAsync(psi, TimeSpan.FromSeconds(20), ct);
-        if (result.ExitCode != 0) throw new GhProcessException(result.Output, "gh: " + result.Error.Trim().Split('\n')[0]);
-        return result.Output;
+        return ReadOutput(new GhRun(result.ExitCode, result.Output, result.Error));
     }
 
     private static string? Str(JsonElement e, string p) => e.TryGetProperty(p, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
