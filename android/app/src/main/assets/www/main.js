@@ -12,6 +12,7 @@ import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
 import { showFinishCard, closeTopFinishCard } from './finish-card.js';
 import { watchOtherPcs } from './other-pcs.js';
+import { notifyVoice, stopNotifyVoice } from './notify-voice.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -364,8 +365,15 @@ function tapClick() {
   }, { awakeSec: TAP_AWAKE_SEC, onlyIfAwake: true });
 }
 
+/** The panel's one AudioContext, made on first use; null without Web Audio. */
+export const soundContext = () => {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!chimeCtx && Ctx) chimeCtx = new Ctx();
+  return chimeCtx;
+};
 const customSounds = new Map();
-const playBuffer = (buf, volume) => {
+/** Plays a decoded clip. onSource gets its source node right before it starts, to stop it later; false keeps it from starting. */
+export const playBuffer = (buf, volume, onSource) => {
   playSound((ctx, lead) => {
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -373,6 +381,7 @@ const playBuffer = (buf, volume) => {
     gain.gain.value = Math.min(100, Math.max(10, +volume || 60)) / 100;
     src.connect(gain);
     gain.connect(ctx.destination);
+    if (onSource && onSource(src) === false) return 0;
     src.start(ctx.currentTime + lead);
     return buf.duration || 0;
   });
@@ -385,10 +394,8 @@ export const playConfiguredSound = (sound, volume, canPlay) => {
   if (!rev) { chime(volume, soundTone(sound)); return; }
   const cached = customSounds.get(sound);
   if (cached && cached.rev === rev && cached.buffer) { playBuffer(cached.buffer, volume); return; }
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!chimeCtx) chimeCtx = new Ctx();
-  const ctx = chimeCtx;
+  const ctx = soundContext();
+  if (!ctx) return;
   if (!cached || cached.rev !== rev) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 2500);
@@ -2602,6 +2609,7 @@ export function handleNotify(d) {
     const sentAt = notifyChimeAt;
     playConfiguredSound('notify', cfg.display?.finishSoundVolume ?? 70, () => !idle() && notifyChimeAt === sentAt);
   }
+  notifyVoice(d); // before the night screen wakes, like the chime
   if (d.wake && nightOn) { wakeUntil = Date.now() + 30_000; setNight(false); }
   undim();
   // the computer's summary of notifications held back by its burst limit, in this phone's language
@@ -5101,7 +5109,7 @@ export function setNight(on) {
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
-  if (on) invalidateMediaFlight();
+  if (on) { invalidateMediaFlight(); stopNotifyVoice(); }
   else watchMedia(true);
   watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
@@ -6023,12 +6031,12 @@ export const idle = () => appPaused || document.hidden;
 window.onAppPause = (paused) => {
   const was = idle();
   appPaused = !!paused;
-  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
+  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); stopNotifyVoice(); }
   if (was && !idle()) wokeUp();
   watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
+  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); stopNotifyVoice(); }
   else if (!appPaused) wokeUp();
   watchOtherPcs();
 });

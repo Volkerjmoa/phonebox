@@ -257,6 +257,9 @@ public static class Lan
         // the phone app's own update for a phone without a USB data connection (#1274): the APK of the latest release, as
         // checked against its SHA256SUMS, only for an Android app older than it. No parameters, so nothing else is served
         || path == "/api/app/apk"
+        // spoken notifications: the voice clip a notification names, by its 32-character id (read-only; a clip is only ever
+        // put there by a program on this computer, and there is no list of them)
+        || path.StartsWithSegments("/api/voice")
         || path.StartsWithSegments("/api/work") || path.StartsWithSegments("/api/procs") || path.StartsWithSegments("/api/run")
         || path.StartsWithSegments("/api/apps") || path.StartsWithSegments("/api/shortcuts/icon") || path.StartsWithSegments("/api/sound") || path.StartsWithSegments("/api/console") || path == "/api/dictate"
         // the Camera widget that controls the screen: GET copies this computer's text to the phone, POST pastes the phone's

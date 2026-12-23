@@ -114,6 +114,7 @@ builder.Services.AddSingleton<AppCatalog>();
 builder.Services.AddSingleton(_ => new ShortcutIconUploads(Path.Combine(configDir, "icons")));
 builder.Services.AddSingleton(_ => new OutputIcons(Path.Combine(configDir, "icons", "outputs")));
 builder.Services.AddSingleton(_ => new SoundUploads(Path.Combine(configDir, "sounds")));
+builder.Services.AddSingleton(_ => new VoiceClips());
 builder.Services.AddSingleton(_ => new WallpaperStore(configDir));
 builder.Services.AddSingleton(_ => new FontStore(configDir));
 // installed plugins (#40, stage 1): <config dir>/plugins, approvals in config.json; a bad folder never stops the agent
@@ -879,6 +880,7 @@ app.MapGet("/api/catalog", (PluginStore plugins, ConfigStore config) => Results.
 // POST /api/push/{key}       body: JSON or plain text (or ?value=); optional ?ttl=seconds. Shown by "push" widgets.
 // DELETE /api/push/{key}     removes a value; GET /api/push lists them.
 // POST /api/notify           {"title","text","level":"info|ok|warn|error","vibrate":true,"sound":true,"page":"<page id>","seconds":5} or plain text
+//                            spoken: {"speak":true|"<other words>","lang":"en-US","audio":"<voice clip id>"}, or {"stopSpeaking":true}
 // POST /api/goto/{page}      switches the phone to a page (id, or 1-based number)
 // POST /api/goto/next|prev   switches the phone to the next or previous page; the phone resolves it (#616)
 // POST /api/refresh          refreshes quotas/GitHub now and makes the phone reload its settings and data; ?reload=1 reloads the whole panel
@@ -2284,6 +2286,9 @@ app.MapDelete("/api/settings/shortcut-icon", (string id, HttpRequest req, Config
 app.MapGet("/api/sound/{kind}", (string kind, string? v, SoundUploads sounds, HttpResponse res) =>
     SoundFile(sounds, res, kind, v));
 
+// The voice clip a spoken notification names ("audio"), read-only and only by its id (see VoiceClips).
+app.MapGet("/api/voice/{id}", (string id, VoiceClips clips, HttpResponse res) => VoiceFile(clips, res, id));
+
 // Uploads a custom notification sound (MP3, WAV or OGG, 512 KB max); local-only under /api/settings.
 app.MapPost("/api/settings/sound", (string kind, HttpRequest req, ConfigStore cfg, SoundUploads sounds) =>
     UploadSoundAsync(kind, req.Headers["X-Config-Version"], req.Body, req.ContentType, cfg, sounds));
@@ -2561,6 +2566,14 @@ public partial class Program
         if (sounds.Read(kind) is not { } found) return Results.NotFound();
         res.Headers.CacheControl = v == SoundUploads.ContentRevision(found.Bytes).ToString(System.Globalization.CultureInfo.InvariantCulture)
             ? "private, max-age=31536000, immutable" : "no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(found.Bytes, found.ContentType);
+    }
+
+    internal static IResult VoiceFile(VoiceClips clips, HttpResponse res, string id)
+    {
+        if (clips.Read(id) is not { } found) return Results.NotFound();
+        res.Headers.CacheControl = "no-store";
         res.Headers.XContentTypeOptions = "nosniff";
         return Results.File(found.Bytes, found.ContentType);
     }

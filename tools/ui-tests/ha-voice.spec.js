@@ -199,6 +199,23 @@ test('optional TTS speaks only when enabled', async ({ page }) => {
   expect(await page.evaluate(() => window.__haVoiceListen)).toEqual([{ lang: 'pt-BR', offline: true }]);
 });
 
+test('an answer takes over from a spoken notification without a stop that would end the answer too', async ({ page }) => {
+  await layout(page, { language: 'en-US', offline: false, tts: true });
+  await stubConversation(page, { reply: 'The kitchen light is on.', hold: true });
+  await page.locator('.dc-mic').click();
+  await expect.poll(() => page.evaluate(() => typeof window.__haVoiceReleaseResponse)).toBe('function');
+  // the microphone is closed and the answer is on its way: a notification may speak
+  const notify = (speak) => page.evaluate(async (s) => (await import('/panel/main.js')).handleEvent({ kind: 'notify', data: { text: 'done', speak: s } }), speak);
+  await notify('build done');
+  await expect.poll(() => page.evaluate(() => window.__haVoiceTts.length)).toBe(1);
+  await page.evaluate(() => window.__haVoiceReleaseResponse());
+  await expect.poll(() => page.evaluate(() => window.__haVoiceTts.map((x) => x.text))).toEqual(['build done', 'The kitchen light is on.']);
+  // and while the answer is read, a notification leaves it alone
+  await notify('tests done');
+  await page.waitForTimeout(150);
+  expect(await page.evaluate(() => [window.__haVoiceTts.length, window.__haVoiceStopped])).toEqual([2, 0]);
+});
+
 test('HA voice clears a response after six seconds without TTS', async ({ page }) => {
   await page.clock.install();
   await layout(page, { language: 'en-US', offline: false, tts: false });
