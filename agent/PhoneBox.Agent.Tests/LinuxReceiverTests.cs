@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 using static PhoneBox.Agent.BatteryMonitor;
@@ -108,6 +109,59 @@ public sealed class LinuxReceiverTests(Xunit.Abstractions.ITestOutputHelper outp
         reader.Record("a", Vxe, now, true);
         reader.Record("a", Vxe, now, false);
         Assert.True(reader.Due("a", Vxe, now + 60_000));
+    }
+
+    [Fact]
+    public void AStalledWriteBacksOffEvenWhenTheScanRanOutOfTime()
+    {
+        var reader = new LinuxReceiverReader();
+        // out of time without a stall: the receiver was not fairly asked, so it is asked again at once
+        reader.Finish("a", Vxe, 3_000, 3_000, answered: false, stalled: false);
+        Assert.True(reader.Due("a", Vxe, 3_000));
+        // its write stalled past the budget: backed off for a minute, as a receiver that does not answer
+        reader.Finish("a", Vxe, 8_000, 3_000, answered: false, stalled: true);
+        Assert.False(reader.Due("a", Vxe, 8_000 + 59_999));
+        Assert.True(reader.Due("a", Vxe, 8_000 + 60_000));
+        // with time left, a receiver that does not answer is backed off, as before
+        reader.Finish("b", Aula, 1_000, 3_000, answered: false, stalled: false);
+        Assert.False(reader.Due("b", Aula, 1_000));
+    }
+
+    [Fact]
+    public void TheCableFlagMeansChargingUntilFull()
+    {
+        // The capture above with the cable flag (byte 7) set and the checksum recomputed: no capture with the cable in
+        // is public, and vxe-control reads the flag the same way (charging = wired && level < 100).
+        Assert.Equal(new DeviceBattery("VXE R1", 25, "mouse", true),
+            Decode(Vxe, false, Convert.FromHexString("08040000000219010e28000000000000f7")));
+        Assert.Equal(new DeviceBattery("VXE R1", 100, "mouse", false),
+            Decode(Vxe, false, Convert.FromHexString("08040000000264010e28000000000000ac")));
+    }
+
+    [Fact]
+    public void TurningTheSwitchOffDropsTheReadingsAndAnEarlierScanStaysOut()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{ "batteries": { "linuxReceivers": true } }""");
+        try
+        {
+            var monitor = new BatteryMonitor(NullLogger<BatteryMonitor>.Instance, new ConfigStore(path));
+            Assert.True(monitor.LinuxReceiversEnabled());
+            var reading = new DeviceBattery("VXE R1", 25, "mouse", false);
+            var session = monitor.LinuxSession();
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            // settings saved with the switch off (off by default)
+            monitor.OnSettingsReplaced(new AgentConfig());
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            // a scan begun before the switch went off publishes nothing, even with the switch on again
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            // a scan of the new session does
+            monitor.PublishLinuxScan([reading], monitor.LinuxSession());
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+        }
+        finally { File.Delete(path); }
     }
 
     [Fact]

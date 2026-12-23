@@ -138,6 +138,18 @@ test('the device batteries row is on when any of its readers is on', async ({ pa
   await page.goto('/settings/#s/device/display');
   await expect(page.locator('#nav a[data-slug="deviceBatteries"] .st')).toHaveText('Off');
 });
+test('the device batteries row counts only the readers this system shows', async ({ page }) => {
+  const st = page.locator('#nav a[data-slug="deviceBatteries"] .st');
+  // Linux shows only the receiver switch: a saved Windows reader does not count
+  await seed(page, { ...seeded, batteries: { corsair: true, linuxReceivers: false } });
+  await openOn(page, 'linux', '#s/device/display');
+  await expect(st).toHaveText('Off');
+  // Windows shows only its own readers: a saved Linux receiver switch does not count
+  const linuxOnly = { corsair: false, sonix: false, vgn: false, logitech: false, linuxReceivers: true };
+  await seed(page, { ...seeded, batteries: linuxOnly });
+  await openOn(page, 'windows', '#s/device/display');
+  await expect(st).toHaveText('Off');
+});
 
 test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {
   test.slow(); // eight full page loads: over the default 30 s on a busy runner

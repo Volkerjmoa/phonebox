@@ -11236,8 +11236,18 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 const STATUS_VALUES = ['weather.city'];
 // a switch that is on while its card still misses what it needs: On would say it works
 function needsSetup(card) { return card?.dataset.status === 'charge.enabled' && chargeNeedsSetup(); }
+// whether the switch bound to `path` is shown in its card: no block between them is hidden
+// (a path with no switch counts)
+function shownInCard(card, path) {
+  const input = card.querySelector(`[data-bind="${CSS.escape(path)}"]`);
+  for (let el = input?.parentElement; el && el !== card; el = el.parentElement) if (el.hidden) return false;
+  return true;
+}
 function statusText(card) {
-  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  // A switch that this system does not show does not count: the device batteries card keeps the Windows readers and the
+  // Linux one in two blocks, loadInfo hides the other system's block, and its saved values stay as they are.
+  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean)
+    .filter((p) => shownInCard(card, p));
   if (!paths.length || !cfg) return '';
   if (needsSetup(card)) return t('s.idx.setup');
   // Off would say nothing looks after the battery

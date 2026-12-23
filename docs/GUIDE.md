@@ -1839,8 +1839,10 @@ while it is switched on; the level comes with no charging state. The widget name
 
 **Device batteries on Linux.** UPower continues to work without USB access. To also query 2.4 GHz receivers,
 turn on **Settings › General › Device batteries › Read battery levels from Linux USB receivers**. This is
-off by default. Wake the mouse and keyboard. If a receiver stops answering, PhoneBox waits one minute before
-trying again, increasing to five minutes. A successful reply resets the delay.
+off by default. Wake the mouse and keyboard. If a receiver stops answering, or holds up a request for longer
+than an answer takes, PhoneBox waits one minute before trying again, increasing to five minutes. A successful
+reply resets the delay. Turning the switch off removes the receivers from the widget at once; turned on again,
+they come back with a new reading, not the one from before.
 
 | Device tested on Fedora 45 | USB ID | USB revision (bcdDevice) | Information |
 | --- | --- | --- | --- |
