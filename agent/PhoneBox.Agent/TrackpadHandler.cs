@@ -22,6 +22,8 @@ public static class TrackpadHandler
     /// <summary>The first failure to act on the phone's input (macOS refusing without the Accessibility permission, say) is logged; the phone gets no answer.</summary>
     private static void ReportFailure(ILogger? log, Exception ex)
     {
+        // Linux gestures without /dev/uinput: one line of its own (the gesture code reports it once), not taken for a failure
+        if (ex is LinuxGesturesUnavailable) { log?.LogWarning("{Reason}", ex.Message); return; }
         if (_executionErrorLogged) return;
         _executionErrorLogged = true;
         log?.LogWarning(ex, "Trackpad execution failed");
@@ -45,6 +47,7 @@ public static class TrackpadHandler
             {
                 try
                 {
+                    KeySender.TrackpadUsed();
                     Execute(msg, ex => ReportFailure(log, ex), deviceId);
                 }
                 catch (Exception ex)
@@ -126,12 +129,13 @@ public static class TrackpadHandler
                 break;
             }
             default:
-                // swipe3up, swipe4left, spread, pinch...: macOS only; anything else is ignored
+                // swipe3up, swipe4left, spread, pinch...: on macOS and Linux (see KeySender.GesturesWork); anything else is ignored
                 if (action is not null && GestureName.IsMatch(action)) KeySender.MouseGesture(action, onFailure);
                 break;
         }
     }
 
+    private static int _openSockets;
     private static volatile bool _leftButtonDown;
     private static volatile string _heldBy = "";
     private static volatile string? _misplaced; // the phone whose last moveto was on a picture of displays since changed
@@ -180,6 +184,7 @@ public static class TrackpadHandler
             catch { }
         }
 
+        Interlocked.Increment(ref _openSockets);
         Action? onPoke = stillAuthorized is null ? null : CheckAuth;
         if (onPoke is not null) StateSignal.Changed += onPoke;
         using var watch = stillAuthorized is null ? null : new System.Threading.Timer(_ => CheckAuth(), null, 500, 500);
@@ -235,6 +240,9 @@ public static class TrackpadHandler
                 _leftButtonDown = false;
                 try { KeySender.MouseUp(); } catch { }
             }
+            // the last Trackpad closed: Linux's virtual touchpad goes with it (over USB there is no socket; it goes when idle)
+            if (Interlocked.Decrement(ref _openSockets) == 0)
+                try { KeySender.TrackpadClosed(); } catch { }
         }
     }
 
@@ -303,5 +311,8 @@ public static class TrackpadHandler
         ctx.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
     }
 }
+
+/// <summary>Linux gestures can't work here (no write access to /dev/uinput, say): logged once, as it is, not as a failure.</summary>
+internal sealed class LinuxGesturesUnavailable(string message) : Exception(message);
 
 public record TrackpadPayload(string? Type, string? Action, double? Dx, double? Dy, double? Delta);

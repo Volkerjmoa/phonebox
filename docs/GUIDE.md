@@ -227,12 +227,19 @@ agent sends the Dock the same notification its own gesture sends (an undocumente
 is pressed only if that call cannot be found on the Mac, and if a later macOS keeps it but the Dock stops reacting, those two
 do nothing. These gestures need the phone app from the same release, and the Mac's Accessibility permission for PhoneBoxAgent
 (moving between desktops and pages press keys). Some phones act on three fingers themselves, Samsung's screenshot swipe
-(**Settings › Advanced features › Motions and gestures › Palm swipe to capture** and its three-finger variant) among them:
-turn that off if a three-finger swipe down takes a screenshot instead of reaching the Mac.
+(**Settings › Advanced features › Motions and gestures › Palm swipe to capture** and its three-finger variant) and OnePlus's
+three-finger screenshot and split-screen swipes among them: turn those off if a three-finger swipe takes a screenshot or
+splits the screen instead of reaching the computer.
+
+On Linux the agent plays the same gestures on a virtual touchpad, so the desktop does what its own touchpad gestures do:
+a gesture the desktop has nothing bound to does nothing here either. On Hyprland, for example, `gesture = 3, horizontal,
+workspace` in its config makes a three-finger swipe sideways change workspaces from the phone too. It works where the
+desktop takes its touchpad gestures from libinput (tested on Hyprland). It needs write access to `/dev/uinput`, the same
+access `ydotool` needs (see [SETUP.md](SETUP.md)); without it the gestures are ignored and the agent's log says so once.
 
 The pad answers each touch with its own vibration: a tick for a click, two for a right click, a firmer one when a drag
-starts and a longer one when a gesture fires (only for a Mac: another computer ignores gestures, so the phone does not
-vibrate for them). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
+starts and a longer one when a gesture fires (only where gestures work, a Mac or Linux as above: elsewhere the computer
+ignores them, so the phone does not vibrate for them). **Tick while scrolling**, off by default, adds a light tick for each notch of a scroll. In the widget's
 settings, **Haptic feedback** sets how strong they are (no vibration, light, normal or strong). The vibrations follow the
 display's vibration switch and night mode like the panel's other ones.
 

@@ -1221,9 +1221,9 @@ test('a gesture is judged on all the fingers together, and the fingers left down
 });
 
 // "Haptic feedback" sets how strong the vibrations are, "Tick while scrolling" turns the scroll ticks on (off by default). The
-// gestures vibrate only for a Mac, and everything goes through the panel's buzz(): night mode and the display's vibration
-// switch silence it.
-for (const { options, os = 'macos', extra, click, gesture, scroll } of [
+// gestures vibrate only where the agent says they work (or, from an agent that doesn't say, for a Mac), and everything goes
+// through the panel's buzz(): night mode and the display's vibration switch silence it.
+for (const { options, os = 'macos', gestures, extra, click, gesture, scroll } of [
   { options: {}, click: '0,14', gesture: '0,20,45,20', scroll: null },
   { options: { scrollHaptics: true }, click: '0,14', gesture: '0,20,45,20', scroll: '0,8' },
   { options: { haptics: 'strong', scrollHaptics: true }, click: '0,25', gesture: '0,36,45,36', scroll: '0,14' },
@@ -1231,20 +1231,24 @@ for (const { options, os = 'macos', extra, click, gesture, scroll } of [
   { options: { haptics: 'off', scrollHaptics: true }, click: null, gesture: null, scroll: null },
   { options: { scrollHaptics: true }, os: 'windows', click: '0,14', gesture: null, scroll: '0,8' },
   { options: { scrollHaptics: true }, os: 'linux', click: '0,14', gesture: null, scroll: '0,8' },
+  { options: { scrollHaptics: true }, os: 'linux', gestures: true, click: '0,14', gesture: '0,20,45,20', scroll: '0,8' },
+  { options: { scrollHaptics: true }, os: 'linux', gestures: false, click: '0,14', gesture: null, scroll: '0,8' },
+  { options: { scrollHaptics: true }, os: 'macos', gestures: false, click: '0,14', gesture: null, scroll: '0,8' },
   { options: { scrollHaptics: true }, extra: { display: { vibrate: false } }, click: null, gesture: null, scroll: null },
 ]) {
-  test(`the Trackpad widget vibrates for a click, a gesture and a scroll as set: ${JSON.stringify(options)} on ${os}${extra ? ' with vibration off' : ''}`, async ({ browser, baseURL }) => {
+  test(`the Trackpad widget vibrates for a click, a gesture and a scroll as set: ${JSON.stringify(options)} on ${os}${gestures === undefined ? '' : ` (gestures: ${gestures})`}${extra ? ' with vibration off' : ''}`, async ({ browser, baseURL }) => {
     const ctx = await browser.newContext({ baseURL, viewport: { width: 780, height: 360 } });
-    await ctx.addInitScript((os) => {
+    await ctx.addInitScript(({ os, gestures }) => {
       window.__phoneboxKey = 'pb-key-test';
       window.__demoOs = os;
+      if (gestures !== undefined) window.__demoGestures = gestures;
       window.__feel = [];
       window.Android = {
         battery: () => '{}', version: () => 'test', haptic() { window.__feel.push('tick'); }, buzz(key, p) { window.__feel.push(p); },
         setBrightness() {}, setVolumeKeys() {}, is24Hour: () => true, transport: () => 'usb', pcs: () => '[]',
         trackpad() {},
       };
-    }, os);
+    }, { os, gestures });
     const page = await ctx.newPage();
     await layout(page, [widget('trackpad', { control: true, scrollBar: 'none', ...options })], extra);
     const feel = async (act) => {

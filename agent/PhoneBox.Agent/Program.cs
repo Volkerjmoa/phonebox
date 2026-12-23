@@ -949,7 +949,8 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         update = StateParts.Read("update", () => upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null),
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         host = Environment.MachineName,
-        os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
+        os = AppPaths.Os,
+        gestures = KeySender.GesturesWork, // the Trackpad vibrates for a gesture only where one does something (#2286)
         cfgVersion = cfgStore.CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
         pushVersion = push.Version,
         agentVersion = AppPaths.Version, // read-only: the overview shows it beside the app's own when the two differ (#2199)
@@ -2302,6 +2303,8 @@ app.MapDelete("/api/settings/sound", (string kind, HttpRequest req, ConfigStore 
     }
 });
 
+// the Trackpad's virtual touchpad on Linux goes when the agent stops
+app.Lifetime.ApplicationStopping.Register(() => { try { KeySender.TrackpadClosed(); } catch { } });
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("PhoneBox agent {Version} ready on http://127.0.0.1:{Port}, phone USB port {UsbPort} (config: {Path})",
         AppPaths.Version, Port, usb.Port, configPath));
