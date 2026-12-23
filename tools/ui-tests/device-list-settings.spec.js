@@ -8,15 +8,15 @@ async function editor(page) {
 }
 
 /** Draws the "devices" field of widget `w` into the page; keeps the widget in window.__w. */
-async function inspect(page, w) {
-  await page.evaluate((w) => {
+async function inspect(page, w, key = 'devices') {
+  await page.evaluate(([w, key]) => {
     window.__w = w;
     document.getElementById('probe')?.remove();
     const box = document.createElement('div');
     box.id = 'probe';
-    box.append(optionField(w, widgetDef(w.type).options.find((o) => o.key === 'devices')));
+    box.append(optionField(w, widgetDef(w.type).options.find((o) => o.key === key)));
     document.body.prepend(box);
-  }, w);
+  }, [w, key]);
   return page.locator('#probe');
 }
 
@@ -230,3 +230,21 @@ for (const stack of [false, true]) {
     await expect(toggle.locator('img')).toHaveCount(0);
   });
 }
+
+test('the Application mixer lists the apps playing audio, saves the ticked names and keeps one saved as text (#2275)', async ({ page }) => {
+  await editor(page);
+  const probe = await inspect(page, { type: 'audio-mixer', options: {} }, 'application');
+  await expect(probe.getByRole('checkbox')).toHaveCount(2);
+  await probe.getByRole('checkbox', { name: 'Spotify' }).check();
+  await probe.getByRole('checkbox', { name: 'Browser' }).check();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual(['Spotify', 'Browser']);
+  await probe.getByRole('checkbox', { name: 'Spotify' }).uncheck();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual(['Browser']);
+
+  // a widget saved before with one app as text shows it ticked and can untick it
+  const old = await inspect(page, { type: 'audio-mixer', options: { application: 'Spotify' } }, 'application');
+  await expect(old.getByRole('checkbox', { name: 'Spotify' })).toBeChecked();
+  await expect(old.getByRole('checkbox', { name: 'Browser' })).not.toBeChecked();
+  await old.getByRole('checkbox', { name: 'Spotify' }).uncheck();
+  expect(await page.evaluate(() => window.__w.options.application)).toEqual([]);
+});
