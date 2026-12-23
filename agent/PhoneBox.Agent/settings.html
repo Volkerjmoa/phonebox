@@ -3956,6 +3956,11 @@ function outputEdit(w, stack, id) {
   if (!edits.has(key)) edits.set(key, { revision: 0 });
   return edits.get(key);
 }
+// Save reloads cfg. A picture chosen behind an in-flight save would otherwise be queued
+// with the old draft and silently discarded. Disable even an already-open file picker.
+function syncOutputPictureControls() {
+  for (const el of document.querySelectorAll('[data-output-picture]')) el.disabled = !!saving;
+}
 function outputDeviceRow(check, name, value, edit, choose) {
   const title = t('s.output.icon') + ' · ' + name;
   const picker = h('div', { class: 'output-picker', hidden: true });
@@ -3971,10 +3976,12 @@ function outputDeviceRow(check, name, value, edit, choose) {
     toggle.setAttribute('aria-expanded', 'false');
     render(next);
   };
-  const file = h('input', { type: 'file', hidden: true, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
+  const file = h('input', { type: 'file', hidden: true, 'data-output-picture': '', disabled: !!saving, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
     const picture = iconPicture(file.files[0]);
     file.value = '';
     if (!picture) return;
+    // A native file dialog opened before Save can still return a selection. Do not drop it silently.
+    if (saving) { toast(t('s.k.uploadFailed'), true); return; }
     const draft = cfg;
     const revision = ++edit.revision;
     const current = () => draft === cfg && revision === edit.revision;
@@ -4009,7 +4016,7 @@ function outputDeviceRow(check, name, value, edit, choose) {
       h('button', { type: 'button', class: 'icon-btn', title: symbol, 'aria-label': symbol, 'aria-pressed': String(symbol === current),
         onclick: () => select(symbol) }, emo(symbol)))),
       h('div', { class: 'row' }, file,
-        h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, t('s.k.upload') + '…'),
+        h('button', { type: 'button', class: 'btn sm', 'data-output-picture': '', disabled: !!saving, onclick: () => file.click() }, t('s.k.upload') + '…'),
         h('button', { type: 'button', class: 'btn sm', disabled: !current, onclick: () => select(null) }, t('s.k.remove')),
         h('span', { class: 'hint' }, t('s.output.iconHint'))));
   }
@@ -9546,8 +9553,10 @@ function save() {
     saving = null;
     btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
     syncCustomFontWeightControls();
+    syncOutputPictureControls();
   });
   syncCustomFontWeightControls();
+  syncOutputPictureControls();
   return saving;
 }
 async function doSave() {
