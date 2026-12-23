@@ -61,6 +61,7 @@ var configRanBefore = UsbTrust.RanBefore(configPath);
 if (!args.Contains("--config")) AppPaths.EnsureConfig();
 AppPaths.RestrictConfig(configPath);
 var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
+WorkBuddyHistory.ObserveSettings(configStore);
 configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
 var lanCfg = configStore.Get().Lan;
 // a port Windows reserves or another program holds would stop the whole agent when it starts listening: Wi-Fi stays off
@@ -679,14 +680,9 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     lock (IconCommit)
     {
         var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
-        var workbuddySessionsBefore = cfg.Get().WorkBuddy.Sessions;
         // the stored keys are read again here: a save that ended while this one waited (another tab, a script, a phone
         // blocked) keeps what it wrote, instead of getting the settings read above back
         (err, savedVersion, proposed) = SettingsSave.Commit(cfg, body, expected, steamId);
-        // Turning the WorkBuddy sessions switch off must drop any cached history immediately, just as a
-        // disabled read does — otherwise a stale page could answer until the stamp or TTL invalidates it.
-        if (err is null && workbuddySessionsBefore && !cfg.Get().WorkBuddy.Sessions)
-            WorkBuddyHistory.Forget();
         if (err is null)
         {
             outputIcons.Cleanup(cfg.Get());
