@@ -457,13 +457,13 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
-    /** Proof that the computer answers: stamp the clock and, when the verdict keys off data (mode "data"),
-     *  do not wait for the next fallback tick either - reconcile right away, so the keyguard that the
-     *  agent's KEYCODE_WAKEUP left standing is dismissed within a second instead of within standbyPollMs.
-     *  Mode "power" keys off the charge state: an answer proves nothing there, and posting anyway
-     *  would feed a probe-tick-probe hot loop whenever the agent answers over Wi-Fi with the cable out.
-     *  Neither does a locked computer: it keeps the verdict absent, so the same loop would run until it unlocks
-     *  (the unlock edge posts its own tick). See StandbyPolicy.tickOnHostAnswer. */
+    /** Proof that the computer answers: stamp the clock and, when the verdict keys off data (mode "data"
+     *  or "wifi-data") and the screen hold was released, reconcile without waiting for the next fallback tick.
+     *  In ADB data mode this also dismisses the keyguard left by the agent's KEYCODE_WAKEUP; direct
+     *  Wi-Fi data mode restores the app's screen hold but does not wake the device itself.
+     *  Mode "power" keys off the charge state, not an answer. A locked computer also keeps the ADB data
+     *  verdict absent until unlock. Posting immediately in either case would create a probe-tick-probe loop.
+     *  See StandbyPolicy.tickOnHostAnswer. */
     private fun markHostAnswer() {
         if (standbyDestroyed) return
         standbyAgentDataAt = SystemClock.elapsedRealtime()
