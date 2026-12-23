@@ -1,12 +1,16 @@
-using System.Net;
-using System.Text.Json;
 using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 
 public sealed class CopilotQuotaTests : IDisposable
 {
-    private const string Token = "test-only-github-token";
+    private const string Both = """["github.com","example.ghe.com"]""";
+    private const string Enterprise = "copilot@example.ghe.com";
+    private const string Auth = "Run gh auth login to sign in to GitHub.";
+    private const string Invalid = "GitHub did not report usable Copilot quotas.";
+    private const string Refused = "GitHub refused the Copilot quota request.";
+    private const string Network = "Could not reach GitHub for Copilot quotas.";
+    private static long NowMs => Now.ToUnixTimeMilliseconds();
     private readonly string _dir = Path.Combine(Path.GetTempPath(), "pb-copilot-" + Guid.NewGuid());
     private static readonly DateTimeOffset Now = new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
 
@@ -65,42 +69,6 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.OK, Paid, null)]
-    [InlineData(HttpStatusCode.OK, """{"quota_snapshots":{"premium_interactions":{"entitlement":300,"percent_remaining":"changed"}}}""",
-        "GitHub did not report usable Copilot quotas.")]
-    [InlineData(HttpStatusCode.OK, "<html>unexpected</html>", "GitHub did not report usable Copilot quotas.")]
-    [InlineData(HttpStatusCode.Forbidden, Token, "GitHub refused the Copilot quota request.")]
-    [InlineData(HttpStatusCode.TooManyRequests, "", "GitHub refused the Copilot quota request.")]
-    [InlineData(HttpStatusCode.Redirect, "", "GitHub refused the Copilot quota request.")]
-    public async Task EveryOutcomeWaitsFiveMinutesAndKeepsTheCredentialOutOfPhoneData(HttpStatusCode status, string body, string? error)
-    {
-        var store = Store();
-        Configure(store, """["copilot"]""", """{"provider":"copilot"}""");
-        var clock = new Clock();
-        var handler = new Api(status, body);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
-            CopilotClock = clock,
-        };
-
-        await monitor.CopilotTickAsync(default);
-        var reading = Assert.Single(monitor.Snapshot(Now.ToUnixTimeMilliseconds()));
-        Assert.Equal(error, reading.Error);
-        if (error is not null) Assert.Empty(reading.Limits);
-        Assert.DoesNotContain(Token, JsonSerializer.Serialize(new { Settings = store.Get().ToPublic(), Quotas = monitor.Snapshot() }));
-        Assert.DoesNotContain(Token, File.ReadAllText(Path.Combine(_dir, "config.json")));
-
-        clock.Elapsed = TimeSpan.FromMinutes(5) - TimeSpan.FromMilliseconds(1);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(1, handler.Calls);
-        clock.Elapsed += TimeSpan.FromMilliseconds(1);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(2, handler.Calls);
-    }
-
-    [Theory]
     [InlineData(null, true, "quotaring", """{"provider":"copilot"}""", false)]
     [InlineData("""["claude"]""", true, "quotas", """{"providers":["copilot"]}""", false)]
     [InlineData("""["copilot"]""", false, "codexbar", """{}""", false)]
@@ -108,216 +76,366 @@ public sealed class CopilotQuotaTests : IDisposable
     [InlineData("""["copilot"]""", true, "quotas", """{"providers":["claude"]}""", false)]
     [InlineData("""["copilot"]""", true, "quotas", """{}""", true)]
     [InlineData("""["copilot"]""", true, "quotaring", """{"provider":"copilot"}""", true)]
-    public async Task OnlyAnOptedInVisibleProviderEvenReadsTheCliCredential(string? providers, bool pageEnabled, string widget, string options, bool wanted)
+    public async Task OnlyAnOptedInVisibleProviderRunsGh(string? providers, bool pageEnabled, string widget, string options, bool wanted)
     {
         var store = Store();
         Configure(store, providers, options, pageEnabled, widget);
-        int reads = 0;
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ => { reads++; return Task.FromResult<string?>(null); },
-        };
-
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
         await monitor.CopilotTickAsync(default);
-        Assert.Equal(wanted ? 1 : 0, reads);
-        Assert.Equal(0, handler.Calls);
-        if (wanted) Assert.Contains("gh auth login", Assert.Single(monitor.Snapshot()).Error);
-        else Assert.Empty(monitor.Snapshot());
+        Assert.Equal(wanted ? 3 : 0, gh.Commands);
+        Assert.Equal(wanted ? 1 : 0, monitor.Snapshot().Count);
     }
 
     [Fact]
-    public async Task OptingOutDuringTheCliCallPreventsTheRequest()
+    public void ParserAcceptsHostIdentity()
     {
-        var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ =>
-            {
-                Configure(store, """["claude"]""", options);
-                return Task.FromResult<string?>(Token);
-            },
-        };
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(0, handler.Calls);
-        Assert.Empty(monitor.Snapshot());
-    }
-
-    [Fact]
-    public async Task ReenablingRestoresTheHiddenReadingWithoutBypassingThePollInterval()
-    {
-        var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        var clock = new Clock();
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
-            CopilotClock = clock,
-        };
-        var now = Now.ToUnixTimeMilliseconds();
-        await monitor.CopilotTickAsync(default);
-        var reading = Assert.Single(monitor.Snapshot(now));
-        Assert.Null(reading.Error);
-
-        clock.Elapsed = TimeSpan.FromMinutes(1);
-        Configure(store, """["claude"]""", options);
-        await monitor.CopilotTickAsync(default);
-        Assert.Empty(monitor.Snapshot(now));
-        Assert.Equal(1, handler.Calls);
-
-        clock.Elapsed = TimeSpan.FromMinutes(2);
-        Configure(store, """["copilot"]""", options);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(reading, Assert.Single(monitor.Snapshot(now)));
-        Assert.Equal(1, handler.Calls);
-
-        clock.Elapsed = TimeSpan.FromMinutes(5);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(2, handler.Calls);
-    }
-
-    [Fact]
-    public async Task OptingOutDuringTheRequestCancelsItAndKeepsItsAnswerOutEvenAfterAQuickReEnable()
-    {
-        var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        var clock = new Clock();
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
-            CopilotClock = clock,
-        };
-        var now = Now.ToUnixTimeMilliseconds();
-        await monitor.CopilotTickAsync(default);
-        var before = Assert.Single(monitor.Snapshot(now));
-
-        clock.Elapsed = TimeSpan.FromMinutes(5);
-        handler.Body = Free;
-        handler.Hold = new();
-        var tick = monitor.CopilotTickAsync(default);
-        var request = await handler.Hold.Task.WaitAsync(TimeSpan.FromSeconds(10));
-        Configure(store, """["claude"]""", options);
-        Configure(store, """["copilot"]""", options);
-        await tick.WaitAsync(TimeSpan.FromSeconds(10));
-        Assert.True(request.IsCancellationRequested);
-
-        Assert.Equal(2, handler.Calls);
-        Assert.Equal(before, Assert.Single(monitor.Snapshot(now)));
-        handler.Hold = null;
-        clock.Elapsed = TimeSpan.FromMinutes(10) - TimeSpan.FromMilliseconds(1);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(2, handler.Calls);
-        clock.Elapsed += TimeSpan.FromMilliseconds(1);
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(3, handler.Calls);
-        Assert.Equal(["Chat", "Completions"], Assert.Single(monitor.Snapshot(now)).Limits.Select(l => l.Label));
-    }
-
-    [Fact]
-    public async Task AQuickOffAndOnWhileTheAnswerIsPublishedPutsTheEarlierReadingBack()
-    {
-        var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        var clock = new Clock();
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        bool arm = false;
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ =>
-            {
-                if (arm) clock.OnNextTimestamp = () =>
-                {
-                    Configure(store, """["claude"]""", options);
-                    Configure(store, """["copilot"]""", options);
-                };
-                return Task.FromResult<string?>(Token);
-            },
-            CopilotClock = clock,
-        };
-        var now = Now.ToUnixTimeMilliseconds();
-        await monitor.CopilotTickAsync(default);
-        var before = Assert.Single(monitor.Snapshot(now));
-
-        clock.Elapsed = TimeSpan.FromMinutes(5);
-        handler.Body = Free;
-        arm = true;
-        await monitor.CopilotTickAsync(default);
-        Assert.Null(clock.OnNextTimestamp);
-        Assert.Equal(2, handler.Calls);
-        Assert.Equal(before, Assert.Single(monitor.Snapshot(now)));
-    }
-
-    [Fact]
-    public async Task AQuickOffAndOnDuringTheCliCallStillSendsNothingAndDoesNotDelayTheNextPoll()
-    {
-        var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        var handler = new Api(HttpStatusCode.OK, Paid);
-        bool toggle = true;
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
-        {
-            HttpHandler = handler,
-            ReadCopilotToken = _ =>
-            {
-                if (toggle)
-                {
-                    Configure(store, """["claude"]""", options);
-                    Configure(store, """["copilot"]""", options);
-                }
-                return Task.FromResult<string?>(Token);
-            },
-            CopilotClock = new Clock(),
-        };
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(0, handler.Calls);
-        Assert.Empty(monitor.Snapshot());
-
-        toggle = false;
-        await monitor.CopilotTickAsync(default);
-        Assert.Equal(1, handler.Calls);
-        Assert.Null(Assert.Single(monitor.Snapshot()).Error);
+        var reading = QuotaMonitor.ParseCopilotQuota(Paid, NowMs, Enterprise, "GitHub Copilot · example.ghe.com");
+        Assert.Equal(Enterprise, reading?.Id);
+        Assert.Equal("GitHub Copilot · example.ghe.com", reading?.Name);
+        Assert.True(QuotaMonitor.IsCopilotHost("EXAMPLE.GHE.COM"));
+        Assert.False(QuotaMonitor.IsCopilotHost(".ghe.com"));
     }
 
     [Theory]
-    [InlineData(HttpStatusCode.OK)]
-    [InlineData(HttpStatusCode.Unauthorized)]
-    public async Task OnlyFreshCodexBarDataOverridesANativeReadingOrError(HttpStatusCode status)
+    [InlineData(null, "github.com", "copilot")]
+    [InlineData("[]", null, null)]
+    [InlineData("""["github.example.com"]""", null, null)]
+    [InlineData("""["example.ghe.com"]""", "example.ghe.com", Enterprise)]
+    public async Task OnlySelectedCloudHostsArePolled(string? hosts, string? host, string? id)
     {
-        long now = Now.ToUnixTimeMilliseconds();
         var store = Store();
-        const string options = """{"provider":"copilot"}""";
-        Configure(store, """["copilot"]""", options);
-        using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        Configure(store, hosts: hosts);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        if (host is null)
         {
-            HttpHandler = new Api(status, Paid),
-            ReadCopilotToken = _ => Task.FromResult<string?>(Token),
-            CopilotClock = new Clock(),
+            Assert.Empty(gh.Calls);
+            Assert.Empty(monitor.Snapshot());
+            return;
+        }
+        Assert.Equal(host, Assert.Single(gh.Calls));
+        var card = Assert.Single(monitor.Snapshot());
+        Assert.Equal(id, card.Id);
+        Assert.Equal("GitHub Copilot", card.Name);
+        Assert.Single(card.Limits);
+        Configure(store, hosts: "[]");
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot());
+        Assert.Single(gh.Calls);
+    }
+
+    [Theory]
+    [InlineData(200, Paid, null)]
+    [InlineData(200, "{}", Invalid)]
+    [InlineData(200, "<html>", Invalid)]
+    [InlineData(200, "oversize", Invalid)]
+    [InlineData(401, "", Auth)]
+    [InlineData(403, "Resource not accessible by integration", Refused)]
+    [InlineData(403, "unauthorized: not licensed to use Copilot here", Refused)]
+    [InlineData(429, "", Refused)]
+    [InlineData(500, "", Refused)]
+    [InlineData(0, "io", Network)]
+    [InlineData(0, "timeout", Network)]
+    [InlineData(0, "offline", Network)]
+    [InlineData(0, "GH AUTH LOGIN", Auth)]
+    [InlineData(0, "no OAuth token", Auth)]
+    [InlineData(0, "Not logged in", Auth)]
+    public async Task VisibleResultsWaitFiveMinutes(int status, string body, string? error)
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh { Reply = (_, _) => body switch
+        {
+            "io" => throw new IOException(),
+            "timeout" => throw new TimeoutException(),
+            "oversize" => Result(200, new string('x', 65537)),
+            _ => Result(status, body)
+        }};
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var card = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal(error, card.Error);
+        Assert.Equal(error is null ? 1 : 0, card.Limits.Count);
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5) - TimeSpan.FromMilliseconds(1);
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(gh.Calls);
+        gh.Clock.Elapsed += TimeSpan.FromMilliseconds(1);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, gh.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData("unauthorized: not licensed to use Copilot", true)]
+    [InlineData("unauthorized: not licensed to use Copilot here", false)]
+    [InlineData("{\"message\":\"unauthorized: not licensed to use Copilot\"}\nHTTP 403", true)]
+    [InlineData("{\"message\":\"Forbidden\"}", false)]
+    public void OnlyExactNoSeat403IsSilent(string body, bool silent)
+    {
+        Assert.Equal(silent, QuotaMonitor.IsNoSeatCopilot403(new(403, body, null)));
+        Assert.False(QuotaMonitor.IsNoSeatCopilot403(new(401, body, null)));
+    }
+
+    [Theory]
+    [InlineData(404)]
+    [InlineData(403)]
+    public async Task LostSeatDisappearsUntilRestartOrNextDay(int status)
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(monitor.Snapshot());
+        var fixture = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copilot-no-seat-403.json"));
+        gh.Reply = (_, _) => Result(status, fixture);
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot());
+        gh.Reply = (_, _) => Result(200, Paid);
+        foreach (var minutes in new[] { 5, 1439 })
+        {
+            gh.Clock.Elapsed = TimeSpan.FromMinutes(5 + minutes);
+            await monitor.CopilotTickAsync(default);
+            Assert.Equal(2, gh.Calls.Count);
+        }
+        using var restarted = gh.Monitor(store);
+        await restarted.CopilotTickAsync(default);
+        Assert.Single(restarted.Snapshot());
+        gh.Clock.Elapsed += TimeSpan.FromMinutes(1);
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(monitor.Snapshot());
+        Assert.Equal(4, gh.Calls.Count);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SlowHostCannotDelayOrClearOtherCard(bool timeout)
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var blocked = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gh = new Gh { Reply = (host, _) => host == "github.com" ? Result(200, Paid) : blocked.Task };
+        using var monitor = gh.Monitor(store, timeout ? 50 : 15000);
+        var tick = monitor.CopilotTickAsync(default);
+        Assert.False(tick.IsCompleted);
+        var first = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal("copilot", first.Id);
+        Assert.Equal("GitHub Copilot · github.com", first.Name);
+        if (!timeout) blocked.SetResult(new(1, "", "gh: HTTP 500"));
+        await tick.WaitAsync(TimeSpan.FromSeconds(3));
+        var cards = monitor.Snapshot(NowMs);
+        Assert.Equal(first, cards[0]);
+        Assert.Equal(Enterprise, cards[1].Id);
+        Assert.Equal("GitHub Copilot · example.ghe.com", cards[1].Name);
+        Assert.Equal(timeout ? Network : Refused, cards[1].Error);
+    }
+
+    [Fact]
+    public async Task BaseWidgetAndRuleMatchEnterpriseCard()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: """["example.ghe.com"]""");
+        using var monitor = new Gh().Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var rulesPath = Path.Combine(_dir, "rules.json");
+        File.WriteAllText(rulesPath, """
+            {"rules":[{"id":"usage","name":"Usage","when":"quota-above","match":"copilot","value":40,
+            "then":"push","key":"usage","pushValue":"{detail}","whileActive":true}]}
+            """);
+        var rules = new ConfigStore(rulesPath);
+        var push = new PushStore(NullLogger<PushStore>.Instance, Path.Combine(_dir, "push.json"));
+        var engine = new RuleEngine(rules, push, new SessionMonitor(NullLogger<SessionMonitor>.Instance),
+            new MediaMonitor(NullLogger<MediaMonitor>.Instance), new SystemMonitor(NullLogger<SystemMonitor>.Instance),
+            new PrivacyMonitor(NullLogger<PrivacyMonitor>.Instance), new CalendarMonitor(rules, NullLogger<CalendarMonitor>.Instance),
+            new ObsMonitor(rules, NullLogger<ObsMonitor>.Instance), monitor, new GitHubMonitor(NullLogger<GitHubMonitor>.Instance),
+            new BatteryMonitor(NullLogger<BatteryMonitor>.Instance), new PingMonitor(), new AudioControl(), NullLogger<RuleEngine>.Instance);
+        engine.Evaluate();
+        Assert.Contains("usage", engine.Active());
+        Configure(store, options: """{"providers":["copilot@example.ghe.com"]}""", type: "quotas");
+        Assert.True(store.Get().ShowProviderQuota("copilot"));
+        Assert.True(store.Get().ShowsQuota(Enterprise));
+    }
+
+    [Fact]
+    public async Task ReenableRestoresReadingWithoutAnotherCommand()
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var card = Assert.Single(monitor.Snapshot(NowMs));
+        Configure(store, "[]");
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot());
+        Configure(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(card, Assert.Single(monitor.Snapshot(NowMs)));
+        Assert.Equal(3, gh.Commands);
+    }
+
+    [Fact]
+    public async Task QuickOffOnDuringDiscoveryPreventsRequestAndAllowsImmediateRetry()
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh { OnDiscovery = () => { Configure(store, "[]"); Configure(store); } };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(gh.Calls);
+        Assert.Empty(monitor.Snapshot());
+        gh.OnDiscovery = null;
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(gh.Calls);
+    }
+
+    [Fact]
+    public async Task WithdrawalDuringFirstLaunchPreventsRemainingLaunches()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh { Reply = (_, _) =>
+        {
+            Configure(store, "[]", hosts: Both);
+            return Result(200, Paid);
+        }};
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(gh.Calls);
+        Assert.Empty(monitor.Snapshot());
+    }
+
+    [Fact]
+    public async Task DeselectingBlockedHostKeepsCompletedHostAndItsCooldown()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var blocked = new TaskCompletionSource<GhRun>();
+        var gh = new Gh { Reply = (host, _) => host == "github.com" ? Result(200, Paid) : blocked.Task };
+        using var monitor = gh.Monitor(store);
+        var tick = monitor.CopilotTickAsync(default);
+        var first = Assert.Single(monitor.Snapshot(NowMs));
+        Configure(store);
+        await tick.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(first with { Name = "GitHub Copilot" }, Assert.Single(monitor.Snapshot(NowMs)));
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, gh.Calls.Count);
+    }
+
+    [Fact]
+    public async Task WithdrawalRollsBackFastHostAndCancelsSlowHostWithoutDelayingRetry()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var before = monitor.Snapshot(NowMs);
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        var started = new TaskCompletionSource<CancellationToken>();
+        gh.Reply = (host, token) =>
+        {
+            if (host == "github.com") return Result(200, Free);
+            started.SetResult(token);
+            return new TaskCompletionSource<GhRun>().Task;
+        };
+        var tick = monitor.CopilotTickAsync(default);
+        var request = await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.Equal(2, monitor.Snapshot(NowMs)[0].Limits.Count);
+        Configure(store, "[]", hosts: Both);
+        Configure(store, hosts: Both);
+        await tick.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(request.IsCancellationRequested);
+        Assert.Equal(before, monitor.Snapshot(NowMs));
+        gh.Reply = (_, _) => Result(200, Free);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(6, gh.Calls.Count);
+        Assert.All(monitor.Snapshot(NowMs), p => Assert.Equal(2, p.Limits.Count));
+    }
+
+    [Fact]
+    public async Task QuickOffOnAtPublicationDiscardsAnswer()
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var before = Assert.Single(monitor.Snapshot(NowMs));
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        gh.Reply = (_, _) =>
+        {
+            gh.Clock.OnNextTimestamp = () => { Configure(store, "[]"); Configure(store); };
+            return Result(200, Free);
         };
         await monitor.CopilotTickAsync(default);
-        var local = Assert.Single(monitor.Snapshot(now));
+        Assert.Null(gh.Clock.OnNextTimestamp);
+        Assert.Equal(2, gh.Calls.Count);
+        Assert.Equal(before, Assert.Single(monitor.Snapshot(NowMs)));
+    }
+
+    [Theory]
+    [InlineData(200)]
+    [InlineData(401)]
+    public async Task OnlyBaseCardMergesFreshCodexBar(int status)
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: Both);
+        Assert.True(store.Get().ShowsQuota("copilot"));
+        Assert.True(store.Get().ShowsQuota(Enterprise));
+        Assert.True(store.Get().ShowProviderQuota("copilot"));
+        var gh = new Gh { Reply = (_, _) => Result(status, Paid) };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var local = monitor.Snapshot(NowMs);
         var external = new QuotaProvider("copilot", "Copilot", "", [new("Premium requests", 25, null, null, "normal")],
-            null, now, null, Source: "codexbar");
+            null, NowMs, null, Source: "codexbar");
+        monitor.SetStateForTest(external: [external, external with { Id = Enterprise }]);
+        Assert.Equal([external, local[1]], monitor.Snapshot(NowMs));
+        Assert.Equal(local, monitor.Snapshot(NowMs + CodexBar.FreshExternalMs + 1));
+        Configure(store, "[]");
+        Assert.Equal(external, Assert.Single(monitor.Snapshot(NowMs)));
+    }
 
-        monitor.SetStateForTest(external: [external]);
-        Assert.Equal(external, Assert.Single(monitor.Snapshot(now)));
-        Assert.Equal(local, Assert.Single(monitor.Snapshot(now + CodexBar.FreshExternalMs + 1)));
+    private static Task<GhRun> Result(int status, string body) => Task.FromResult(status switch
+    {
+        200 => new GhRun(0, body, ""),
+        0 => new GhRun(1, "", body),
+        _ => new GhRun(1, body, $"gh: HTTP {status}")
+    });
 
-        Configure(store, """["claude"]""", options);
-        Assert.Equal(external, Assert.Single(monitor.Snapshot(now)));
+    private sealed class Gh
+    {
+        public Clock Clock { get; } = new();
+        public int Commands;
+        public List<string> Calls { get; } = [];
+        public Action? OnDiscovery { get; set; }
+        public Func<string, CancellationToken, Task<GhRun>> Reply { get; set; } = (_, _) => Result(200, Paid);
+
+        public QuotaMonitor Monitor(ConfigStore store, int timeout = 15000) =>
+            new(store, NullLogger<QuotaMonitor>.Instance, new GitHubHosts { Run = Run })
+            { CopilotClock = Clock, CopilotTimeout = TimeSpan.FromMilliseconds(timeout) };
+
+        private Task<GhRun> Run(string[] args, CancellationToken token)
+        {
+            Commands++;
+            if (args is ["--version"]) return Result(200, "gh version 2.107.0");
+            if (args is ["auth", "status", "--json", "hosts", "--no-refresh"])
+            {
+                OnDiscovery?.Invoke();
+                return Result(200, """
+                    {"hosts":{"github.com":[{"state":"success","active":true}],
+                    "example.ghe.com":[{"state":"success","active":true}],
+                    "github.example.com":[{"state":"success","active":true}]}}
+                    """);
+            }
+            Assert.Equal(["api", "--hostname", args[2], "copilot_internal/user"], args);
+            Calls.Add(args[2]);
+            return Reply(args[2], token);
+        }
     }
 
     private ConfigStore Store()
@@ -326,11 +444,12 @@ public sealed class CopilotQuotaTests : IDisposable
         return new ConfigStore(Path.Combine(_dir, "config.json"));
     }
 
-    private static void Configure(ConfigStore store, string? providers, string options, bool enabled = true, string type = "quotaring")
+    private static void Configure(ConfigStore store, string? providers = """["copilot"]""", string options = """{"provider":"copilot"}""",
+        bool enabled = true, string type = "quotaring", string? hosts = null)
     {
         var codexBar = providers is null ? "{}" : $$"""{"providers":{{providers}} }""";
         Assert.Null(store.Save($$$"""
-            {"codexBar":{{{codexBar}}},"pages":[
+            {"github":{"hosts":{{{hosts ?? "null"}}}},"codexBar":{{{codexBar}}},"pages":[
               {"id":"home","title":"Home","enabled":true,"widgets":[]},
               {"id":"p","title":"P","enabled":{{{(enabled ? "true" : "false")}}},
                "widgets":[{"id":"w","type":"{{{type}}}","x":0,"y":0,"w":4,"h":4,"options":{{{options}}}}]}
@@ -359,26 +478,4 @@ public sealed class CopilotQuotaTests : IDisposable
         public override DateTimeOffset GetUtcNow() => Now;
     }
 
-    private sealed class Api(HttpStatusCode status, string body) : HttpMessageHandler
-    {
-        public int Calls { get; private set; }
-        public string Body { get; set; } = body;
-        // When set, the request waits here until it is cancelled; the task gives the test the request's token.
-        public TaskCompletionSource<CancellationToken>? Hold { get; set; }
-
-        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
-        {
-            Calls++;
-            Assert.Equal(HttpMethod.Get, request.Method);
-            Assert.Equal("https://api.github.com/copilot_internal/user", request.RequestUri?.AbsoluteUri);
-            Assert.Equal("Bearer", request.Headers.Authorization?.Scheme);
-            Assert.Equal(Token, request.Headers.Authorization?.Parameter);
-            if (Hold is { } hold)
-            {
-                hold.TrySetResult(cancellationToken);
-                await Task.Delay(Timeout.Infinite, cancellationToken);
-            }
-            return new HttpResponseMessage(status) { Content = new StringContent(Body) };
-        }
-    }
 }

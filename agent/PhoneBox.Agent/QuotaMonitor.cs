@@ -30,7 +30,7 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///    (the endpoint behind Claude Code's /usage command). The token is only read and NEVER refreshed;
 ///    Claude Code refreshes it itself (refreshing it here could break Claude Code's session).
 ///  - Codex: live account quota through the signed-in Codex CLI app-server, with local session logs as fallback.
-///  - Copilot: api.github.com/copilot_internal/user with the GitHub CLI sign-in, only while opted in and shown.
+///  - Copilot: gh api for selected GitHub cloud hosts, only while opted in and shown.
 ///  - Antigravity: a running local server, or the signed-in agy CLI's structured /usage command.
 ///  - Grok: cli-chat-proxy.grok.com with a live xAI bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
 ///    A Grok Build cursor::session is not sent there. grok usage --json reads that sign-in only when
@@ -49,9 +49,9 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///  - Kiro: the usage answer the Kiro IDE writes to its own client log (q-client.log) about once an hour while it
 ///    runs, read as it is: no request, no token, nothing sent anywhere.
 /// </summary>
-public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonitor> log) : BackgroundService
+public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonitor> log, GitHubHosts? hosts = null) : BackgroundService
 {
-    internal QuotaMonitor(ILogger<QuotaMonitor> log) : this(null!, log) { }
+    internal QuotaMonitor(ILogger<QuotaMonitor> log) : this(null!, log, null) { }
 
     private static readonly string Home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
     // IPv4 first: on networks where IPv6 is advertised but not routable, the default connect fails with
@@ -383,7 +383,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal IReadOnlyList<QuotaProvider> Snapshot(long now)
     {
         var external = _external;
-        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "stepfun", "nan", "commandcode", "cline", "kiro", CopilotId }
+        var core = new[] { "claude", "codex", "antigravity", "grok", "ollama", "vibe", "zai", "minimax", "opencodego", "kimi", "stepfun", "nan", "commandcode", "cline", "kiro" }
             .Select(id => id switch
             {
                 "codex" => CodexSnapshot(now, external.FirstOrDefault(p => p.Id == id)),
@@ -405,16 +405,17 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 "cline" => GrokSelect(IsClineEnabled() ? _cline : null, external.FirstOrDefault(p => p.Id == id), now),
                 // read from the Kiro IDE's own log; a CodexBar answer for Kiro still wins while it is fresh
                 "kiro" => CodexBar.Select(IsKiroEnabled() ? _kiro : null, external.FirstOrDefault(p => p.Id == id), now),
-                CopilotId => CopilotSnapshot(external.FirstOrDefault(p => p.Id == id), now),
                 "antigravity" => AntigravitySelect(_antigravity, external.FirstOrDefault(p => p.Id == id), now),
                 _ => CodexBar.Select(null, external.FirstOrDefault(p => p.Id == id), now),
             })
             .OfType<QuotaProvider>();
         var extra = external
+            .Where(p => !p.Id.StartsWith(CopilotId + "@", StringComparison.Ordinal))
             .Where(p => p.Id is not ("claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "zai" or "minimax" or "opencodego" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or CopilotId))
             .Select(p => CodexBar.Select(null, p, now))
             .OfType<QuotaProvider>();
-        return core.Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(_extraAccountView).Concat(extra).Select(p => Rolled(p, now)).ToList();
+        return core.Concat(CopilotSnapshot(external.FirstOrDefault(p => p.Id == CopilotId), now))
+            .Concat(_extraClaudeView).Concat(ExtraCodexView(now)).Concat(_extraAccountView).Concat(extra).Select(p => Rolled(p, now)).ToList();
     }
 
     /// <summary>A window whose reset time has passed started over: the last reading (kept while the tool is not used) no longer applies.</summary>
@@ -473,12 +474,6 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         await Task.WhenAll(RunUsageLoopAsync(ct), RunOverviewLoopAsync(ct), RunCodexLiveLoopAsync(ct));
-    }
-
-    public override void Dispose()
-    {
-        base.Dispose();
-        _copilotHttp?.Dispose();
     }
 
     private async Task RunCodexLiveLoopAsync(CancellationToken ct)
