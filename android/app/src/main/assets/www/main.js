@@ -15,6 +15,7 @@ import { watchOtherPcs } from './other-pcs.js';
 import { notifyVoice, stopNotifyVoice } from './notify-voice.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
+import { closeFolder, folderGlyph, isFolder, openFolder } from './folder.js';
 import './widgets/stack.js';
 import './widgets/time.js';
 import './widgets/pc.js';
@@ -1429,6 +1430,7 @@ export async function runShortcut(btn, id, hold = false) {
  *  rounded tile in the key's colour (drawn here, so every platform shows the same); anything else (text, an emoji with no
  *  line icon, several emoji) stays as `rich` draws it. */
 export function keyGlyph(s) {
+  if (isFolder(s) && !s.icon) return folderGlyph(s);
   const name = s.iconStyle === 'tile' ? emojiIcon(s.icon) : undefined;
   if (!name) return s.icon ? rich(s.icon) : '•';
   const tile = h('span', 'k-tilebg', icon(name));
@@ -1442,8 +1444,9 @@ const ICON_SIZES = new Set(['m', 'l', 'max']); // the agent only sends these; an
 const ICON_SIZE_CLASSES = [...ICON_SIZES].map((z) => 'k-isz-' + z);
 
 /** A shortcut key. The Big button's options: with `cover`, a picture the user uploaded becomes the key's background
- *  instead of the centred icon; without `label`, the key shows no name (screen readers still get it). */
-export function keyButton(s, { cover = false, label = true } = {}) {
+ *  instead of the centred icon; without `label`, the key shows no name (screen readers still get it). `mark`: the key that
+ *  shows how the run went instead of this one (a folder closes on a tap, so its own key does). */
+export function keyButton(s, { cover = false, label = true, mark = null } = {}) {
   const glyph = keyGlyph(s);
   const icon = h('span', 'k-icon', glyph);
   const b = h('button', 'key' + (isTile(glyph) ? ' k-tile' : '') + (s.toggle ? ' toggle' : '') + (s.cycle ? ' cycle' : '') + (label ? '' : ' k-nolabel'), icon, h('span', 'k-label', s.label));
@@ -1456,11 +1459,14 @@ export function keyButton(s, { cover = false, label = true } = {}) {
   b.dataset.id = s.id;
   b._cover = cover;
   // a key with a sub page: a tap runs it and opens the page, a long press only opens the page
-  const run = () => runShortcut(b, s.id);
+  const run = () => runShortcut(mark || b, s.id);
   const open = () => openSubPage(s.subPage);
   const tap = s.subPage && !s.subPageHold ? () => { run(); open(); } : run;
-  if (s.subPage) holdToRun(b, tap, () => { haptic(); open(); });
-  else if (s.hold) holdToRun(b, tap, () => runShortcut(b, s.id, true));
+  if (isFolder(s)) { // a tap opens it, and holding it does nothing
+    b.setAttribute('aria-haspopup', 'dialog');
+    holdToRun(b, () => { haptic(); openFolder(s, b); }, () => {});
+  } else if (s.subPage) holdToRun(b, tap, () => { haptic(); open(); });
+  else if (s.hold) holdToRun(b, tap, () => runShortcut(mark || b, s.id, true));
   else b.addEventListener('click', tap);
   // Only an upload fills the key: a program's own icon is 32 px on Windows, 64 px on macOS, and on Linux whatever logo
   // the icon theme has, none of them a picture the user chose for the button. The agent says which is which, since the
@@ -1508,13 +1514,14 @@ export function setKeyFace(b, s, cover = false) {
   if (s.iconRev != null) applyShortcutIcon(b, icon, s.id, s.iconRev, cover && s.iconUpload === true, s.iconUpload === true);
 }
 
+// The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
+export const shortcutIconUrl = (id, rev) => `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
+
 /** `rev`: the agent's iconRev, which changes when the picture does. `cover`: ask for the upload only and fill the key
  *  with it. `upload`: the picture the agent serves is an upload, so the key's icon size applies to it (k-icon-up); a
  *  program's own icon is not resized. */
 function applyShortcutIcon(b, icon, id, rev, cover, upload) {
-  // The WebView keeps decoded pictures by URL (#1346). The revision changes when settings replace or remove the picture.
-  const url = `${API}/shortcuts/icon?id=${encodeURIComponent(id)}&v=${encodeURIComponent(String(rev))}`;
-  loadPanelPicture(b, url, (img, asCover) => {
+  loadPanelPicture(b, shortcutIconUrl(id, rev), (img, asCover) => {
     b.classList.remove('k-tile'); // a picture is not drawn on a tile: the key keeps its own colour (it stays if the picture fails)
     if (asCover) {
       img.className = 'k-bg';
@@ -4293,6 +4300,7 @@ export function onScroll() {
   setActive();
   syncArtTint(); // a page may have its own album art tint
   if (sheet) closeSheet();
+  closeFolder();
   if (pageOf('procs')) loadProcs();
   watchMedia(true);
 }
@@ -5135,7 +5143,7 @@ export function setNight(on) {
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
-  if (on) { invalidateMediaFlight(); stopNotifyVoice(); }
+  if (on) { invalidateMediaFlight(); stopNotifyVoice(); closeFolder(); }
   else watchMedia(true);
   watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
@@ -5281,7 +5289,7 @@ function renderTorch() {
 }
 $('nTorch')?.addEventListener('click', () => setTorch(true));
 $('torch')?.addEventListener('click', () => setTorch(false));
-document.addEventListener('visibilitychange', () => { if (document.hidden) setTorch(false); });
+document.addEventListener('visibilitychange', () => { if (document.hidden) { setTorch(false); closeFolder(); } }); // standby, or another app
 let unreachableSince = 0;
 
 function reconcileUnreachableNight(now = new Date()) {
@@ -5786,7 +5794,7 @@ export async function loadConfig() {
       watchOtherPcs(); // Settings › Display › Show prompts waiting on my other computers
       loadWeather();
     }
-    pager.querySelectorAll('.key, .deck-chooser .deck-button').forEach(b => b._panelPictureAttempt?.retry?.());
+    document.querySelectorAll('#pager .key, #pager .k-mini, #pager .deck-chooser .deck-button, .folder-panel .key').forEach(b => b._panelPictureAttempt?.retry?.());
   } catch (_) {}
 }
 

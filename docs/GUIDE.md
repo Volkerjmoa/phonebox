@@ -869,6 +869,14 @@ section.
   show a sub page as an ordinary page.
   In the **Pages** list, sub pages sit together under **Sub pages**, each with the key that opens it or a warning when none
   does. Click the heading to fold or unfold them; with more than three they start folded.
+  A key can also be a **folder** of other keys: pick *Open a folder of keys* under *What it does* and tick the keys, in the
+  order they should appear. A tap opens them in a window over the page, on that phone only; a tap on one runs it and closes
+  the window (tick *Keep the folder open after a tap* for keys you use several times in a row, like volume). Tapping
+  outside, Back and Escape close it without running anything, and so do a page change and standby. The keys work as they do
+  outside: on / off state, picture and long press. With its icon left empty, the folder shows small icons of the first four keys.
+  A key opens a folder or a sub page, not both, and a folder can't hold another folder. Holding a folder does nothing: to
+  run several keys at once, make a macro key with `shortcut:<id>` steps. In `config.json` the key has
+  `"folder": ["terminal", "browser"]` and, to keep it open, `"folderKeepOpen": true`.
 - **Webhooks**: the webhook key, copy-paste examples, test buttons and the values pushed so far.
 - **General**: weather location search, the weather temperature unit (°C or °F), **Hardware temperature unit** (CPU, GPU and phone battery temperatures follow weather by default, or choose °C or °F separately) and the forecast model; calendars (ICS links from Google, Outlook or iCloud; on macOS also *Add a calendar of this Mac*, which reads the Calendar app's calendars, including ones without an ICS link such as a work Exchange calendar, after macOS asks once for access), Home Assistant, OBS, [MQTT](MQTT.md), [Bambu Lab printers](BAMBU.md), [Klipper printers](KLIPPER.md), [OctoPrint printers](OCTOPRINT.md), [NAS servers](TRUENAS.md), [Website status](WEBSITES.md), [Jellyfin](JELLYFIN.md), [Trello](TRELLO.md), [Mail](MAIL.md) and [Gitea](GITEA.md)
   connections; night mode, with an optional flashlight icon on the night screen (the phone's flash, or a white screen when

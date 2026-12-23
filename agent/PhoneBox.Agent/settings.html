@@ -2135,6 +2135,7 @@ codex</pre>
 <script src="../panel/locale-zz-cpu-clock.js"></script>
 <script src="../panel/locale-zz-safe-graphics.js"></script>
 <script src="../panel/locale-zz-subpage.js"></script>
+<script src="../panel/locale-zz-shortcut-folder.js"></script>
 <script src="../panel/locale-zz-quota-list.js"></script>
 <script src="../panel/locale-zz-icon-style.js"></script>
 <script src="../panel/locale-zz-widget-list.js"></script>
@@ -8026,7 +8027,7 @@ function paintDeckPicture(ki, s, url) {
 /** The emoji as the phone draws it: with icon style "tile", a single emoji we have a line icon for sits on a tile in the key's colour. */
 function keyGlyph(s) {
   const name = s.iconStyle === 'tile' ? EMOJI_ICON[String(s.icon == null ? '' : s.icon).replace(/\uFE0F/g, '').trim()] : undefined;
-  if (!name) return rich(s.icon || '•');
+  if (!name) return rich(s.icon || (s.folder ? '📁' : '•')); // the phone shows small icons of the keys in a folder with no icon
   const tile = document.createElement('span');
   tile.className = 'k-tilebg';
   tile.style.setProperty('--k', s.color || '#6b7280');
@@ -8150,7 +8151,7 @@ function renderEditor() {
       h('div', { class: 'row', style: { gap: '6px' } },
         h('button', { class: 'btn sm', onclick: () => moveKey(-1), disabled: selKey === 0 }, t('s.js.earlier')),
         h('button', { class: 'btn sm', onclick: () => moveKey(1), disabled: selKey === cfg.shortcuts.length - 1 }, t('s.js.later')),
-        h('button', { class: 'btn sm', onclick: testKey }, icon('play', 'm'), t('s.test')),
+        h('button', { class: 'btn sm', onclick: testKey, disabled: !!s.folder }, icon('play', 'm'), t('s.test')),
         h('button', { class: 'btn sm danger', onclick: delKey }, t('s.r.del')))),
     h('div', { class: 'grid2' },
       h('div', {},
@@ -8258,15 +8259,28 @@ function customIconField(s) {
 }
 
 // What a key does: run a program, press keys, type text or run a macro; plus the on / off (toggle) options.
-const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle') });
-const kindOf = (s) => (s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
+const KINDS = () => ({ run: t('s.k.runProgram'), keys: t('s.k.pressKeys'), text: t('s.k.typeText'), macro: t('s.k.runMacro'), cycle: t('s.k.cycle'), folder: t('s.k.folder') });
+const kindOf = (s) => (s.folder ? 'folder' : s.cmd === 'builtin:keys' ? 'keys' : s.cmd === 'builtin:text' ? 'text' : s.cmd === 'builtin:macro' ? 'macro' : s.cmd === 'builtin:cycle' ? 'cycle' : 'run');
 // what a key keeps when it becomes another kind, picked in the editor or typed as its command
 function clearForKind(s, k) {
   if (k !== 'macro') delete s.steps;
   if (k !== 'cycle') delete s.cycle; else s.cycle ??= [];
   if (k !== 'run') delete s.value; // only a key that starts a program or opens an address takes a value
-  if (k === 'cycle') s.toggle = false;
+  if (k === 'cycle' || k === 'folder') s.toggle = false;
   s.args = null; s.cwd = null;
+  if (k !== 'folder') { delete s.folder; delete s.folderKeepOpen; return; }
+  if (s.folder) return;
+  s.folder = [];
+  s.longPress = null;
+  delete s.stateKey; delete s.offCmd; delete s.offArgs;
+  if (s.icon === '⭐') s.icon = ''; // a new key's icon: without one the phone shows the keys inside
+  // a folder runs nothing, so no other key can hold it, cycle through it or run it when held
+  forgetKey(s.id);
+  for (const o of cfg.shortcuts) if (s.id && o.longPress === s.id) o.longPress = null;
+}
+/** Takes a key out of the lists of the keys that cycle through it or hold it as a folder. */
+function forgetKey(id) {
+  for (const o of cfg.shortcuts) for (const list of ['cycle', 'folder']) if (Array.isArray(o[list])) o[list] = o[list].filter((x) => x !== id);
 }
 function actionFields(s, upd, text, cmdIn, preset) {
   const kind = kindOf(s);
@@ -8274,10 +8288,12 @@ function actionFields(s, upd, text, cmdIn, preset) {
   const fields = [h('div', { class: 'field' }, h('label', {}, t('s.k.whatItDoes')),
     h('select', { onchange: (e) => {
       const k = e.target.value;
-      s.cmd = k === 'run' ? '' : 'builtin:' + k;
+      s.cmd = k === 'run' || k === 'folder' ? '' : 'builtin:' + k;
       clearForKind(s, k);
-      changed(); renderEditor();
-    } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind }, l))))];
+      changed(); renderEditor(); renderDeckKeysOnly();
+      // a key opens a folder or a sub page, not both: with a page chosen below, a folder is not offered
+    } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind, disabled: k === 'folder' && !!s.subPage }, l))))];
+  if (kind === 'folder') return [...fields, ...folderFields(s)];
   if (kind === 'run') {
     fields.push(
       h('div', { class: 'field' }, h('label', {}, t('s.k.command')), cmdIn, preset,
@@ -8291,7 +8307,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
       h('span', { class: 'hint' }, t('s.k.textHint')), h('span', { class: 'hint' }, t('s.k.clipboardWarn'))));
   } else if (kind === 'cycle') {
     // each tap runs the next key of the list; the key on the phone shows the one that ran last
-    const choices = cfg.shortcuts.filter((o) => o !== s && o.id);
+    const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
     const rows = (s.cycle ??= []).map((id, i) => h('div', { class: 'row', style: { alignItems: 'center', gap: '8px', marginBottom: '6px' } },
       h('span', { class: 'hint' }, (i + 1) + '.'),
       h('select', { onchange: (e) => { s.cycle[i] = e.target.value; changed(); } },
@@ -8370,13 +8386,30 @@ function actionFields(s, upd, text, cmdIn, preset) {
     return fields;
   }
   // holding the key on the phone runs another key (a key that was never saved has no id to point at yet)
-  const others = cfg.shortcuts.filter((o) => o !== s && o.id);
+  const others = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
   fields.push(h('div', { class: 'field' }, h('label', {}, t('s.k.longPress')),
     h('select', { onchange: (e) => { s.longPress = e.target.value || null; changed(); } },
       h('option', { value: '' }, t('s.k.longPressNone')),
       ...others.map((o) => h('option', { value: o.id, selected: o.id === s.longPress }, o.label || o.id))),
     h('span', { class: 'hint' }, t('s.k.longPressHint'))));
   return fields;
+}
+
+// A folder: the keys it opens on the phone, in the order they were ticked (a key that was never saved has no id to list yet).
+function folderFields(s) {
+  const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
+  return [
+    h('div', { class: 'field', id: 'keyFolder' }, h('label', {}, t('s.k.folderKeys')),
+      choices.length ? h('div', { class: 'opts' }, ...choices.map((o) => h('label', { class: 'check' },
+        h('input', { type: 'checkbox', checked: s.folder.includes(o.id), onchange: (e) => {
+          s.folder = s.folder.filter((id) => id !== o.id);
+          if (e.target.checked) s.folder.push(o.id);
+          changed();
+        } }), rich(`${o.icon || ''} ${o.label || o.id}`.trim())))) : h('span', { class: 'hint' }, t('s.k.folderNone')),
+      h('span', { class: 'hint' }, t('s.k.folderHint')), h('span', { class: 'hint' }, t('s.k.folderMacro'))),
+    h('label', { class: 'check', style: { marginTop: '4px' } },
+      h('input', { type: 'checkbox', checked: !!s.folderKeepOpen, onchange: (e) => { s.folderKeepOpen = e.target.checked; changed(); } }),
+      t('s.k.folderKeepOpen'))];
 }
 
 // A number sent with a run (phonebox.run(id, value) on a Custom HTML page, or POST /api/run/<id>?value=): off unless
@@ -8418,8 +8451,8 @@ function delKey() {
   const s = cfg.shortcuts[selKey];
   if (!confirm(`Delete "${s.label}"?`)) return;
   cfg.shortcuts.splice(selKey, 1);
-  // a key that cycles through the deleted one no longer lists it (the select would otherwise show another key for it)
-  for (const o of cfg.shortcuts) if (Array.isArray(o.cycle)) o.cycle = o.cycle.filter((id) => id !== s.id);
+  // a key that cycles through the deleted one no longer lists it (the select would otherwise show another key for it), nor does a folder
+  forgetKey(s.id);
   selKey = Math.max(0, selKey - 1);
   renderDeck(); changed();
 }

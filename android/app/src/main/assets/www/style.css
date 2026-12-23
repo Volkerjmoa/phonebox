@@ -1249,6 +1249,16 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .key.k-cover .k-shade { position: absolute; top: 0; right: 0; bottom: 0; left: 0; background: linear-gradient(to top, rgba(0, 0, 0, .7), rgba(0, 0, 0, 0) 55%); pointer-events: none; }
 .key.k-cover .k-label { position: relative; text-shadow: 0 1px 3px rgba(0, 0, 0, .8); color: #fff; }
 .key.k-cover::before, .key.k-cover::after { z-index: 1; }
+/* A folder (#2319) with no icon of its own shows the first keys in it, two by two in the space of one icon (em), and opens
+   them in a window that scrolls when they don't fit. px sizes: the window is not a size container. */
+.k-folder { display: grid; grid-template-columns: repeat(2, .72em); grid-auto-rows: .72em; gap: .14em; justify-content: center; }
+.k-mini { display: flex; align-items: center; justify-content: center; min-width: 0; overflow: hidden; }
+.k-mini > * { font-size: .62em; margin: 0; }
+.k-mini > img { width: 100%; height: 100%; object-fit: contain; border-radius: 3px; }
+.folder-panel { width: min(560px, 100%); padding-top: 8px; }
+.folder-panel h2 { flex: 1; margin: 0; font-size: 17px; color: var(--text); -webkit-line-clamp: 1; }
+.folder-panel .deck-grid { height: auto; margin-top: 6px; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); grid-auto-rows: 84px; }
+.folder-panel .empty { padding: 18px 0; }
 /* a dark ring keeps the toggle dot visible on a light picture */
 .key.k-cover.toggle::before { box-shadow: 0 0 0 2px rgba(0, 0, 0, .55); }
 .key.k-cover.toggle.on::before { box-shadow: 0 0 0 2px rgba(0, 0, 0, .55), 0 0 9px #4ade80; }

@@ -317,6 +317,7 @@ public sealed class AgentConfig
             return new { s.Id, s.Label, s.Icon, s.Color, iconSize = s.IconSize, iconStyle = s.IconStyle, toggle = s.Toggle || PhoneBox.Agent.Shortcuts.HasOwnState(s.Cmd), hold = s.LongPress is not null,
                 // the sub page the key opens, only while this phone has it: otherwise the key is an ordinary one
                 subPage = s.SubPage is not null && PagesFor(deviceId).Any(p => p.Id == s.SubPage && p.Enabled) ? s.SubPage : null, s.SubPageHold,
+                s.Folder, s.FolderKeepOpen,
                 cycle = s.Cmd == "builtin:cycle" && s.Cycle is { Count: > 0 }, iconRev = pic?.Rev, iconUpload = pic?.Upload == true };
         }),
         // names, what a rule reacts to and its action (the phone keeps a rule's page and, for the "night" action,
@@ -2206,6 +2207,13 @@ public sealed class Shortcut
     public string? SubPage { get; set; }
     /// <summary>With <see cref="SubPage"/>: only a long press opens the page, and a tap just runs the key.</summary>
     public bool SubPageHold { get; set; }
+    /// <summary>Ids of the keys this key holds as a folder: a tap opens them in a window on the phone, and the key itself runs
+    /// nothing. Null = not a folder; an empty list is a folder with nothing in it. A key has a folder or a
+    /// <see cref="SubPage"/>, never both, and a folder holds no folder.</summary>
+    public List<string>? Folder { get; set; }
+    /// <summary>With <see cref="Folder"/>: the window stays open after a key in it was tapped.</summary>
+    public bool FolderKeepOpen { get; set; }
+    public const int MaxFolder = 60;
     /// <summary>builtin:cycle: ids of the shortcuts to run one after another, a tap each; the key shows the one that ran last.</summary>
     public List<string>? Cycle { get; set; }
     public const int MaxCycle = 20;
@@ -2521,7 +2529,7 @@ public sealed partial class ConfigStore(string path)
         cfg = Normalize(cfg, staleIds);
         foreach (var s in cfg.Shortcuts)
         {
-            if (string.IsNullOrWhiteSpace(s.Cmd) && s.SubPage is null) return $"Shortcut '{s.Label}' has no command";
+            if (string.IsNullOrWhiteSpace(s.Cmd) && s.SubPage is null && s.Folder is null) return $"Shortcut '{s.Label}' has no command";
             if (s.Cmd == "builtin:wake" && WakeOnLan.ParseArgs(s.Args, out _, out _) is { } wakeError) return $"Shortcut '{s.Label}': {wakeError}";
             // A toggle with separate off arguments can reuse its main command.
             var offCmd = s.OffCmd ?? (s.Toggle && s.OffArgs is not null ? s.Cmd : null);
@@ -2888,6 +2896,19 @@ public sealed partial class ConfigStore(string path)
             var st = s.IconStyle?.Trim().ToLowerInvariant();
             s.IconStyle = st is not null && Shortcut.IconStyles.Contains(st) ? st : null;
         }
+        // a folder only opens its keys: whatever else the key was set to do goes, a sub page included
+        foreach (var s in c.Shortcuts)
+        {
+            if (s.Folder is null) { s.FolderKeepOpen = false; continue; }
+            s.Cmd = "";
+            s.Args = s.Cwd = s.StateKey = s.OffCmd = s.OffArgs = s.LongPress = s.SubPage = null;
+            s.Steps = null;
+            s.Toggle = false;
+        }
+        // the keys in it must exist (a deleted one drops out), once each, and none of them is a folder (itself included)
+        var folderKeys = c.Shortcuts.Where(s => s.Folder is null).Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        foreach (var s in c.Shortcuts.Where(s => s.Folder is not null))
+            s.Folder = s.Folder!.Select(x => x?.Trim() ?? "").Where(folderKeys.Contains).Distinct(StringComparer.Ordinal).Take(Shortcut.MaxFolder).ToList();
         // a key opens a page that exists; the page takes the long press
         foreach (var s in c.Shortcuts)
         {
@@ -2897,17 +2918,17 @@ public sealed partial class ConfigStore(string path)
             s.LongPress = null;
             s.Cmd ??= ""; // a key may open its page and do nothing else
         }
-        // a long press runs another key: drop a blank, self-referencing or dangling target, so the phone never offers a hold that does nothing
+        // a long press runs another key: drop a blank, self-referencing or dangling target, or a folder (it runs nothing), so the phone never offers a hold that does nothing
         foreach (var s in c.Shortcuts)
         {
             s.LongPress = s.LongPress?.Trim();
-            if (string.IsNullOrEmpty(s.LongPress) || s.LongPress == s.Id || !c.Shortcuts.Any(o => o.Id == s.LongPress)) s.LongPress = null;
+            if (string.IsNullOrEmpty(s.LongPress) || s.LongPress == s.Id || !folderKeys.Contains(s.LongPress)) s.LongPress = null;
         }
-        // a cycle key: the keys it runs must exist (a deleted or renamed one drops out), and none of them is the cycle itself
+        // a cycle key: the keys it runs must exist (a deleted or renamed one drops out), and none of them is the cycle itself or a folder
         foreach (var s in c.Shortcuts)
         {
             s.Cycle = s.Cmd == "builtin:cycle"
-                ? (s.Cycle ?? []).Select(x => x?.Trim() ?? "").Where(x => x != s.Id && c.Shortcuts.Any(o => o.Id == x)).Take(Shortcut.MaxCycle).ToList()
+                ? (s.Cycle ?? []).Select(x => x?.Trim() ?? "").Where(x => x != s.Id && folderKeys.Contains(x)).Take(Shortcut.MaxCycle).ToList()
                 : null;
             // a cycle key runs the next key, not a command of its own: an on / off setting would bypass the cycle
             if (s.Cmd == "builtin:cycle") { s.Toggle = false; s.StateKey = null; s.OffCmd = null; s.OffArgs = null; }
