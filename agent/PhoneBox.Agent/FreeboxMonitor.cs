@@ -56,7 +56,7 @@ public sealed partial class FreeboxMonitor : IDisposable
     private volatile string? _token, _session;
     private volatile bool _tokenRead;
     private volatile Pending? _pending;
-    private int _api;
+    private int _api, _asked; // _asked: the newest Connect or Forget; an older one still waiting for the box changes nothing
     private string? _model;
 
     public FreeboxMonitor(ConfigStore config, ILogger<FreeboxMonitor> log) : this(config, log, NewHandler()) { }
@@ -137,13 +137,22 @@ public sealed partial class FreeboxMonitor : IDisposable
         return _token;
     }
 
+    /// <summary>Saves or deletes the token; only under <see cref="_gate"/>. The one before stays until the new one is whole on the disk.</summary>
     private void Keep(string? token)
     {
         if (token is null) File.Delete(TokenPath);
         else
         {
+            var temp = TokenPath + ".tmp";
             Directory.CreateDirectory(Path.GetDirectoryName(TokenPath)!);
-            AppPaths.WriteAllTextPrivate(TokenPath, JsonSerializer.Serialize(new Saved(token)));
+            File.Delete(temp); // of an interrupted save
+            // owner-only on Windows too, where a settings folder of the user's choice may let others read
+            using (var file = AppPaths.CreateNewPrivate(temp))
+            {
+                file.Write(JsonSerializer.SerializeToUtf8Bytes(new Saved(token)));
+                file.Flush(flushToDisk: true);
+            }
+            File.Move(temp, TokenPath, overwrite: true);
         }
         _token = token;
         _tokenRead = true;
@@ -282,12 +291,13 @@ public sealed partial class FreeboxMonitor : IDisposable
             if (Num(p, "id") is >= 0 and < 10_000 and var port && Items(Prop(p, "mac_list")).Select(m => Str(m, "mac")).ToList() is [{ } only]
                 && await Get($"switch/port/{(int)port}/stats", LiveMs, ct) is { } stats) wired[only] = stats;
         var all = hosts.Select(h => Of(h, stations, wired)).ToList();
+        var left = Showing(_config.Get(), "devices").Any(w => w.Bool("offline") == true); // else they never leave this computer
         return new
         {
             online = all.Count(d => d.Online),
             total = all.Count,
             devices = all.Where(d => d.Online).OrderByDescending(d => (d.Down ?? 0) + (d.Up ?? 0)).ThenBy(d => d.Name, StringComparer.OrdinalIgnoreCase).Take(MaxOnline)
-                .Concat(all.Where(d => !d.Online).OrderByDescending(d => d.Seen ?? 0).Take(MaxOffline)).ToList(),
+                .Concat(all.Where(d => left && !d.Online).OrderByDescending(d => d.Seen ?? 0).Take(MaxOffline)).ToList(),
         };
     }
 
@@ -348,12 +358,19 @@ public sealed partial class FreeboxMonitor : IDisposable
         limit.CancelAfter(_limit);
         try
         {
+            var asked = Interlocked.Increment(ref _asked);
             _pending = null;
             _api = 0;
             var r = await Send("login/authorize/", null, new { app_id = AppId, app_name = "PhoneBox", app_version = AppPaths.Version, device_name = Environment.MachineName }, limit.Token);
             if (Str(r, "app_token") is not { Length: > 0 and <= 512 } token || Num(r, "track_id") is not { } track) throw new FreeboxException("notFreebox");
-            _pending = new(token, (long)track);
-            return new(Token() is not null, "pending", null);
+            await _gate.WaitAsync(limit.Token);
+            try
+            {
+                if (_asked != asked) return new(Token() is not null, "none", null); // forgotten, or asked again, meanwhile
+                _pending = new(token, (long)track);
+                return new(Token() is not null, "pending", null);
+            }
+            finally { _gate.Release(); }
         }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (Exception e) { return new(Token() is not null, "error", KindOf(e, limit.Token)); }
@@ -369,10 +386,25 @@ public sealed partial class FreeboxMonitor : IDisposable
         {
             var state = Str(await Send($"login/authorize/{p.TrackId}", null, null, limit.Token), "status");
             if (state == "pending") return new(Token() is not null, "pending", null);
-            if (!ReferenceEquals(Interlocked.CompareExchange(ref _pending, null, p), p)) return new(Token() is not null, "none", null); // answered elsewhere, or asked again
-            if (state != "granted") return new(Token() is not null, state is "denied" or "timeout" ? state : "error", state is "denied" or "timeout" ? null : "auth");
-            Keep(p.AppToken);
-            return new(true, "granted", null);
+            await _gate.WaitAsync(limit.Token); // so that Forget comes wholly before or after
+            try
+            {
+                if (!ReferenceEquals(_pending, p)) return new(Token() is not null, "none", null); // answered elsewhere, forgotten, or asked again
+                if (state == "granted")
+                {
+                    // the request stays until its token is saved: after a full disk the next look at Settings tries again
+                    try { Keep(p.AppToken); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    {
+                        _log.LogWarning("freebox: could not save the access: {Kind}", e.GetType().Name);
+                        return new(Token() is not null, "error", "storage");
+                    }
+                }
+                _pending = null;
+                return state == "granted" ? new(true, "granted", null)
+                    : new(Token() is not null, state is "denied" or "timeout" ? state : "error", state is "denied" or "timeout" ? null : "auth");
+            }
+            finally { _gate.Release(); }
         }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (Exception e)
@@ -386,7 +418,7 @@ public sealed partial class FreeboxMonitor : IDisposable
     internal async Task Disconnect(CancellationToken ct)
     {
         await _gate.WaitAsync(ct);
-        try { _pending = null; Keep(null); }
+        try { Interlocked.Increment(ref _asked); _pending = null; Keep(null); }
         finally { _gate.Release(); }
     }
 

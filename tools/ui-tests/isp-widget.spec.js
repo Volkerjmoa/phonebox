@@ -31,6 +31,18 @@ test('the public addresses show only with the option', async ({ page }) => {
   await expect(tile(page)).toContainText('203.0.113.42');
 });
 
+test('one widget\'s option never shows the public addresses in another', async ({ page }) => {
+  const cfg = config();
+  cfg.pages[0].widgets = [['with', { ip: true }], ['without', {}]].map(([id, options], i) => (
+    { id, type: 'isp', x: i * 6, y: 0, w: 6, h: 6, options: { show: 'connection', ...options } }));
+  await open(page, cfg);
+  await expect(tile(page)).toHaveCount(2);
+  await expect(tile(page).first()).toContainText('203.0.113.42');
+  await expect(tile(page).first()).toContainText('2001:db8:42::1');
+  await expect(tile(page).last()).toContainText('Light received-17.4 dBm'); // drawn, from the same answer
+  await expect(tile(page).last()).not.toContainText(/IPv[46]|203\.0\.113\.42|2001:db8/);
+});
+
 test('the devices show their own rates, and those that left only on demand', async ({ page }) => {
   await open(page, config({ show: 'devices' }));
   await expect(tile(page).locator('.ib-row')).toHaveCount(7);
@@ -79,4 +91,25 @@ test('Settings asks the box, waits for it, and can forget it', async ({ page }) 
   await card.locator('#freeboxDisconnect').click();
   await expect(card.locator('#freeboxState')).toHaveText('');
   await expect(card.locator('#freeboxDisconnect')).toBeHidden();
+});
+
+test('a state read before Forget never brings Connected back', async ({ page }) => {
+  await open(page, config(), '/settings/#s/connections/isp');
+  const card = page.locator('#ispCard');
+  await expect(card.locator('#freeboxState')).toHaveText('Connected');
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      const answer = await real(url, init);
+      if (String(url).endsWith('/isp/freebox/pair') && init?.method === 'GET') await new Promise((go) => { window.letGo = go; });
+      return answer;
+    };
+    window.late = readFreeboxPairing(); // as Revert does
+  });
+  await page.waitForFunction(() => window.letGo);
+  await card.locator('#freeboxDisconnect').click();
+  await expect(card.locator('#freeboxDisconnect')).toBeHidden();
+  await page.evaluate(() => { window.letGo(); return window.late; });
+  await expect(card.locator('#freeboxDisconnect')).toBeHidden();
+  await expect(card.locator('#freeboxState')).toHaveText('');
 });

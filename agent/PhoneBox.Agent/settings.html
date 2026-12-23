@@ -6441,6 +6441,7 @@ setInterval(renderWebsitesState, 3000);
 // Internet box › Freebox: the box shows the request on its own front, so this page only asks and waits. The agent keeps
 // what the box grants in a file of its own; none of it comes back here, and none of it is part of a save.
 let freeboxTimer = 0;
+let freeboxAsked = 0, freeboxBusy = 0; // the newest Connect or Forget, and the one under way (0 when none)
 const freeboxError = (kind) => t('w.freebox.err.' + (['refused', 'timeout', 'network', 'notLocal'].includes(kind) ? 'network' : ['rate', 'appsDenied'].includes(kind) ? kind : 'other'));
 function showFreeboxPairing(r) {
   clearTimeout(freeboxTimer);
@@ -6450,12 +6451,20 @@ function showFreeboxPairing(r) {
     : r.state === 'timeout' ? t('s.freebox.expired') : r.state === 'error' ? freeboxError(r.errorKind) : r.paired ? t('s.cd.connected') : '';
   if (r?.state === 'pending') freeboxTimer = setTimeout(readFreeboxPairing, 1500);
 }
+/** Connect (POST), Forget (DELETE) or where it stands (GET): a state read before a press never replaces what the press did. */
 async function freeboxPairing(method) {
+  const press = method !== 'GET';
+  if (!press && freeboxBusy) return; // its own answer is coming
+  const asked = press ? (freeboxBusy = ++freeboxAsked) : freeboxAsked;
+  let state = null;
   try {
     const r = await fetch('/api/isp/freebox/pair', { method, cache: 'no-store' });
     if (!r.ok) throw new Error('HTTP ' + r.status);
-    showFreeboxPairing(method === 'DELETE' ? { paired: false, state: 'none' } : await r.json());
-  } catch (_) { showFreeboxPairing(null); }
+    state = method === 'DELETE' ? { paired: false, state: 'none' } : await r.json();
+  } catch (_) {}
+  if (asked !== freeboxAsked) return;
+  if (press) freeboxBusy = 0;
+  showFreeboxPairing(state);
 }
 const readFreeboxPairing = () => freeboxPairing('GET');
 $('freeboxConnect').onclick = () => { $('freeboxConnect').disabled = true; $('freeboxState').textContent = t('panel.connecting'); freeboxPairing('POST'); };

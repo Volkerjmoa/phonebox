@@ -40,6 +40,7 @@ public sealed class FreeboxTests
             ["switch/port/1/stats"] = """{"tx_bytes_rate":900,"rx_bytes_rate":5,"rx_err_packets":3}""",
         };
         public Func<string, string?>? Refuse;
+        public Func<string, Task>? Before; // holds an answer back
         public string Version = """{"api_version":"16.1","box_model_name":"Freebox v8 (r1)","uid":"UID"}""", PairStatus = "pending";
         public long Clock = 1_000_000;
         private int _sessions;
@@ -79,6 +80,7 @@ public sealed class FreeboxTests
             if (path == "/api_version") return Json(Version);
             Assert.StartsWith("/api/v16/", path);
             path = path["/api/v16/".Length..];
+            if (Before is not null) await Before(path);
             if (Refuse?.Invoke(path) is { } code) return Fail(code);
             if (path == "login/") return Ok($$"""{"logged_in":false,"challenge":"{{Challenge}}"}""");
             if (path == "login/authorize/") return Ok("""{"app_token":"granted-token","track_id":42}""");
@@ -128,7 +130,7 @@ public sealed class FreeboxTests
     [Fact]
     public async Task Devices_get_their_own_figures_from_the_device_side()
     {
-        using var box = new Box(new { show = "devices" });
+        using var box = new Box(new { show = "devices", offline = true });
         var devices = (await box.Ask("devices")).Data.GetProperty("devices").EnumerateArray().ToList();
         Assert.Equal(["TV", "PC", "Gone"], devices.Select(x => x.GetProperty("name").GetString()));
         Assert.Equal(("wifi", 4000, 300, -50, 866), (devices[0].GetProperty("link").GetString(), devices[0].GetProperty("down").GetInt32(), devices[0].GetProperty("up").GetInt32(), devices[0].GetProperty("signal").GetInt32(), devices[0].GetProperty("linkRate").GetInt32()));
@@ -240,6 +242,53 @@ public sealed class FreeboxTests
         await box.Monitor.Pair(default);
         Assert.Equal(new FreeboxPairing(true, status, null), await box.Monitor.Pairing(default));
         Assert.Contains(AppToken, File.ReadAllText(box.Monitor.TokenPath)); // the access it already had
+    }
+
+    [Fact]
+    public async Task Devices_that_left_need_the_widgets_option()
+    {
+        using var box = new Box(new { show = "devices" });
+        var (_, d, text) = await box.Ask("devices");
+        Assert.DoesNotContain("Gone", text);
+        Assert.Equal((2, 3), (d.GetProperty("devices").GetArrayLength(), d.GetProperty("total").GetInt32()));
+    }
+
+    [Theory]
+    [InlineData("login/authorize/"), InlineData("login/authorize/42")]
+    public async Task Forgetting_wins_over_an_older_request_still_waiting_for_the_box(string held)
+    {
+        using var box = new Box { PairStatus = "granted" };
+        TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously), go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        if (held != "login/authorize/") await box.Monitor.Pair(default);
+        box.Before = async path => { if (path == held) { reached.TrySetResult(); await go.Task; } };
+        var older = held == "login/authorize/" ? box.Monitor.Pair(default) : box.Monitor.Pairing(default);
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        await box.Monitor.Disconnect(default);
+        go.SetResult();
+        Assert.Equal(new FreeboxPairing(false, "none", null), await older);
+        Assert.Equal(new FreeboxPairing(false, "none", null), await box.Monitor.Pairing(default)); // nothing left to be granted
+        Assert.False(File.Exists(box.Monitor.TokenPath));
+    }
+
+    [Fact]
+    public async Task A_failed_save_keeps_the_access_before_and_is_tried_again()
+    {
+        using var box = new Box { PairStatus = "granted" };
+        await box.Monitor.Pair(default);
+        Directory.CreateDirectory(box.Monitor.TokenPath + ".tmp"); // in the way of the new file
+        Assert.Equal(new FreeboxPairing(true, "error", "storage"), await box.Monitor.Pairing(default));
+        Assert.Contains(AppToken, File.ReadAllText(box.Monitor.TokenPath));
+        Directory.Delete(box.Monitor.TokenPath + ".tmp");
+        Assert.Equal("granted", (await box.Monitor.Pairing(default)).State);
+        Assert.Contains("granted-token", File.ReadAllText(box.Monitor.TokenPath));
+        Assert.False(File.Exists(box.Monitor.TokenPath + ".tmp"));
+        if (OperatingSystem.IsWindows())
+        {
+            var acl = new FileInfo(box.Monitor.TokenPath).GetAccessControl();
+            Assert.True(acl.AreAccessRulesProtected); // nothing inherited from the folder
+            Assert.Single(acl.GetAccessRules(true, true, typeof(System.Security.Principal.SecurityIdentifier)).Cast<object>());
+        }
+        else Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(box.Monitor.TokenPath));
     }
 
     [Fact]

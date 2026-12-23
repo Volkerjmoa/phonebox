@@ -83,14 +83,15 @@ const VIEWS = {
       plot(past.map((x) => x.at), [{ cls: 'down', values: past.map((x) => x.down) }, { cls: 'up', values: past.map((x) => x.up) }]),
       h('div', 'ib-foot', h('span', null, t('w.isp.online', { n: d.online })), h('span', null, uptime(d.uptime) || ''), h('span', null, d.temp == null ? '' : degText(d.temp)))];
   },
-  connection(d) {
+  connection(d, o) {
     const f = d.fibre, dbm = (v) => (v == null ? null : v.toLocaleString(LOCALE, { maximumFractionDigits: 1 }) + ' dBm');
     return [h('div', 'ib-head', state(d), h('span', 'ib-meta', ({ ftth: 'FTTH', ethernet: 'Ethernet', xdsl: 'xDSL', backup_4g: '4G' })[d.media] || d.media || '')),
       h('div', 'ib-rates', rate('down', d.rateDown, d.maxDown), rate('up', d.rateUp, d.maxUp)),
       h('div', 'ib-pairs', pair(t('w.isp.received'), amount(d.bytesDown)), pair(t('w.isp.sent'), amount(d.bytesUp)),
         f && pair(t('w.isp.fibre'), t(f.link && f.signal !== false ? 's.cd.connected' : 'w.isp.noSignal'), f.link && f.signal !== false ? '' : 'err'),
         f && pair(t('w.isp.lightIn'), dbm(f.rx)), f && pair(t('w.isp.lightOut'), dbm(f.tx)),
-        pair('IPv4', d.ipv4, 'wide'), pair('IPv6', d.ipv6, 'wide'))];
+        // the answer is shared: another widget's option may have asked for the addresses
+        o.ip === true && pair('IPv4', d.ipv4, 'wide'), o.ip === true && pair('IPv6', d.ipv6, 'wide'))];
   },
   devices(d, o) {
     const list = d.devices.filter((x) => x.online || o.offline === true);
