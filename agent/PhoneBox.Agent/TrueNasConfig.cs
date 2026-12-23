@@ -20,9 +20,9 @@ public sealed class TrueNasServer
     public string? Type { get; set; }
     /// <summary>The server's IP address or host name on the local network.</summary>
     public string? Host { get; set; }
-    /// <summary>The web interface's HTTPS port: 443 unless it was changed.</summary>
+    /// <summary>The web interface's HTTPS port: the type's default (443, or 5001 for Synology) unless it was changed.</summary>
     [JsonConverter(typeof(TrueNasPortJsonConverter))]
-    public int Port { get; set; } = TrueNasConfig.DefaultPort;
+    public int Port { get; set; }
     /// <summary>The NAS user the API key belongs to: a Synology server's login name (its password goes in the key).</summary>
     public string? Username { get; set; }
     /// <summary>The API key. Write-only: Settings gets "apiKeySet" instead.</summary>
@@ -44,6 +44,8 @@ public sealed class TrueNasConfig
     /// <summary>A handful is plenty; every server shown is its own connection.</summary>
     public const int MaxServers = 4;
     public const int DefaultPort = 443;
+    /// <summary>A Synology DSM server's web interface listens here (TrueNAS and Unraid on DefaultPort).</summary>
+    public const int SynologyPort = 5001;
     /// <summary>The server types this version reads; the first one is the default.</summary>
     public const string TrueNasType = "truenas";
     public const string UnraidType = "unraid";
@@ -103,7 +105,7 @@ public sealed class TrueNasConfig
             Type = type,
             Name = Clean(s.Name, MaxName),
             Host = host,
-            Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort,
+            Port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPortOf(type),
             // the credentials: a Synology user and password keep their characters, a TrueNAS or Unraid
             // user and key follow their own rules
             Username = type == UnraidType ? null : type == SynologyType ? CleanDsmUser(s.Username) : CleanUser(s.Username),
@@ -126,6 +128,10 @@ public sealed class TrueNasConfig
     /// <summary>The name a server with none gets on the phone: its product's.</summary>
     internal static string DefaultName(string? type) =>
         CleanType(type) switch { UnraidType => "Unraid", SynologyType => "Synology", _ => "TrueNAS" };
+
+    /// <summary>The HTTPS port a server of this kind starts at: Synology's DSM on 5001, the rest on 443.</summary>
+    internal static int DefaultPortOf(string? type) =>
+        CleanType(type) == SynologyType ? SynologyPort : DefaultPort;
 
     /// <summary>True for a typed IP address that is not on the local network (a name is checked when it connects).</summary>
     internal static bool IsPublicLiteral(string? host) => KlipperConfig.IsPublicLiteral(host);
@@ -219,9 +225,9 @@ public sealed class TrueNasConfig
 
     private static TrueNasServer? Stored(TrueNasServer s, TrueNasConfig stored)
     {
-        var host = MqttConfig.CleanHost(s.Host);
-        var port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPort;
         var type = CleanType(s.Type);
+        var host = MqttConfig.CleanHost(s.Host);
+        var port = s.Port is > 0 and <= 65535 ? s.Port : DefaultPortOf(type);
         var user = type == UnraidType ? null : type == SynologyType ? CleanDsmUser(s.Username) : CleanUser(s.Username);
         bool Same(TrueNasServer x) => x.Port == port && string.Equals(x.Host, host, StringComparison.OrdinalIgnoreCase)
             && string.Equals(x.Username, user, StringComparison.Ordinal) && CleanType(x.Type) == type;
@@ -235,8 +241,9 @@ public sealed class TrueNasConfig
 }
 
 /// <summary>
-/// A TrueNAS server's port: a whole number is kept (normalizing makes one out of range 443), and anything else (null, a
-/// string, a fraction) is 443, never an exception that would cost the rest of the settings file.
+/// A server's port: a whole number is kept, and anything else (null, a string, a fraction) is not one at all — 0, which
+/// Normalized turns into the type's default (443, or 5001 for Synology), never an exception that would cost the rest of
+/// the settings file.
 /// </summary>
 internal sealed class TrueNasPortJsonConverter : JsonConverter<int>
 {
@@ -246,7 +253,7 @@ internal sealed class TrueNasPortJsonConverter : JsonConverter<int>
     {
         if (reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out var n)) return n;
         reader.Skip();
-        return TrueNasConfig.DefaultPort;
+        return 0; // not a port: Normalized makes one out of the server type's default
     }
 
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);

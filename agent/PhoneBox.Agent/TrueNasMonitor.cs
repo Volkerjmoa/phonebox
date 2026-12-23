@@ -787,8 +787,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
                 link.ErrorKind = kind;
                 link.State = Error;
                 link.Live = null;
-                // a refused, expired or blocked login, a changed certificate or a bad config will not fix itself soon
-                var lasting = kind is "auth" or "expired" or "blocked" or "pinChanged" or "config";
+                // a blocked address or account (DSM's 407 and 411) only locks harder if the agent
+                // keeps signing in: the polling stops here until the operator steps in — disabling
+                // the read, removing the widget or saving another account starts a fresh run
+                if (kind == "blocked") return;
+                // a refused, expired login, a changed certificate or a bad config will not fix itself soon
+                var lasting = kind is "auth" or "expired" or "pinChanged" or "config";
                 try { await Task.Delay(lasting ? MaxRetry : wait, ct); } catch (OperationCanceledException) { return; }
                 if (!lasting) wait = TimeSpan.FromMilliseconds(Math.Min(MaxRetry.TotalMilliseconds, wait.TotalMilliseconds * 2));
             }
