@@ -2307,6 +2307,9 @@ public sealed partial class ConfigStore(string path)
     }
 
     private readonly Lock _lock = new();
+    // GitHub polling must check the selection and start or publish before a settings save can change it.
+    internal Lock GitHubSelectionLock => _lock;
+
     private readonly TimeSpan _statInterval;
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private AgentConfig _config = Normalize(new AgentConfig());

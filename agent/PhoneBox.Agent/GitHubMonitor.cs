@@ -75,7 +75,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
     private volatile GhSnapshot? _snap;
     private readonly GitHubHosts _hosts = hosts ?? new();
-    private readonly object _snapshotLock = new();
+    private readonly Lock _snapshotLock = config?.GitHubSelectionLock ?? new();
     private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
 
     private sealed class HostDeselectedException : Exception;
@@ -155,7 +155,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             catch (Exception ex)
             {
                 log.LogDebug("github: {Msg}", ex.Message);
-                _snap = (_snap ?? new GhSnapshot(null, 0, [], [], null, null)) with { Error = ex.Message };
+                _snap = new GhSnapshot(null, 0, [], [], null, ex.Message);
             }
             // the next reading in 3 minutes, or at once after a refresh; when nothing wants it any more, it is forgotten above
             var (wake, next) = (Wake.Pending, Environment.TickCount64 + (long)TimeSpan.FromMinutes(3).TotalMilliseconds);
@@ -173,27 +173,33 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             return;
         }
 
-        var cfg = config?.Get();
-        var selected = GitHubHosts.Select(discovery, cfg);
-        var withNotes = NotesWantedBy(cfg);
-        var withCounters = CountersWantedBy(cfg);
-        var states = selected.Select(host =>
+        bool withNotes, withCounters;
+        HostState[] states;
+        lock (_snapshotLock)
         {
-            if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
-                _states[host.Host] = state = new HostState(host);
-            return state;
-        }).ToArray();
+            ct.ThrowIfCancellationRequested();
+            var cfg = config?.Get();
+            var selected = GitHubHosts.Select(discovery, cfg);
+            withNotes = NotesWantedBy(cfg);
+            withCounters = CountersWantedBy(cfg);
+            PruneDeselectedHosts(selected);
+            states = selected.Select(host =>
+            {
+                if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
+                    _states[host.Host] = state = new HostState(host);
+                return state;
+            }).ToArray();
+            PublishSelectedSnapshot();
+        }
 
-        PruneDeselectedHosts(config?.Get());
-        PublishSelectedSnapshot();
         await Task.WhenAll(states.Select(PollHostAsync));
 
         void PublishSelectedSnapshot() =>
             _snap = BuildSnapshot(states.Where(s => _states.ContainsKey(s.Host.Host)).ToArray());
 
-        void PruneDeselectedHosts(AgentConfig? currentConfig)
+        void PruneDeselectedHosts(IReadOnlyList<GitHubHost> selected)
         {
-            var currentNames = GitHubHosts.Select(discovery, currentConfig).Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
+            var currentNames = selected.Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
             foreach (var name in _states.Keys.Where(name => !currentNames.Contains(name)).ToArray())
                 _states.Remove(name);
         }
@@ -203,8 +209,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             lock (_snapshotLock)
             {
                 token.ThrowIfCancellationRequested();
-                PruneDeselectedHosts(config?.Get());
+                PruneDeselectedHosts(GitHubHosts.Select(discovery, config?.Get()));
                 if (!_states.ContainsKey(host)) throw new HostDeselectedException();
+                // The runner starts the process synchronously; its completion is awaited outside this lock.
                 return RunHostApi(host, apiArgs, token);
             }
         }
@@ -227,7 +234,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             lock (_snapshotLock)
             {
                 ct.ThrowIfCancellationRequested();
-                PruneDeselectedHosts(config?.Get());
+                PruneDeselectedHosts(GitHubHosts.Select(discovery, config?.Get()));
                 if (_states.ContainsKey(state.Host.Host))
                 {
                     state.Data = data;

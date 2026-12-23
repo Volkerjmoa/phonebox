@@ -1,4 +1,6 @@
 using System.Collections.Concurrent;
+using System.Reflection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
@@ -163,6 +165,129 @@ public sealed class GitHubMultiHostTests : IDisposable
     }
 
     [Fact]
+    public async Task SettingsSaveCannotOvertakeGitHubLaunch()
+    {
+        using var launch = new PollBoundary();
+        var saved = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var process = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchedAfterSave = false;
+        var (monitor, config) = Create("[\"example.ghe.com\"]", true, (args, _) =>
+        {
+            if (args is not ["api", "--hostname", "example.ghe.com", "graphql", ..]) return Task.FromResult(Run(args));
+            launch.Pause();
+            launchedAfterSave = saved.Task.IsCompleted;
+            _apiCalls.Enqueue(args);
+            return process.Task;
+        });
+        var poll = Task.Run(() => monitor.PollAsync(default));
+        bool saveContended;
+        try
+        {
+            saveContended = await RaceSaveAt(launch, config, "[]", () => saved.SetResult());
+        }
+        finally
+        {
+            process.SetResult(new GhRun(0, GraphQl("Enterprise", "enterprise-user", 2, 1), ""));
+            await poll.WaitAsync(TestTimeout);
+        }
+
+        Assert.True(saveContended);
+        Assert.False(launchedAfterSave);
+        Assert.Equal("graphql", Assert.Single(_apiCalls)[3]);
+        Assert.Empty(monitor.Snapshot()!.Hosts);
+        Assert.Empty(monitor.Snapshot()!.MyPrs);
+        Assert.Empty(monitor.Snapshot()!.Errors);
+    }
+
+    [Fact]
+    public async Task SettingsSaveCannotOvertakeGitHubPublication()
+    {
+        using var publication = new PollBoundary();
+        var publicNotifications = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new CallbackLogger(publication.Pause);
+        var (monitor, config) = Create("[\"github.com\",\"example.ghe.com\"]", true, (args, _) => args switch
+        {
+            ["api", "--hostname", "github.com", "notifications?per_page=50"] => publicNotifications.Task,
+            ["api", "--hostname", "example.ghe.com", "graphql", ..] => Task.FromResult(new GhRun(1, "", "enterprise query failed")),
+            _ => Task.FromResult(Run(args))
+        }, logger);
+        GhSnapshot? atSave = null;
+        config.Replaced += _ => atSave = monitor.Snapshot();
+        var poll = Task.Run(() => monitor.PollAsync(default));
+        bool saveContended;
+        try
+        {
+            saveContended = await RaceSaveAt(publication, config, "[\"github.com\"]");
+        }
+        finally
+        {
+            publicNotifications.SetResult(new GhRun(0, "[]", ""));
+            await poll.WaitAsync(TestTimeout);
+        }
+
+        Assert.True(saveContended);
+        // The failure publication won the race and was already visible when the save replaced the config.
+        Assert.Equal("example.ghe.com", Assert.Single(atSave!.Errors).Host);
+        var snap = monitor.Snapshot()!;
+        Assert.Equal("github.com", Assert.Single(snap.Hosts).Host);
+        Assert.Equal("github.com", Assert.Single(snap.MyPrs).Host);
+        Assert.Empty(snap.Errors);
+        Assert.Null(snap.Error);
+    }
+
+    private static readonly TimeSpan TestTimeout = TimeSpan.FromSeconds(10);
+
+    private static async Task<bool> RaceSaveAt(PollBoundary boundary, ConfigStore config, string selected, Action? afterSave = null)
+    {
+        var saveLock = (Lock)typeof(ConfigStore).GetField("_lock", BindingFlags.Instance | BindingFlags.NonPublic)!.GetValue(config)!;
+        var contended = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        Task<string?>? save = null;
+        try
+        {
+            await boundary.Reached.Task.WaitAsync(TestTimeout);
+            save = Task.Run(() =>
+            {
+                var entered = saveLock.TryEnter();
+                if (entered) saveLock.Exit();
+                contended.SetResult(!entered);
+                var result = config.Save(ConfigJson(selected, true));
+                afterSave?.Invoke();
+                return result;
+            });
+            // If unguarded, force the save to finish before the paused operation can continue.
+            if (!await contended.Task.WaitAsync(TestTimeout)) await save.WaitAsync(TestTimeout);
+        }
+        finally { boundary.Resume.Set(); }
+        Assert.Null(await save.WaitAsync(TestTimeout));
+        return await contended.Task;
+    }
+
+    private sealed class PollBoundary : IDisposable
+    {
+        public TaskCompletionSource Reached { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public ManualResetEventSlim Resume { get; } = new();
+
+        public void Pause()
+        {
+            Reached.SetResult();
+            if (!Resume.Wait(TestTimeout)) throw new TimeoutException("The test did not release the poll boundary.");
+        }
+
+        public void Dispose() => Resume.Dispose();
+    }
+
+    private sealed class CallbackLogger(Action onDebug) : ILogger<GitHubMonitor>
+    {
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Debug;
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel)) onDebug();
+        }
+    }
+
+    [Fact]
     public async Task FailedDiscoveryOnlyUsesAPreviouslyHealthyList()
     {
         var (monitor, _) = Create("[\"github.com\"]", withNotes: false);
@@ -188,13 +313,14 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Single(monitor.Snapshot()!.MyPrs);
     }
 
-    private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null)
+    private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null,
+        ILogger<GitHubMonitor>? log = null)
     {
         var path = Path.Combine(_dir.FullName, "config.json");
         File.WriteAllText(path, ConfigJson(selected, withNotes));
         var config = new ConfigStore(path);
         var hosts = new GitHubHosts { Run = run ?? ((args, _) => Task.FromResult(Run(args))) };
-        return (new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, config, hosts), config);
+        return (new GitHubMonitor(log ?? NullLogger<GitHubMonitor>.Instance, config, hosts), config);
     }
 
     private static string ConfigJson(string selected, bool withNotes) => $$"""
