@@ -58,10 +58,11 @@ const overlapping = (loc, skip = []) => loc.evaluate((tile, skip) => {
   const rects = [];
   for (const [name, sel] of Object.entries(groups)) {
     for (const e of tile.querySelectorAll(sel)) {
-      if (!e.textContent.trim()) continue;
-      const r = document.createRange();
-      r.selectNodeContents(e);
-      for (const b of r.getClientRects()) if (b.width && b.height) rects.push({ name, b });
+      // a text by its letters' lines; a part drawn without text (the weather icon is an SVG) by its own box
+      let boxes;
+      if (e.textContent.trim()) { const r = document.createRange(); r.selectNodeContents(e); boxes = [...r.getClientRects()]; }
+      else boxes = e.firstElementChild ? [e.getBoundingClientRect()] : [];
+      for (const b of boxes) if (b.width && b.height) rects.push({ name, b });
     }
   }
   const out = new Set();
