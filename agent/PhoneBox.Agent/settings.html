@@ -9948,6 +9948,12 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
 }
 
 let githubHostsDraft = null;
+function draftGitHubHosts({ github }) {
+  if (github === undefined) return undefined;
+  if (github === null || typeof github !== 'object' || Array.isArray(github)) return [];
+  return github.hosts;
+}
+
 function saveGitHubHosts() {
   if (githubHostsDraft !== cfg) return;
   const hosts = [...$('githubHosts').querySelectorAll('input:checked')].map(input => input.value);
@@ -9975,7 +9981,7 @@ async function loadGitHubHosts(useDraft = false) {
     return;
   }
 
-  const selected = useDraft ? current.github?.hosts : data.selected;
+  const selected = useDraft ? draftGitHubHosts(current) : data.selected;
   const choices = selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected : [];
   const checked = new Set(choices.filter(host => typeof host === 'string').map(host => host.toLowerCase()));
   const hosts = data.supported ? data.hosts : [{
@@ -10035,7 +10041,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
     [selPage, selWidget] = selection;
     renderSettings();
   }
-  loadGitHubHosts(!sameSettingsValue(cfg.github?.hosts, fresh.github?.hosts));
+  loadGitHubHosts(!sameSettingsValue(draftGitHubHosts(cfg), draftGitHubHosts(fresh)));
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   settingsLoaded = true;
