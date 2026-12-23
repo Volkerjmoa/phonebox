@@ -218,11 +218,13 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
         async Task PollHostAsync(HostState state)
         {
+            // Keep team-cache updates local until this host's result can be published.
+            var pending = new HostState(state.Host) { Teams = state.Teams };
             GhSnapshot? data = null;
             string? error = null;
             try
             {
-                data = await Fetch(state, withNotes, withCounters, RunSelectedHostApi, ct);
+                data = await Fetch(pending, withNotes, withCounters, RunSelectedHostApi, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (HostDeselectedException) { }
@@ -237,9 +239,11 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 PruneDeselectedHosts(GitHubHosts.Select(discovery, config?.Get()));
                 if (_states.ContainsKey(state.Host.Host))
                 {
+                    if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
+                    ct.ThrowIfCancellationRequested();
+                    state.Teams = pending.Teams;
                     state.Data = data;
                     state.Error = error;
-                    if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
                 }
                 PublishSelectedSnapshot();
             }
@@ -256,7 +260,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             .Select(state => new GhHostError(state.Host.Host, state.Error!)).ToArray();
         var single = states.Length == 1 ? states[0] : null;
         var error = single != null ? single.Error
-            : successes.Length == 0 && errors.Length > 0 ? string.Join("; ", errors.Select(e => $"{e.Host}: {e.Error}"))
+            : errors.Length > 0 && errors.Length == states.Length ? string.Join("; ", errors.Select(e => $"{e.Host}: {e.Error}"))
             : null;
         return new GhSnapshot(single?.Data?.User ?? single?.Host.User, successes.Sum(s => s.Notifications),
             successes.SelectMany(s => s.ReviewRequests).OrderByDescending(pr => pr.Updated).ToArray(),

@@ -16,6 +16,7 @@ public sealed class GitHubMultiHostTests : IDisposable
         }}
         """;
     private string _version = "gh version 2.81.0";
+    private const string BothHosts = "[\"github.com\",\"example.ghe.com\"]";
 
     [Theory]
     [InlineData(true)]
@@ -67,6 +68,216 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Equal(2, counters.Mentions);
         Assert.Null(counters.CiFailed); // missing aliases remain unavailable
         Assert.Empty(monitor.Snapshot()!.NotificationItems);
+    }
+
+    [Theory]
+    [InlineData(false, "gh: public query failed")]
+    [InlineData(true, "public query timed out")]
+    public async Task FastHostPublishesRowsAndCountersBeforeSlowHostFails(bool timesOut, string expectedError)
+    {
+        var publicQuery = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (monitor, config) = Create(BothHosts, withNotes: true, run: (args, ct) =>
+            args is ["api", "--hostname", "github.com", "graphql", ..]
+                ? publicQuery.Task.WaitAsync(ct) : Task.FromResult(Run(args)));
+        Assert.Null(config.Save(ConfigJson(BothHosts, true).Replace("\"notifications\":true", "\"notifications\":true,\"countMentions\":true")));
+
+        var poll = monitor.PollAsync(default);
+        try
+        {
+            Assert.False(poll.IsCompleted);
+            var partial = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+            AssertEnterpriseRows(partial);
+            Assert.Equal(1, partial.Counters!.Mentions);
+            Assert.Empty(partial.Errors);
+            Assert.Null(partial.Error);
+        }
+        finally
+        {
+            if (timesOut) publicQuery.SetException(new TimeoutException("public query timed out"));
+            else publicQuery.SetResult(new GhRun(1, "", "public query failed"));
+            await poll.WaitAsync(TestTimeout);
+        }
+
+        var snap = monitor.Snapshot()!;
+        AssertEnterpriseRows(snap);
+        Assert.Equal(1, snap.Counters!.Mentions);
+        Assert.Equal(new GhHostError("github.com", expectedError), Assert.Single(snap.Errors));
+        Assert.Null(snap.Error);
+    }
+
+    [Fact]
+    public async Task PollAggregatesErrorsOnlyAfterAllSelectedHostsFail()
+    {
+        var enterpriseQuery = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (monitor, _) = Create(BothHosts, withNotes: true, run: (args, ct) => args switch
+        {
+            ["api", "--hostname", "github.com", "graphql", ..] => Task.FromResult(new GhRun(1, "", "public query failed")),
+            ["api", "--hostname", "example.ghe.com", "graphql", ..] => enterpriseQuery.Task.WaitAsync(ct),
+            _ => Task.FromResult(Run(args))
+        });
+
+        var poll = monitor.PollAsync(default);
+        try
+        {
+            Assert.False(poll.IsCompleted);
+            var partial = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+            Assert.Equal(new GhHostError("github.com", "gh: public query failed"), Assert.Single(partial.Errors));
+            Assert.Null(partial.Error);
+        }
+        finally
+        {
+            enterpriseQuery.SetResult(new GhRun(1, "", "enterprise query failed"));
+            await poll.WaitAsync(TestTimeout);
+        }
+
+        var snap = monitor.Snapshot()!;
+        Assert.Equal("github.com: gh: public query failed; example.ghe.com: gh: enterprise query failed", snap.Error);
+        Assert.Equal([new GhHostView("github.com", "public-user"), new GhHostView("example.ghe.com", "enterprise-user")], snap.Hosts);
+        Assert.Equal([new GhHostError("github.com", "gh: public query failed"),
+            new GhHostError("example.ghe.com", "gh: enterprise query failed")], snap.Errors);
+        Assert.Empty(snap.MyPrs);
+        Assert.Empty(snap.ReviewRequests);
+        Assert.Empty(snap.NotificationItems);
+        Assert.Equal(0, snap.Notifications);
+    }
+
+    [Fact]
+    public async Task FailureReplacesPreviouslySuccessfulHostRows()
+    {
+        var failPublicQuery = false;
+        var (monitor, _) = Create(BothHosts, withNotes: true, run: (args, _) => Task.FromResult(
+            failPublicQuery && args is ["api", "--hostname", "github.com", "graphql", ..]
+                ? new GhRun(1, "", "public query failed") : Run(args)));
+        await monitor.PollAsync(default);
+        Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
+
+        failPublicQuery = true;
+        await monitor.PollAsync(default);
+
+        var snap = monitor.Snapshot()!;
+        AssertEnterpriseRows(snap);
+        Assert.Equal(new GhHostError("github.com", "gh: public query failed"), Assert.Single(snap.Errors));
+        Assert.Null(snap.Error);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task RemovedHostLosesItsAccountAndPreviousResult(bool removeFromDiscovery, bool failedBeforeRemoval)
+    {
+        var (monitor, config) = Create(BothHosts, withNotes: true, run: (args, _) => Task.FromResult(
+            failedBeforeRemoval && args is ["api", "--hostname", "github.com", "graphql", ..]
+                ? new GhRun(1, "", "public query failed") : Run(args)));
+        await monitor.PollAsync(default);
+        var before = monitor.Snapshot()!;
+        Assert.Equal(2, before.Hosts.Count);
+        Assert.Equal(failedBeforeRemoval ? 1 : 2, before.MyPrs.Count);
+        Assert.Equal(failedBeforeRemoval ? 1 : 0, before.Errors.Count);
+        _apiCalls.Clear();
+
+        if (removeFromDiscovery)
+            _auth = """{"hosts":{"example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]}}""";
+        else
+            Assert.Null(config.Save(ConfigJson("[\"example.ghe.com\"]", true)));
+        await monitor.PollAsync(default);
+
+        AssertCalls("example.ghe.com");
+        var snap = monitor.Snapshot()!;
+        Assert.Equal(new GhHostView("example.ghe.com", "enterprise-user"), Assert.Single(snap.Hosts));
+        Assert.Equal("enterprise-user", snap.User);
+        AssertEnterpriseRows(snap);
+        Assert.Empty(snap.Errors);
+        Assert.Null(snap.Error);
+    }
+
+    [Fact]
+    public async Task NotificationFailureKeepsGraphQlRowsWithoutHostError()
+    {
+        var (monitor, _) = Create(BothHosts, withNotes: true, run: (args, _) => Task.FromResult(
+            args is ["api", "--hostname", "example.ghe.com", "notifications?per_page=50"]
+                ? new GhRun(1, "", "enterprise notifications failed") : Run(args)));
+
+        await monitor.PollAsync(default);
+
+        var snap = monitor.Snapshot()!;
+        Assert.Equal(["example.ghe.com", "github.com"], snap.MyPrs.Select(pr => pr.Host));
+        Assert.Equal(["github.com", "example.ghe.com"], snap.ReviewRequests.Select(pr => pr.Host));
+        Assert.Equal("github.com", Assert.Single(snap.NotificationItems).Host);
+        Assert.Equal(1, snap.Notifications);
+        Assert.Empty(snap.Errors);
+        Assert.Null(snap.Error);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CanceledCycleDoesNotPublishLateHostResult(bool cancelDuringPublication)
+    {
+        using var cancellation = new CancellationTokenSource();
+        var enterpriseNotifications = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var publicQuery = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var logger = new CallbackLogger(cancellation.Cancel);
+        var (monitor, _) = Create(BothHosts, withNotes: true, run: (args, _) => args switch
+        {
+            ["api", "--hostname", "example.ghe.com", "notifications?per_page=50"] when !cancelDuringPublication => enterpriseNotifications.Task,
+            ["api", "--hostname", "github.com", "graphql", ..] when cancelDuringPublication => publicQuery.Task,
+            _ => Task.FromResult(Run(args))
+        }, log: logger);
+
+        var poll = monitor.PollAsync(cancellation.Token);
+        var before = monitor.Snapshot()!;
+        Assert.False(poll.IsCompleted);
+        if (cancelDuringPublication)
+        {
+            AssertEnterpriseRows(before);
+            publicQuery.SetResult(new GhRun(1, "", "public query failed"));
+        }
+        else
+        {
+            Assert.Equal("github.com", Assert.Single(before.MyPrs).Host);
+            cancellation.Cancel();
+            enterpriseNotifications.SetResult(new GhRun(0, "[]", ""));
+        }
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => poll.WaitAsync(TestTimeout));
+        Assert.Same(before, monitor.Snapshot());
+    }
+
+    [Fact]
+    public async Task CanceledHostDoesNotSeedNextPollsTeamLookup()
+    {
+        var notifications = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pauseNotifications = true;
+        var (monitor, config) = Create(BothHosts, withNotes: false, run: (args, _) =>
+            pauseNotifications && args is ["api", "--hostname", "example.ghe.com", "notifications?per_page=50"]
+                ? notifications.Task : Task.FromResult(Run(args)));
+        Assert.Null(config.Save(ConfigJson(BothHosts, false).Replace("\"notifications\":false", "\"countMentions\":true")));
+        using var cancellation = new CancellationTokenSource();
+
+        var poll = monitor.PollAsync(cancellation.Token);
+        Assert.False(poll.IsCompleted);
+        cancellation.Cancel();
+        notifications.SetResult(new GhRun(0, "[]", ""));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => poll.WaitAsync(TestTimeout));
+
+        pauseNotifications = false;
+        _apiCalls.Clear();
+        await monitor.PollAsync(default);
+
+        var publicQuery = Assert.Single(_apiCalls, args => args is ["api", "--hostname", "github.com", "graphql", ..]);
+        Assert.Contains("userLogins: [\"public-user\"]", publicQuery[5]);
+        var enterpriseQuery = Assert.Single(_apiCalls, args => args is ["api", "--hostname", "example.ghe.com", "graphql", ..]);
+        Assert.DoesNotContain("userLogins:", enterpriseQuery[5]);
+    }
+
+    private static void AssertEnterpriseRows(GhSnapshot snap)
+    {
+        Assert.Equal("example.ghe.com", Assert.Single(snap.MyPrs).Host);
+        Assert.Equal("example.ghe.com", Assert.Single(snap.ReviewRequests).Host);
+        Assert.Equal("example.ghe.com", Assert.Single(snap.NotificationItems).Host);
+        Assert.Equal(2, snap.Notifications);
     }
 
     [Theory]
@@ -290,7 +501,7 @@ public sealed class GitHubMultiHostTests : IDisposable
     [Fact]
     public async Task FailedDiscoveryOnlyUsesAPreviouslyHealthyList()
     {
-        var (monitor, _) = Create("[\"github.com\"]", withNotes: false);
+        var (monitor, _) = Create(BothHosts, withNotes: false);
         var healthy = _auth;
         _auth = "invalid JSON";
 
@@ -302,15 +513,16 @@ public sealed class GitHubMultiHostTests : IDisposable
 
         _auth = healthy;
         await monitor.PollAsync(default);
-        AssertCalls("github.com");
+        AssertCalls("github.com", "example.ghe.com");
         _apiCalls.Clear();
         _auth = "invalid JSON";
 
         await monitor.PollAsync(default);
 
-        AssertCalls("github.com");
+        AssertCalls("github.com", "example.ghe.com");
         Assert.Null(monitor.Snapshot()!.Error);
-        Assert.Single(monitor.Snapshot()!.MyPrs);
+        Assert.Empty(monitor.Snapshot()!.Errors);
+        Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
     }
 
     private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null,
