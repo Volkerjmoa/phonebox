@@ -1470,7 +1470,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="display.keepAwake"> <span data-i18n="s.kiosk.keepAwake">Keep the phone awake: turn off Android's screen saver (it starts on the charger) and keep the screen on while plugged in (set over USB)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.openOnConnect"> <span data-i18n="s.kiosk.openOnConnect">Open PhoneBox when the phone is plugged in: wake the phone and bring the panel to the front whenever it connects over USB (turn off to open it yourself, for a phone you also use for app testing)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.wakeOnUnlock"> <span data-i18n="s.kiosk.wakeOnUnlock">Wake and unlock: when PhoneBox opens over USB, step over a swipe-only lock screen (a PIN, pattern or password is never passed)</span></label>
-        <label class="check" id="followComputerLockOption" style="display:none"><input type="checkbox" data-bind="display.followComputerLock"> <span data-i18n="s.kiosk.followLock">Follow the computer lock: turn the phone screen off when macOS locks; wake it and open PhoneBox when macOS unlocks (ADB required; unlock phones secured by a PIN or password manually)</span></label>
+        <label class="check" id="followComputerLockOption" style="display:none"><input type="checkbox" data-bind="display.followComputerLock"> <span id="followComputerLockLabel" data-i18n="s.kiosk.followLock">Follow the computer lock: turn the phone screen off when macOS locks; wake it and open PhoneBox when macOS unlocks (ADB required; unlock phones secured by a PIN or password manually)</span></label>
         <label class="check" id="followWindowsLockOption" style="display:none"><input type="checkbox" data-bind="windowsSession.follow"> <span data-i18n="s.kiosk.followWindowsLock">Follow the computer lock, sleep and resume: turn the phone screen off when Windows locks or goes to sleep; wake it and open PhoneBox when Windows unlocks or wakes up (ADB required; only the phone chosen in Phone to use; a lock screen with a PIN, pattern or password still asks you)</span></label>
         <label class="check"><input type="checkbox" data-bind="display.lockPhoneWithShortcut"> <span data-i18n="s.kiosk.lockPhoneWithShortcut">Sleep the phone with the Lock shortcut: also turn the phone screen off whenever the Lock shortcut is run (ADB required)</span></label>
       </div>
@@ -1999,6 +1999,7 @@ codex</pre>
 <script src="../panel/locale-zz-minimize.js"></script>
 <script src="../panel/locale-zz-version.js"></script>
 <script src="../panel/locale-zz-vibrate-wrap.js"></script>
+<script src="../panel/locale-zz-hidden-outputs.js"></script>
 <script src="../panel/locale-zz-network-scale.js"></script>
 <script src="../panel/locale-zz-quota-remaining.js"></script>
 <script src="../panel/locale-zz-metric-details.js"></script>
@@ -2128,6 +2129,7 @@ codex</pre>
 <script src="../panel/locale-zz-extra-folder-quota.js"></script>
 <script src="../panel/locale-zz-photobg-fit.js"></script>
 <script src="../panel/locale-zz-antigravity-approvals.js"></script>
+<script src="../panel/locale-zz-linux-lock.js"></script>
 <script src="../panel/i18n.js"></script>
 <script src="../panel/translation-notes.js"></script>
 <script src="../panel/appearance.js"></script>
@@ -2573,6 +2575,15 @@ const FOLLOWS_SHARED = new Set(['clock', 'quotas', 'codexbar']);
 // and OpenCode needs an active session, so they are off until someone ticks them (Config.cs keeps the same default).
 const DEFAULT_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
 const ALL_PROVIDERS = [...DEFAULT_PROVIDERS, 'ollama', 'opencode', 'opencodego', 'zai', 'minimax', 'kimi', 'stepfun', 'commandcode', 'cline', 'kiro', 'copilot', 'kilo'];
+// The most accounts one widget can hide, and how its hiddenAccounts are read (#2141): the same rule as hiddenAccountsFor in
+// main.js and HiddenAccounts in Config.cs. Only `provider@label` ids count, trimmed of ASCII white space, each once, the
+// first 32.
+const MAX_HIDDEN_ACCOUNTS = 32;
+const normalizeHiddenAccounts = (list) => {
+  if (!Array.isArray(list)) return [];
+  const ids = list.filter((x) => typeof x === 'string').map((x) => x.replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, '')).filter((x) => { const at = x.indexOf('@'); return at > 0 && at < x.length - 1; });
+  return [...new Set(ids)].slice(0, MAX_HIDDEN_ACCOUNTS);
+};
 const sharedProviders = () => Array.isArray(cfg.codexBar?.providers) ? cfg.codexBar.providers : DEFAULT_PROVIDERS;
 const followsShared = (w) => FOLLOWS_SHARED.has(w.type) && !Array.isArray(w.options?.providers);
 function optVal(w, o) {
@@ -4102,10 +4113,32 @@ function optionField(w, o, onValChange, stack) {
       const canFollow = o.key === 'providers' && FOLLOWS_SHARED.has(w.type);
       const following = () => canFollow && followsShared(w);
       let currentChoices = [...(o.choices || [])];
+      const listed = new Set(); // the account ids /api/quotas reported
+      // Accounts of a provider ("claude@work", #2141): with the provider itself in the list an account shows unless the
+      // widget hides it (hiddenAccounts); without it, the list names the accounts that show, as before.
+      const isAccount = (k) => o.key === 'providers' && String(k).includes('@');
+      const providerOf = (k) => String(k).split('@')[0];
+      const hiddenNow = () => following() ? [] : normalizeHiddenAccounts(w.options?.hiddenAccounts);
+      const accountShown = (k, selected) => !hiddenNow().includes(k) && (selected.includes(k) || selected.includes(providerOf(k)));
+      const setHidden = (list) => {
+        if (list.length) { set('hiddenAccounts', list); return; }
+        // nothing hidden: the widget keeps no such list, like one that never had it
+        const { hiddenAccounts: _gone, ...rest } = w.options || {};
+        w.options = rest;
+        if (onValChange) onValChange('hiddenAccounts', undefined); else { changed(); renderCanvas(); }
+      };
       const renderChoices = (choices) => {
         currentChoices = choices;
         const selected = cur();
-        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: selected.includes(k), disabled: following(), onchange: (e) => {
+        optsBox.replaceChildren(...choices.map(([k, l]) => h('label', { class: 'check' }, h('input', { type: 'checkbox', value: k, checked: isAccount(k) ? accountShown(k, selected) : selected.includes(k), disabled: following(), onchange: (e) => {
+          if (isAccount(k) && cur().includes(providerOf(k))) {
+            // the provider is ticked: this account is shown or hidden, the list itself stays
+            const hidden = new Set(hiddenNow());
+            if (e.target.checked) hidden.delete(k); else hidden.add(k);
+            if (hidden.size > MAX_HIDDEN_ACCOUNTS) { e.target.checked = true; return; }
+            setHidden([...hidden]);
+            return;
+          }
           const picked = new Set(cur());
           if (e.target.checked) picked.add(k); else picked.delete(k);
           const knownOrder = currentChoices.map((c) => c[0]).filter((x) => picked.has(x));
@@ -4113,8 +4146,19 @@ function optionField(w, o, onValChange, stack) {
           const next = [...knownOrder, ...preservedUnknown];
           if (!next.length) { e.target.checked = true; toast(t('s.js.keepOne'), true); return; }
           const keepFocus = e.target === document.activeElement;
+          if (e.target.checked && isAccount(k) && hiddenNow().includes(k)) setHidden(hiddenNow().filter((x) => x !== k));
           set(o.key, next);
-          if (!drives) return;
+          if (!drives) {
+            // an account's box follows its provider's tick: draw the boxes again, hiddenAccounts as they are, and keep
+            // the focus on the box just used
+            // a box added only because its provider was ticked (an account set up in Settings that the agent doesn't
+            // list) goes with the provider; one the agent lists stays, so it can be picked alone as before
+            if (isAccount(k)) return;
+            renderChoices(withSaved(currentChoices.filter(([c]) => !isAccount(c) || listed.has(c) || hiddenNow().includes(c)
+              || cur().includes(c) || cur().includes(providerOf(c)))));
+            if (keepFocus) optsBox.querySelector(`input[value="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
+            return;
+          }
           renderInspector();
           if (keepFocus) {
             const group = `[data-multi-option="${CSS.escape(o.key)}"]`;
@@ -4122,9 +4166,28 @@ function optionField(w, o, onValChange, stack) {
           }
         } }), l)));
       };
+      // Accounts the agent may leave out of /api/quotas: one hidden in every widget is not read, so it isn't listed there,
+      // and its box must stay to show it again. The saved hidden ids, and the accounts and Codex homes set up in Settings
+      // for a ticked provider, always get a box.
+      const knownAccounts = () => {
+        if (o.key !== 'providers') return [];
+        const name = (id) => {
+          const at = id.indexOf('@');
+          const p = id.slice(0, at);
+          return `${baseChoices.find((c) => c[0] === p)?.[1] || p} · ${id.slice(at + 1)}`;
+        };
+        const label = (x) => typeof x?.label === 'string' ? x.label.trim() : '';
+        const ids = [
+          ...hiddenNow(),
+          ...(Array.isArray(cfg.quotaAccounts) ? cfg.quotaAccounts : []).filter((a) => typeof a?.provider === 'string' && label(a)).map((a) => `${a.provider}@${label(a)}`),
+          ...(Array.isArray(cfg.codexBar?.extraCodexHomes) ? cfg.codexBar.extraCodexHomes : []).filter(label).map((x) => `codex@${label(x)}`),
+        ];
+        return ids.filter((id) => hiddenNow().includes(id) || cur().includes(providerOf(id))).map((id) => [id, name(id)]);
+      };
       const withSaved = (list) => {
         const seen = new Set(list.map((c) => c[0]));
         const out = [...list];
+        for (const [id, l] of knownAccounts()) if (!seen.has(id)) { seen.add(id); out.push([id, l]); }
         for (const id of cur()) if (id && !seen.has(id)) { seen.add(id); out.push([id, id]); }
         return out;
       };
@@ -4135,6 +4198,7 @@ function optionField(w, o, onValChange, stack) {
           const seen = new Set(baseChoices.map((c) => c[0]));
           const merged = [...baseChoices];
           for (const p of (data?.providers || [])) {
+            if (p?.id) listed.add(p.id);
             if (p?.id && !seen.has(p.id)) {
               seen.add(p.id);
               merged.push([p.id, p.name || p.id]);
@@ -6646,8 +6710,28 @@ function parseFeedsInput(text, defaultCategory = '') {
     }
     return null;
   };
-  const splitCsv = (line) => line.match(/(?:^|,)("(?:[^"]|"")*"|[^,]*)/g)
-    ?.map((s) => s.replace(/^,/, '').trim().replace(/^"|"$/g, '').replace(/""/g, '"').trim()) || line.split(',');
+  const splitCsv = (line) => {
+    const out = [];
+    let cur = '', q = false, atStart = true, opened = 0;
+    for (let i = 0; i < line.length; i++) {
+      const c = line[i];
+      if (q) {
+        if (c === '"') { if (line[i + 1] === '"') { cur += '"'; i++; } else q = false; }
+        else cur += c;
+      } else if (atStart && c === '"') {
+        q = true; cur = ''; atStart = false; opened = i + 1;
+      } else if (c === ',') {
+        out.push(cur.trim()); cur = ''; atStart = true;
+      } else {
+        if (c !== ' ' && c !== '\t') atStart = false;
+        cur += c;
+      }
+    }
+    // a quote that never closes is a typo, not one field to the end of the line
+    if (q) return [...out, ...line.slice(opened).split(',').map((s) => s.trim())];
+    out.push(cur.trim());
+    return out;
+  };
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
   for (const line of lines) {
     let entry = null;
@@ -8195,6 +8279,24 @@ function renderControlSettings() {
     const b=e.currentTarget;b.disabled=true;try{await fn();}catch(error){toast(error.message,true);}finally{b.disabled=false;}
   }},text);
   root.replaceChildren(h('h3',{},'Control Deck'),h('p',{class:'hint'},t('s.cd.lead')));
+  // The outputs the audio widgets list. One that is hidden but not connected now stays here, to be shown again.
+  const outputList=h('div',{class:'opts',id:'cdOutputs'}), outputNote=h('p',{class:'hint',role:'status',hidden:true},t('s.cd.outputsFailed'));
+  const hiddenOutputs=()=>[...new Set((Array.isArray(c.hiddenOutputs)?c.hiddenOutputs:[]).filter(id=>typeof id==='string' && id))];
+  const showOutputs=(outputs)=>{
+    const hidden=hiddenOutputs(), live=new Set((outputs || []).map(d=>d.id));
+    const row=(id,...label)=>h('label',{class:'check'},h('input',{type:'checkbox',checked:!hidden.includes(id),onchange:e=>{
+      c.hiddenOutputs=hiddenOutputs().filter(x=>x!==id); if(!e.target.checked)c.hiddenOutputs.push(id); changed();
+    }}),' ',...label);
+    outputList.replaceChildren(...(outputs || []).map(d=>row(d.id,d.name || d.id)),
+      ...hidden.filter(id=>!live.has(id)).map(id=>row(id,id,...(outputs?[' ',h('span',{class:'hint'},t('s.js.unavailable'))]:[]))));
+  };
+  const readDeck=()=>fetch('/api/controls/state').then(r=>r.ok?r.json():null).catch(()=>null)
+    .then(d=>d?.audio?.available ? (d.audio.devices || []).filter(x=>x.direction==='output') : null);
+  const loadOutputs=async()=>{const outputs=await readDeck();outputNote.hidden=!!outputs;if(outputs)showOutputs(outputs);return outputs;};
+  showOutputs(null);
+  root.append(h('div',{class:'field'},h('label',{},t('s.cd.outputs')),h('p',{class:'hint'},t('s.cd.outputsHint')),
+    outputList,outputNote,h('button',{type:'button',class:'btn sm',onclick:loadOutputs},t('s.js.refresh'))));
+  const outputsRead=loadOutputs();
   // Listen to PC audio: which output is captured. A saved output that is not connected stays listed and selected.
   const listenTo=h('select',{'aria-label':t('s.cd.listenDevice'),onchange:e=>{c.listenDevice=e.target.value;changed();}});
   // outputs is null while the computer's outputs are not known (loading, a failed read, audio unavailable)
@@ -8207,8 +8309,7 @@ function renderControlSettings() {
   // only Windows can pick; the section is rebuilt when the computer's system is known
   const listenField=h('div',{class:'field',hidden:osName!=='windows'},h('label',{},t('s.cd.listenDevice')),listenTo);
   listenFill(null);
-  if(osName==='windows')fetch('/api/controls/state').then(r=>r.ok?r.json():null)
-    .then(d=>d?.audio?.available && listenFill(d.audio.devices.filter(x=>x.direction==='output'))).catch(()=>{});
+  if(osName==='windows')outputsRead.then(outputs=>outputs && listenFill(outputs));
   // Linux has its own listening switch (linuxListening): an old Windows-era "allowListening: true" is not taken as consent
   const listen = osName === 'linux'
     ? [field(t('s.cd.audio'),c,'linuxListening','checkbox'),h('p',{class:'hint'},t('s.cd.linuxListeningHint'))]
@@ -9070,7 +9171,12 @@ async function loadInfo() {
     $('windowsBatteries').hidden = osName !== 'windows';
     $('linuxBatteries').hidden = osName !== 'linux';
     $('computerTimeCard').hidden = osName !== 'windows'; // recording is Windows only for now
-    $('followComputerLockOption').style.display = osName === 'macos' ? '' : 'none';
+    $('followComputerLockOption').style.display = osName === 'macos' || osName === 'linux' ? '' : 'none';
+    if (osName === 'linux') {
+      const lbl = $('followComputerLockLabel');
+      lbl.dataset.i18n = 's.kiosk.followLockLinux';
+      lbl.textContent = t('s.kiosk.followLockLinux');
+    }
     $('followWindowsLockOption').style.display = osName === 'windows' ? '' : 'none';
     $('bridgeCard').style.display = osName === 'macos' ? '' : 'none';
     $('calAddMac').style.display = $('calMacHint').style.display = osName === 'macos' ? '' : 'none';

@@ -186,7 +186,15 @@ public sealed partial class QuotaMonitor
         _ => null,
     };
 
-    /// <summary>Whether an enabled page shows this exact account, or its provider (which shows every account).</summary>
-    private bool IsAccountEnabled(QuotaAccount a) =>
-        config is null || config.Get().ShowsQuota(a.Provider + "@" + a.Label);
+    /// <summary>
+    /// Whether an enabled page shows this exact account, or its provider (which shows every account). While a quota rule is
+    /// on, another account of a shown provider is read for it too, unless a widget hides it.
+    /// </summary>
+    private bool IsAccountEnabled(QuotaAccount a)
+    {
+        if (config is null) return true;
+        var c = config.Get();
+        var id = a.Provider + "@" + a.Label;
+        return c.ShowsQuota(id) || (c.HasQuotaRule() && c.ShowProviderQuota(a.Provider) && !c.HidesQuota(id));
+    }
 }

@@ -81,8 +81,17 @@ test('off with Pages in a ring: still silent', async ({ page }) => {
 
 test('on with Pages in a ring: nothing wraps, so nothing vibrates', async ({ page }) => {
   await open(page, { ringPages: true });
-  await wrapBothWays(page);
-  expect((await counts(page)).haptics).toBe(0);
+  // by the panel's own page turn, which puts the ring in place first: a finger that is faster than the ring (a slow
+  // machine) still wraps. ring-pages.spec.js covers real swipes.
+  const turn = (dir) => page.evaluate(async (d) => (await import('/panel/main.js')).frameSwipe(d), dir);
+  await expect.poll(() => activeDot(page)).toBe(0);
+  await turn(-1);
+  await expect.poll(() => activeDot(page)).toBe(3);
+  await turn(1);
+  await expect.poll(() => activeDot(page)).toBe(0);
+  const c = await counts(page);
+  expect(c.haptics).toBe(0);
+  expect(c.slides).toBe(0);
 });
 
 test('off: the Tap sound still plays on the wrap', async ({ page }) => {

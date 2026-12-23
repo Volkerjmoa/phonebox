@@ -723,7 +723,10 @@
       : deck.audio;
     const platform = window.__demoOs || deck.platform;
     const canRouteApplications = platform === 'windows' || (platform === 'linux' && !!window.__demoPulse && deckAudio.available);
-    return { ...deck, platform, audio: deckAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
+    // ControlDeck.MarkHidden
+    const hidden = Array.isArray(controls.hiddenOutputs) ? controls.hiddenOutputs : [];
+    const shownAudio = { ...deckAudio, devices: deckAudio.devices.map(d => (d.direction === 'output' && hidden.includes(d.id) ? { ...d, hidden: true } : d)) };
+    return { ...deck, platform, audio: shownAudio, canRouteApplications, allowListening: !!controls.allowListening, allowPower: !!controls.allowPower,
       // ControlDeck.Describe / DescribeShortcut: ids, labels and kinds only
       actions: (controls.actions || []).filter((a) => a.enabled !== false).map((a) => ({ id: a.id, name: a.label, kind: a.kind, state: actionState[a.id] ?? (/^(app|project|shortcut|focus)$/.test(a.kind) ? (c.shortcuts.some((x) => x.id === a.target) ? 'Ready' : 'Shortcut is missing') : null),
         available: !/^(app|project|shortcut|focus)$/.test(a.kind) || c.shortcuts.some((x) => x.id === a.target) })),

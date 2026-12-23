@@ -68,6 +68,8 @@ output port. Missing integrations display their setup state. See the [setup and 
 
 In **Application mixer**, turn on **Let the phone choose each app's output**, then tap an app's current output to choose another. The row follows the outputs the app is actually using.
 
+To leave outputs out of the audio widgets' lists, untick them in **Settings › General › Control Deck** under **Audio outputs shown in PhoneBox** on the computer, then save. An output that is not connected now stays listed there, so it can be shown again. Nothing changes on the computer itself: a volume widget that follows the default output keeps working when that output is hidden, a widget the output was picked on still shows it, an app playing on it keeps its name in the **Application mixer**, and emergency mute still mutes every output.
+
 ## Pages & templates
 
 Every page is a 12 × 6 grid. Start a page from one of the 36 templates (or from scratch) and change anything.
@@ -437,6 +439,16 @@ so, and nothing is asked for it. A path must be a full one (`C:\Users\you\.cline
 relative path would depend on the folder the agent was started in, so such an account also gets a card that says so,
 is not read, and stays in the list to be fixed. Like the provider's own key, an account is read only while an enabled
 page shows that provider's quotas. Renaming an account keeps its key; removing the account removes it.
+
+To keep single accounts out of one widget, give that widget its own list (untick **Follow my AI providers**) and untick
+the accounts under the provider: with the provider ticked, its accounts show as ticked and unticking one hides just that
+card, while the provider's own card stays. The widget saves them as `hiddenAccounts` (`provider@label` ids, at most 32).
+Unticking the provider hides it with all its accounts, as before. A card hidden in one widget is still read while another
+widget shows it, and not once no widget does. An extra Codex home that no widget mentions is still read, for the quota
+rules; hidden this way, it is not. An extra Claude Code folder is the exception, read whatever the widgets show, and its own **No quota card** box stops that. A hidden account keeps its box in the
+widget's list, so it can be ticked again. Widgets that follow the shared list show every account of the providers
+ticked under **Tracked AI services**. An app version that doesn't know `hiddenAccounts` shows a hidden card only while
+the agent still reads it, that is while another widget shows it.
 
 **Command Code quotas** are off by default: tick **Command Code** in **Settings › General › AI quotas & CodexBar** (or pick
 it in a widget). PhoneBox reads the account summary the Command Code app keeps on this computer
@@ -842,9 +854,12 @@ section.
   when it rings over the panel (internet calls such as Telegram or WhatsApp; needs Notification access on the phone), keep the phone
   awake on the charger (or let it sleep when the computer is gone: [power standby](#power-standby)), open the
   panel when the phone is plugged in, which you can turn off for a phone you also
-  use for app testing; no root needed); on macOS, optionally follow the computer lock (sleep the phone on lock,
+  use for app testing; no root needed); on macOS and Linux, optionally follow the computer lock (sleep the phone on lock,
   wake it and open PhoneBox on unlock, with an ADB connection; phones secured by a PIN or password must be unlocked
-  manually). Lock sync needs the agent to run in the macOS GUI session; on Windows, optionally follow the computer's
+  manually). On macOS lock sync needs the agent to run in the GUI session; on Linux it reads `org.freedesktop.login1`
+  (`LockedHint`) and, where the compositor reports it (such as Hyprland `hyprctl monitors -j` or Sway
+  `swaymsg -t get_outputs`), monitor power-off (DPMS), acting only on the chosen USB phone (nothing when unplugged); on
+  Windows, optionally follow the computer's
   [lock, sleep and resume](#follow-the-computers-lock-sleep-and-resume-windows); [battery care](#rules);
   [AI agent permission prompts](#ai-agent-permission-prompts);
   phones (several at once, each with its own pages and home page); Wi-Fi & Tailscale; updates.

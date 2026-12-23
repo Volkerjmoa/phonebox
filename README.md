@@ -209,6 +209,7 @@ Musl Linux (such as Alpine) has no release build. See the [full compatibility ta
 | [Community add-ons](docs/COMMUNITY-ADDONS.md) | Programs, extensions and characters other people made, with what each one sends outside your computer |
 | [GitHub Copilot CLI](docs/COPILOT-CLI.md) | A Copilot CLI session's state on the panel, through its hooks and the webhook API |
 | [QNAP NAS](docs/QNAP.md) | Running the agent in Container Station |
+| [Synology NAS](docs/SYNOLOGY.md) | Running the agent in Container Manager |
 | [Development](docs/DEVELOPMENT.md) | Architecture, local demo, builds, tests, widget sources and isolated agent runs |
 | [Contributing](CONTRIBUTING.md) | Contribution scope, review expectations, privacy and required checks |
 | [Where a feature goes](docs/INTEGRATION-GUIDE.md) | For contributors: which widget, setting or file a new feature belongs in |

@@ -455,8 +455,48 @@ public sealed class AgentConfig
     private bool WidgetShowsCard(WidgetConfig w, string id, string provider)
     {
         if (w.Opt("providers") is { ValueKind: JsonValueKind.Array } arr)
-            return arr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() is var p && (p == id || p == provider));
+            return !HiddenAccounts(w).Contains(id)
+                && arr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() is var p && (p == id || p == provider));
         return CodexBar.Providers.Any(p => p == id || p == provider);
+    }
+
+    /// <summary>
+    /// True when a widget on an enabled page hides this account (<c>hiddenAccounts</c>) and none shows it. An account no
+    /// widget mentions is not hidden: quota rules and the API may still use it.
+    /// </summary>
+    internal bool HidesQuota(string id) => !ShowsQuota(id)
+        && Widgets(enabledPagesOnly: true).Any(w => (w.Type is "codexbar" or "quotas" || w.Type == "clock" && w.Bool("status") != false)
+            && HiddenAccounts(w).Contains(id));
+
+    /// <summary>Whether an enabled rule watches a quota's level or errors ("quota-stale" looks only at what a page shows).</summary>
+    internal bool HasQuotaRule() => Rules.Any(r => r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error")));
+
+    /// <summary>The most accounts one widget can keep out of its cards.</summary>
+    internal const int MaxHiddenAccounts = 32;
+
+    // ASCII white space only, as the panel and settings.html trim: .NET's Trim and JavaScript's trim disagree on U+FEFF
+    // and U+0085, and a hand-edited id must hide the same card in the agent as in the panel
+    private static readonly char[] AsciiSpace = [' ', '\t', '\n', '\v', '\f', '\r'];
+
+    /// <summary>
+    /// The cards a widget with its own Providers list keeps out (#2141): its <c>hiddenAccounts</c>, as the panel's
+    /// <c>hiddenAccountsFor</c> reads them. Only <c>provider@label</c> ids count, so the main account is never hidden this
+    /// way (unticking the provider does that). Trimmed, each once, the first <see cref="MaxHiddenAccounts"/>. A widget that
+    /// follows the shared list has no list to hide from, and a missing or malformed value hides nothing.
+    /// </summary>
+    internal static HashSet<string> HiddenAccounts(WidgetConfig w)
+    {
+        var hidden = new HashSet<string>(StringComparer.Ordinal);
+        if (w.Opt("providers") is not { ValueKind: JsonValueKind.Array }
+            || w.Opt("hiddenAccounts") is not { ValueKind: JsonValueKind.Array } arr) return hidden;
+        foreach (var e in arr.EnumerateArray())
+        {
+            if (hidden.Count >= MaxHiddenAccounts) break;
+            if (e.ValueKind != JsonValueKind.String || e.GetString()?.Trim(AsciiSpace) is not { } id) continue;
+            var at = id.IndexOf('@');
+            if (at > 0 && at < id.Length - 1) hidden.Add(id);
+        }
+        return hidden;
     }
 
     /// <summary>Native Copilot polling also requires the desktop opt-in, even for a widget with its own provider choice.</summary>
@@ -467,15 +507,20 @@ public sealed class AgentConfig
     private bool ProviderSelected(WidgetConfig w, string id)
     {
         if (w.Opt("providers") is { ValueKind: JsonValueKind.Array } arr)
+        {
+            // an account the widget hides doesn't count: a list that names only hidden accounts of this provider shows none of it
+            var hidden = HiddenAccounts(w);
             // case-sensitive, as the panel compares them: "CODEX" shows no Codex card, so it starts no polling either
-            return arr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && ProviderMatches(e.GetString(), id));
+            return arr.EnumerateArray().Any(e => e.ValueKind == JsonValueKind.String && e.GetString() is { } chosen
+                && ProviderMatches(chosen, id) && !hidden.Contains(chosen));
+        }
         return CodexBar.Providers.Any(p => p == id);
     }
 
     private static bool ProviderMatches(string? chosen, string id)
         => chosen == id || (chosen is not null && chosen.StartsWith(id + "@", StringComparison.Ordinal));
 
-    private bool ShowProviderQuota(string id) => Widgets(enabledPagesOnly: true)
+    internal bool ShowProviderQuota(string id) => Widgets(enabledPagesOnly: true)
         .Any(w => w.Type switch
         {
             "codexbar" or "quotas" => ProviderSelected(w, id),
@@ -2450,6 +2495,7 @@ public sealed partial class ConfigStore(string path)
         c.Controls.Actions ??= [];
         // kept at any length: a wrong id must fail as unavailable, never turn into "" (the default output)
         c.Controls.ListenDevice = (c.Controls.ListenDevice ?? "").Trim();
+        c.Controls.HiddenOutputs = (c.Controls.HiddenOutputs ?? []).Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).Take(256).ToList();
         c.Controls.Profiles ??= [];
         c.Controls.Actions = c.Controls.Actions.Where(a => a is not null && !string.IsNullOrWhiteSpace(a.Id)).DistinctBy(a => a.Id).Take(512).ToList();
         foreach (var action in c.Controls.Actions) { action.Target ??= ""; action.Kind ??= "shortcut"; action.Label ??= action.Id; }

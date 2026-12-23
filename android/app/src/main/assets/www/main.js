@@ -1276,8 +1276,28 @@ export function phoneBattery() {
 }
 
 export function quotaProviders() { return D.quotas?.providers || []; }
-// An extra account's card is `claude@<label>`: a widget set to `claude` shows every Claude account, or it names one.
-export const quotaWanted = (want, id) => want.includes(id) || want.includes(String(id).split('@')[0]);
+// An extra account's card is `claude@<label>`: a widget set to `claude` shows every Claude account, or it names one, and
+// `hidden` (see hiddenAccountsFor) keeps single accounts out. Without it this is the match the panel always made.
+export const quotaWanted = (want, id, hidden = []) =>
+  !hidden.includes(id) && (want.includes(id) || want.includes(String(id).split('@')[0]));
+/** The most accounts one widget can hide (#2141). */
+export const MAX_HIDDEN_ACCOUNTS = 32;
+/**
+ * The cards a widget with its own Providers list keeps out (#2141): its `hiddenAccounts`. Only `provider@label` ids count,
+ * so the main account is never hidden this way (unticking the provider does that). Trimmed, each once, the first 32. A
+ * widget that follows the shared list has nothing to hide from, and anything that is not a list hides nothing. The agent
+ * reads the option the same way (HiddenAccounts in Config.cs), and an app that doesn't know it just shows the card.
+ */
+export function hiddenAccountsFor(o = {}) {
+  if (!Array.isArray(o.providers) || !Array.isArray(o.hiddenAccounts)) return [];
+  const ids = o.hiddenAccounts
+    .filter((x) => typeof x === 'string')
+    // ASCII white space only, as Config.cs HiddenAccounts and settings.html trim: String.trim and .NET's Trim disagree on
+    // U+FEFF and U+0085, and a hand-edited id must hide the same card in the panel as in the agent
+    .map((x) => x.replace(/^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g, ''))
+    .filter((x) => { const at = x.indexOf('@'); return at > 0 && at < x.length - 1; });
+  return [...new Set(ids)].slice(0, MAX_HIDDEN_ACCOUNTS);
+}
 // The default shared list. Ollama stays out of it: it is off until ticked (the agent's default list leaves it out too).
 export const ALL_PROVIDERS = ['claude', 'codex', 'antigravity', 'grok', 'vibe'];
 /**
@@ -1322,9 +1342,10 @@ export function renderStatus(el, o = {}) {
   const kids = [h('span', 'dot ' + (online ? 'on' : online === false ? 'off' : '')), h('span', null, name)];
   const bat = phoneBattery();
   if (bat) kids.push(h('span', 'sep', '·'), h('span', null, bat));
+  const wanted = providersFor(o), hidden = hiddenAccountsFor(o);
   for (const p of quotaProviders()) {
     const l = p.limits?.[0];
-    if (!l || !quotaWanted(providersFor(o), p.id)) continue;
+    if (!l || !quotaWanted(wanted, p.id, hidden)) continue;
     const s = h('span', 'qm', h('span', 'sep', '·'), p.name + ' ', h('b', null, Math.round(l.percent) + '%'));
     if (l.percent >= 95) s.style.color = '#f87171'; else if (l.percent >= 80) s.style.color = '#fbbf24';
     kids.push(s);

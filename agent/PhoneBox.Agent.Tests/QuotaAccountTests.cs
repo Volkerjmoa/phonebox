@@ -746,4 +746,96 @@ public sealed class QuotaAccountTests : IDisposable
         var url = Assert.Single(http.Urls);
         Assert.EndsWith("/users/usr-01TEST/balance", url, StringComparison.Ordinal);
     }
+
+    // ---------------------------------------------------------------- hiddenAccounts (#2141): an account no widget shows is not read
+
+    private static string HiddenConfig(string widgets) =>
+        $$$"""{"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{{{widgets}}}]}],"quotaAccounts":[{"provider":"zai","label":"work","id":"acct-work","apiKey":"{{{WorkKey}}}"},{"provider":"zai","label":"personal","id":"acct-personal","apiKey":"{{{PersonalKey}}}"}]}""";
+
+    private const string HidesWork = """{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"],"hiddenAccounts":["zai@work"]}}""";
+
+    private (QuotaMonitor Agent, Script Http, ConfigStore Store, string Path) HiddenAgent(string widgets)
+    {
+        var path = Path.Combine(_root, $"hidden-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, HiddenConfig(widgets));
+        var store = new ConfigStore(path);
+        var http = new Script { Reply = _ => Json(Body) };
+        return (new QuotaMonitor(store, new ListLog()) { HttpHandler = http }, http, store, path);
+    }
+
+    private static void Rewrite(string path, string widgets, int minutes)
+    {
+        File.WriteAllText(path, HiddenConfig(widgets));
+        File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddMinutes(minutes));
+    }
+
+    [Theory] // 0.12.0 read every account of a shown provider, so a rule could watch one that no widget picks
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["zai@personal"]""", true)]
+    [InlineData("""{"id":"r","enabled":true,"when":"any","conditions":[{"when":"idle"},{"when":"quota-error"}]}""", """["zai@personal"]""", true)]
+    [InlineData("""{"id":"r","enabled":false,"when":"quota-above","match":"zai@work"}""", """["zai@personal"]""", false)] // off
+    [InlineData("""{"id":"r","enabled":true,"when":"idle"}""", """["zai@personal"]""", false)]                                  // another rule
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["claude"]""", false)]               // the provider isn't shown
+    [InlineData("""{"id":"r","enabled":true,"when":"quota-above","match":"zai@work"}""", """["zai"],"hiddenAccounts":["zai@work"]""", false)] // hidden
+    public async Task AQuotaRuleKeepsAnAccountNoWidgetPicksRead(string rule, string providers, bool read)
+    {
+        var path = Path.Combine(_root, $"rule-{Guid.NewGuid():N}.json");
+        await File.WriteAllTextAsync(path, HiddenConfig($$$"""{"id":"a","type":"quotas","enabled":true,"options":{"providers":{{{providers}}}}}""")[..^1] + $$""","rules":[{{rule}}]}""");
+        var store = new ConfigStore(path);
+        Assert.Single(store.Get().Rules);
+        var http = new Script { Reply = _ => Json(Body) };
+        var agent = new QuotaMonitor(store, new ListLog()) { HttpHandler = http };
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal(read, http.Tokens.Contains(WorkKey));
+        Assert.Equal(read, agent.Snapshot(Now).Any(p => p.Id == "zai@work"));
+    }
+
+    [Fact]
+    public async Task AnAccountHiddenInEveryWidgetIsNotRead()
+    {
+        // the provider stays shown (its own card and the other account), so a provider-level check would still read it
+        var (agent, http, store, _) = HiddenAgent(HidesWork);
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([PersonalKey], http.Tokens);
+        Assert.DoesNotContain(agent.Snapshot(Now), p => p.Id == "zai@work");
+        Assert.Contains(agent.Snapshot(Now), p => p.Id == "zai@personal");
+    }
+
+    [Theory]
+    [InlineData("""{"id":"b","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""")]          // another widget shows the provider
+    [InlineData("""{"id":"b","type":"codexbar","enabled":true,"options":{"providers":["zai@work"]}}""")]   // or names the account
+    [InlineData("""{"id":"b","type":"quotaring","enabled":true,"options":{"provider":"zai@work"}}""")]     // or a ring is set to it
+    public async Task AnAccountHiddenInOneWidgetIsReadWhileAnotherShowsIt(string other)
+    {
+        var (agent, http, store, _) = HiddenAgent(HidesWork + "," + other);
+
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+        Assert.Contains(agent.Snapshot(Now), p => p.Id == "zai@work");
+    }
+
+    [Fact]
+    public async Task AHiddenAccountKeepsItsReaderAndItsRetryWindow()
+    {
+        var (agent, http, store, path) = HiddenAgent("""{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""");
+        http.Reply = r => r.Headers.Authorization?.Parameter == WorkKey ? new HttpResponseMessage(HttpStatusCode.Unauthorized) : Json(Body);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now, default);
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens);
+
+        // hidden for a while: nothing is asked for it, and its reader is kept
+        Rewrite(path, HidesWork, 1);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now + 30_000, default);
+        Assert.Equal([WorkKey, PersonalKey], http.Tokens.Take(2));
+        Assert.DoesNotContain(WorkKey, http.Tokens.Skip(2));
+
+        // shown again within the refused key's back-off: the same reader, so the key is not sent again at once
+        Rewrite(path, """{"id":"a","type":"quotas","enabled":true,"options":{"providers":["zai"]}}""", 2);
+        await agent.ExtraAccountsTickAsync(store.Get().QuotaAccounts, Now + 60_000, default);
+        Assert.Single(http.Tokens, WorkKey);
+        Assert.NotNull(Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "zai@work").Error);
+    }
 }

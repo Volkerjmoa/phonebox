@@ -960,7 +960,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                     CodexSessionsRoot = Path.Combine(home, "sessions"),
                 });
             }
-            x.Monitor.CodexTick();
+            // a home hidden wherever it would show (#2141) is not read; its reader stays, with its live schedule
+            if (ReadsExtraCodex(h.Label)) x.Monitor.CodexTick();
             list.Add((h.Label, key, x));
         }
         _extraCodex = list;
@@ -971,8 +972,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal async Task ExtraCodexLiveTickAsync(Func<string?> findTool,
         Func<System.Diagnostics.ProcessStartInfo, CancellationToken, Task<QuotaProvider>> read, long nowTicks, CancellationToken ct, bool woken = false)
     {
-        foreach (var (_, _, x) in _extraCodex)
+        foreach (var (label, _, x) in _extraCodex)
         {
+            if (!ReadsExtraCodex(label)) continue; // its schedule waits: shown again, it is asked when due
             if (!woken && nowTicks < x.NextLive) continue;
             // a folder that isn't there says so on its card (no earlier live reading stands in): Codex is not started for it
             var missing = !Directory.Exists(x.Home);
@@ -993,7 +995,13 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         }
     }
 
-    private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Select(x =>
+    /// <summary>
+    /// Whether this extra Codex home is read: always, as a quota rule may watch it with no widget showing it, unless the user
+    /// hid it and no widget shows it.
+    /// </summary>
+    private bool ReadsExtraCodex(string label) => config is null || !config.Get().HidesQuota("codex@" + label);
+
+    private IEnumerable<QuotaProvider> ExtraCodexView(long now) => _extraCodex.Where(x => ReadsExtraCodex(x.Label)).Select(x =>
     {
         var p = x.Codex.Monitor.CodexSnapshot(now) ?? Fail("codex", "Codex", "No Codex sessions in this folder");
         // the phone gets the label, never the folder or a file in it, even when a file error names one
