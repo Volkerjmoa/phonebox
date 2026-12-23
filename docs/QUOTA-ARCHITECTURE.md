@@ -40,7 +40,10 @@ Progress: step 1 (#1711), the `layout` option of step 5 (#1716), `ShowsQuota` (#
   authoritative Codex profile store until #1744. That migration first adds `codex` to `QuotaAccount.Providers` and
   `QuotaAccount.PathProviders`, then imports each existing `{ label, dir }` entry as a `quotaAccounts` row
   `{ provider: "codex", label, id, path }`, preserving its label and path and assigning a stable id before
-  normalization; after the migration `quotaAccounts` is authoritative and the legacy array is no longer read for quotas. The
+  normalization. The migration must first check the combined row count against `QuotaAccountsConfig.MaxAccounts`
+  (currently 10): if capacity is insufficient, either raise that limit in the same migration or refuse the migration
+  without changing either store. Never normalize a partial import or retire the legacy array until every profile is
+  retained; after the migration `quotaAccounts` is authoritative and the legacy array is no longer read for quotas. The
   `opencodeGo` / `kimi` / `stepfun` objects stay as tiny `{ apiKey }` classes until the registry reads and redacts them
   generically. `AiAccounts.All(config)` will be the one view over all of these.
 
