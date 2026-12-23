@@ -2016,7 +2016,7 @@ W.trackpad = {
           isDragging = false;
           send({ type: 'mouseup' });
         }
-        const byFingers = fingerScroll();
+        const byFingers = fingerScroll() && ![...activePointers.values()].some(p => p.isBar);
         if (byFingers !== scrollByFingers) { flushScroll(); scrollByFingers = byFingers; }
         const factorY = natural && !byFingers ? 1 : -1;
         const factorX = natural && !byFingers ? -1 : 1;

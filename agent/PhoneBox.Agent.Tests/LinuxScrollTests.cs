@@ -87,6 +87,18 @@ public class LinuxScrollTests
     }
 
     [Fact]
+    public void EveryLandingCountsAnEdgeRestartToo()
+    {
+        var pad = new Pad();
+        pad.Scroll(0, -120);
+        Assert.Equal(1, pad.Fingers.Landings);
+        var restarted = false;
+        for (var i = 0; i < 200 && !restarted; i++) restarted = pad.Scroll(0, -120).Any(Lifts);
+        Assert.True(restarted);
+        Assert.Equal(2, pad.Fingers.Landings); // the agent starts the shortest touch again from here
+    }
+
+    [Fact]
     public void FingersGoDownWithRoomAheadOfThem()
     {
         var down = new Pad(); down.Scroll(0, -120);

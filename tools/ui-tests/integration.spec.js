@@ -1392,7 +1392,8 @@ for (const natural of [false, true]) {
     const errors = [];
     page.on('pageerror', (e) => errors.push(String(e)));
     await layout(page, [widget('trackpad', { control: true, scrollBar: 'none', naturalScroll: natural })]);
-    await page.waitForTimeout(500); // the first state frame, with the touchpad flag
+    // the panel has applied the state that offers touchpad scrolling
+    await expect.poll(() => page.evaluate(async () => (await import('/panel/main.js')).D.state?.touchpadScroll)).toBe(true);
     const play = (steps) => page.evaluate(async (steps) => {
       const pad = document.querySelector('.deck-trackpad');
       for (const [type, id, x, y] of steps) {
@@ -1426,8 +1427,11 @@ for (const natural of [false, true]) {
       ['pointerup', 3, 320, 150], ['pointerup', 4, 320, 210],
     ]);
     const side = await events();
+    expect(side[0]).toEqual({ type: 'fingerscroll', dx: 0, dy: 0, delta: 0 });
     expect(side.every((e) => e.type === 'fingerscroll')).toBe(true);
     expect(side.reduce((sum, e) => sum + e.dx, 0)).toBeGreaterThan(0);
+    await page.waitForTimeout(250);
+    expect(await events()).toEqual([]);
     expect(errors).toEqual([]);
     await ctx.close();
   });

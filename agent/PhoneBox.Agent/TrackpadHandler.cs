@@ -123,7 +123,9 @@ public static class TrackpadHandler
             case "fingerscroll":
             {
                 // a two-finger scroll in the fingers' own direction, for Linux's virtual touchpad (#2313); none of it moves
-                // more than a scroll may, and where the touchpad can't take it, it becomes wheel steps as before
+                // more than a scroll may. Where the touchpad can't be had (no /dev/uinput access, which the panel learns from
+                // touchpadScroll), it becomes wheel steps, in the fingers' direction: the widget's Natural scrolling is not
+                // applied to these, as the GUIDE says
                 var dy = msg.Dy is { } y && double.IsFinite(y) ? Math.Clamp((int)Math.Round(y), -MaxScrollDelta, MaxScrollDelta) : 0;
                 var dx = msg.Dx is { } x && double.IsFinite(x) ? Math.Clamp((int)Math.Round(x), -MaxScrollDelta, MaxScrollDelta) : 0;
                 if (KeySender.TouchpadScroll(dx, dy)) break;
