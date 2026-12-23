@@ -85,6 +85,8 @@ class MainActivity : Activity(), SensorEventListener {
     private val panelLanguageTag = Regex("auto|[a-z]{2}(-[A-Za-z]{2,4})?")
     // owner (GitHub's user and organization names) / repository
     private val gitHubRepo = Regex("[A-Za-z0-9](?:[A-Za-z0-9-]{0,38})/[A-Za-z0-9._-]{1,100}")
+    private val gitHubHostLabel = "[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?"
+    private val gitHubHost = Regex("(?=[a-z0-9.-]{1,253}\\.?(?::|$))$gitHubHostLabel(?:\\.$gitHubHostLabel)*\\.?(?::([0-9]{1,5}))?")
     private val directWifiStandbyKey = "direct-wifi-standby"
     private val panelPreferences by lazy { getSharedPreferences("panel-ui", MODE_PRIVATE) }
 
@@ -1966,6 +1968,20 @@ class MainActivity : Activity(), SensorEventListener {
                 .addCategory(Intent.CATEGORY_BROWSABLE)
             runOnUiThread {
                 // with screen pinning on, Android itself refuses to leave the panel; nothing to open is no error either
+                try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+            }
+            return true
+        }
+
+        @JavascriptInterface
+        fun openGitHubPullRequestHost(key: String, repo: String, number: Int, host: String): Boolean {
+            if (!ok(key) || number <= 0 || !gitHubRepo.matches(repo) || repo.endsWith("/.") || repo.endsWith("/..")) return false
+            val match = gitHubHost.matchEntire(host) ?: return false
+            val port = match.groups[1]?.value?.toInt()
+            if (port != null && port !in 1..65535) return false
+            val intent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://$host/$repo/pull/$number"))
+                .addCategory(Intent.CATEGORY_BROWSABLE)
+            runOnUiThread {
                 try { startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
             }
             return true

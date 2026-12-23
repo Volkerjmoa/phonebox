@@ -40,6 +40,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Premium istekler",
+      "Could not list GitHub hosts.": "GitHub sunucuları bulunamadı.",
       "Chat": "Sohbet",
       "Completions": "Tamamlamalar",
       "Run gh auth login to sign in to GitHub.": "GitHub’da oturum açmak için gh auth login komutunu çalıştırın.",
@@ -68,6 +69,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Premium-Anfragen",
+      "Could not list GitHub hosts.": "GitHub-Hosts konnten nicht ermittelt werden.",
       "Chat": "Chat",
       "Completions": "Vervollständigungen",
       "Run gh auth login to sign in to GitHub.": "Führe gh auth login aus, um dich bei GitHub anzumelden.",
@@ -96,6 +98,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Requêtes premium",
+      "Could not list GitHub hosts.": "Impossible de détecter les hôtes GitHub.",
       "Chat": "Discussion",
       "Completions": "Complétions",
       "Run gh auth login to sign in to GitHub.": "Exécutez gh auth login pour vous connecter à GitHub.",
@@ -124,6 +127,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Solicitudes prémium",
+      "Could not list GitHub hosts.": "No se pudieron detectar los servidores de GitHub.",
       "Chat": "Chat",
       "Completions": "Autocompletados",
       "Run gh auth login to sign in to GitHub.": "Ejecuta gh auth login para iniciar sesión en GitHub.",
@@ -152,6 +156,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Richieste premium",
+      "Could not list GitHub hosts.": "Impossibile rilevare gli host di GitHub.",
       "Chat": "Chat",
       "Completions": "Completamenti",
       "Run gh auth login to sign in to GitHub.": "Esegui gh auth login per accedere a GitHub.",
@@ -180,6 +185,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Pedidos premium",
+      "Could not list GitHub hosts.": "Não foi possível detetar os servidores do GitHub.",
       "Chat": "Conversas",
       "Completions": "Conclusões de código",
       "Run gh auth login to sign in to GitHub.": "Execute gh auth login para iniciar sessão no GitHub.",
@@ -208,6 +214,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Solicitações premium",
+      "Could not list GitHub hosts.": "Não foi possível detectar os servidores do GitHub.",
       "Chat": "Conversas",
       "Completions": "Autocompletar",
       "Run gh auth login to sign in to GitHub.": "Execute gh auth login para entrar no GitHub.",
@@ -236,6 +243,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Cereri premium",
+      "Could not list GitHub hosts.": "Serverele GitHub nu au putut fi detectate.",
       "Chat": "Conversații",
       "Completions": "Completări",
       "Run gh auth login to sign in to GitHub.": "Rulează gh auth login pentru a te autentifica pe GitHub.",
@@ -264,6 +272,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Premiumverzoeken",
+      "Could not list GitHub hosts.": "GitHub-hosts konden niet worden gevonden.",
       "Chat": "Chat",
       "Completions": "Aanvullingen",
       "Run gh auth login to sign in to GitHub.": "Voer gh auth login uit om je aan te melden bij GitHub.",
@@ -292,6 +301,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Żądania premium",
+      "Could not list GitHub hosts.": "Nie udało się wykryć serwerów GitHub.",
       "Chat": "Czat",
       "Completions": "Uzupełnienia",
       "Run gh auth login to sign in to GitHub.": "Uruchom polecenie gh auth login, aby zalogować się do GitHub.",
@@ -320,6 +330,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Премиум-запросы",
+      "Could not list GitHub hosts.": "Не удалось обнаружить серверы GitHub.",
       "Chat": "Чат",
       "Completions": "Дополнения кода",
       "Run gh auth login to sign in to GitHub.": "Выполните gh auth login, чтобы войти в GitHub.",
@@ -348,6 +359,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Αιτήματα premium",
+      "Could not list GitHub hosts.": "Δεν ήταν δυνατός ο εντοπισμός διακομιστών GitHub.",
       "Chat": "Συνομιλία",
       "Completions": "Συμπληρώσεις",
       "Run gh auth login to sign in to GitHub.": "Εκτελέστε gh auth login για να συνδεθείτε στο GitHub.",
@@ -376,6 +388,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Yêu cầu cao cấp",
+      "Could not list GitHub hosts.": "Không thể tìm thấy các máy chủ GitHub.",
       "Chat": "Trò chuyện",
       "Completions": "Hoàn thành mã",
       "Run gh auth login to sign in to GitHub.": "Chạy lệnh gh auth login để đăng nhập GitHub.",
@@ -404,6 +417,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "高级请求",
+      "Could not list GitHub hosts.": "无法发现 GitHub 主机。",
       "Chat": "聊天",
       "Completions": "代码补全",
       "Run gh auth login to sign in to GitHub.": "请运行 gh auth login 以登录 GitHub。",
@@ -432,6 +446,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "プレミアム リクエスト",
+      "Could not list GitHub hosts.": "GitHub ホストを検出できませんでした。",
       "Chat": "チャット",
       "Completions": "コード補完",
       "Run gh auth login to sign in to GitHub.": "gh auth login を実行して GitHub にサインインしてください。",
@@ -460,6 +475,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "프리미엄 요청",
+      "Could not list GitHub hosts.": "GitHub 호스트를 찾을 수 없습니다.",
       "Chat": "채팅",
       "Completions": "코드 완성",
       "Run gh auth login to sign in to GitHub.": "gh auth login을 실행하여 GitHub에 로그인하세요.",
@@ -488,6 +504,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Permintaan premium",
+      "Could not list GitHub hosts.": "Host GitHub tidak dapat ditemukan.",
       "Chat": "Obrolan",
       "Completions": "Pelengkapan kode",
       "Run gh auth login to sign in to GitHub.": "Jalankan gh auth login untuk masuk ke GitHub.",
@@ -516,6 +533,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "คำขอพรีเมียม",
+      "Could not list GitHub hosts.": "ไม่สามารถค้นหาโฮสต์ GitHub ได้",
       "Chat": "แชต",
       "Completions": "การเติมโค้ด",
       "Run gh auth login to sign in to GitHub.": "เรียกใช้ gh auth login เพื่อลงชื่อเข้าใช้ GitHub",
@@ -544,6 +562,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Преміум-запити",
+      "Could not list GitHub hosts.": "Не вдалося виявити сервери GitHub.",
       "Chat": "Чат",
       "Completions": "Доповнення коду",
       "Run gh auth login to sign in to GitHub.": "Виконайте gh auth login, щоб увійти в GitHub.",
@@ -572,6 +591,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "प्रीमियम अनुरोध",
+      "Could not list GitHub hosts.": "GitHub होस्ट नहीं मिल सके।",
       "Chat": "चैट",
       "Completions": "कोड पूर्णताएँ",
       "Run gh auth login to sign in to GitHub.": "GitHub में साइन इन करने के लिए gh auth login चलाएँ।",
@@ -600,6 +620,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "Prémiové požadavky",
+      "Could not list GitHub hosts.": "Servery GitHubu se nepodařilo zjistit.",
       "Chat": "Chat",
       "Completions": "Doplňování kódu",
       "Run gh auth login to sign in to GitHub.": "Přihlaste se ke GitHubu příkazem gh auth login.",
@@ -628,6 +649,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "الطلبات المميزة",
+      "Could not list GitHub hosts.": "تعذّر اكتشاف مضيفي GitHub.",
       "Chat": "الدردشة",
       "Completions": "إكمالات الشيفرة",
       "Run gh auth login to sign in to GitHub.": "شغّل gh auth login لتسجيل الدخول إلى GitHub.",
@@ -656,6 +678,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "進階請求",
+      "Could not list GitHub hosts.": "無法偵測 GitHub 主機。",
       "Chat": "聊天",
       "Completions": "程式碼補全",
       "Run gh auth login to sign in to GitHub.": "請執行 gh auth login 以登入 GitHub。",
@@ -684,6 +707,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
     },
     "panel": {
       "Premium requests": "درخواست‌های ویژه",
+      "Could not list GitHub hosts.": "میزبان‌های GitHub پیدا نشدند.",
       "Chat": "گفت‌وگو",
       "Completions": "تکمیل کد",
       "Run gh auth login to sign in to GitHub.": "برای ورود به GitHub دستور gh auth login را اجرا کنید.",
