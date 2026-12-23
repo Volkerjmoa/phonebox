@@ -56,6 +56,7 @@ public sealed partial class FreeboxMonitor : IDisposable
     private volatile string? _token, _session;
     private volatile bool _tokenRead;
     private volatile Pending? _pending;
+    private readonly Lock _asking = new();
     private int _api, _asked; // _asked: the newest Connect or Forget; an older one still waiting for the box changes nothing
     private string? _model;
 
@@ -140,12 +141,12 @@ public sealed partial class FreeboxMonitor : IDisposable
     /// <summary>Saves or deletes the token; only under <see cref="_gate"/>. The one before stays until the new one is whole on the disk.</summary>
     private void Keep(string? token)
     {
+        var temp = TokenPath + ".tmp";
+        Directory.CreateDirectory(Path.GetDirectoryName(TokenPath)!);
+        File.Delete(temp); // an interrupted save's, which holds a token too
         if (token is null) File.Delete(TokenPath);
         else
         {
-            var temp = TokenPath + ".tmp";
-            Directory.CreateDirectory(Path.GetDirectoryName(TokenPath)!);
-            File.Delete(temp); // of an interrupted save
             // owner-only on Windows too, where a settings folder of the user's choice may let others read
             using (var file = AppPaths.CreateNewPrivate(temp))
             {
@@ -351,6 +352,16 @@ public sealed partial class FreeboxMonitor : IDisposable
 
     // ---------------------------------------------------------------- Settings › Connect
 
+    /// <summary>A Connect or a Forget begins: its number, and no request before it goes on. Both at once, or an older one could drop a newer one's request.</summary>
+    private int Ask()
+    {
+        lock (_asking)
+        {
+            _pending = null;
+            return ++_asked;
+        }
+    }
+
     /// <summary>Asks the box for access. The box shows the request on its own front, and only someone standing there can accept it.</summary>
     internal async Task<FreeboxPairing> Pair(CancellationToken ct)
     {
@@ -358,8 +369,7 @@ public sealed partial class FreeboxMonitor : IDisposable
         limit.CancelAfter(_limit);
         try
         {
-            var asked = Interlocked.Increment(ref _asked);
-            _pending = null;
+            var asked = Ask();
             _api = 0;
             var r = await Send("login/authorize/", null, new { app_id = AppId, app_name = "PhoneBox", app_version = AppPaths.Version, device_name = Environment.MachineName }, limit.Token);
             if (Str(r, "app_token") is not { Length: > 0 and <= 512 } token || Num(r, "track_id") is not { } track) throw new FreeboxException("notFreebox");
@@ -417,8 +427,9 @@ public sealed partial class FreeboxMonitor : IDisposable
     /// <summary>Forgets the token on this computer. The box keeps listing the application until it is removed in Freebox OS.</summary>
     internal async Task Disconnect(CancellationToken ct)
     {
+        Ask(); // before the wait: a Connect pressed meanwhile is the newer one, and stays
         await _gate.WaitAsync(ct);
-        try { Interlocked.Increment(ref _asked); _pending = null; Keep(null); }
+        try { Keep(null); }
         finally { _gate.Release(); }
     }
 

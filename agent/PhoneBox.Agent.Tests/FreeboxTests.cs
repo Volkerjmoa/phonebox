@@ -271,6 +271,32 @@ public sealed class FreeboxTests
     }
 
     [Fact]
+    public async Task Connecting_right_after_Forget_is_kept()
+    {
+        using var box = new Box { PairStatus = "granted" };
+        TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously), go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        box.Before = async path => { if (path == "connection/") { reached.TrySetResult(); await go.Task; } };
+        var reading = box.Ask(); // a widget's read under way, which Forget waits for
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        var forget = box.Monitor.Disconnect(default);
+        var connect = box.Monitor.Pair(default);
+        go.SetResult();
+        await Task.WhenAll(reading, forget);
+        Assert.Equal(new FreeboxPairing(false, "pending", null), await connect);
+        Assert.Equal(new FreeboxPairing(true, "granted", null), await box.Monitor.Pairing(default));
+        Assert.Contains("granted-token", File.ReadAllText(box.Monitor.TokenPath));
+    }
+
+    [Fact]
+    public async Task Forget_also_deletes_what_an_interrupted_save_left()
+    {
+        using var box = new Box();
+        File.WriteAllText(box.Monitor.TokenPath + ".tmp", AppToken);
+        await box.Monitor.Disconnect(default);
+        Assert.False(File.Exists(box.Monitor.TokenPath) || File.Exists(box.Monitor.TokenPath + ".tmp"));
+    }
+
+    [Fact]
     public async Task A_failed_save_keeps_the_access_before_and_is_tried_again()
     {
         using var box = new Box { PairStatus = "granted" };
