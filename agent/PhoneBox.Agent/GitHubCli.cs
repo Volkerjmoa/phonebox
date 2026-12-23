@@ -24,8 +24,8 @@ internal static class GitHubCli
             return ParseApi(await run(args, ct));
 
         var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes);
-        // A mid-line cutoff must not match the end of a diagnostic.
-        var error = result.ErrorLineContinues ? result.Error + "\0" : result.Error;
+        // Preserve the leading status delimiter, then block synthetic end-of-line matches.
+        var error = result.ErrorContinuationByte is byte next ? result.Error + (char)next + "\0" : result.Error;
         return ParseApi(new GhRun(result.ExitCode, result.Output, error), result.StdoutTruncated, result.ErrorTail);
     }
 
