@@ -274,14 +274,9 @@ internal static class LinuxGestures
     private const int ReadyMs = 500, IdleMs = 60_000, RetryMs = 30_000, MaxQueued = 2;
     private static readonly ScrollFingers Scrolling = new();
     private static long _scrollDownAt, _lastScrollAt;
-    private static Timer? _scrollLift, _scrollWarm;
-    // a scroll that came while the pad was being made or was not yet ready for libinput: played once it is
-    // (its own lock: a scroll that finds the pad's lock taken while the pad is being made waits here instead of being lost)
-    private static readonly object PendingGate = new();
-    private static int _pendingDx, _pendingDy, _pendingTries;
-    private static bool _pending;
-    private static volatile bool _playing; // a gesture has the pad
-    private const int ScrollChunk = 600;   // wheel units per step, under MaxStep / PadPerDelta, so a large amount is not cut
+    private static Timer? _scrollLift;
+    private const int ScrollChunk = 600;     // wheel units per step, under MaxStep / PadPerDelta, so a large amount is not cut
+    private const int ScrollWaitMs = 1500;   // how long a scroll waits for a pad being made before it becomes wheel steps
     // lifted after this long without a scroll (the scroll stop), and never sooner than this after going down, so even the
     // shortest scroll is no two-finger tap (libinput's tap ends at 180 ms)
     internal const int ScrollPauseMs = 150, ScrollMinDownMs = 250;
@@ -358,8 +353,6 @@ internal static class LinuxGestures
                         if (!_reported) { _reported = true; onFailure?.Invoke(new LinuxGesturesUnavailable(why)); }
                         return;
                     }
-                    _playing = true;
-                    TakePending(); // a scroll still waiting for the pad would land after the gesture: dropped
                     LiftScroll(); // a gesture never starts with the scroll's fingers still down
                     if (_fd < 0) return;
                     var wait = ReadyMs - (Environment.TickCount64 - _createdAt);
@@ -372,107 +365,72 @@ internal static class LinuxGestures
                 }
             }
             catch (Exception ex) { onFailure?.Invoke(ex); }
-            finally { _playing = false; Interlocked.Decrement(ref _queued); }
+            finally { Interlocked.Decrement(ref _queued); }
         });
         return true;
     }
 
     /// <summary>
-    /// A two-finger scroll from the phone, on the pad. Holds the lock only to write one frame. While the pad is being made or
-    /// is not yet ready for libinput, the scroll waits and plays once it is; during a gesture (the phone sends none then) it
-    /// is dropped. False only when the pad can't be had (no access): the caller then sends wheel steps, in the fingers' own
-    /// direction, since the panel no longer applies its Natural scrolling to these.
+    /// A two-finger scroll from the phone, on the pad. A pad still being made, or not yet ready for libinput, is waited for
+    /// here (as a gesture waits), so the scroll and the ones after it, which queue behind it on the same connection, play in
+    /// order and none is lost. False when the pad can't be had (no access, or not made within <see cref="ScrollWaitMs"/>)
+    /// and nothing was written: the caller then sends the whole scroll as wheel steps, in the fingers' own direction, since
+    /// the panel no longer applies its Natural scrolling to these. If writing fails partway, the part not written goes out
+    /// as wheel steps here, and the part already played is not sent again.
     /// </summary>
     public static bool Scroll(int dx, int dy)
     {
         if (!OperatingSystem.IsLinux() || _stopping) return false;
-        var now = Environment.TickCount64;
-        Volatile.Write(ref _lastUsedAt, now);
+        var start = Environment.TickCount64;
+        Volatile.Write(ref _lastUsedAt, start);
         if (Volatile.Read(ref _fd) < 0 && !Available) return false;
-        if (!Monitor.TryEnter(Gate))
+        while (true)
         {
-            if (!_playing) Hold(dx, dy, 100); // the pad is being made: played once it is ready
-            return true;                      // a gesture has it (the phone sends no scroll then): dropped
-        }
-        try
-        {
-            if (_fd < 0 || now - _createdAt < ReadyMs)
+            var left = ScrollWaitMs - (Environment.TickCount64 - start);
+            if (left <= 0 || _stopping || !Monitor.TryEnter(Gate, (int)left)) return false;
+            try
             {
-                Hold(dx, dy, _fd < 0 ? 100 : (int)Math.Max(1, ReadyMs - (now - _createdAt)));
-                return true;
+                if (_fd >= 0)
+                {
+                    var warm = ReadyMs - (Environment.TickCount64 - _createdAt);
+                    if (warm > 0) Thread.Sleep((int)warm);
+                    var (restX, restY, wrote) = ScrollBy(dx, dy, Environment.TickCount64);
+                    if (!wrote) return false;
+                    if (restX != 0) KeySender.MouseHorizontalScroll(restX);
+                    if (restY != 0) KeySender.MouseScroll(restY);
+                    return true;
+                }
             }
-            var (_, px, py) = TakePending();
-            return ScrollBy(dx + px, dy + py, now);
-        }
-        finally { Monitor.Exit(Gate); }
-    }
-
-    private static void Hold(int dx, int dy, int dueMs)
-    {
-        lock (PendingGate)
-        {
-            _pending = true;
-            _pendingDx = Math.Clamp(_pendingDx + dx, -10_000, 10_000);
-            _pendingDy = Math.Clamp(_pendingDy + dy, -10_000, 10_000);
-            _scrollWarm ??= new Timer(_ => PlayPending());
-            _scrollWarm.Change(dueMs, Timeout.Infinite);
+            finally { Monitor.Exit(Gate); }
+            Thread.Sleep(50); // Touch is making the pad: look again
         }
     }
 
-    private static (bool Had, int Dx, int Dy) TakePending()
-    {
-        lock (PendingGate)
-        {
-            var taken = (_pending, _pendingDx, _pendingDy);
-            _pending = false;
-            _pendingDx = _pendingDy = _pendingTries = 0;
-            return taken;
-        }
-    }
-
-    /// <summary>Under the lock, the pad ready: the fingers moved by a scroll, in steps no larger than one move may be.</summary>
-    private static bool ScrollBy(int dx, int dy, long now)
+    /// <summary>
+    /// Under the lock, the pad ready: the fingers moved by a scroll, in steps no larger than one move may be. Returns what
+    /// was not written (all of it after a failed write, which removes the pad) and whether any frame was.
+    /// </summary>
+    private static (int RestX, int RestY, bool Wrote) ScrollBy(int dx, int dy, long now)
     {
         var landings = Scrolling.Landings;
         var fd = _fd;
+        var wrote = false;
         do
         {
             var (cx, cy) = (Math.Clamp(dx, -ScrollChunk, ScrollChunk), Math.Clamp(dy, -ScrollChunk, ScrollChunk));
+            foreach (var frame in Scrolling.Move(cx, cy, NextTrackingIds))
+            {
+                if (!Write(fd, frame)) { Destroy(); return (dx, dy, wrote); }
+                wrote = true;
+            }
             dx -= cx;
             dy -= cy;
-            foreach (var frame in Scrolling.Move(cx, cy, NextTrackingIds))
-                if (!Write(fd, frame)) { Destroy(); return false; }
         } while (dx != 0 || dy != 0);
         if (Scrolling.Landings != landings) _scrollDownAt = now; // an edge restart is a new touch too
         _lastScrollAt = now;
         _scrollLift ??= new Timer(_ => LiftScrollWhenQuiet());
         _scrollLift.Change(ScrollPauseMs, Timeout.Infinite);
-        return true;
-    }
-
-    // a scroll that waited for the pad: played when it is ready; if the pad could not be made (or not within about 3 s),
-    // it is sent as wheel steps instead, as without the pad
-    private static void PlayPending()
-    {
-        (bool Had, int Dx, int Dy) wheel = default;
-        lock (Gate)
-        {
-            var now = Environment.TickCount64;
-            if (_fd >= 0 && now - _createdAt >= ReadyMs)
-            {
-                if (TakePending() is { Had: true } p) ScrollBy(p.Dx, p.Dy, now);
-                return;
-            }
-            var gaveUp = Volatile.Read(ref _failedAt) != 0 || _stopping;
-            lock (PendingGate)
-            {
-                if (!_pending) return;
-                if (!gaveUp && ++_pendingTries <= 30) { _scrollWarm?.Change(100, Timeout.Infinite); return; }
-            }
-            wheel = TakePending();
-        }
-        if (wheel.Dx != 0) KeySender.MouseHorizontalScroll(wheel.Dx);
-        if (wheel.Dy != 0) KeySender.MouseScroll(wheel.Dy);
+        return (0, 0, true);
     }
 
     private static int NextTrackingIds()
@@ -580,7 +538,6 @@ internal static class LinuxGestures
 
     private static void Destroy()
     {
-        TakePending(); // a scroll waiting for a pad that goes (or was never made) goes with it
         if (_fd < 0) return;
         Scrolling.Forget(); // removing the device releases its contacts: no lift that could read as a tap
         _idle?.Dispose();
