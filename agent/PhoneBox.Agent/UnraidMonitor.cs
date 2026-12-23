@@ -145,7 +145,7 @@ internal static class UnraidReport
         var data = root.TryGetProperty("data", out var d) && d.ValueKind == JsonValueKind.Object ? d : (JsonElement?)null;
         if (data is { } ok) return new(ok, null, [.. failed.Keys], failed);
         // the query itself was refused: a field this version does not have, or not GraphQL at all
-        if (codes.Count == 0 || codes.Contains("GRAPHQL_VALIDATION_FAILED") || codes.Contains("GRAPHQL_PARSE_FAILED")) return new(null, "notUnraid", []);
+        if (codes.Count == 0 || codes.Contains("GRAPHQL_VALIDATION_FAILED") || codes.Contains("GRAPHQL_PARSE_FAILED")) return new(null, "notUnraid", [], Refused: codes.Contains("GRAPHQL_VALIDATION_FAILED"));
         if (!unplaced && failed.Count > 0 && failed.Keys.All(Optional.Contains)) return new(null, "partial", [.. failed.Keys], failed);
         return new(null, codes.Contains("FORBIDDEN") ? "role" : "other", []);
     }
@@ -357,8 +357,10 @@ internal static class UnraidReport
 /// <summary>
 /// An answer's data, or the kind of its failure; <paramref name="Failed"/> the top-level parts that failed, and
 /// <paramref name="Why"/> for each of them "role" (the key's role may not read it) or "other".
+/// <paramref name="Refused"/>: the server did not run the query, as it asks for a field its version does not have.
 /// </summary>
-internal sealed record UnraidAnswer(JsonElement? Data, string? Kind, string[] Failed, IReadOnlyDictionary<string, string>? Why = null);
+internal sealed record UnraidAnswer(JsonElement? Data, string? Kind, string[] Failed, IReadOnlyDictionary<string, string>? Why = null,
+    bool Refused = false);
 
 /// <summary>
 /// The Unraid API of one server: <c>POST https://host:port/graphql</c> with the key in the <c>x-api-key</c> header. The
@@ -625,11 +627,11 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         async Task<UnraidAnswer> Ask(params string[] leaveOut) =>
             UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views, icons ? leaveOut : [.. leaveOut, "icons"]), ct));
         var answer = await Ask();
-        if (icons && answer is { Data: null, Kind: "notUnraid" })
+        if (icons && answer.Refused) // only then: one odd answer must not take the pictures away until the next connection
         {
             icons = false;
             answer = await Ask();
-            link.NoIcons = answer.Kind != "notUnraid";
+            link.NoIcons = !answer.Refused;
         }
         // the optional parts that did not answer, and why: those the first answer lost, then those the second one did
         var unanswered = new Dictionary<string, string>(StringComparer.Ordinal);

@@ -262,7 +262,9 @@ async function changeUnraid(page, kind) {
     };
     const changed = async (input, init) => {
       const res = await demo(input, init);
-      if (!new URL(typeof input === 'string' ? input : input.url, location.href).pathname.endsWith('/api/truenas')) return res;
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path.endsWith('/api/truenas/icon') && !res.ok) window.__failedIcons = (window.__failedIcons || 0) + 1;
+      if (!path.endsWith('/api/truenas')) return res;
       const body = await res.json();
       for (const s of body.servers || []) if (s.type === 'unraid' && s.pools?.length) edit(s);
       return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
@@ -469,6 +471,9 @@ test('a container shows its picture once it loads, and its first letter when it 
 
   await changeUnraid(page, 'dockerBadIcon');
   await open(page, unraid('docker'));
+  // the face starts with its letter: wait until the picture has failed and the widget has dealt with it
+  await expect.poll(() => page.evaluate(() => window.__failedIcons || 0)).toBe(1); // the same id for all: asked for once
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 100)); }));
   await expect(face('database')).toHaveText('D');
   await expect(face('database').locator('img')).toHaveCount(0);
 });

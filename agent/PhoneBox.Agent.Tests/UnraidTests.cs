@@ -475,6 +475,31 @@ public sealed class UnraidTests : IDisposable
         finally { await monitor.StopAsync(CancellationToken.None); }
     }
 
+    [Fact(DisplayName = "One odd answer does not take the containers' pictures away: only a refused query does")]
+    public async Task IconsAfterAnOddAnswer()
+    {
+        await using var nas = await FakeUnraid.StartAsync();
+        nas.OddAnswers = 1;
+        var store = new ConfigStore(_configPath);
+        Assert.Null(store.Save($$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "Tower", "type": "unraid", "host": "127.0.0.1", "port": {{nas.Port}}, "apiKey": "{{FakeUnraid.Key}}", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "show": "docker" } } ] } ] }
+            """));
+        var monitor = new UnraidMonitor(store, NullLogger<UnraidMonitor>.Instance)
+        {
+            PollEvery = TimeSpan.FromMilliseconds(200), ConfigCheck = TimeSpan.FromMilliseconds(50), FirstRetry = TimeSpan.FromMilliseconds(100),
+        };
+        UnraidServerStatus Tower() => monitor.Status(store.Get().TrueNas, store.Get().TrueNas.Servers[0]);
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => Tower() is { State: "connected", Docker.Count: 21 } && nas.Queries.Count > 2, () => JsonSerializer.Serialize(Tower()));
+            Assert.All(Tower().Docker!, c => Assert.NotNull(c.Icon));
+            Assert.All(nas.Queries, q => Assert.Contains("iconUrl", q));
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
+    }
+
     [Fact(DisplayName = "Bad values are left out, not guessed")]
     public void BadValues()
     {
@@ -768,6 +793,8 @@ public sealed class UnraidTests : IDisposable
         public List<string> Queries => [.. _queries];
         public List<string> Keys => [.. _keys];
         public volatile bool Forbidden, FailDocker, FailNotifications, FailArray, Stall, NoIconField;
+        /// <summary>How many of the next answers are an empty object: neither data nor errors.</summary>
+        public int OddAnswers;
         public volatile string NotificationsCode = "INTERNAL_SERVER_ERROR";
         private volatile TaskCompletionSource _headersSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>Done once a stalled answer's headers and first bytes are out.</summary>
@@ -811,6 +838,8 @@ public sealed class UnraidTests : IDisposable
             JsonObject answer;
             if (ctx.Request.Headers["x-api-key"] != Key)
                 answer = Error("API key validation failed", "UNAUTHENTICATED", "info", data: false);
+            else if (Interlocked.Decrement(ref OddAnswers) >= 0)
+                answer = [];
             else if (NoIconField && query.Contains("iconUrl"))
             {
                 ctx.Response.StatusCode = 400;
