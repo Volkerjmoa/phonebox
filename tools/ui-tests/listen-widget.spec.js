@@ -465,6 +465,18 @@ test('Listen controls phone volume only while a stream is accepted, even with pa
   await volume.fill('60');
   await expect.poll(() => page.evaluate(() => window.__phoneCalls)).toEqual([60]);
   await expect(tile.locator('.listen-volume output')).toHaveText('60');
+  await volume.focus();
+  await page.evaluate(async () => {
+    window.__volume = 25;
+    const main = await import('/panel/main.js');
+    main.invalidatePhoneAudio();
+    main.emit('tick');
+  });
+  await expect(volume).toHaveValue('25');
+  await expect(volume).toBeFocused();
+  await expect(tile.locator('.listen-volume output')).toHaveText('25');
+  await expect(tile.locator('.listen-body')).toHaveCSS('gap', '3px');
+  await expect(tile.locator('.listen-body')).toHaveCSS('padding', '4px');
   const r = await tile.boundingBox(), v = await volume.boundingBox();
   expect(v.y + v.height).toBeLessThanOrEqual(r.y + r.height + 0.5);
   expect(v.x + v.width).toBeLessThanOrEqual(r.x + r.width + 0.5);

@@ -83,7 +83,7 @@ async function micsOn() {
     : tp('A microphone could not be unmuted');
   toast(text, r.ok ? 'ok' : 'err', '', 4);
 }
-function slider(label, send, max = 100) {
+function slider(label, send, max = 100, followFocused = false) {
   const input = h('input', 'deck-slider'); input.type = 'range'; input.min = 0; input.max = max; input.step = 1;
   input.setAttribute('aria-label', label);
   const number = h('output', 'deck-value');
@@ -95,7 +95,7 @@ function slider(label, send, max = 100) {
   input.onchange = async () => { editing = false; try { await send(+input.value); } catch (e) { fail(e); } };
   // a touch that does not move the fader sends no "change": the fader must follow the computer again afterwards
   input.onpointerup = input.onpointercancel = input.onlostpointercapture = input.onblur = () => { editing = false; };
-  return { input, number, set(value) { if (!editing && document.activeElement !== input) input.value = String(value); number.textContent = String(editing ? input.value : value); fill(); } };
+  return { input, number, set(value) { if (!editing && (followFocused || document.activeElement !== input)) input.value = String(value); number.textContent = String(editing ? input.value : value); fill(); } };
 }
 // A meter reads in dB, as mixers and the computer's own meters do: -60 dBFS is empty, 0 dBFS full. Ordinary music
 // around -20 dBFS (a linear peak of 0.1) then fills two thirds of the bar instead of a tenth.
@@ -1142,14 +1142,16 @@ export function listenToggleButton(key, o, guardBox, compact = false, onState = 
   };
 }
 
-function listening(box, key, o) {
+function listening(box, key, o, heading) {
+  const body = h('div', 'listen-body', heading);
+  box.append(body);
   const state = h('div', 'deck-caption', t('w.listeningOff'));
   const parts = listenToggleButton(key, o, box);
   const readVolume = () => !PREVIEW && parts.allowed && isListening() ? phoneAudio() : null;
   const volume = slider(tp('Volume'), value => {
     if (!readVolume()?.canControl || !phoneVolume(value)) return;
     paintCaption();
-  });
+  }, 100, true);
   const row = h('label', 'listen-volume', icon('volume-2'), volume.input, volume.number);
   row.hidden = true;
   const paintCaption = () => {
@@ -1162,7 +1164,7 @@ function listening(box, key, o) {
     state.hidden = !row.hidden;
   };
   listenPlayer.views.add(paintCaption);
-  box.append(parts.toggle, state, row);
+  body.append(parts.toggle, state, row);
   return {
     render(data) {
       parts.render(data);
@@ -1253,7 +1255,7 @@ export function registerDeckWidget(type, title, mode = type) {
       else if (mode === 'devices') render = audioDevicesView(box, o);
       else if (mode === 'sources' || mode === 'plans') render = chooser(box, o, mode === 'sources' ? 'media' : 'plans');
       else if (mode === 'ptt') component = hold(box, o);
-      else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o);
+      else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o, heading);
       else if (['remote', 'seek', 'modes'].includes(mode)) render = mediaView(box, o, mode, heading);
       else if (mode === 'panic' || mode === 'mics-camera-off') {
         box.append(mode === 'panic' ? button(tp('Mute audio + microphones'), () => deckCommand('panic'))
