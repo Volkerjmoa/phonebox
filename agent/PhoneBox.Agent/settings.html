@@ -1869,6 +1869,19 @@ codex</pre>
         </div>
       </div>
 
+      <div class="card" data-area="ai">
+        <h3 data-i18n="s.github.title">GitHub</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.github.lead">Choose which hosts signed in with the GitHub CLI (gh) to show in GitHub tasks.</p>
+        <div class="field">
+          <label id="githubHostsLabel" data-i18n="s.github.hosts">GitHub hosts</label>
+          <div class="row" id="githubHosts" role="group" aria-labelledby="githubHostsLabel"></div>
+          <div role="status">
+            <span class="hint" id="githubHostsOldGh" data-i18n="s.github.oldGh" hidden>GitHub CLI (gh) 2.81.0 or later is required to select multiple hosts.</span>
+            <span class="hint" id="githubHostsError" data-i18n="s.github.discoveryError" hidden>Could not discover GitHub hosts.</span>
+          </div>
+        </div>
+      </div>
+
       <div class="card" data-area="system">
         <h3 data-i18n="s.conn.title">Phone connection</h3>
         <div id="usbUntrusted" role="group" aria-labelledby="usbUntrustedHint" hidden style="margin:0 0 12px">
@@ -9934,6 +9947,44 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
   return draft;
 }
 
+async function loadGitHubHosts(useDraft = false) {
+  const current = cfg;
+  const list = $('githubHosts');
+  const oldGh = $('githubHostsOldGh');
+  const error = $('githubHostsError');
+  list.replaceChildren();
+  list.onchange = null;
+  oldGh.hidden = error.hidden = true;
+
+  let data;
+  try {
+    const response = await fetch('/api/github/hosts');
+    if (response.ok) data = await response.json();
+  } catch (_) { /* show discovery error below */ }
+  if (cfg !== current) return;
+  if (!data || data.error != null || typeof data.supported !== 'boolean' || !Array.isArray(data.hosts) || !data.defaultHost) {
+    error.hidden = false;
+    return;
+  }
+
+  const selected = useDraft ? current.github?.hosts : data.selected;
+  const checked = new Set(selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected : []);
+  const hosts = data.supported ? data.hosts : [{
+    host: data.defaultHost,
+    user: data.hosts.find(({ host }) => host === data.defaultHost)?.user,
+  }];
+  oldGh.hidden = data.supported;
+  list.replaceChildren(...hosts.map(({ host, user }) => h('label', { class: 'check' },
+    h('input', { type: 'checkbox', value: host, checked: checked.has(host) }),
+    h('bdi', {}, host),
+    user ? h('span', {}, '(', h('span', { 'data-i18n': 's.github.account' }, t('s.github.account')), ': ', h('bdi', {}, `@${user}`), ')') : null)));
+  list.onchange = () => {
+    const hosts = [...list.querySelectorAll('input:checked')].map(input => input.value);
+    cfg.github = { hosts };
+    changed();
+  };
+}
+
 function renderSettings() {
   fillDefaults();
   // the saved language must be active before the first render: the settings page is built in JavaScript, so a browser
@@ -9975,6 +10026,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
     [selPage, selWidget] = selection;
     renderSettings();
   }
+  loadGitHubHosts(!sameSettingsValue(cfg.github?.hosts, fresh.github?.hosts));
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   settingsLoaded = true;
@@ -10468,7 +10520,7 @@ function trDrawList() {
 
 $('save').onclick = save;
 // one step in the pictures' queue: a picture chosen while it waits is uploaded after it, never halfway through
-$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); return restorePictures(); });
+$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); loadGitHubHosts(true); changed(); return restorePictures(); });
 // With two or more phones connected, the arrow next to Open on phone lists them (#1320). The ticks last until the page
 // is reloaded and are never saved: nothing ticked opens on every phone, as before.
 let openPhoneIds = new Set();
@@ -11329,7 +11381,7 @@ $('applyJson').onclick = () => {
     fillDefaults();
     $('jsonErr').textContent = '';
     forgetDeckPics();
-    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); toast(t('s.jsonLoaded'));
+    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); loadGitHubHosts(true); changed(); toast(t('s.jsonLoaded'));
   }
   catch (e) { $('jsonErr').textContent = e instanceof SyntaxError ? tc('Invalid settings JSON.') : e.message; }
 };

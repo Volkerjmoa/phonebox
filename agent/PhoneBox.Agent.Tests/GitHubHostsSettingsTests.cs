@@ -1,0 +1,65 @@
+using System.Text.Json;
+using System.Text.RegularExpressions;
+using PhoneBox.Agent;
+using Xunit;
+
+namespace PhoneBox.Agent.Tests;
+
+public class GitHubHostsSettingsTests
+{
+    private static string Resource(string name)
+    {
+        using var stream = typeof(AgentConfig).Assembly.GetManifestResourceStream(name);
+        Assert.NotNull(stream);
+        using var reader = new StreamReader(stream);
+        return reader.ReadToEnd();
+    }
+
+    [Fact]
+    public void SettingsLoadsHostChoicesAndSavesChanges()
+    {
+        var html = Resource("settings.html");
+        Assert.Contains("id=\"githubHosts\"", html);
+        Assert.Contains("fetch('/api/github/hosts')", html);
+        var load = Regex.Match(html, @"(?s)async function load\(\{[^\n]*\n(.*?)\n\}");
+        Assert.Contains("loadGitHubHosts(", load.Groups[1].Value);
+        Assert.Matches(@"(?s)list\.onchange = \(\) => \{[^}]*querySelectorAll\('input:checked'\)[^}]*cfg\.github = \{ hosts \};\s*changed\(\);", html);
+    }
+
+    [Fact]
+    public void FailedDiscoveryReturnsBeforeWiringAnyConfigWrite()
+    {
+        var html = Resource("settings.html");
+        var loader = Regex.Match(html, @"(?s)async function loadGitHubHosts\([^\n]*\) \{(.*?)\n\}");
+        Assert.True(loader.Success, "Settings must load and render GitHub discovery results.");
+        var script = loader.Groups[1].Value;
+        var changeHandler = script.IndexOf("list.onchange = () =>", StringComparison.Ordinal);
+        Assert.True(changeHandler >= 0, "Only explicit checkbox changes should write the selection.");
+        var beforeChangeHandler = script[..changeHandler];
+        Assert.Contains("list.replaceChildren();", beforeChangeHandler);
+        Assert.Contains("if (response.ok)", beforeChangeHandler);
+        Assert.Matches(@"if \([^\n]*data\.error[^\n]*\) \{\s*error\.hidden = false;\s*return;\s*\}", beforeChangeHandler);
+        Assert.DoesNotMatch(@"cfg\.github(?:\.hosts)?\s*(?:\?\?)?=", beforeChangeHandler);
+    }
+
+    [Fact]
+    public void EveryLocaleIncludesTheGitHubSettingsStringsAndMinimumVersion()
+    {
+        var js = Resource("www/locale-zz-copilot.js");
+        var start = js.IndexOf("{\n", js.IndexOf("pbNightMerge", StringComparison.Ordinal), StringComparison.Ordinal);
+        var end = js.LastIndexOf("}));", StringComparison.Ordinal);
+        Assert.True(start >= 0 && end > start);
+        using var doc = JsonDocument.Parse(js[start..(end + 1)]);
+        var keys = new[] { "title", "lead", "hosts", "account", "oldGh", "discoveryError" };
+        foreach (var language in doc.RootElement.EnumerateObject())
+        {
+            var strings = language.Value.GetProperty("strings");
+            foreach (var key in keys)
+            {
+                Assert.True(strings.TryGetProperty($"s.github.{key}", out var value) && !string.IsNullOrWhiteSpace(value.GetString()),
+                    $"Missing GitHub Settings string: {language.Name}:s.github.{key}");
+            }
+            Assert.Contains("2.81.0", strings.GetProperty("s.github.oldGh").GetString());
+        }
+    }
+}
