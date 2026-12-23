@@ -11,9 +11,9 @@ Progress: step 1 (#1711), the `layout` option of step 5 (#1716), `ShowsQuota` (#
 ### 1. What is wrong today
 
 - **One reader per provider, copied.** `QuotaMonitor.Zai.cs`, `.Ollama.cs`, `.MiniMax.cs`, `.Grok.cs`, `.Vibe.cs` and
-  `.Cline.cs` are 1,220 lines. After renaming the provider, Ollama differs from Z.ai in 27 of 166 lines, and the pending
-  OpenCode Go (162 lines) and Kimi (153 lines) readers in 33 and 34: the same fields, constants, result enum, tick,
-  fetch and back-off. MiniMax (140 differing), Vibe (97), Grok (163) and Cline (168) share the skeleton but carry their
+  `.Cline.cs` are 1,220 lines. After renaming the provider, Ollama differs from Z.ai in 27 of 166 lines, and the
+  OpenCode Go (162 lines) and Kimi (153 lines) readers duplicated in 33 and 34: the same fields, constants, result enum,
+  tick, fetch and back-off. MiniMax (140 differing), Vibe (97), Grok (163) and Cline (168) share the skeleton but carry their
   own key, site or token logic. Claude (schedule files, cache, Keychain), Codex (a child process), Antigravity (947
   lines) and Command Code (a local file) are different machines.
 - **A new provider touches twelve lists:** the whitelist (`Config.cs:1849`), the `Snapshot` core array and its
@@ -36,9 +36,10 @@ Progress: step 1 (#1711), the `layout` option of step 5 (#1716), `ShowsQuota` (#
   (write-only) or later `External` (the ai-usagebar source of #371).
 - **No migration of shipped keys.** `claude.extraCredentialDirs` (it also drives sessions, hooks and the pet),
   `zai.apiKey`, `ollama.apiKey` and `minimax.apiKey` stay where they are. `quotaAccounts` (#1711) is the one store for
-  every account added from now on: `{ provider, label, id, apiKey? | dir? }`. #1744's `codexBar.extraCodexHomes` and the
-  `opencodeGo` / `kimi` / `stepfun` objects stay as tiny `{ apiKey }` classes until the registry reads and redacts them
-  generically. `AiAccounts.All(config)` will be the one view over all of these.
+  every account added from now on: `{ provider, label, id, apiKey? | dir? }`. #1744's `codexBar.extraCodexHomes` stays
+  an array of credential directories (`{ label, dir }`). The `opencodeGo` / `kimi` / `stepfun` objects stay as tiny
+  `{ apiKey }` classes until the registry reads and redacts them generically. `AiAccounts.All(config)` will be the one
+  view over all of these.
 
 ### 3. One reader interface and registry
 
@@ -101,17 +102,19 @@ names)`: an exact card id first, then the provider, then the display name. `quot
 
 ### 7. Order, owners, and what each author changes
 
-1. **#1711** (contributor): merge as is; the requested fix is in. It gives the model, `quotaAccounts`, the write-only
-   keys and the account tests that guard step 2.
-2. **Shared quota abstraction** (maintainer, agent only, no behaviour change): section 3 for Z.ai, Ollama, MiniMax and
-   #1711's `QuotaMonitor.Accounts.cs`; the existing tests and `QuotaAccountTests` pass unchanged. Net about -600 lines.
-3. **Settings: AI accounts & quotas** (maintainer): section 4, `GET /api/quota-providers` for the registry, the
-   retitled card and the one account table.
-4. **#1712, then #1718** (contributor): each drops its tick file and config plumbing for a `KeyedQuotaSpec` registration,
-   keeping the parser, tests, endpoint, PRIVACY and GUIDE. #1718 keeps its review items (`api.kimi.com`, site in the
-   refusal identity, blank environment variables, `OptInBoolJsonConverter` on `China`, plan name from the embedded JSON).
-5. **#1717, then #1716** (contributor): #1717 uses `ShowsQuota` and `QuotaMatch`; #1716 becomes the `list` layout.
-6. **#1744** (contributor): Codex profiles as `quotaAccounts` rows `{ provider: "codex", dir }` with a `CodexReader`
+1. **#1711 — merged.** It gives the model, `quotaAccounts`, the write-only keys and the account tests that guard
+   step 2.
+2. **Shared quota abstraction — partially merged.** Z.ai, Ollama, OpenCode Go, Kimi and StepFun use
+   `KeyedQuotaReader` / `KeyedQuotaSpec`; MiniMax and the registry remain. The existing tests and `QuotaAccountTests`
+   pass unchanged.
+3. **Settings: AI accounts & quotas — pending.** Section 4, `GET /api/quota-providers` for the registry, the retitled
+   card and the one account table.
+4. **#1712 / #1718 — merged as OpenCode Go (#1867) and Kimi for Coding (#1871).** Each dropped its tick file and config
+   plumbing for a `KeyedQuotaSpec` registration, keeping the parser, tests, endpoint, PRIVACY and GUIDE. The #1718
+   review items (`api.kimi.com`, site in the refusal identity, blank environment variables, `OptInBoolJsonConverter`
+   on `China`, plan name from the embedded JSON) are part of the merged Kimi implementation.
+5. **#1717 / #1716 — merged.** `ShowsQuota` is in use; `QuotaMatch` remains. The `list` layout from #1716 is merged.
+6. **#1744 — pending.** Codex profiles as `quotaAccounts` rows `{ provider: "codex", dir }` with a `CodexReader`
    adapter (no nested monitor); the session marking and the path redaction stay. Then the maintainer moves
    `_extraClaude` to `ClaudeReader`.
 
