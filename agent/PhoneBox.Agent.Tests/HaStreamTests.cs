@@ -333,7 +333,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         Assert.Equal(1, _fake.OpenSockets);
         // short only while nothing asks: a busy machine may take longer than this to connect
         ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
-        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0);
+        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0, 8000); // the stream looks once a second
         ha.Stream.IdleClose = TimeSpan.FromMinutes(1);
         // and opens again when it asks again
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
@@ -347,7 +347,7 @@ public sealed class HaStreamTests : IAsyncDisposable
         var ha = Client();
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
         ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
-        await Until(() => !ha.Stream.Running);
+        await Until(() => !ha.Stream.Running, 8000);
         ha.Stream.IdleClose = TimeSpan.FromMinutes(1);
         _fake.SetState("light.desk", "off");
         _fake.BlockSockets = true;
