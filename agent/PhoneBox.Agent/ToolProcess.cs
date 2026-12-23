@@ -28,7 +28,10 @@ internal static class ToolProcess
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 
-    internal sealed record Result(int ExitCode, string Output, string Error);
+    internal sealed record Result(int ExitCode, string Output, string Error)
+    {
+        internal bool OutputTruncated { get; init; }
+    }
 
     /// <summary>
     /// No adb is started while Windows ends the session: a process started then cannot initialize and Windows shows
@@ -45,7 +48,14 @@ internal static class ToolProcess
     public static Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct) => RunAsync(start, timeout, ct, null);
 
     /// <param name="stdin">Text written to the program's standard input before it is closed; null leaves the input alone.</param>
-    public static async Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, string? stdin)
+    public static Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, string? stdin) =>
+        RunCoreAsync(start, timeout, ct, stdin, maxBytesPerStream: null);
+
+    internal static Task<Result> RunBoundedAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, int maxBytesPerStream) =>
+        RunCoreAsync(start, timeout, ct, stdin: null, maxBytesPerStream);
+
+    private static async Task<Result> RunCoreAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct,
+        string? stdin, int? maxBytesPerStream)
     {
         ct.ThrowIfCancellationRequested();
         // A Finder-launched macOS app (and a Linux user service) gets a short PATH without Homebrew's folders, so a bare tool
@@ -61,8 +71,8 @@ internal static class ToolProcess
         using var process = Process.Start(start) ?? throw new IOException("Could not start " + start.FileName);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
-        var output = process.StandardOutput.ReadToEndAsync(deadline.Token);
-        var error = process.StandardError.ReadToEndAsync(deadline.Token);
+        var output = ReadAsync(process.StandardOutput, maxBytesPerStream, deadline.Token);
+        var error = ReadAsync(process.StandardError, maxBytesPerStream, deadline.Token);
         try
         {
             if (stdin is not null)
@@ -73,7 +83,12 @@ internal static class ToolProcess
             }
             await process.WaitForExitAsync(deadline.Token);
             await Task.WhenAll(output, error).WaitAsync(deadline.Token);
-            return new Result(process.ExitCode, await output, await error);
+            var stdout = await output;
+            var stderr = await error;
+            return new Result(process.ExitCode, stdout.Text, stderr.Text)
+            {
+                OutputTruncated = stdout.Truncated || stderr.Truncated,
+            };
         }
         catch (OperationCanceledException)
         {
@@ -93,6 +108,20 @@ internal static class ToolProcess
             Close(process.StandardError);
             if (start.RedirectStandardInput) Close(process.StandardInput);
         }
+    }
+
+    private static async Task<(string Text, bool Truncated)> ReadAsync(StreamReader reader, int? maxBytes, CancellationToken ct)
+    {
+        if (maxBytes is not int limit)
+            return (await reader.ReadToEndAsync(ct), false);
+
+        var buffer = new byte[limit + 1];
+        var stream = reader.BaseStream;
+        var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
+        var truncated = count > limit;
+        // Drain excess without collecting it, so the child can exit and report its real status.
+        if (truncated) await stream.CopyToAsync(Stream.Null, 4096, ct);
+        return (reader.CurrentEncoding.GetString(buffer, 0, Math.Min(count, limit)), truncated);
     }
 
     private static void Close(IDisposable stream)

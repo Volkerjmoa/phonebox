@@ -25,6 +25,23 @@ public sealed class ToolProcessTests
         Assert.Equal("failed", result.Error);
     }
 
+    [Theory]
+    [InlineData(65536, false)]
+    [InlineData(262144, true)]
+    public async Task BoundedCaptureLimitsBytesAndDrainsBothStreams(int bytes, bool truncated)
+    {
+        var start = Shell(
+            $"[Console]::Out.Write(('a' * {bytes})); [Console]::Error.Write(('b' * {bytes})); exit 7",
+            $"head -c {bytes} /dev/zero | tr '\\000' 'a'; head -c {bytes} /dev/zero | tr '\\000' 'b' >&2; exit 7");
+        start.StandardOutputEncoding = start.StandardErrorEncoding = Encoding.UTF8;
+        var result = await ToolProcess.RunBoundedAsync(start, TimeSpan.FromSeconds(15), default, 65536);
+
+        Assert.Equal(7, result.ExitCode);
+        Assert.Equal(new string('a', 65536), result.Output);
+        Assert.Equal(new string('b', 65536), result.Error);
+        Assert.Equal(truncated, result.OutputTruncated);
+    }
+
     [Fact]
     public async Task ItsPipesAreClosedWhenItReturns()
     {

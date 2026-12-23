@@ -2,11 +2,50 @@ using System.Text.Json;
 using PhoneBox.Agent;
 using Xunit;
 
+[Collection("Process deadline")]
 public sealed class CopilotGhTests
 {
     private const string Paid = """
         {"copilot_plan":"business","quota_snapshots":{"premium_interactions":{"percent_remaining":59.9}}}
         """;
+
+    [Fact]
+    public async Task DefaultApiTimesOutBeforeTheNormalGhDeadline()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await WithFakeGhAsync("sleep 18; printf '{}'", async () =>
+        {
+            await Assert.ThrowsAsync<TimeoutException>(() => GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default));
+        });
+    }
+
+    [Fact]
+    public async Task DefaultApiPreservesCallerCancellation()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(100));
+        await WithFakeGhAsync("exec sleep 18", async () =>
+        {
+            var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+                GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", cts.Token));
+            Assert.Equal(cts.Token, failure.CancellationToken);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, 0, 200)]
+    [InlineData(true, 1, 403)]
+    public async Task OversizedGhApiKeepsTheStatusButDropsTheBody(bool useDiscoveryRunner, int exitCode, int status)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await WithFakeGhAsync($"head -c 262144 /dev/zero; printf 'gh: Forbidden (HTTP 403)\\n' >&2; exit {exitCode}", async () =>
+        {
+            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default,
+                useDiscoveryRunner ? GitHubCli.RunAsync : null);
+            Assert.Equal(status, response.StatusCode);
+            Assert.Null(response.Body);
+        });
+    }
 
     [Fact]
     public async Task ApiUsesTheSelectedHostAndReturnsTheSuccessfulBody()
@@ -102,6 +141,26 @@ public sealed class CopilotGhTests
             var actual = await Record.ExceptionAsync(() => GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user",
                 default, (_, _) => Task.FromException<GhRun>(failure)));
             Assert.Same(failure, actual);
+        }
+    }
+
+    private static async Task WithFakeGhAsync(string script, Func<Task> test)
+    {
+        if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
+        var directory = Directory.CreateTempSubdirectory("pb-gh-api-");
+        var oldPath = Environment.GetEnvironmentVariable("PATH");
+        try
+        {
+            var gh = Path.Combine(directory.FullName, "gh");
+            File.WriteAllText(gh, "#!/bin/sh\n" + script + "\n");
+            File.SetUnixFileMode(gh, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            Environment.SetEnvironmentVariable("PATH", directory.FullName + Path.PathSeparator + oldPath);
+            await test();
+        }
+        finally
+        {
+            Environment.SetEnvironmentVariable("PATH", oldPath);
+            directory.Delete(recursive: true);
         }
     }
 }

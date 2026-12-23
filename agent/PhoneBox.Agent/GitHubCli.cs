@@ -16,8 +16,17 @@ internal static class GitHubCli
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static async Task<GhApiResponse> ApiAsync(string host, string path, CancellationToken ct,
-        Func<string[], CancellationToken, Task<GhRun>>? run = null) =>
-        ParseApi(await (run ?? RunAsync)(["api", "--hostname", host, path], ct));
+        Func<string[], CancellationToken, Task<GhRun>>? run = null)
+    {
+        string[] args = ["api", "--hostname", host, path];
+        // GitHubHosts also supplies RunAsync as its default delegate.
+        if (run is not null && run != RunAsync)
+            return ParseApi(await run(args, ct));
+
+        var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes);
+        var response = ParseApi(new GhRun(result.ExitCode, result.Output, result.Error));
+        return result.OutputTruncated ? response with { Body = null } : response;
+    }
 
     internal static GhApiResponse ParseApi(GhRun run)
     {
@@ -50,13 +59,18 @@ internal static class GitHubCli
 
     internal static async Task<GhRun> RunAsync(string[] args, CancellationToken ct)
     {
+        var result = await ToolProcess.RunAsync(StartInfo(args), TimeSpan.FromSeconds(20), ct);
+        return new GhRun(result.ExitCode, result.Output, result.Error);
+    }
+
+    private static ProcessStartInfo StartInfo(string[] args)
+    {
         var start = new ProcessStartInfo("gh")
         {
             StandardOutputEncoding = GhEncoding,
             StandardErrorEncoding = GhEncoding
         };
         foreach (var arg in args) start.ArgumentList.Add(arg);
-        var result = await ToolProcess.RunAsync(start, TimeSpan.FromSeconds(20), ct);
-        return new GhRun(result.ExitCode, result.Output, result.Error);
+        return start;
     }
 }
