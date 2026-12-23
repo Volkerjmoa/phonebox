@@ -2058,6 +2058,7 @@ codex</pre>
 <script src="../panel/locale-zz-weather.js"></script>
 <script src="../panel/locale-zz-audio-devices.js"></script>
 <script src="../panel/locale-zz-app-output.js"></script>
+<script src="../panel/locale-zz-mixer-apps.js"></script>
 <script src="../panel/locale-zz-skip-buttons.js"></script>
 <script src="../panel/locale-zz-local-file-art.js"></script>
 <script src="../panel/locale-zz-discord-bar.js"></script>
@@ -4279,7 +4280,8 @@ function optionField(w, o, onValChange, stack) {
       // and none ticked shows them all.
       // A picked device that is not connected now stays in the list, ticked and marked unavailable, so saving does not
       // drop it and it can still be unticked. Before the agent answers (or when it cannot), the saved ids are listed.
-      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string' && id))] : []; };
+      // Applications (group "application"): the apps that play audio now, by name. A widget saved with one app as text keeps it.
+      const cur = () => { const x = optVal(w, o); return Array.isArray(x) ? [...new Set(x.filter((id) => typeof id === 'string' && id))] : typeof x === 'string' && x ? [x] : []; };
       const outputs = w.type === 'audio-outputs' && o.group === 'output';
       const list = h('div', { class: outputs ? 'output-devices' : 'opts' });
       const page = curPage();
@@ -4315,7 +4317,8 @@ function optionField(w, o, onValChange, stack) {
           if (!response.ok || mine !== seq) return;
           const data = await response.json();
           if (mine !== seq) return;
-          render((data.audio?.devices || []).filter((d) => d && typeof d.id === 'string' && (!o.group || d.direction === o.group)));
+          render(o.group === 'application' ? [...new Set((data.audio?.sessions || []).map((s) => s?.name).filter(Boolean))].map((name) => ({ id: name, name }))
+            : (data.audio?.devices || []).filter((d) => d && typeof d.id === 'string' && (!o.group || d.direction === o.group)));
         } catch (_) { }
       };
       render(null);

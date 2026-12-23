@@ -279,7 +279,9 @@ function audioView(box, options, mode, widget) {
     if (mode === 'output') items = items.filter(d => d.direction === 'output');
     if (mode !== 'mic' && options.device) items = items.filter(d => pickedDevice(d, options.device, data.audio.devices || []));
     else if (mode !== 'balance') items = items.filter(listed);
-    if (options.application) { const want = options.application.toLowerCase(); items = items.filter(d => [d.name, d.processName].some(n => n?.toLowerCase().includes(want))); }
+    // one app (text, as saved before) or several ticked in Settings (a list); none = all
+    const wanted = [options.application].flat().filter(a => typeof a === 'string' && a).map(a => a.toLowerCase());
+    if (wanted.length) items = items.filter(d => [d.name, d.processName].some(n => wanted.some(want => n?.toLowerCase().includes(want))));
     if (mode === 'balance') items = items.filter(d => d.direction === 'output' && d.channels >= 2 && (options.device || d.default));
     outputs = routeEnabled && data.canRouteApplications ? data.audio.devices.filter(d => d.direction === 'output') : [];
     if (!items.length) {
