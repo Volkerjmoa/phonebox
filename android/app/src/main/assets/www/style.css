@@ -629,6 +629,13 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 .clock-row > .clock { flex: none; }
 .clock-info { flex: 1; min-width: 0; margin-inline-start: 4%; }
 .clock-info .date { margin-top: 0; }
+/* with the weather (#2276): the date above the time, and the weather alone in its column, its lines under the icon and
+   temperature so they have the column's whole width */
+.clock-main { flex: none; display: flex; flex-direction: column; min-width: 0; }
+/* the time sets the column's width; the date takes none of its own and wraps under it (fitClockLines) */
+.clock-main > .date { margin: 0 0 2px; width: 0; min-width: 100%; }
+.w-clock.clock-side-wx .wx { flex-wrap: wrap; margin-top: 0; gap: 2px 6px; }
+.w-clock.clock-side-wx .wx-meta { flex: 1 1 100%; }
 .w-clock.clock-centered .clock-row { justify-content: center; }
 .w-clock.clock-centered .clock-info { flex: 0 1 auto; text-align: start; }
 @supports (font-size: 1cqh) {
@@ -3067,7 +3074,7 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 }
 /* One layer (#2201): the stack's own card is the only frame. The card inside draws none of its own, whatever the theme
    or appearance gives a .card: no background, border, radius, shadow (depth, neumorphism, instrument, terminal) or blur */
-.stack-item > .w {
+.stack-item > .w, .stack-item > .w.has-widget-radius {
   width: 100%;
   height: 100%;
   background: transparent !important;
@@ -3076,6 +3083,18 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+/* nor its decorations, which drew a second, inset card at rest (#2276): Glass's sheen and Terminal's corner marks. And
+   the cards lie on the stack's edges, not inside its padding (an appearance's widget padding, which the stack keeps like
+   every widget): the card inside fills the stack edge to edge and keeps its own padding for its content */
+.stack-item > .w[data-widget-surface="glass"]::before, html[data-theme="terminal"] .stack-item > .w.card::after { display: none !important; }
+.w-stack > .stack-wrap { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; }
+/* The dots have a strip of their own at the bottom (#2276): a card's content ends above them, so they never lie over its
+   buttons. Its own background (transparent here) is not cut; the cards that fill the stack with a picture or a page
+   (Photo frame, Camera, Image, Custom HTML) keep their whole height, with the dots over the picture as before (#2221). */
+.w-stack { --stack-dots-room: 22px; }
+.w-stack.has-dots .stack-item > .w:not(.w-photos):not(.w-camera):not(.w-image):not(.w-html) {
+  border-bottom: var(--stack-dots-room) solid transparent !important;
 }
 .stack-dots {
   position: absolute;

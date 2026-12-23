@@ -1390,6 +1390,7 @@ export function renderStatus(el, o = {}) {
   if (hadFocus) el.querySelector('[data-app-update]')?.focus();
   // Too long for the widget: drop the quota summaries, the most dispensable part.
   while (el.scrollWidth > el.clientWidth + 1 && el.querySelector('.qm')) [...el.querySelectorAll('.qm')].pop().remove();
+  el.pbStatusFit?.(el); // a widget that shortens it further for its card (the side-by-side clock, #2276)
 }
 
 // ---------------------------------------------------------------- shortcuts

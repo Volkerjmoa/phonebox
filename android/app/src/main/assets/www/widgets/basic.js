@@ -94,19 +94,62 @@ function fitClockLines(box, date, wx) {
     const parts = [...box.querySelectorAll('.status, .clock, .date, .wx, .wx-meta')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
     return parts.every((r) => r.top >= room.top - 0.5 && r.bottom <= room.bottom + 0.5);
   };
-  return () => {
+  // cut on its line, or past its two lines once wrapped
+  const cut = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+  // Side by side with the weather in its own column (#2276): a weather line that still doesn't fit gives up its last
+  // " · " part whole (the city, then "feels like"), never half a word. The full text comes back when there is room.
+  const shortened = new Map(); // span -> [full text, shown text]
+  const restore = () => {
+    for (const [e, [full, shown]] of shortened) if (e.textContent === shown) e.textContent = full;
+    shortened.clear();
+  };
+  const dropPart = () => {
+    for (const e of lines) {
+      if (e === date || !cut(e)) continue;
+      const parts = e.textContent.split(' · ');
+      if (parts.length < 2) continue;
+      const full = shortened.get(e)?.[0] ?? e.textContent;
+      e.textContent = parts.slice(0, -1).join(' · ');
+      shortened.set(e, [full, e.textContent]);
+      return true;
+    }
+    return false;
+  };
+  // strict: a line left cut on one line doesn't count as placed (side by side tries a shorter text first)
+  const place = (strict) => {
     wrap(false, false);
-    if (!box.clientWidth || !box.clientHeight) return;
-    const cut = (e) => e.scrollWidth > e.clientWidth + 1;
     const d = !!date && cut(date), w = lines.some((e) => e !== date && cut(e));
-    if (!d && !w) return;
+    if (!d && !w) return true;
     for (const [dd, ww] of [[d, w], [d, false], [false, w]]) {
       if (!dd && !ww) continue;
       wrap(dd, ww);
-      if (fits()) return;
+      if (fits() && (!strict || !lines.some((e) => cut(e)))) return true;
     }
     wrap(false, false);
+    return false;
   };
+  return () => {
+    restore();
+    wrap(false, false);
+    if (!box.clientWidth || !box.clientHeight) return;
+    if (!box.classList.contains('clock-side-wx')) { place(false); return; }
+    if (place(true)) return;
+    while (dropPart()) if (place(true)) return;
+    place(false);
+  };
+}
+
+/**
+ * Side by side, a status line still too long for the card once renderStatus has dropped its quota readings gives up the
+ * phone's battery too, whole (#2276), so that what it ends with (an agent waiting, an update) is read instead of cut in half.
+ * The computer's name stays; what is still too long is cut as before.
+ */
+function fitClockStatus(status) {
+  const bat = status.children[3]; // renderStatus: the dot, the name, then "·" and the battery
+  if (status.scrollWidth > status.clientWidth + 1 && bat && !bat.className && status.children[2]?.classList.contains('sep')) {
+    status.children[2].remove();
+    bat.remove();
+  }
 }
 
 W.clock = {
@@ -119,12 +162,18 @@ W.clock = {
     box.classList.toggle('clock-centered', o.align === 'center');
     box.classList.toggle('no-colon-blink', o.blinkColon === false);
     const time = h('div', 'clock', hh, colon, mm, ss, ap);
-    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there
+    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there.
+    // With the weather, the date sits above the time and the weather has its column to itself (#2276): a narrow card gives
+    // the weather's lines the whole column, not what is left beside the date.
     const side = o.layout === 'side' && !!(date || wx);
     box.classList.toggle('clock-side', side);
-    if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date || '', wx || '')));
+    box.classList.toggle('clock-side-wx', side && !!wx);
+    if (status && side) status.pbStatusFit = fitClockStatus;
+    if (side && wx) box.append(status || '', h('div', 'clock-row', h('div', 'clock-main', date || '', time), h('div', 'clock-info', wx)));
+    else if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date)));
     else box.append(status || '', time, date || '', wx || '');
-    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && !side ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
+    // the date above the time side by side takes its height from the time, as in the stacked layout
+    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && (!side || wx) ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
     const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
     const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
     // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
