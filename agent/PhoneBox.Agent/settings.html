@@ -6126,6 +6126,10 @@ function renderTrueNas() {
         const previousDefault = (p.type || 'truenas') === 'synology' ? 5001 : 443;
         if (p.port === undefined || p.port === previousDefault) p.port = newType === 'synology' ? 5001 : 443;
         if (newType === 'unraid') delete p.username; else p.username ??= '';
+        // a credential is for the type it was saved with: a TrueNAS API key is not a Synology
+        // password, and neither is an Unraid key, so a change of type clears it and the saved one
+        // is not reused (the server's Stored() also matches on type, so it would not follow anyway)
+        if (newType !== (p.type || 'truenas')) { delete p.apiKey; delete p.apiKeySet; delete p.removing; }
         p.type = newType; edited(); changed(); renderTrueNas();
       } },
       ...[['truenas', 'TrueNAS'], ['unraid', 'Unraid'], ['synology', 'Synology']].map(([v, l]) => h('option', { value: v, selected: nasType === v }, l)));

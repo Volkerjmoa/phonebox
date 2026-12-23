@@ -373,7 +373,7 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal(9.0, live.Cpu); // system 2 + user 4 + other 3: DSM sends no total
         Assert.Null(live.CpuTemp); // the machine's temperature is in SYNO.DSM.Info, not here
         Assert.Equal(3867268L * 1024, live.MemTotal); // KB in the reply, bytes to the phone
-        Assert.Equal(156188L * 1024, live.MemAvailable);
+        Assert.Equal(2936116L * 1024, live.MemAvailable); // avail_real + buffer + cached
         Assert.Null(live.Arc);
         Assert.Equal(109549, live.Rx); // the network is an array; the "total" device's rx/tx
         Assert.Equal(45097, live.Tx);

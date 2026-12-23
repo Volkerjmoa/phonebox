@@ -306,9 +306,15 @@ internal static class SynologyReport
         long? memTotal = null, memAvailable = null;
         if (e.TryGetProperty("memory", out var memEl) && memEl.ValueKind == JsonValueKind.Object)
         {
-            // KB in, bytes out: total_real and avail_real are kilobytes (real_usage, a %, is not a size)
+            // KB in, bytes out: total_real and avail_real are kilobytes (real_usage, a %, is not a size);
+            // buffer and cached are also in KB and are reclaimable, so they add to the available memory
             if (Kb(memEl, "total_real") is { } total) memTotal = total;
-            if (Kb(memEl, "avail_real") is { } avail) memAvailable = avail;
+            if (Kb(memEl, "avail_real") is { } avail)
+            {
+                memAvailable = avail;
+                if (Kb(memEl, "buffer") is { } buf) memAvailable += buf;
+                if (Kb(memEl, "cached") is { } cache) memAvailable += cache;
+            }
         }
 
         long? rx = null, tx = null;
@@ -405,12 +411,13 @@ internal static class SynologyReport
     }
 
     /// <summary>A volume's layout: the real one is the device type ("raid_5", "shr_…"); a volume
-    /// spans the storage pool below it, so its own "raidType" just says "multiple".</summary>
+    /// spans the storage pool below it, so its own "raidType" just says "multiple". The device type
+    /// keeps its prefix ("raid_5" → "RAID5", not "5") so the phone can show it as the server does.</summary>
     private static string? Layout(JsonElement vol)
     {
         var deviceType = Text(vol, "device_type", 24);
         return deviceType is null ? Text(vol, "raid_type", 16)
-            : deviceType.StartsWith("raid_") ? deviceType["raid_".Length..].ToUpperInvariant()
+            : deviceType.StartsWith("raid_") ? "RAID" + deviceType["raid_".Length..].ToUpperInvariant()
             : deviceType.StartsWith("shr") ? "SHR"
             : deviceType.ToUpperInvariant();
     }
