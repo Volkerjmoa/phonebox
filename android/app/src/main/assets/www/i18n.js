@@ -17719,6 +17719,36 @@
     Object.assign(STRINGS[lang], { 's.sensor.unit': unit, 's.sensor.follow': follow });
   }
 
+  // Offline config cache failures need to stay visible until the cache is repaired.
+  const configCacheMessages = {
+    "en": "Could not cache settings. Offline layout may be outdated.",
+    "tr": "Ayarlar önbelleğe alınamadı. Çevrimdışı düzen güncel olmayabilir.",
+    "de": "Einstellungen konnten nicht zwischengespeichert werden. Das Offline-Layout ist möglicherweise veraltet.",
+    "fr": "Impossible de mettre les réglages en cache. La disposition hors connexion peut être obsolète.",
+    "es": "No se pudieron guardar los ajustes en caché. El diseño sin conexión puede estar desactualizado.",
+    "it": "Impossibile memorizzare le impostazioni nella cache. Il layout offline potrebbe non essere aggiornato.",
+    "pt": "Não foi possível guardar as definições em cache. O esquema offline pode estar desatualizado.",
+    "pt-BR": "Não foi possível salvar as configurações no cache. O layout offline pode estar desatualizado.",
+    "ro": "Setările nu au putut fi salvate în cache. Aspectul offline poate fi învechit.",
+    "nl": "Instellingen konden niet in de cache worden opgeslagen. De offline-indeling kan verouderd zijn.",
+    "pl": "Nie udało się zapisać ustawień w pamięci podręcznej. Układ offline może być nieaktualny.",
+    "ru": "Не удалось сохранить настройки в кэше. Автономная раскладка может быть устаревшей.",
+    "el": "Δεν ήταν δυνατή η αποθήκευση των ρυθμίσεων στην κρυφή μνήμη. Η διάταξη εκτός σύνδεσης μπορεί να είναι παλιά.",
+    "vi": "Không thể lưu cài đặt vào bộ nhớ đệm. Bố cục ngoại tuyến có thể đã lỗi thời.",
+    "zh": "无法缓存设置。离线布局可能已过时。",
+    "ja": "設定をキャッシュできませんでした。オフラインのレイアウトが古い可能性があります。",
+    "ko": "설정을 캐시에 저장하지 못했습니다. 오프라인 레이아웃이 최신 상태가 아닐 수 있습니다.",
+    "id": "Pengaturan tidak dapat disimpan dalam cache. Tata letak offline mungkin sudah usang.",
+    "th": "ไม่สามารถบันทึกการตั้งค่าในแคชได้ เค้าโครงออฟไลน์อาจไม่เป็นปัจจุบัน",
+    "uk": "Не вдалося зберегти налаштування в кеші. Автономний макет може бути застарілим.",
+    "hi": "सेटिंग कैश नहीं हो सकीं। ऑफ़लाइन लेआउट पुराना हो सकता है।",
+    "cs": "Nastavení se nepodařilo uložit do mezipaměti. Rozložení offline může být zastaralé.",
+    "ar": "تعذر تخزين الإعدادات مؤقتًا. قد يكون التخطيط دون اتصال قديمًا.",
+    "fa": "ذخیره تنظیمات در حافظه پنهان ممکن نبود. چیدمان آفلاین ممکن است قدیمی باشد.",
+    "zh-Hant": "無法快取設定。離線版面配置可能已過時。",
+  };
+  for (const [lang, message] of Object.entries(configCacheMessages)) STRINGS[lang]["panel.configCacheFailed"] = message;
+
   // The panel's network rates in bits per second (fmtRate in main.js), in each language's usual spelling
   // (English has no PANEL table: its literals are the text)
   const networkBitUnits = {

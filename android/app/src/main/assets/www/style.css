@@ -391,6 +391,10 @@ body.controls-top .battery-reminder { top: 84px; }
 .ov-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-name b { color: var(--muted); font-weight: 600; }
 
+#configCacheWarning { position: fixed; bottom: 30px; left: var(--pad-l); z-index: 6;
+  max-width: min(300px, calc(100% - 24px)); box-sizing: border-box; padding: 6px 10px; border-radius: 8px;
+  background: #3c2c13; color: #fde68a; font-size: 12px; line-height: 1.35; pointer-events: none; }
+#configCacheWarning[hidden], body.night #configCacheWarning { display: none; }
 #offline {
   position: fixed; top: 8px; right: var(--pad-r); z-index: 6; display: none;
   font-size: 11.5px; padding: 3px 10px; border-radius: 99px; background: rgba(239, 68, 68, .18); color: #fca5a5;

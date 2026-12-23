@@ -143,7 +143,7 @@ if (!PREVIEW) applyGraphics(readGraphics());
 
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (_) { return false; } },
 };
 
 export let cfg = PREVIEW ? { ...DEFAULT_CFG, pages: [] } : { ...DEFAULT_CFG, ...store.get('cfg', {}) };
@@ -5717,11 +5717,12 @@ export function localWriteStored(v) {
   writeBarrier = configRequest + 1;
 }
 
+let configCacheFailed = false;
 export async function loadConfig() {
   if (PREVIEW) return;
   const request = ++configRequest;
   try {
-    const r = await api('/config');
+    const r = await api('/config', 'GET', 15000); // large layouts over a slow paired link
     if (request < appliedConfigRequest || request < writeBarrier) return;
     const before = JSON.stringify(cfg);
     const previousCharge = cfg.charge;
@@ -5731,8 +5732,12 @@ export async function loadConfig() {
     nightKnown = true;
     appliedConfigRequest = request;
     const changed = JSON.stringify(cfg) !== before;
+    // If offline storage was full, a later identical response must retry the write too.
+    if (first || changed || configCacheFailed) {
+      configCacheFailed = !store.set('cfg', cfg);
+      $('configCacheWarning').hidden = !configCacheFailed;
+    }
     if (first || changed) {
-      store.set('cfg', cfg);
       if (JSON.stringify(previousCharge) !== JSON.stringify(cfg.charge)) refreshBatteryReminder?.();
       if (changed) {
         nightBeforeBuild();
