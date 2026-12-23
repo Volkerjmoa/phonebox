@@ -255,14 +255,16 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
         ct.ThrowIfCancellationRequested();
         var wasPlaying = action == "playpause"
             && s.GetPlaybackInfo().PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+        // read once: the check and the seek must count from the same start of the track
+        var trackStart = action == "seek" ? StreamTimelines.Shared.StartOf(id) : 0;
         var ok = action switch
         {
             "playpause" => await s.TryTogglePlayPauseAsync(), "next" => await s.TrySkipNextAsync(),
             "prev" => await s.TrySkipPreviousAsync(), "pause" => await s.TryPauseAsync(),
             "seek" when s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled && value >= 0
-                && value + StreamTimelines.Shared.StartOf(id) <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
+                && value + trackStart <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
                     await s.TryChangePlaybackPositionAsync(s.GetTimelineProperties().StartTime.Ticks
-                        + TimeSpan.FromMilliseconds(value + StreamTimelines.Shared.StartOf(id)).Ticks),
+                        + TimeSpan.FromMilliseconds(value + trackStart).Ticks),
             "shuffle" when s.GetPlaybackInfo().Controls.IsShuffleEnabled => await s.TryChangeShuffleActiveAsync(value != 0),
             "repeat" when s.GetPlaybackInfo().Controls.IsRepeatEnabled && value is >= 0 and <= 2 =>
                 await s.TryChangeAutoRepeatModeAsync((MediaPlaybackAutoRepeatMode)value),

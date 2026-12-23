@@ -43,7 +43,8 @@ internal sealed class StreamTimeline
             // been playing for a while
             var goesOn = posMs >= _lastPos - BackMs && posMs <= _lastPos + AheadMs;
             _sawStart = _track is not null && !gap && (goesOn || posMs < NearStartMs);
-            if (_stream && !gap && !goesOn) _stream = false;
+            // (after a gap the session's clock may be far ahead, but it is never behind)
+            if (_stream && (posMs < _lastPos - BackMs || (!gap && !goesOn))) _stream = false;
             _track = track;
             _base = posMs;
             if (!_stream) { _refPos = posMs; _refDur = durMs; }

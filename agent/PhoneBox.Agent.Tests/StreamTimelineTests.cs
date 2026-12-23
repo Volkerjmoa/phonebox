@@ -165,6 +165,14 @@ public sealed class StreamTimelineTests
     }
 
     [Fact]
+    public void AVideoFoundAfterAGapIsNotTheSession()
+    {
+        var all = new StreamTimelines();
+        for (var s = 0; s <= 60_000; s += 1000) all.Read(Src, "a", "x", 2_000_000 + s, 2_281_000 + s / 10_000 * 10_000, true, s);
+        Assert.Equal(new(3_000, 120_000, false), all.Read(Src, "video", "y", 3_000, 120_000, true, 80_000));
+    }
+
+    [Fact]
     public void ASongThatWasPausedBehindAVideoHasNoKnownStart()
     {
         var t = new StreamTimeline();
