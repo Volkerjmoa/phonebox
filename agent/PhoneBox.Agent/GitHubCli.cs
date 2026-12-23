@@ -24,20 +24,22 @@ internal static class GitHubCli
             return ParseApi(await run(args, ct));
 
         var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes);
-        var response = ParseApi(new GhRun(result.ExitCode, result.Output, result.Error));
-        return result.OutputTruncated ? response with { Body = null } : response;
+        return ParseApi(new GhRun(result.ExitCode, result.Output, result.Error), result.StdoutTruncated, result.ErrorTail);
     }
 
-    internal static GhApiResponse ParseApi(GhRun run)
+    internal static GhApiResponse ParseApi(GhRun run) => ParseApi(run, stdoutTruncated: false, errorTail: null);
+
+    private static GhApiResponse ParseApi(GhRun run, bool stdoutTruncated, string? errorTail)
     {
         var outputBytes = GhEncoding.GetByteCount(run.Output);
         if (run.ExitCode == 0)
-            return new GhApiResponse(200, outputBytes <= MaxApiBodyBytes ? run.Output : null, null);
+            return new GhApiResponse(200, !stdoutTruncated && outputBytes <= MaxApiBodyBytes ? run.Output : null, null);
 
-        var match = HttpStatus.Match(run.Error);
+        var match = (errorTail is null ? null : HttpStatus.Matches(errorTail).LastOrDefault()) ?? HttpStatus.Match(run.Error);
         int? status = match.Success ? int.Parse(match.Groups["status"].Value) : null;
         var separator = run.Output.Length > 0 && run.Error.Length > 0 ? "\n" : "";
-        var body = GhEncoding.GetByteCount(run.Error) <= MaxApiBodyBytes - outputBytes - separator.Length
+        var body = !stdoutTruncated && errorTail is null &&
+            GhEncoding.GetByteCount(run.Error) <= MaxApiBodyBytes - outputBytes - separator.Length
             ? run.Output + separator + run.Error
             : null;
 

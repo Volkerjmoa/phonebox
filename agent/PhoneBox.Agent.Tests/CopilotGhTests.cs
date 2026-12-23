@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using System.Text.Json;
 using PhoneBox.Agent;
 using Xunit;
@@ -13,9 +14,38 @@ public sealed class CopilotGhTests
     public async Task DefaultApiTimesOutBeforeTheNormalGhDeadline()
     {
         if (OperatingSystem.IsWindows()) return;
-        await WithFakeGhAsync("sleep 18; printf '{}'", async () =>
+        await WithFakeGhAsync("exec sleep 30", async () =>
         {
+            var elapsed = Stopwatch.StartNew();
             await Assert.ThrowsAsync<TimeoutException>(() => GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default));
+            Assert.InRange(elapsed.Elapsed, TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(17));
+        });
+    }
+
+    [Fact]
+    public async Task LargeStderrDoesNotDiscardSuccessfulStdout()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await WithFakeGhAsync($"head -c 262144 /dev/zero >&2; printf '%s' '{Paid}'", async () =>
+        {
+            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
+            Assert.Equal(200, response.StatusCode);
+            Assert.Equal(Paid, response.Body);
+        });
+    }
+
+    [Theory]
+    [InlineData("gh: Not Found (HTTP 404)")]
+    [InlineData("gh: HTTP 404")]
+    [InlineData("404")]
+    public async Task LargeStderrPreservesTheFinalHttpStatus(string diagnostic)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        await WithFakeGhAsync($"head -c 262144 /dev/zero >&2; printf '\\n%s\\n' '{diagnostic}' >&2; exit 1", async () =>
+        {
+            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
+            Assert.Equal(404, response.StatusCode);
+            Assert.Null(response.Body);
         });
     }
 

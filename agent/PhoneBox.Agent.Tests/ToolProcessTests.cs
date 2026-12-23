@@ -39,7 +39,61 @@ public sealed class ToolProcessTests
         Assert.Equal(7, result.ExitCode);
         Assert.Equal(new string('a', 65536), result.Output);
         Assert.Equal(new string('b', 65536), result.Error);
-        Assert.Equal(truncated, result.OutputTruncated);
+        Assert.Equal(truncated, result.StdoutTruncated);
+        Assert.Equal(truncated, result.ErrorTail is not null);
+    }
+
+    [Fact]
+    public async Task BoundedDeadlineIncludesSynchronousLaunch()
+    {
+        using var releaseLaunch = new ManualResetEventSlim();
+        var launchStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var launchExited = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var elapsed = Stopwatch.StartNew();
+        try
+        {
+            var run = ToolProcess.RunWithDeadlineAsync(_ =>
+            {
+                launchStarted.SetResult();
+                releaseLaunch.Wait(TimeSpan.FromSeconds(5));
+                launchExited.SetResult();
+                return Task.FromResult(new ToolProcess.Result(0, "", ""));
+            }, TimeSpan.FromMilliseconds(200), default);
+
+            await Assert.ThrowsAsync<TimeoutException>(() => run);
+            Assert.True(launchStarted.Task.IsCompletedSuccessfully);
+            Assert.True(elapsed.Elapsed < TimeSpan.FromSeconds(2), $"Elapsed: {elapsed.Elapsed}");
+        }
+        finally
+        {
+            releaseLaunch.Set();
+            if (launchStarted.Task.IsCompletedSuccessfully) await launchExited.Task.WaitAsync(TimeSpan.FromSeconds(2));
+        }
+    }
+
+    [Fact]
+    public async Task CallerCancellationWinsOverSlowCleanupThatThrowsTimeout()
+    {
+        using var caller = new CancellationTokenSource();
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanupStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cleanup = new TaskCompletionSource<ToolProcess.Result>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var run = ToolProcess.RunWithDeadlineAsync(async ct =>
+        {
+            using var registration = ct.Register(() => cleanupStarted.TrySetResult());
+            started.SetResult();
+            return await cleanup.Task;
+        }, TimeSpan.FromSeconds(10), caller.Token);
+
+        try
+        {
+            await started.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            caller.Cancel();
+            await cleanupStarted.Task.WaitAsync(TimeSpan.FromSeconds(2));
+            var failure = await Assert.ThrowsAnyAsync<OperationCanceledException>(() => run.WaitAsync(TimeSpan.FromSeconds(2)));
+            Assert.Equal(caller.Token, failure.CancellationToken);
+        }
+        finally { cleanup.TrySetException(new TimeoutException("Delayed process cleanup")); }
     }
 
     [Fact]

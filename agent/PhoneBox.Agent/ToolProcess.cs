@@ -5,6 +5,8 @@ namespace PhoneBox.Agent;
 /// <summary>Bounded execution for optional tools. Cancellation also reaps the process tree.</summary>
 internal static class ToolProcess
 {
+    private const int ErrorTailBytes = 4096;
+
     public static string? Find(string tool) => Find(tool, Environment.GetEnvironmentVariable("PATH"), OperatingSystem.IsWindows(), CanStart);
 
     internal static string? Find(string tool, string? pathEnv, bool isWindows, Func<string, bool> canStart)
@@ -30,7 +32,8 @@ internal static class ToolProcess
 
     internal sealed record Result(int ExitCode, string Output, string Error)
     {
-        internal bool OutputTruncated { get; init; }
+        internal bool StdoutTruncated { get; init; }
+        internal string? ErrorTail { get; init; }
     }
 
     /// <summary>
@@ -52,7 +55,29 @@ internal static class ToolProcess
         RunCoreAsync(start, timeout, ct, stdin, maxBytesPerStream: null);
 
     internal static Task<Result> RunBoundedAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, int maxBytesPerStream) =>
-        RunCoreAsync(start, timeout, ct, stdin: null, maxBytesPerStream);
+        RunWithDeadlineAsync(token => RunCoreAsync(start, Timeout.InfiniteTimeSpan, token, stdin: null, maxBytesPerStream), timeout, ct);
+
+    internal static async Task<Result> RunWithDeadlineAsync(Func<CancellationToken, Task<Result>> run, TimeSpan timeout, CancellationToken ct)
+    {
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(timeout);
+        var token = deadline.Token;
+        // Process.Start is synchronous; launching and reaping must both be outside the caller's wait.
+        var work = Task.Run(() => run(token), token);
+        try
+        {
+            var result = await work.WaitAsync(token);
+            token.ThrowIfCancellationRequested();
+            return result;
+        }
+        catch (Exception) when (token.IsCancellationRequested)
+        {
+            _ = work.ContinueWith(static failed => { _ = failed.Exception; }, CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            ct.ThrowIfCancellationRequested();
+            throw new TimeoutException("Process timed out");
+        }
+    }
 
     private static async Task<Result> RunCoreAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct,
         string? stdin, int? maxBytesPerStream)
@@ -68,11 +93,12 @@ internal static class ToolProcess
         start.RedirectStandardOutput = start.RedirectStandardError = true;
         start.RedirectStandardInput = stdin is not null;
         start.WorkingDirectory = AppPaths.NeutralCwd;
+        if (maxBytesPerStream is not null) ct.ThrowIfCancellationRequested();
         using var process = Process.Start(start) ?? throw new IOException("Could not start " + start.FileName);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
-        var output = ReadAsync(process.StandardOutput, maxBytesPerStream, deadline.Token);
-        var error = ReadAsync(process.StandardError, maxBytesPerStream, deadline.Token);
+        var output = ReadAsync(process.StandardOutput, maxBytesPerStream, keepTail: false, deadline.Token);
+        var error = ReadAsync(process.StandardError, maxBytesPerStream, keepTail: true, deadline.Token);
         try
         {
             if (stdin is not null)
@@ -87,7 +113,8 @@ internal static class ToolProcess
             var stderr = await error;
             return new Result(process.ExitCode, stdout.Text, stderr.Text)
             {
-                OutputTruncated = stdout.Truncated || stderr.Truncated,
+                StdoutTruncated = stdout.Truncated,
+                ErrorTail = stderr.Tail,
             };
         }
         catch (OperationCanceledException)
@@ -110,18 +137,39 @@ internal static class ToolProcess
         }
     }
 
-    private static async Task<(string Text, bool Truncated)> ReadAsync(StreamReader reader, int? maxBytes, CancellationToken ct)
+    private static async Task<(string Text, bool Truncated, string? Tail)> ReadAsync(StreamReader reader, int? maxBytes,
+        bool keepTail, CancellationToken ct)
     {
         if (maxBytes is not int limit)
-            return (await reader.ReadToEndAsync(ct), false);
+            return (await reader.ReadToEndAsync(ct), false, null);
 
         var buffer = new byte[limit + 1];
         var stream = reader.BaseStream;
         var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
-        var truncated = count > limit;
-        // Drain excess without collecting it, so the child can exit and report its real status.
-        if (truncated) await stream.CopyToAsync(Stream.Null, 4096, ct);
-        return (reader.CurrentEncoding.GetString(buffer, 0, Math.Min(count, limit)), truncated);
+        if (count <= limit)
+            return (reader.CurrentEncoding.GetString(buffer, 0, count), false, null);
+
+        var prefix = reader.CurrentEncoding.GetString(buffer, 0, limit);
+        if (!keepTail)
+        {
+            await stream.CopyToAsync(Stream.Null, 4096, ct);
+            return (prefix, true, null);
+        }
+
+        // Keep only the end of oversized stderr, where gh prints the final HTTP diagnostic.
+        var tailLength = Math.Min(count, ErrorTailBytes + 1);
+        var tail = buffer.AsSpan(count - tailLength, tailLength).ToArray();
+        var chunk = new byte[tail.Length];
+        int read;
+        while ((read = await stream.ReadAsync(chunk, ct)) != 0)
+        {
+            tail.AsSpan(read).CopyTo(tail);
+            chunk.AsSpan(0, read).CopyTo(tail.AsSpan(tail.Length - read));
+        }
+
+        // Prevent a mid-line cut from looking like the start of a new diagnostic.
+        var boundary = tail[0] == '\n' ? "" : "\0";
+        return (prefix, true, boundary + reader.CurrentEncoding.GetString(tail, 1, tail.Length - 1));
     }
 
     private static void Close(IDisposable stream)
