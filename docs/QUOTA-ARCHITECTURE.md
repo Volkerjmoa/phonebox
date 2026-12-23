@@ -8,14 +8,15 @@ The fixes already requested in those reviews stay requested; this only changes w
 
 Progress: step 1 (#1711), the `layout` option of step 5 (#1716), `ShowsQuota` (#1717), and the shared keyed reader for Z.ai, Ollama, OpenCode Go, Kimi and StepFun are merged. Still to do: MiniMax on the keyed reader, the registry that replaces the lists, `QuotaMatch`, the Settings table, and `IQuotaReader` adapters for Claude and Codex (#1744).
 
-### 1. What is wrong today
+### 1. What was wrong before the shared reader
 
-- **One reader per provider, copied.** `QuotaMonitor.Zai.cs`, `.Ollama.cs`, `.MiniMax.cs`, `.Grok.cs`, `.Vibe.cs` and
-  `.Cline.cs` are 1,220 lines. After renaming the provider, Ollama differs from Z.ai in 27 of 166 lines, and the
-  OpenCode Go (162 lines) and Kimi (153 lines) readers duplicated in 33 and 34: the same fields, constants, result enum,
-  tick, fetch and back-off. MiniMax (140 differing), Vibe (97), Grok (163) and Cline (168) share the skeleton but carry their
-  own key, site or token logic. Claude (schedule files, cache, Keychain), Codex (a child process), Antigravity (947
-  lines) and Command Code (a local file) are different machines.
+- **One reader per provider, copied.** The pre-merge Z.ai, Ollama, MiniMax, Grok, Vibe and Cline readers totalled 1,220
+  lines. After renaming the provider, Ollama differed from Z.ai in 27 of 166 lines, and the OpenCode Go (162 lines) and
+  Kimi (153 lines) readers were duplicated in 33 and 34: the same fields, constants, result enum, tick, fetch and
+  back-off. Those line counts describe the pre-merge files. Z.ai, Ollama, OpenCode Go, Kimi and StepFun now use the
+  shared keyed reader; the remaining standalone MiniMax, Grok, Vibe and Cline readers still carry their own key, site
+  or token logic. Claude (schedule files, cache, Keychain), Codex (a child process), Antigravity (947 lines) and Command
+  Code (a local file) are different machines.
 - **A new provider touches twelve lists:** the whitelist (`Config.cs:1849`), the `Snapshot` core array and its
   exclusion list (`QuotaMonitor.cs:325,345`), the try/catch ladder in `RunUsageLoopAsync` (`:588-609`), a `Show*Quota`
   method (`Config.cs:293-352`), `KeepApiKey` and `Redact`, `SetStateForTest`, three `widgets.json` choice lists
@@ -110,12 +111,13 @@ names)`: an exact card id first, then the provider, then the display name. `quot
 3. **Settings: AI accounts & quotas — pending.** Section 4, `GET /api/quota-providers` for the registry, the retitled
    card and the one account table.
 4. **#1712 / #1718 — merged as OpenCode Go (#1867) and Kimi for Coding (#1871).** Each dropped its tick file and config
-   plumbing for a `KeyedQuotaSpec` registration, keeping the parser, tests, endpoint, PRIVACY and GUIDE. The #1718
-   review items (`api.kimi.com`, site in the refusal identity, blank environment variables, `OptInBoolJsonConverter`
-   on `China`, plan name from the embedded JSON) are part of the merged Kimi implementation.
+   plumbing for a `KeyedQuotaSpec` registration, keeping the parser, tests, endpoint, PRIVACY and GUIDE. The merged
+   Kimi implementation covers `api.kimi.com`, site in the refusal identity, blank environment variables, and the plan
+   name from the embedded JSON.
 5. **#1717 / #1716 — merged.** `ShowsQuota` is in use; `QuotaMatch` remains. The `list` layout from #1716 is merged.
-6. **#1744 — pending.** Codex profiles as `quotaAccounts` rows `{ provider: "codex", dir }` with a `CodexReader`
-   adapter (no nested monitor); the session marking and the path redaction stay. Then the maintainer moves
-   `_extraClaude` to `ClaudeReader`.
+6. **#1744 — Codex profile migration pending.** The existing `codexBar.extraCodexHomes` storage and nested
+   `ExtraCodex` monitor remain in place. The pending work is to move Codex profiles to `quotaAccounts` rows
+   `{ provider: "codex", dir }` with a `CodexReader` adapter (no nested monitor); the session marking and the path
+   redaction stay. Then the maintainer moves `_extraClaude` to `ClaudeReader`.
 
 Each provider after this is one spec, one parser, one registration, tests and docs.
