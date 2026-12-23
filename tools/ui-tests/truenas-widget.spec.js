@@ -473,6 +473,44 @@ test('a container shows its picture once it loads, and its first letter when it 
   await expect(face('database').locator('img')).toHaveCount(0);
 });
 
+test("the containers' pictures are asked for only once the Docker view is on screen", async ({ page }) => {
+  // counts what the panel asks the demo for: the servers' state, and the pictures
+  await page.addInitScript(() => {
+    const native = window.fetch;
+    let demo = null;
+    window.__state = window.__icons = 0;
+    const counted = (input, init) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path.endsWith('/api/truenas')) window.__state++;
+      if (path.endsWith('/api/truenas/icon')) window.__icons++;
+      return demo(input, init);
+    };
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => (demo ? counted : native), set: (f) => { demo = f; } });
+  });
+  const count = (name) => page.evaluate((n) => window[n], name);
+  const clock = { id: 'c', type: 'clock', x: 0, y: 0, w: 6, h: 4, options: {} };
+  const docker = big({ server: 'Unraid', show: 'docker' });
+
+  // on the neighbouring page: its containers are ready, their pictures are not asked for
+  const cfg = config([clock], UNRAID);
+  cfg.pages.push({ id: 'two', title: 'Two', widgets: docker });
+  await open(page, cfg);
+  await expect(page.locator('.w-truenas .tn-app')).toHaveCount(6);
+  await expect.poll(() => count('__state'), { timeout: 15000 }).toBeGreaterThan(1);
+  expect(await count('__icons')).toBe(0);
+  await page.locator('#dots .dot').nth(1).click();
+  await expect(page.locator('.w-truenas .tn-face.pic')).toHaveCount(4);
+  expect(await count('__icons')).toBe(4); // one for each container that has one
+
+  // the same behind another card of a Smart Stack
+  const stack = { id: 's', type: 'stack', x: 0, y: 0, w: 12, h: 6, options: { interval: 0, widgets: [
+    { id: 'c', type: 'clock', enabled: true, options: {} }, { id: 'n', type: 'truenas', enabled: true, options: docker[0].options }] } };
+  await open(page, config([stack], UNRAID));
+  await expect(page.locator('.w-truenas .tn-app')).toHaveCount(6);
+  await expect.poll(() => count('__state'), { timeout: 15000 }).toBeGreaterThan(1);
+  expect(await count('__icons')).toBe(0);
+});
+
 test('Docker is an Unraid view: a TrueNAS server shows its overview instead', async ({ page }) => {
   await open(page, config(big({ show: 'docker' }), UNRAID));
   const card = page.locator('.w-truenas .tn-card');

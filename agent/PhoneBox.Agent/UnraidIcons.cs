@@ -23,6 +23,7 @@ internal sealed class UnraidIcons(HttpMessageHandler? handler = null) : IDisposa
     private readonly object _lock = new();
     private readonly Dictionary<string, ((byte[] Data, string Type)? Picture, long At)> _kept = new(StringComparer.Ordinal);
     private long _bytes;
+    private int _generation;
 
     private static HttpClient NewClient(HttpMessageHandler? handler)
     {
@@ -46,22 +47,29 @@ internal sealed class UnraidIcons(HttpMessageHandler? handler = null) : IDisposa
     /// <summary>What the phone asks for a picture by: it says nothing of the address, and changes with it.</summary>
     internal static string Id(string url) => Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(url)), 0, 8).ToLowerInvariant();
 
-    /// <summary>The picture at an address, or null; <paramref name="wanted"/> says whether a container still has it.</summary>
-    internal async Task<(byte[] Data, string Type)?> GetAsync(string url, Func<bool> wanted, CancellationToken ct)
+    /// <summary>
+    /// The picture at an address, or null. <paramref name="wanted"/> says whether a container still has it, and
+    /// <paramref name="life"/> ends with the reading of its server: a download then stops, and leaves nothing behind.
+    /// </summary>
+    internal async Task<(byte[] Data, string Type)?> GetAsync(string url, Func<bool> wanted, CancellationToken life, CancellationToken ct)
     {
         if (Kept(url, out var ready)) return ready;
-        await _gate.WaitAsync(ct);
+        using var both = CancellationTokenSource.CreateLinkedTokenSource(ct, life);
+        try { await _gate.WaitAsync(both.Token); }
+        catch (OperationCanceledException) when (!ct.IsCancellationRequested) { return null; }
         try
         {
             if (!wanted()) return null; // turned off or changed while it waited
             if (Kept(url, out ready)) return ready;
-            using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
+            int generation;
+            lock (_lock) generation = _generation;
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(both.Token);
             limit.CancelAfter(Limit);
             (byte[] Data, string Type)? picture = null;
-            try { picture = await DownloadAsync(new Uri(url), limit.Token); }
+            try { picture = await DownloadAsync(new Uri(url), wanted, limit.Token); }
             catch (Exception) when (!ct.IsCancellationRequested) { } // the widget keeps the name's first letter
-            Keep(url, picture);
-            return wanted() ? picture : null;
+            if (life.IsCancellationRequested || !wanted()) return null; // stopped, not failed: nothing to remember
+            return Keep(url, picture, generation);
         }
         finally { _gate.Release(); }
     }
@@ -76,26 +84,33 @@ internal sealed class UnraidIcons(HttpMessageHandler? handler = null) : IDisposa
         }
     }
 
-    private void Keep(string url, (byte[] Data, string Type)? picture)
+    /// <summary>
+    /// Keeps what a download gave, and answers what is kept: a failure never replaces the picture another download of the
+    /// same address brought, and one that began before <see cref="Clear"/> is not kept.
+    /// </summary>
+    private (byte[] Data, string Type)? Keep(string url, (byte[] Data, string Type)? picture, int generation)
     {
         lock (_lock)
         {
+            if (generation != _generation) return null;
+            if (picture is null && _kept.TryGetValue(url, out var other) && other.Picture is not null) return other.Picture;
             var size = picture?.Data.Length ?? 0;
             if (_kept.Remove(url, out var old)) _bytes -= old.Picture?.Data.Length ?? 0;
             if (_kept.Count >= MaxKept || _bytes + size > MaxKeptBytes) { _kept.Clear(); _bytes = 0; }
             _kept[url] = (picture, Environment.TickCount64);
             _bytes += size;
+            return picture;
         }
     }
 
     /// <summary>Forgets every picture: no server shows its containers any more.</summary>
-    internal void Clear() { lock (_lock) { _kept.Clear(); _bytes = 0; } }
+    internal void Clear() { lock (_lock) { _kept.Clear(); _bytes = 0; _generation++; } }
 
-    private async Task<(byte[] Data, string Type)?> DownloadAsync(Uri uri, CancellationToken ct)
+    private async Task<(byte[] Data, string Type)?> DownloadAsync(Uri uri, Func<bool> wanted, CancellationToken ct)
     {
         for (var hop = 0; hop <= MaxRedirects; hop++)
         {
-            if (!RadioBrowserDirectory.IsSafePublicUri(uri)) return null;
+            if (!wanted() || !RadioBrowserDirectory.IsSafePublicUri(uri)) return null;
             using var res = await _http.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead, ct);
             if ((int)res.StatusCode is >= 300 and < 400 && res.Headers.Location is { } location)
             {
@@ -118,6 +133,18 @@ internal sealed class UnraidIcons(HttpMessageHandler? handler = null) : IDisposa
             return RadioLogoCache.DetectRasterMime(data) is { } type ? (data, type) : null;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The answer to the phone. The bytes come from whoever wrote the template: the browser must not take them for anything
+    /// but a picture, nor run anything in them.
+    /// </summary>
+    internal static IResult Answer((byte[] Data, string Type)? picture, HttpResponse res)
+    {
+        res.Headers.CacheControl = "no-store";
+        res.Headers.XContentTypeOptions = "nosniff";
+        res.Headers.ContentSecurityPolicy = "default-src 'none'";
+        return picture is { } p ? Results.File(p.Data, p.Type) : Results.NotFound();
     }
 
     public void Dispose() => _http.Dispose();

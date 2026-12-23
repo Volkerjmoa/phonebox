@@ -271,13 +271,15 @@ public sealed class UnraidTests : IDisposable
         Assert.DoesNotContain("example.com", phone);
     }
 
-    private sealed class Site(Func<Uri, HttpResponseMessage> answer) : HttpMessageHandler
+    private sealed class Site(Func<Uri, HttpResponseMessage> answer, Func<int, CancellationToken, Task>? before = null) : HttpMessageHandler
     {
         public readonly ConcurrentQueue<HttpRequestMessage> Asked = new();
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        private int _count;
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Asked.Enqueue(request);
-            return Task.FromResult(answer(request.RequestUri!));
+            if (before is not null) await before(Interlocked.Increment(ref _count), ct);
+            return answer(request.RequestUri!);
         }
     }
 
@@ -299,7 +301,7 @@ public sealed class UnraidTests : IDisposable
             _ => new(HttpStatusCode.NotFound),
         });
         using var icons = new UnraidIcons(site);
-        Task<(byte[] Data, string Type)?> Get(string path) => icons.GetAsync("https://icons.example.com" + path, () => true, CancellationToken.None);
+        Task<(byte[] Data, string Type)?> Get(string path) => icons.GetAsync("https://icons.example.com" + path, () => true, CancellationToken.None, CancellationToken.None);
         Assert.Equal("image/png", (await Get("/ok"))!.Value.Type);
         Assert.Equal(Png, (await Get("/ok"))!.Value.Data);
         Assert.Single(site.Asked);
@@ -309,8 +311,125 @@ public sealed class UnraidTests : IDisposable
         var asked = site.Asked.Count;
         Assert.Null(await Get("/none")); // a failure is not asked again at once
         Assert.Equal(asked, site.Asked.Count);
-        Assert.Null(await icons.GetAsync("https://icons.example.com/late", () => false, CancellationToken.None)); // no longer shown
+        Assert.Null(await icons.GetAsync("https://icons.example.com/late", () => false, CancellationToken.None, CancellationToken.None)); // no longer shown
         Assert.Equal(asked, site.Asked.Count);
+    }
+
+    [Fact(DisplayName = "A download stops when its server is no longer read: no further redirect, and neither a picture nor a failure is kept")]
+    public async Task IconDownloadsEndWithTheirView()
+    {
+        const string Url = "https://icons.example.com/moved";
+        var reached = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var go = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        static HttpResponseMessage Answer(Uri u) => u.AbsolutePath == "/moved"
+            ? new(HttpStatusCode.Found) { Headers = { Location = new Uri("https://other.example.com/ok") } }
+            : new(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) };
+
+        // the reading ends while the site has not answered yet
+        var site = new Site(Answer, (n, ct) => { if (n > 1) return Task.CompletedTask; reached.TrySetResult(); return Task.Delay(Timeout.Infinite, ct); });
+        using (var icons = new UnraidIcons(site))
+        using (var life = new CancellationTokenSource())
+        {
+            var get = icons.GetAsync(Url, () => true, life.Token, CancellationToken.None);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            life.Cancel();
+            Assert.Null(await get.WaitAsync(TimeSpan.FromSeconds(3))); // at once, not at the six-second limit
+            Assert.Single(site.Asked);
+            Assert.NotNull(await icons.GetAsync(Url, () => true, CancellationToken.None, CancellationToken.None)); // not remembered as a failure
+        }
+
+        // turned off in the settings, before the monitor has ended the reading: the redirect is not followed
+        reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        var wanted = true;
+        site = new Site(Answer, (_, _) => { reached.TrySetResult(); return go.Task; });
+        using (var icons = new UnraidIcons(site))
+        {
+            var get = icons.GetAsync(Url, () => Volatile.Read(ref wanted), CancellationToken.None, CancellationToken.None);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            Volatile.Write(ref wanted, false);
+            go.SetResult();
+            Assert.Null(await get);
+            Assert.Single(site.Asked);
+        }
+
+        // cleared meanwhile: a late picture does not come back into the emptied cache
+        reached = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        site = new Site(Answer, (_, _) => { reached.TrySetResult(); return go.Task; });
+        using (var icons = new UnraidIcons(site))
+        {
+            var get = icons.GetAsync("https://icons.example.com/ok", () => true, CancellationToken.None, CancellationToken.None);
+            await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+            icons.Clear();
+            go.SetResult();
+            Assert.Null(await get);
+            Assert.NotNull(await icons.GetAsync("https://icons.example.com/ok", () => true, CancellationToken.None, CancellationToken.None));
+            Assert.Equal(2, site.Asked.Count);
+        }
+    }
+
+    [Fact(DisplayName = "Two downloads of one picture at once: the one that fails does not take away the other's picture")]
+    public async Task IconFailureKeepsThePicture()
+    {
+        var both = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var fail = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var site = new Site(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) }, async (n, _) =>
+        {
+            if (n == 2) both.SetResult();
+            await both.Task;
+            if (n == 1) return;
+            await fail.Task;
+            throw new HttpRequestException("reset");
+        });
+        using var icons = new UnraidIcons(site);
+        Task<(byte[] Data, string Type)?> Get() => icons.GetAsync("https://icons.example.com/a", () => true, CancellationToken.None, CancellationToken.None);
+        Task<(byte[] Data, string Type)?> first = Get(), second = Get();
+        Assert.NotNull(await first);
+        fail.SetResult();
+        Assert.NotNull(await second); // the picture the other one brought
+        Assert.NotNull(await Get());
+        Assert.Equal(2, site.Asked.Count);
+    }
+
+    [Fact(DisplayName = "A server's address changed: its old containers' pictures are not served, even before its reading is replaced")]
+    public async Task IconsOfAChangedServer()
+    {
+        await using var nas = await FakeUnraid.StartAsync();
+        var store = new ConfigStore(_configPath);
+        string Config(string host) => $$"""
+            { "trueNas": { "enabled": true, "servers": [ { "name": "Tower", "type": "unraid", "host": "{{host}}", "port": {{nas.Port}}, "apiKey": "{{FakeUnraid.Key}}", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "show": "docker" } } ] } ] }
+            """;
+        Assert.Null(store.Save(Config("127.0.0.1")));
+        var site = new Site(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) });
+        // the settings are looked at once, so the old reading stays for the whole test
+        var monitor = new UnraidMonitor(store, NullLogger<UnraidMonitor>.Instance) { ConfigCheck = TimeSpan.FromHours(1), Icons = new UnraidIcons(site) };
+        UnraidServerStatus Tower() => monitor.Status(store.Get().TrueNas, store.Get().TrueNas.Servers[0]);
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => Tower() is { State: "connected", Docker.Count: 21 });
+            var id = Tower().Docker![0].Icon;
+            Assert.NotNull(await monitor.Icon(id, CancellationToken.None));
+            Assert.Null(store.Save(Config("127.0.0.2")));
+            Assert.Null(Tower().Docker);
+            Assert.Null(await monitor.Icon(id, CancellationToken.None));
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
+    }
+
+    [Fact(DisplayName = "A picture's answer lets the browser take it for nothing but a picture")]
+    public void IconHeaders()
+    {
+        foreach (var picture in new (byte[], string)?[] { (Png, "image/png"), null })
+        {
+            var res = new DefaultHttpContext().Response;
+            var result = UnraidIcons.Answer(picture, res);
+            Assert.Equal("nosniff", res.Headers.XContentTypeOptions.ToString());
+            Assert.Equal("default-src 'none'", res.Headers.ContentSecurityPolicy.ToString());
+            Assert.Equal("no-store", res.Headers.CacheControl.ToString());
+            Assert.Equal(picture is null ? 404 : null, (result as IStatusCodeHttpResult)?.StatusCode);
+        }
     }
 
     [Theory(DisplayName = "The Docker view's pictures come through the agent, by id only; an API without them still gives the containers")]

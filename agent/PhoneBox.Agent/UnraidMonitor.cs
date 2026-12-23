@@ -467,6 +467,8 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         public required string Signature;
         public required TrueNasMonitor.Views Shows;
         public required CancellationTokenSource Stop;
+        /// <summary><see cref="Stop"/>'s token, still readable once the link has ended.</summary>
+        public required CancellationToken Life;
         private readonly object _gate = new();
         private bool _ended;
         public void Cancel() { lock (_gate) if (!_ended) Stop.Cancel(); }
@@ -500,9 +502,17 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
     /// <summary>The picture of a container the last read gave out, by its id; null for any other id.</summary>
     public async Task<(byte[] Data, string Type)?> Icon(string? id, CancellationToken ct)
     {
-        string? Url() => id is null || !config.Get().TrueNas.Enabled ? null
-            : _links.Values.SelectMany(l => l.Docker ?? []).FirstOrDefault(c => c.Icon == id)?.IconUrl;
-        return Url() is { } url ? await Icons.GetAsync(url, () => Url() == url, ct) : null;
+        // as in Status: only the servers in the settings now, and not what a link read before its server's address or key changed
+        (string Url, CancellationToken Life)? Find()
+        {
+            var cfg = config.Get().TrueNas;
+            if (id is null || !cfg.Enabled) return null;
+            foreach (var s in cfg.Servers)
+                if (_links.GetValueOrDefault(s.Name!) is { } link && link.Signature == TrueNasMonitor.Signature(s)
+                    && link.Docker?.FirstOrDefault(c => c.Icon == id)?.IconUrl is { } url) return (url, link.Life);
+            return null;
+        }
+        return Find() is { } icon ? await Icons.GetAsync(icon.Url, () => Find()?.Url == icon.Url, icon.Life, ct) : null;
     }
 
     /// <summary>One server's status, as this reader knows it.</summary>
@@ -538,9 +548,10 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
                 foreach (var (key, (server, views)) in wanted)
                 {
                     if (_links.ContainsKey(key)) continue;
-                    var link = new Link { Signature = TrueNasMonitor.Signature(server), Shows = views, Stop = CancellationTokenSource.CreateLinkedTokenSource(ct) };
+                    var stop = CancellationTokenSource.CreateLinkedTokenSource(ct);
+                    var token = stop.Token;
+                    var link = new Link { Signature = TrueNasMonitor.Signature(server), Shows = views, Stop = stop, Life = token };
                     _links[key] = link;
-                    var token = link.Stop.Token;
                     _ = Task.Run(async () =>
                     {
                         try { await RunAsync(server, link, token); }

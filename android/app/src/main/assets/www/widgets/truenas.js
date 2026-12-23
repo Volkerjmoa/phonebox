@@ -1,4 +1,4 @@
-import { LOCALE, agentClock, ago, api, degUnit, fmtDur, fmtRate, h, icon, pcDeg, t, tp } from '../main.js';
+import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { agentPictures, every } from './helpers.js';
 
@@ -586,7 +586,8 @@ const rank = (c) => (c.healthy === false ? 0 : c.state === 'EXITED' && c.autoSta
 // the containers' pictures, asked of the agent by the id it gave (four servers of 64 containers at most)
 const icons = agentPictures(256);
 
-/** A container's face: its picture, or its name's first letter while there is none; its state is a dot on it. */
+/** A container's face: its picture, or its name's first letter while there is none; its state is a dot on it.
+ *  `loadIcon` asks for the picture, once the widget is on screen, and again for one that failed. */
 function containerFace(c) {
   const letter = h('span', 'tn-letter', [...c.name][0]?.toUpperCase() || '?');
   const face = h('span', 'tn-face', letter, h('span', 'mq-dot'));
@@ -601,8 +602,14 @@ function containerFace(c) {
     img.src = url;
     face.prepend(img);
   };
-  const entry = icons(c.icon, '/truenas/icon?id=' + encodeURIComponent(c.icon));
-  if (entry.url) show(entry.url); else entry.ready.then(show);
+  let asked = null;
+  face.loadIcon = () => {
+    if (asked && !asked.failedAt) return; // shown or on its way
+    const entry = icons(c.icon, '/truenas/icon?id=' + encodeURIComponent(c.icon)); // the same failed one until it is time to retry
+    if (entry === asked) return;
+    asked = entry;
+    if (entry.url) show(entry.url); else entry.ready.then(show);
+  };
   return face;
 }
 
@@ -634,7 +641,7 @@ function uDocker(s) {
 
 W.truenas = {
   needs: ['tick'],
-  create(box, { o }) {
+  create(box, { o, page }) {
     let data = null, failed = false, okAt = 0, lastKey = '', view = null;
     const load = () => api('/truenas', 'GET', 5000).then((r) => { data = r; failed = false; }, () => { failed = true; });
     // each server's last readings, for the overview's lines: only what this widget saw, kept while it shows
@@ -670,9 +677,17 @@ W.truenas = {
       box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));
       fit(view);
     };
+    // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the servers' state is kept ready
+    // there, but the containers' pictures come from the internet, so they wait until the widget is on screen
+    const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
+      && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const draw = () => {
+      render();
+      if (visible()) for (const face of box.querySelectorAll('.tn-face')) face.loadIcon?.();
+    };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (view?.isConnected) fit(view); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } render(); });
-    return { update: () => { tick(); render(); }, destroy() { watch?.disconnect(); } };
+    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } draw(); });
+    return { update: () => { tick(); draw(); }, destroy() { watch?.disconnect(); } };
   },
 };
