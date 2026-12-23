@@ -1,4 +1,4 @@
-import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, phoneAudio, phoneVolume, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
 
@@ -1145,17 +1145,29 @@ export function listenToggleButton(key, o, guardBox, compact = false, onState = 
 function listening(box, key, o) {
   const state = h('div', 'deck-caption', t('w.listeningOff'));
   const parts = listenToggleButton(key, o, box);
+  const readVolume = () => !PREVIEW && parts.allowed && isListening() ? phoneAudio() : null;
+  const volume = slider(tp('Volume'), value => {
+    if (!readVolume()?.canControl || !phoneVolume(value)) return;
+    paintCaption();
+  });
+  const row = h('label', 'listen-volume', icon('volume-2'), volume.input, volume.number);
+  row.hidden = true;
   const paintCaption = () => {
     if (listenPlayer.ctl) state.textContent = t('w.listeningOn');
     else if (parts.allowed) state.textContent = t('w.listeningOff');
+    const audio = readVolume();
+    row.hidden = !(audio?.canControl && Number.isFinite(audio.volume));
+    if (!row.hidden) volume.set(audio.volume);
+    // Use the volume row in place of the status text so a two-row widget still fits.
+    state.hidden = !row.hidden;
   };
   listenPlayer.views.add(paintCaption);
-  box.append(parts.toggle, state);
+  box.append(parts.toggle, state, row);
   return {
     render(data) {
       parts.render(data);
+      paintCaption();
       if (!parts.allowed) state.textContent = tp('Enable listening in desktop settings');
-      else paintCaption();
     },
     destroy() { parts.destroy(); listenPlayer.views.delete(paintCaption); },
   };

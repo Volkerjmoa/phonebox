@@ -439,3 +439,36 @@ test('a media widget with silenceSpeakers routes volume and mute to the phone wh
   await page.locator('.w-media .mute').click();
   expect(await page.evaluate(() => window.__phoneCalls)).toEqual([]);
 });
+
+test('Listen controls phone volume only while a stream is accepted, even with page volume keys', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.__volume = 35;
+    window.__phoneCalls = [];
+    window.Android = {
+      phoneAudio: () => window.__listenReady ? JSON.stringify({ volume: window.__volume, muted: false, canControl: true, phone: true }) : 'null',
+      phoneVolume: (key, percent) => { window.__phoneCalls.push(percent); window.__volume = percent; return true; },
+    };
+  });
+  await page.goto('/panel/style.css');
+  await page.evaluate(() => {
+    localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, shortcuts: [], display: { volumeKeys: true },
+      pages: [{ id: 'deck', title: 'Deck', widgets: [{ id: 'ears', type: 'pc-listen', x: 0, y: 0, w: 2, h: 2, options: {} }] }] }));
+  });
+  await stubListen(page);
+  const tile = page.locator('.w-pc-listen');
+  const volume = tile.getByRole('slider', { name: 'Volume' });
+  await expect(volume).toBeHidden();
+  await tile.getByRole('button', { name: 'Listen', exact: true }).click();
+  await expect(volume).toBeVisible();
+  await expect(volume).toHaveValue('35');
+  await volume.fill('60');
+  await expect.poll(() => page.evaluate(() => window.__phoneCalls)).toEqual([60]);
+  await expect(tile.locator('.listen-volume output')).toHaveText('60');
+  const r = await tile.boundingBox(), v = await volume.boundingBox();
+  expect(v.y + v.height).toBeLessThanOrEqual(r.y + r.height + 0.5);
+  expect(v.x + v.width).toBeLessThanOrEqual(r.x + r.width + 0.5);
+  await tile.getByRole('button', { name: 'Stop listening', exact: true }).click();
+  await expect(volume).toBeHidden();
+  await expect.poll(() => page.evaluate(() => window.__listen[0].signal?.aborted)).toBe(true);
+});
