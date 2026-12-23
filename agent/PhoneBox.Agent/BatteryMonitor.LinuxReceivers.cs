@@ -123,8 +123,10 @@ public sealed partial class BatteryMonitor
                     using var descriptor = File.OpenRead(path + "/device/report_descriptor");
                     var bytes = new byte[4096];
                     int length = descriptor.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
-                    if (Identify(id[7..], bytes.AsSpan(0, length)) is not Model model ||
-                        !Due(receivers[path], model, Environment.TickCount64) || !enabled()) continue;
+                    if (Identify(id[7..], bytes.AsSpan(0, length)) is not Model model) continue;
+                    // resolved again here, not taken from the start of the scan: the name can change hands meanwhile
+                    var receiver = Instance(path);
+                    if (!Due(receiver, model, Environment.TickCount64) || !enabled()) continue;
                     using var handle = File.OpenHandle("/dev/" + Path.GetFileName(path), FileMode.Open,
                         FileAccess.ReadWrite, FileShare.ReadWrite);
                     DeviceBattery? battery = null;
@@ -133,7 +135,7 @@ public sealed partial class BatteryMonitor
                         battery = Query(handle, model, false, deadline, enabled, ref stalled);
                     if (!enabled()) return [];
                     if (battery != null) devices.Add(battery);
-                    Finish(receivers[path], model, Environment.TickCount64, deadline, battery != null, stalled);
+                    Finish(receiver, model, Environment.TickCount64, deadline, battery != null, stalled);
                 }
                 catch (IOException) { } // Receiver unplugged during enumeration.
                 catch (UnauthorizedAccessException) { } // No local hidraw permission.
