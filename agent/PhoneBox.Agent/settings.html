@@ -11246,8 +11246,8 @@ function shownInCard(card, path) {
 function statusText(card) {
   // A switch that this system does not show does not count: the device batteries card keeps the Windows readers and the
   // Linux one in two blocks, loadInfo hides the other system's block, and its saved values stay as they are.
-  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean)
-    .filter((p) => shownInCard(card, p));
+  const all = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  const paths = all.filter((p) => shownInCard(card, p));
   if (!paths.length || !cfg) return '';
   if (needsSetup(card)) return t('s.idx.setup');
   // Off would say nothing looks after the battery
@@ -11256,7 +11256,10 @@ function statusText(card) {
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
   const booleans = values.filter((v) => typeof v === 'boolean');
-  if (booleans.length) return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
+  // A switch with no saved value shows unchecked: in a card of several switches it counts as off, so a card whose shown
+  // switches were all left out (only the other system's were saved) says Off rather than nothing.
+  if (booleans.length || (all.length > 1 && values.every((v) => v == null)))
+    return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
   const path = paths[0];
   const value = values[0];
   if (!STATUS_VALUES.includes(path)) return '';

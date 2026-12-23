@@ -149,6 +149,13 @@ test('the device batteries row counts only the readers this system shows', async
   await seed(page, { ...seeded, batteries: linuxOnly });
   await openOn(page, 'windows', '#s/device/display');
   await expect(st).toHaveText('Off');
+  // a switch with nothing saved shows unchecked: the other system's saved reader leaves this one's off, not blank
+  await seed(page, { ...seeded, batteries: { corsair: true } });
+  await openOn(page, 'linux', '#s/device/display');
+  await expect(st).toHaveText('Off');
+  await seed(page, { ...seeded, batteries: { linuxReceivers: true } });
+  await openOn(page, 'windows', '#s/device/display');
+  await expect(st).toHaveText('Off');
 });
 
 test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {

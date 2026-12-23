@@ -60,7 +60,7 @@ public sealed partial class BatteryMonitor
             _ => null
         };
 
-        // Only one scan runs at a time. Key by interface and model, not just by vendor.
+        // Only one scan runs at a time. Keyed by the receiver (Instance) and model, not just by vendor.
         private readonly Dictionary<(string Path, Model Model), (long Until, int Misses)> _retry = new();
         internal void Reset() => _retry.Clear();
         internal bool Due(string path, Model model, long now) =>
@@ -84,6 +84,17 @@ public sealed partial class BatteryMonitor
             if (answered || stalled || now < deadline) Record(path, model, now, answered);
         }
 
+        /// <summary>
+        /// The receiver behind a hidraw node: its sysfs link names the HID device, whose number grows with each plug
+        /// ("../../devices/.../0003:373B:1085.0005/hidraw/hidraw3"). A node that is not a link stands for itself.
+        /// </summary>
+        internal static string Instance(string path)
+        {
+            try { return new DirectoryInfo(path).LinkTarget ?? path; }
+            catch (IOException) { return path; }
+            catch (UnauthorizedAccessException) { return path; }
+        }
+
         internal List<DeviceBattery> Scan(Func<bool> enabled, string root = "/sys/class/hidraw")
         {
             var devices = new List<DeviceBattery>();
@@ -94,11 +105,14 @@ public sealed partial class BatteryMonitor
             catch (IOException) { return devices; }
             catch (UnauthorizedAccessException) { return devices; }
 
-            foreach (var key in _retry.Keys.Where(k => !paths.Contains(k.Path)).ToArray())
+            // The back-off belongs to the receiver, not to its hidraw name: Linux can give one plugged in later the
+            // same name, and it must not wait for the back-off the earlier one earned.
+            var receivers = paths.ToDictionary(p => p, Instance);
+            foreach (var key in _retry.Keys.Where(k => !receivers.ContainsValue(k.Path)).ToArray())
                 _retry.Remove(key);
 
             // Give untried receivers priority over retries if the previous scan ran out of time.
-            foreach (var path in paths.OrderBy(p => _retry.Keys.Any(k => k.Path == p)))
+            foreach (var path in paths.OrderBy(p => _retry.Keys.Any(k => k.Path == receivers[p])))
             {
                 if (!enabled() || Environment.TickCount64 >= deadline) break;
                 try
@@ -110,7 +124,7 @@ public sealed partial class BatteryMonitor
                     var bytes = new byte[4096];
                     int length = descriptor.ReadAtLeast(bytes, bytes.Length, throwOnEndOfStream: false);
                     if (Identify(id[7..], bytes.AsSpan(0, length)) is not Model model ||
-                        !Due(path, model, Environment.TickCount64) || !enabled()) continue;
+                        !Due(receivers[path], model, Environment.TickCount64) || !enabled()) continue;
                     using var handle = File.OpenHandle("/dev/" + Path.GetFileName(path), FileMode.Open,
                         FileAccess.ReadWrite, FileShare.ReadWrite);
                     DeviceBattery? battery = null;
@@ -119,7 +133,7 @@ public sealed partial class BatteryMonitor
                         battery = Query(handle, model, false, deadline, enabled, ref stalled);
                     if (!enabled()) return [];
                     if (battery != null) devices.Add(battery);
-                    Finish(path, model, Environment.TickCount64, deadline, battery != null, stalled);
+                    Finish(receivers[path], model, Environment.TickCount64, deadline, battery != null, stalled);
                 }
                 catch (IOException) { } // Receiver unplugged during enumeration.
                 catch (UnauthorizedAccessException) { } // No local hidraw permission.

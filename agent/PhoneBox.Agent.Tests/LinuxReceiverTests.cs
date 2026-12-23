@@ -165,6 +165,72 @@ public sealed class LinuxReceiverTests(Xunit.Abstractions.ITestOutputHelper outp
     }
 
     [Fact]
+    public void AReceiverGivenTheSameHidrawNameLaterStartsWithoutTheBackOff()
+    {
+        if (OperatingSystem.IsWindows()) return; // sysfs-style directory links: Windows needs rights to make them
+        var root = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}");
+        var classDir = Path.Combine(root, "class");
+        var first = Path.Combine(root, "devices", "0003:373B:1085.0005", "hidraw", "hidraw0");
+        var second = Path.Combine(root, "devices", "0003:373B:1085.0006", "hidraw", "hidraw0");
+        try
+        {
+            Directory.CreateDirectory(first);
+            Directory.CreateDirectory(second);
+            Directory.CreateDirectory(classDir);
+            var node = Path.Combine(classDir, "hidraw0");
+            Directory.CreateSymbolicLink(node, first);
+            var reader = new LinuxReceiverReader();
+            var id = LinuxReceiverReader.Instance(node);
+            Assert.NotEqual(node, id);
+            reader.Record(id, Vxe, 0, answered: false);
+            reader.Scan(() => true, classDir); // the same receiver is still there: its back-off stays
+            Assert.False(reader.Due(id, Vxe, 0));
+            // unplugged, and another one plugged in gets the same name (remove the link only, not its target)
+            File.Delete(node);
+            Directory.CreateSymbolicLink(node, second);
+            reader.Scan(() => true, classDir);
+            Assert.True(reader.Due(LinuxReceiverReader.Instance(node), Vxe, 0)); // the new receiver does not wait
+            Assert.True(reader.Due(id, Vxe, 0)); // the earlier one's record is gone
+        }
+        finally { Directory.Delete(root, true); }
+    }
+
+    [Fact]
+    public async Task SavingTheSwitchOffThroughTheStoreDropsTheReadings()
+    {
+        var path = Path.Combine(Path.GetTempPath(), $"linux-receivers-{Guid.NewGuid():N}.json");
+        File.WriteAllText(path, """{"batteries":{"linuxReceivers":true}}""");
+        try
+        {
+            var store = new ConfigStore(path);
+            var monitor = new BatteryMonitor(NullLogger<BatteryMonitor>.Instance, store);
+            await monitor.StartAsync(CancellationToken.None);
+            var reading = new DeviceBattery("VXE R1", 25, "mouse", false);
+            var session = monitor.LinuxSession();
+            monitor.PublishLinuxScan([reading], session);
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            // ExecuteAsync runs as its own task and may not have subscribed yet: save again until the readings go
+            var until = Environment.TickCount64 + 5000;
+            while (monitor.LinuxReceiverReadings.Count > 0 && Environment.TickCount64 < until)
+            {
+                Assert.Null(store.Save("""{"batteries":{"linuxReceivers":false}}"""));
+                await Task.Delay(20);
+            }
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            Assert.Null(store.Save("""{"batteries":{"linuxReceivers":true}}"""));
+            monitor.PublishLinuxScan([reading], session); // begun before the switch went off
+            Assert.Empty(monitor.LinuxReceiverReadings);
+            monitor.PublishLinuxScan([reading], monitor.LinuxSession());
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+            await monitor.StopAsync(CancellationToken.None);
+            // no longer listening: turning the switch off now leaves the readings
+            Assert.Null(store.Save("""{"batteries":{"linuxReceivers":false}}"""));
+            Assert.Equal([reading], monitor.LinuxReceiverReadings);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void ConnectedReceivers()
     {
         if (Environment.GetEnvironmentVariable("PHONEBOX_TEST_RECEIVERS") != "1") return;
