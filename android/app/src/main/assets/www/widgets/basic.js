@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -2969,13 +2969,18 @@ W.note = {
           const mark = configMark();
           const result = await api(path, 'POST', 8000);
           o.text = submitted;
-          // a config read that started after this save already holds it (or something newer): leave it alone.
-          // Otherwise the config the panel holds gets the text first, then the version, so an identical refresh keeps
+          // A read issued during the POST may have observed either side of the write.
+          // Without an intervening read, the config the panel holds gets the text first, then the version, so an identical refresh keeps
           // it and a rebuild doesn't bring the old text back; reads that started before the save can't apply over it
           if (!configReadSince(mark)) {
             const saved = (cfg.pages || []).find((p) => p.id === page.id)?.widgets?.find((x) => x.id === w.id);
             if (saved) { saved.options = { ...(saved.options || {}), text: submitted }; store.set('cfg', cfg); }
             localWriteStored(result?.version);
+          } else {
+            // Preserve an already-applied version, fence off pending pre-ack reads and reconcile
+            // with a fresh read in case the applied one still contained the old note.
+            localWriteStored();
+            void loadConfig();
           }
           paint();
           // a refresh while the editor was open rebuilt the page under it: draw the new widget from the updated config
