@@ -849,7 +849,8 @@ details you opened â€” `~/.workbuddy/projects/<workspace>/<session-id>.jsonl` â€
 256 MB is skipped unread. The whole file is parsed, but only each assistant turn's total tokens and credit, the day it
 happened, and up to six model names are kept; those numbers and names are all that leaves this computer. Prompt text,
 replies, tool output and every project path in the transcript are parsed past and never kept or sent, and a model name
-that looks like a local path is cut to its last part. Other chats' transcripts are only listed by name, never opened
+that looks like a local path is cut to its last part; a simple `vendor/model` name is kept whole
+(subject to the same one-line length limit). Other chats' transcripts are only listed by name, never opened
 for this block. These are that one task's own totals, counted only from its transcript. The parsed answer is held in
 memory and reused while the file's size, write time and the date stay unchanged; nothing is written to disk.
 
