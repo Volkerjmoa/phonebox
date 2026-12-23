@@ -329,10 +329,12 @@ public sealed class HaStreamTests : IAsyncDisposable
     public async Task TheConnectionClosesWhenThePanelStopsAsking()
     {
         var ha = Client();
-        ha.Stream.IdleClose = TimeSpan.FromSeconds(1); // long enough for the first answer on a busy machine
         await States(ha, "light.desk");
-        Assert.Equal(1, _fake.Connections); // not whether it is still open: a slow run may get here after the close
-        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0, 10_000);
+        Assert.Equal(1, _fake.OpenSockets);
+        // short only while nothing asks: a busy machine may take longer than this to connect
+        ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
+        await Until(() => !ha.Stream.Running && _fake.OpenSockets == 0);
+        ha.Stream.IdleClose = TimeSpan.FromMinutes(1);
         // and opens again when it asks again
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
         Assert.Equal(2, _fake.Connections);
@@ -343,9 +345,10 @@ public sealed class HaStreamTests : IAsyncDisposable
     public async Task ValuesFromBeforeAnIdleCloseAreNotBridged()
     {
         var ha = Client();
-        ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
         Assert.Equal("on", StateOf(await States(ha, "light.desk"), "light.desk"));
-        await Until(() => !ha.Stream.Running, 4000);
+        ha.Stream.IdleClose = TimeSpan.FromMilliseconds(200);
+        await Until(() => !ha.Stream.Running);
+        ha.Stream.IdleClose = TimeSpan.FromMinutes(1);
         _fake.SetState("light.desk", "off");
         _fake.BlockSockets = true;
         // both within the 5 s bridge: the first reads REST after the failed connect, the next must not fall back to the old map
