@@ -208,3 +208,27 @@ test('closing the note editor leaves no viewport listener behind', async ({ page
   await expect(page.locator('.note-edit')).toHaveCount(0);
   expect(await page.evaluate(() => window.liveResize())).toBe(0);
 });
+
+
+test('note cache writes update the offline warning on failure and recovery', async ({ page }) => {
+  const ta = await openNote(page);
+  await page.evaluate(() => {
+    const set = Storage.prototype.setItem;
+    window.blockCfg = true;
+    Storage.prototype.setItem = function(key, value) {
+      if (key === 'cfg' && window.blockCfg) throw new DOMException('Full', 'QuotaExceededError');
+      return set.call(this, key, value);
+    };
+  });
+  await ta.fill('uncached');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.note-t')).toHaveText('uncached');
+  await expect(page.locator('#configCacheWarning')).toBeVisible();
+  await page.evaluate(() => { window.blockCfg = false; });
+  await page.locator('.note-t').click();
+  await ta.fill('cached');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.note-t')).toHaveText('cached');
+  await expect(page.locator('#configCacheWarning')).toBeHidden();
+  expect(await page.evaluate(async () => (await import('/panel/main.js')).store.get('cfg').pages[0].widgets[0].options.text)).toBe('cached');
+});
