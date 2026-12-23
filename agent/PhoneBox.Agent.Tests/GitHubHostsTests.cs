@@ -1,3 +1,4 @@
+using System.Text.Json;
 using PhoneBox.Agent;
 using Xunit;
 
@@ -185,6 +186,79 @@ public sealed class GitHubHostsTests
 
         Assert.Empty(GitHubHosts.Select(state, cfg));
     }
+
+    [Theory]
+    [InlineData("{}")]
+    [InlineData("""{"github":{}}""")]
+    [InlineData("""{"github":{"hosts":null}}""")]
+    public void MissingOrNullHostsKeepsImplicitSelection(string json)
+    {
+        Assert.Null(ReadConfig(json).GitHub.Hosts);
+    }
+
+    [Theory]
+    [InlineData("""{"github":{"hosts":[]}}""")]
+    [InlineData("""{"github":"oops"}""")]
+    [InlineData("""{"github":null}""")]
+    [InlineData("""{"github":[]}""")]
+    [InlineData("""{"github":{"hosts":"oops"}}""")]
+    [InlineData("""{"github":{"hosts":{"host":"github.com"}}}""")]
+    [InlineData("""{"github":{"hosts":["bad/host",null,17]}}""")]
+    public void EmptyOrMalformedSelectionDoesNotEnableDefaultHost(string json)
+    {
+        Assert.Empty(ReadConfig(json).GitHub.Hosts!);
+    }
+
+    [Theory]
+    [InlineData("""{"github":{"hosts":["Example.GHE.com","bad/host","example.ghe.com","github.com"]}}""")]
+    [InlineData("""{"github":{"hosts":["Example.GHE.com",null,17,false,{"host":"github.example.com"},["github.example.com"],"github.com"]}}""")]
+    public void ConfigKeepsFirstValidHostOccurrencesInInputOrder(string json)
+    {
+        Assert.Equal(["example.ghe.com", "github.com"], ReadConfig(json).GitHub.Hosts);
+    }
+
+    [Theory]
+    [InlineData("{}", null)]
+    [InlineData("""{"github":{"hosts":[]}}""", new string[0])]
+    [InlineData("""{"github":{"hosts":["Example.GHE.com"]}}""", new[] { "example.ghe.com" })]
+    [InlineData("""{"github":"oops"}""", new string[0])]
+    public void ConfigSaveAndReloadPreservesHostSelection(string json, string[]? expected)
+    {
+        var directory = Directory.CreateTempSubdirectory("phonebox-github-hosts-");
+        try
+        {
+            var path = Path.Combine(directory.FullName, "config.json");
+            File.WriteAllText(path, json);
+            var store = new ConfigStore(path);
+            Assert.Equal(expected, store.Get().GitHub.Hosts?.ToArray());
+
+            Assert.Null(store.Save(JsonSerializer.Serialize(store.Get(), ConfigStore.WriteOpts)));
+
+            using var saved = JsonDocument.Parse(File.ReadAllText(path));
+            Assert.Equal(expected is not null, saved.RootElement.GetProperty("github").TryGetProperty("hosts", out _));
+            Assert.Equal(expected, new ConfigStore(path).Get().GitHub.Hosts?.ToArray());
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void MalformedGitHubSectionPreservesOtherSettingsAndSecrets()
+    {
+        var config = ReadConfig("""
+            {"github":"oops","night":{"start":"01:11"},"slack":{"enabled":true,"token":"test-secret"}}
+            """);
+
+        Assert.Empty(config.GitHub.Hosts!);
+        Assert.Equal("01:11", config.Night.Start);
+        Assert.True(config.Slack.Enabled);
+        Assert.Equal("test-secret", config.Slack.Token);
+    }
+
+    private static AgentConfig ReadConfig(string json) =>
+        ConfigStore.Normalize(JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts)!);
 
     private static (GitHubHosts Hosts, List<string[]> Calls) WithResponses(params GhRun[] responses)
     {
