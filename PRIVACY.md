@@ -724,11 +724,12 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   and `com.apple.symbolichotkeys` preferences (at most once every 2 seconds) to do what your own trackpad would do. Only
   the gesture settings are kept, in memory, and nothing is stored or sent.
 - **Device batteries** (Settings › General › Device batteries, Windows; the Corsair, AULA and AJAZZ, Logitech and VGN
-  switches, each off by default): with a switch on, the agent asks that device — or its USB receiver, the device on its
-  cable, or its 2.4 GHz dongle — for the battery level over USB on this computer. Nothing is sent over the network:
-  no request leaves the computer, and the only thing carried away is the level the widget shows, to paired phones as
-  every other panel value. A device that does not answer is asked again after a pause that grows from one to five
-  minutes (an AULA, AJAZZ or VGN mouse that is switched off), or not until it is plugged in again.
+  switches, each off by default): with a switch on, the agent asks that device — or its USB receiver, the device on
+  its cable, or its 2.4 GHz dongle — for the battery level over USB on this computer. Nothing is sent over the
+  network: no request leaves the computer, and what is carried away is what the widget shows, to paired phones as
+  every other panel value: the device's name and kind, its battery level and whether it is charging
+  (`/api/batteries`). A device that does not answer is asked again after a pause that grows from one to five minutes
+  (an AULA, AJAZZ or VGN mouse that is switched off), or not until it is plugged in again.
 - **Local services**: LibreHardwareMonitor's web server (`127.0.0.1`, port 8085 by default), MSI Afterburner's monitoring
   shared memory (read only, for the CPU temperature and power while LibreHardwareMonitor isn't running; PhoneBox has no
   switch of its own for it: it stops while Afterburner isn't running or LibreHardwareMonitor answers), a running Antigravity language server

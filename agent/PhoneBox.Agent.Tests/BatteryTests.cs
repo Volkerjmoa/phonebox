@@ -1069,6 +1069,34 @@ public class BatteryTests
     }
 
     [Fact]
+    public void NumberVgnMice_TellsTwoOfTheSameModelApartByPathNotByWhoAnswers()
+    {
+        var mice = new List<(string Path, string Name)>
+        {
+            (@"\\?\hid#b", "VGN F1"),
+            (@"\\?\hid#a", "VGN F1"),
+            (@"\\?\hid#c", "VGN Dragonfly"),
+        };
+        var named = BatteryMonitor.NumberVgnMice(mice);
+        // the list keeps its order; the numbers follow the paths, so the same mouse gets the same name every scan
+        Assert.Equal([(@"\\?\hid#b", "VGN F1 (2)"), (@"\\?\hid#a", "VGN F1"), (@"\\?\hid#c", "VGN Dragonfly")], named);
+        // in the other order, each path keeps its name
+        Assert.Equal("VGN F1 (2)",
+            BatteryMonitor.NumberVgnMice([mice[1], mice[0]]).Single(m => m.Path == @"\\?\hid#b").Name);
+    }
+
+    [Fact]
+    public void ReleaseFinished_FreesOnlyTheRequestsThatAreDone()
+    {
+        var pending = new List<int> { 1, 2, 3, 4 };
+        var freed = new List<int>();
+        Assert.Equal(2, BatteryMonitor.ReleaseFinished(pending, n => n % 2 == 0, freed.Add));
+        Assert.Equal([1, 3], pending);
+        Assert.Equal([4, 2], freed);
+        Assert.Equal(0, BatteryMonitor.ReleaseFinished(pending, _ => false, freed.Add));
+    }
+
+    [Fact]
     public void ParseVgnReply_ReadsTheAnswerAMouseSent()
     {
         // the 64 bytes a Dragonfly 3 Turbo+ (391D:1A21) answered on its dongle, with 96 % in the 20th byte
