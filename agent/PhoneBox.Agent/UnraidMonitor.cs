@@ -5,6 +5,7 @@ using System.Net.Http.Headers;
 using System.Security.Authentication;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
@@ -63,9 +64,11 @@ public sealed record UnraidAlert(string Level, string? Subject, string? Text, lo
 /// A Docker container: its name, its state (RUNNING, PAUSED or EXITED), its health when it has a health check (Docker
 /// says it only in the status text, "Up 2 days (unhealthy)"), whether it starts on its own, and from the same text how
 /// long it has been up (<paramref name="UpSec"/>), or how long ago it stopped and with which exit code. Docker rounds
-/// those times to one unit ("47 hours", "2 days", "About an hour"): they are rough, in seconds.
+/// those times to one unit ("47 hours", "2 days", "About an hour"): they are rough, in seconds. <paramref name="Icon"/>
+/// is what the phone asks its picture by; the picture's address, <paramref name="IconUrl"/>, stays on the computer.
 /// </summary>
-public sealed record UnraidContainer(string Name, string State, bool? Healthy, bool? AutoStart, long? UpSec = null, long? StoppedSec = null, int? ExitCode = null);
+public sealed record UnraidContainer(string Name, string State, bool? Healthy, bool? AutoStart, long? UpSec = null, long? StoppedSec = null, int? ExitCode = null,
+    string? Icon = null, [property: JsonIgnore] string? IconUrl = null);
 
 /// <summary>
 /// Turns the Unraid API's answers into what the widget shows. Pure, so the tests feed it saved answers. Every field is
@@ -91,7 +94,9 @@ internal static class UnraidReport
 
     /// <summary>
     /// The query of one round: the server and the storage always (the overview's health and every view need them), the
-    /// notifications for an overview or the alerts, the containers only for a Docker view. Never the root <c>disks</c>
+    /// notifications for an overview or the alerts, the containers for an overview or a Docker view, with their pictures'
+    /// addresses ("icons" in <paramref name="leaveOut"/> leaves those out: an older API does not have the field, and refuses
+    /// the whole query for it). Never the root <c>disks</c>
     /// query: it lists the disks through a path that runs SMART commands, which can wake a sleeping disk.
     /// </summary>
     internal static string Query(TrueNasMonitor.Views views, IReadOnlyCollection<string>? leaveOut = null)
@@ -107,7 +112,7 @@ internal static class UnraidReport
             parts.Add("notifications { overview { unread { info warning alert } } warningsAndAlerts { subject title description importance timestamp } }");
         else if (views.HasFlag(TrueNasMonitor.Views.Overview) && Wanted("notifications"))
             parts.Add("notifications { overview { unread { info warning alert } } }");
-        if (ReadsDocker(views) && Wanted("docker")) parts.Add("docker { containers { names state status autoStart } }");
+        if (ReadsDocker(views) && Wanted("docker")) parts.Add("docker { containers { names state status autoStart" + (Wanted("icons") ? " iconUrl" : "") + " } }");
         return "{ " + string.Join(" ", parts) + " }";
     }
 
@@ -276,7 +281,10 @@ internal static class UnraidReport
             var status = Text(c, "status", 160) ?? "";
             bool? healthy = status.Contains("(unhealthy)", StringComparison.Ordinal) ? false : status.Contains("(healthy)", StringComparison.Ordinal) ? true : null;
             var (up, stopped, code) = Since(status);
-            containers.Add(new UnraidContainer(name, Text(c, "state", 16) ?? "UNKNOWN", healthy, Bool(c, "autoStart"), up, stopped, code));
+            // asked with one more character than is kept: an address cut short would be another one
+            var icon = Text(c, "iconUrl", 2049) is { Length: <= 2048 } url ? UnraidIcons.Usable(url) : null;
+            containers.Add(new UnraidContainer(name, Text(c, "state", 16) ?? "UNKNOWN", healthy, Bool(c, "autoStart"), up, stopped, code,
+                icon is null ? null : UnraidIcons.Id(icon), icon));
         }
         return containers.OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Take(64).ToList();
     }
@@ -474,6 +482,8 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         public volatile IReadOnlyList<UnraidAlert>? Alerts;
         public volatile IReadOnlyList<UnraidContainer>? Docker;
         public volatile IReadOnlyDictionary<string, string>? Unanswered;
+        /// <summary>This server's API has no container pictures: not asked again until the next connection.</summary>
+        public volatile bool NoIcons;
     }
 
     private readonly ConcurrentDictionary<string, Link> _links = new(StringComparer.OrdinalIgnoreCase);
@@ -484,6 +494,16 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
     internal TimeSpan MaxRetry { get; init; } = TimeSpan.FromMinutes(5);
     internal TimeSpan ConfigCheck { get; init; } = TimeSpan.FromSeconds(1);
     internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
+
+    internal UnraidIcons Icons { get; init; } = new();
+
+    /// <summary>The picture of a container the last read gave out, by its id; null for any other id.</summary>
+    public async Task<(byte[] Data, string Type)?> Icon(string? id, CancellationToken ct)
+    {
+        string? Url() => id is null || !config.Get().TrueNas.Enabled ? null
+            : _links.Values.SelectMany(l => l.Docker ?? []).FirstOrDefault(c => c.Icon == id)?.IconUrl;
+        return Url() is { } url ? await Icons.GetAsync(url, () => Url() == url, ct) : null;
+    }
 
     /// <summary>One server's status, as this reader knows it.</summary>
     internal UnraidServerStatus Status(TrueNasConfig cfg, TrueNasServer s)
@@ -514,6 +534,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
                         link.Cancel();
                         _links.TryRemove(key, out _);
                     }
+                if (!wanted.Values.Any(w => UnraidReport.ReadsDocker(w.Views))) Icons.Clear();
                 foreach (var (key, (server, views)) in wanted)
                 {
                     if (_links.ContainsKey(key)) continue;
@@ -534,6 +555,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
         {
             foreach (var link in _links.Values) link.Cancel();
             _links.Clear();
+            Icons.Clear();
         }
     }
 
@@ -550,6 +572,7 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
                 if (s.Fingerprint is null || s.ApiKey is null) throw new TrueNasFailure("config");
                 link.State = TrueNasMonitor.Connecting;
                 using var api = new UnraidApi(s, Resolve, new TrueNasRpc.Trust());
+                link.NoIcons = false; // the server may have been updated since
                 var reported = link.ErrorKind is not null;
                 while (!ct.IsCancellationRequested)
                 {
@@ -580,18 +603,30 @@ public sealed class UnraidMonitor(ConfigStore config, ILogger<UnraidMonitor> log
     /// <summary>
     /// One round: one query for the shown views. When only optional parts failed (the notifications, the containers) and
     /// took the whole answer with them, it asks once more without them, and their views say so; the storage still shows.
+    /// An API too old to know the containers' pictures refuses the query: it is asked again without them.
     /// </summary>
     private static async Task ReadAsync(UnraidApi api, Link link, CancellationToken ct)
     {
         var views = link.Shows;
-        var answer = UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views), ct));
+        // for an overview too, which draws none: the settings' live preview can show the Docker view before it is saved. Only
+        // the addresses are read here; a picture is downloaded when a widget asks for it
+        var icons = UnraidReport.ReadsDocker(views) && !link.NoIcons;
+        async Task<UnraidAnswer> Ask(params string[] leaveOut) =>
+            UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views, icons ? leaveOut : [.. leaveOut, "icons"]), ct));
+        var answer = await Ask();
+        if (icons && answer is { Data: null, Kind: "notUnraid" })
+        {
+            icons = false;
+            answer = await Ask();
+            link.NoIcons = answer.Kind != "notUnraid";
+        }
         // the optional parts that did not answer, and why: those the first answer lost, then those the second one did
         var unanswered = new Dictionary<string, string>(StringComparer.Ordinal);
         void Note(UnraidAnswer a) { foreach (var (part, why) in a.Why ?? new Dictionary<string, string>()) if (UnraidReport.Optional.Contains(part)) unanswered[part] = why; }
         Note(answer);
         if (answer is { Data: null, Kind: "partial" })
         {
-            answer = UnraidReport.Answer(await api.QueryAsync(UnraidReport.Query(views, answer.Failed), ct));
+            answer = await Ask(answer.Failed);
             Note(answer);
         }
         if (answer.Data is not { } data) throw new TrueNasFailure(answer.Kind is null or "partial" ? "other" : answer.Kind);

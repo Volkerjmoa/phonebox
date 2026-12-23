@@ -780,6 +780,8 @@
   // Jellyfin: made-up titles in the shape the agent sends them (JellyfinMonitor); ids are 32 hex digits
   const jfId = (n) => n.toString(16).padStart(32, '0');
   const JF_USERS = [{ id: jfId(0xa1), name: 'Ada' }, { id: jfId(0xa2), name: 'Linus' }];
+  // the demo's containers with a picture, and its colour
+  const UNRAID_ICONS = { database: '#3b6ea8', downloads: '#2f8f6b', streaming: '#c98a1b', web: '#7a55b8' };
   const jfMovie = (n, title, year, progress = null) => ({ id: jfId(n), title, name: null, season: null, episode: null, year, progress, poster: jfId(n), tag: 'p' + n });
   const jfEpisode = (n, series, title, name, season, episode, progress = null) => ({ id: jfId(n), title, name, season, episode, year: null, progress, poster: jfId(series), tag: 'p' + series });
   const jfSame = (a, b) => { const u = (x) => { try { const y = new URL(x); return y.origin + y.pathname.replace(/\/+$/, ''); } catch (_) { return ''; } }; return u(a) === u(b); };
@@ -1434,6 +1436,12 @@
         name: String(p.name || '').trim() || 'Printer', state: k.enabled === true ? 'connected' : 'off', errorKind: null,
         updated: k.enabled === true ? now() - 2000 : null, job: k.enabled === true ? jobs[i % 2] : null })) });
     }
+    // an Unraid container's picture, only for an id handed out below; the others keep their first letter
+    if (path === '/api/truenas/icon') {
+      const color = UNRAID_ICONS[String(q.get('id')).replace(/^icon-/, '')];
+      return color ? new Response(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 48 48"><rect width="48" height="48" rx="11" fill="${color}"/><path d="M24 11l12 7v13l-12 7-12-7V18z" fill="#fff" opacity=".9"/></svg>`,
+        { headers: { 'Content-Type': 'image/svg+xml' } }) : new Response('', { status: 404 });
+    }
     // Settings › NAS servers › Test: a server with a pinned certificate and a key that logs in
     if (path === '/api/truenas/test' && method === 'POST') return json((parse(body) || {}).type === 'unraid'
       ? { ok: true, errorKind: null, fingerprint: null, hostname: 'tower', version: '7.2.0' }
@@ -1447,7 +1455,8 @@
       const GB = 1e9, TB = 1e12, day = 86400000;
       const disk = (name, role, temp, size, more = {}) => ({ name, role, pool: role === 'pool' ? 'cache' : null, status: 'DISK_OK', healthy: true, temp, errors: 0,
         size, spinning: true, rotational: role !== 'pool', ...more });
-      const app = (name, state, healthy, autoStart = true, upSec = null, stoppedSec = null, exitCode = null) => ({ name, state, healthy, autoStart, upSec, stoppedSec, exitCode });
+      const app = (name, state, healthy, autoStart = true, upSec = null, stoppedSec = null, exitCode = null) => ({ name, state, healthy, autoStart, upSec, stoppedSec, exitCode,
+        icon: UNRAID_ICONS[name] ? 'icon-' + name : null });
       // Unraid: an array of three data disks and a parity disk, one of them spun down, a two-SSD cache pool and a few containers
       const unraid = (s) => !on ? { name: String(s.name || '').trim() || 'Unraid', type: 'unraid', state: 'off', errorKind: null, updated: null,
         info: null, array: null, pools: null, disks: null, notices: null, alerts: null, docker: null } : {

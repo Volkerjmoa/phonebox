@@ -240,7 +240,10 @@ public sealed class UnraidTests : IDisposable
         Assert.DoesNotContain("warningsAndAlerts", overview);
         Assert.Contains("warningsAndAlerts", UnraidReport.Query(TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Overview));
         var all = UnraidReport.Query(TrueNasMonitor.Views.Overview | TrueNasMonitor.Views.Pools | TrueNasMonitor.Views.Alerts | TrueNasMonitor.Views.Disks | TrueNasMonitor.Views.Docker);
-        Assert.Contains("docker { containers { names state status autoStart } }", all);
+        Assert.Contains("docker { containers { names state status autoStart iconUrl } }", all);
+        Assert.Contains("iconUrl", overview); // the settings' preview can show the Docker view before it is saved
+        Assert.DoesNotContain("iconUrl", pools);
+        Assert.Contains("docker { containers { names state status autoStart } }", UnraidReport.Query(TrueNasMonitor.Views.Docker, ["icons"]));
         foreach (var q in new[] { pools, overview, all })
         {
             Assert.DoesNotContain("mutation", q);
@@ -249,6 +252,108 @@ public sealed class UnraidTests : IDisposable
         }
         var without = UnraidReport.Query(TrueNasMonitor.Views.Overview | TrueNasMonitor.Views.Docker, ["notifications", "docker"]);
         Assert.Equal(UnraidReport.Query(TrueNasMonitor.Views.Pools), without);
+    }
+
+    [Fact(DisplayName = "A container's picture: an id for the phone, its address kept on the computer, and only a public one")]
+    public void IconAddresses()
+    {
+        static string Container(string name, string icon) => $$"""{ "names": ["/{{name}}"], "state": "RUNNING", "status": "Up 2 days", "iconUrl": {{icon}} }""";
+        var list = UnraidReport.Containers(Json($$"""
+            { "containers": [ {{Container("a", "\"https://icons.example.com/a.png\"")}}, {{Container("b", "\"http://192.168.1.50/b.png\"")}},
+              {{Container("c", "\"/plugins/images/question.png\"")}}, {{Container("d", "null")}}, {{Container("e", "\"file:///etc/passwd\"")}},
+              {{Container("f", "\"https://icons.example.com/" + new string('f', 2100) + "\"")}} ] }
+            """))!;
+        Assert.Equal("https://icons.example.com/a.png", list[0].IconUrl);
+        Assert.Matches("^[0-9a-f]{16}$", list[0].Icon);
+        Assert.All(list.Skip(1), c => Assert.Equal((null, null), (c.Icon, c.IconUrl)));
+        var phone = JsonSerializer.Serialize(list, JsonSerializerOptions.Web);
+        Assert.Contains($"\"icon\":\"{list[0].Icon}\"", phone);
+        Assert.DoesNotContain("example.com", phone);
+    }
+
+    private sealed class Site(Func<Uri, HttpResponseMessage> answer) : HttpMessageHandler
+    {
+        public readonly ConcurrentQueue<HttpRequestMessage> Asked = new();
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        {
+            Asked.Enqueue(request);
+            return Task.FromResult(answer(request.RequestUri!));
+        }
+    }
+
+    private static readonly byte[] Png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 1, 2, 3];
+
+    [Fact(DisplayName = "A picture is downloaded once; a redirect to the network, an SVG, a page or too large a file is not served")]
+    public async Task IconDownloads()
+    {
+        static HttpResponseMessage Ok(byte[] body) => new(HttpStatusCode.OK) { Content = new ByteArrayContent(body) };
+        static HttpResponseMessage To(string url) => new(HttpStatusCode.Found) { Headers = { Location = new Uri(url) } };
+        var site = new Site(u => u.AbsolutePath switch
+        {
+            "/ok" => Ok(Png),
+            "/moved" => To("https://other.example.com/ok"),
+            "/inside" => To("https://192.168.1.1/ok"),
+            "/plain" => To("http://other.example.com/ok"),
+            "/svg" => Ok("<svg xmlns='http://www.w3.org/2000/svg'/>"u8.ToArray()),
+            "/large" => Ok([.. Png, .. new byte[UnraidIcons.MaxBytes]]),
+            _ => new(HttpStatusCode.NotFound),
+        });
+        using var icons = new UnraidIcons(site);
+        Task<(byte[] Data, string Type)?> Get(string path) => icons.GetAsync("https://icons.example.com" + path, () => true, CancellationToken.None);
+        Assert.Equal("image/png", (await Get("/ok"))!.Value.Type);
+        Assert.Equal(Png, (await Get("/ok"))!.Value.Data);
+        Assert.Single(site.Asked);
+        Assert.NotNull(await Get("/moved"));
+        foreach (var bad in new[] { "/inside", "/plain", "/svg", "/large", "/none" }) Assert.Null(await Get(bad));
+        Assert.DoesNotContain(site.Asked, r => r.RequestUri!.Host == "192.168.1.1" || r.RequestUri.Scheme == "http");
+        var asked = site.Asked.Count;
+        Assert.Null(await Get("/none")); // a failure is not asked again at once
+        Assert.Equal(asked, site.Asked.Count);
+        Assert.Null(await icons.GetAsync("https://icons.example.com/late", () => false, CancellationToken.None)); // no longer shown
+        Assert.Equal(asked, site.Asked.Count);
+    }
+
+    [Theory(DisplayName = "The Docker view's pictures come through the agent, by id only; an API without them still gives the containers")]
+    [InlineData(false, "docker")]
+    [InlineData(false, "overview")]
+    [InlineData(true, "docker")]
+    public async Task IconsOfAServer(bool old, string show)
+    {
+        await using var nas = await FakeUnraid.StartAsync();
+        nas.NoIconField = old;
+        var store = new ConfigStore(_configPath);
+        string Config(bool on) => $$"""
+            { "trueNas": { "enabled": {{(on ? "true" : "false")}}, "servers": [ { "name": "Tower", "type": "unraid", "host": "127.0.0.1", "port": {{nas.Port}}, "apiKey": "{{FakeUnraid.Key}}", "fingerprint": "{{nas.Fingerprint}}" } ] },
+              "pages": [ { "id": "p", "title": "P", "widgets": [ { "type": "truenas", "x": 0, "y": 0, "w": 4, "h": 3, "options": { "show": "{{show}}" } } ] } ] }
+            """;
+        Assert.Null(store.Save(Config(true)));
+        var site = new Site(_ => new(HttpStatusCode.OK) { Content = new ByteArrayContent(Png) });
+        var monitor = new UnraidMonitor(store, NullLogger<UnraidMonitor>.Instance)
+        {
+            PollEvery = TimeSpan.FromMilliseconds(200), ConfigCheck = TimeSpan.FromMilliseconds(50), FirstRetry = TimeSpan.FromMilliseconds(100),
+            Icons = new UnraidIcons(site),
+        };
+        UnraidServerStatus Tower() => monitor.Status(store.Get().TrueNas, store.Get().TrueNas.Servers[0]);
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await Until(() => Tower() is { State: "connected", Docker.Count: 21 } && nas.Queries.Count > 3, () => JsonSerializer.Serialize(Tower()));
+            Assert.Null(await monitor.Icon("0123456789abcdef", CancellationToken.None));
+            Assert.Null(await monitor.Icon(null, CancellationToken.None));
+            if (old)
+            {
+                Assert.All(Tower().Docker!, c => Assert.Null(c.Icon));
+                Assert.Single(nas.Queries, q => q.Contains("iconUrl")); // refused once, then left out
+                return;
+            }
+            Assert.Empty(site.Asked); // reading the containers downloads nothing
+            var id = Tower().Docker![0].Icon;
+            Assert.Equal(Png, (await monitor.Icon(id, CancellationToken.None))!.Value.Data);
+            Assert.All(site.Asked, r => Assert.False(r.Headers.Contains("x-api-key"))); // the key goes to the server only
+            Assert.Null(store.Save(Config(false)));
+            Assert.Null(await monitor.Icon(id, CancellationToken.None)); // turned off: nothing more is served
+        }
+        finally { await monitor.StopAsync(CancellationToken.None); }
     }
 
     [Fact(DisplayName = "Bad values are left out, not guessed")]
@@ -543,7 +648,7 @@ public sealed class UnraidTests : IDisposable
         public List<string> Requests => [.. _requests];
         public List<string> Queries => [.. _queries];
         public List<string> Keys => [.. _keys];
-        public volatile bool Forbidden, FailDocker, FailNotifications, FailArray, Stall;
+        public volatile bool Forbidden, FailDocker, FailNotifications, FailArray, Stall, NoIconField;
         public volatile string NotificationsCode = "INTERNAL_SERVER_ERROR";
         private volatile TaskCompletionSource _headersSent = new(TaskCreationOptions.RunContinuationsAsynchronously);
         /// <summary>Done once a stalled answer's headers and first bytes are out.</summary>
@@ -587,6 +692,11 @@ public sealed class UnraidTests : IDisposable
             JsonObject answer;
             if (ctx.Request.Headers["x-api-key"] != Key)
                 answer = Error("API key validation failed", "UNAUTHENTICATED", "info", data: false);
+            else if (NoIconField && query.Contains("iconUrl"))
+            {
+                ctx.Response.StatusCode = 400;
+                answer = new JsonObject { ["errors"] = new JsonArray(new JsonObject { ["message"] = "Cannot query field", ["extensions"] = new JsonObject { ["code"] = "GRAPHQL_VALIDATION_FAILED" } }) };
+            }
             else if (Forbidden)
                 answer = Error("Forbidden resource", "FORBIDDEN", "array", data: false);
             else if (FailNotifications && query.Contains("notifications {"))
@@ -596,6 +706,8 @@ public sealed class UnraidTests : IDisposable
                 var data = new JsonObject();
                 foreach (var part in new[] { "info", "array", "notifications", "docker" })
                     if (query.Contains(part + " {")) data[part] = recorded[part]!["data"]![part]!.DeepClone();
+                if (query.Contains("iconUrl"))
+                    foreach (var c in data["docker"]!["containers"]!.AsArray()) c!["iconUrl"] = "https://icons.example.com" + c["names"]![0]!.GetValue<string>() + ".png";
                 answer = new JsonObject { ["data"] = data };
                 if (FailArray && data.ContainsKey("array"))
                 {

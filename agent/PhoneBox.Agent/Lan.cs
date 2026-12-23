@@ -230,8 +230,8 @@ public static class Lan
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)
         || path == "/api/octoprint"
         // the TrueNAS widget: the servers' names, connection states, system, pools and live figures (read-only; never the
-        // address, the user or the key; /api/truenas/test stays local)
-        || path == "/api/truenas"
+        // address, the user or the key; /api/truenas/test stays local), and an Unraid container's picture by an id from that answer
+        || path == "/api/truenas" || path == "/api/truenas/icon"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
         || path == "/api/websites"
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a

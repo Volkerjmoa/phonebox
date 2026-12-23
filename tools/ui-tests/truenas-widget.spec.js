@@ -256,6 +256,7 @@ async function changeUnraid(page, kind) {
       if (kind === 'dockerRole') Object.assign(s, { docker: null, unanswered: { docker: 'role' } });
       if (kind === 'dockerOff') s.docker = null;
       if (kind === 'dockerOther') Object.assign(s, { docker: null, unanswered: { docker: 'other' } });
+      if (kind === 'dockerBadIcon') s.docker = s.docker.map((c) => ({ ...c, icon: 'gone' }));
       if (kind === 'dockerNone') s.docker = [];
       if (kind === 'dockerLong') s.docker = [14, 56, 90, 720, 730].map((days, i) => ({ name: 'c' + i, state: 'RUNNING', healthy: null, autoStart: true, upSec: days * 86400 }));
     };
@@ -454,6 +455,22 @@ test('the Unraid alerts, disks and Docker views', async ({ page }) => {
   await expect(containers.nth(4).locator('.kp-info')).toHaveText('Up 5m');
   await expect(containers.nth(5)).toHaveClass(/\boff\b/);
   await expect(containers.nth(5).locator('.kp-info')).toHaveText('Stopped · 9d ago');
+});
+
+test('a container shows its picture once it loads, and its first letter when it has none or it fails', async ({ page }) => {
+  await open(page, unraid('docker'));
+  const face = (name) => page.locator('.w-truenas .tn-app', { hasText: name }).locator('.tn-face');
+  await expect(face('database').locator('img')).toHaveAttribute('src', /^blob:/); // from the agent, never the picture's site
+  await expect(face('database')).toHaveClass(/\bpic\b/);
+  await expect(face('database')).toHaveText('');
+  await expect(face('database').locator('.mq-dot')).toBeVisible();
+  await expect(face('photos').locator('img')).toHaveCount(0);
+  await expect(face('photos')).toHaveText('P');
+
+  await changeUnraid(page, 'dockerBadIcon');
+  await open(page, unraid('docker'));
+  await expect(face('database')).toHaveText('D');
+  await expect(face('database').locator('img')).toHaveCount(0);
 });
 
 test('Docker is an Unraid view: a TrueNAS server shows its overview instead', async ({ page }) => {

@@ -1,6 +1,6 @@
 import { LOCALE, agentClock, ago, api, degUnit, fmtDur, fmtRate, h, icon, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
-import { every } from './helpers.js';
+import { agentPictures, every } from './helpers.js';
 
 // ---------------------------------------------------------------- NAS: a TrueNAS or Unraid server's overview or its pools
 // The agent reads each server (Settings › General › NAS servers) through its API, read-only, only while this widget shows
@@ -583,6 +583,29 @@ function rough(sec) {
 /** Trouble first: unhealthy, then stopped though set to start on its own, then paused; then running, then stopped. */
 const rank = (c) => (c.healthy === false ? 0 : c.state === 'EXITED' && c.autoStart ? 1 : c.state === 'PAUSED' ? 2 : c.state === 'RUNNING' ? 3 : 4);
 
+// the containers' pictures, asked of the agent by the id it gave (four servers of 64 containers at most)
+const icons = agentPictures(256);
+
+/** A container's face: its picture, or its name's first letter while there is none; its state is a dot on it. */
+function containerFace(c) {
+  const letter = h('span', 'tn-letter', [...c.name][0]?.toUpperCase() || '?');
+  const face = h('span', 'tn-face', letter, h('span', 'mq-dot'));
+  if (!c.icon) return face;
+  const show = (url) => {
+    if (!url) return;
+    const img = h('img');
+    img.alt = '';
+    // the letter goes only once the picture is drawn: many are see-through, and one the browser can't read shows nothing
+    img.addEventListener('load', () => { letter.remove(); face.classList.add('pic'); }, { once: true });
+    img.addEventListener('error', () => img.remove(), { once: true });
+    img.src = url;
+    face.prepend(img);
+  };
+  const entry = icons(c.icon, '/truenas/icon?id=' + encodeURIComponent(c.icon));
+  if (entry.url) show(entry.url); else entry.ready.then(show);
+  return face;
+}
+
 function uDocker(s) {
   const list = s.docker;
   const rows = uFrame(s, list ? list.filter((c) => c.state === 'RUNNING').length + '/' + list.length : '');
@@ -603,9 +626,7 @@ function uDocker(s) {
       : c.state === 'PAUSED' ? t('w.truenas.unraid.pausedState') : t('w.truenas.unraid.stopped') + (c.exitCode ? ' (' + c.exitCode + ')' : '');
     const sub = [word, c.state === 'EXITED' && c.stoppedSec != null ? t('time.ago', { dur: rough(c.stoppedSec) }) : null,
       c.healthy === false ? t('w.truenas.unraid.unhealthy') : null, c.state === 'EXITED' && c.autoStart ? t('w.truenas.unraid.autostart') : null];
-    // the name's first letter until the agent brings the container's icon
-    const face = h('span', 'tn-face', [...c.name][0]?.toUpperCase() || '?', h('span', 'mq-dot'));
-    return h('div', 'tn-app ' + cls, face,
+    return h('div', 'tn-app ' + cls, containerFace(c),
       h('div', 'tn-alert-text', h('span', 'tn-msg', c.name), h('span', 'kp-info', sub.filter(Boolean).join(' · '))));
   })));
   return card(rows);

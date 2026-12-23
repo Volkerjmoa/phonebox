@@ -343,6 +343,7 @@ public sealed class TrueNasTests : IDisposable
     public void LanAllowList()
     {
         Assert.True(Lan.AllowedOverLan(new PathString("/api/truenas")));
+        Assert.True(Lan.AllowedOverLan(new PathString("/api/truenas/icon")));
         Assert.False(Lan.AllowedOverLan(new PathString("/api/truenas/test")));
     }
 
