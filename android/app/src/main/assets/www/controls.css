@@ -150,6 +150,7 @@ html[data-theme="neumorphism"] .dev-servers .dev-card,html[data-theme="neumorphi
 /* Listen controls the phone's media volume without consuming the hardware keys. */
 .control-deck.w-pc-listen{padding:0;gap:0}
 .listen-body{display:flex;flex-direction:column;gap:8px;padding:9px 12px;min-height:0;min-width:0;flex:1}
+.w-pc-listen.has-widget-padding>.listen-body{padding:0}
 .listen-body>.w-title{flex:none}
 .listen-volume{display:flex;align-items:center;gap:4px;min-width:0}
 .listen-volume[hidden]{display:none}

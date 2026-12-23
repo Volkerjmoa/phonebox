@@ -477,6 +477,15 @@ test('Listen controls phone volume only while a stream is accepted, even with pa
   await expect(tile.locator('.listen-volume output')).toHaveText('25');
   await expect(tile.locator('.listen-body')).toHaveCSS('gap', '3px');
   await expect(tile.locator('.listen-body')).toHaveCSS('padding', '4px');
+  for (const padding of ['0px', '6px']) {
+    await tile.evaluate((el, value) => {
+      el.classList.add('has-widget-padding');
+      el.style.setProperty('--widget-padding', value);
+    }, padding);
+    await expect(tile).toHaveCSS('padding', padding);
+    await expect(tile.locator('.listen-body')).toHaveCSS('padding', '0px');
+  }
+  await tile.evaluate(el => el.classList.remove('has-widget-padding'));
   const r = await tile.boundingBox(), v = await volume.boundingBox();
   expect(v.y + v.height).toBeLessThanOrEqual(r.y + r.height + 0.5);
   expect(v.x + v.width).toBeLessThanOrEqual(r.x + r.width + 0.5);
