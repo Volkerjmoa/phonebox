@@ -439,10 +439,30 @@ test('while you share, Stop stays inside even the smallest bar', async ({ page }
   const stop = b.locator('.dcb-btn.share.live');
   await expect(stop).toBeVisible({ timeout: 6000 });
   const box = await b.boundingBox();
-  for (const btn of [stop, b.locator('.dcb-btn.mute'), b.locator('.dcb-btn.leave')]) {
+  for (const btn of [stop, b.locator('.dcb-btn.mute'), b.locator('.dcb-btn.leave'), b.locator('.dcb-overflow')]) {
     const r = await btn.boundingBox();
     expect(r.y + r.height).toBeLessThanOrEqual(box.y + box.height + 0.5);
     expect(r.x + r.width).toBeLessThanOrEqual(box.x + box.width + 0.5);
     expect(r.x).toBeGreaterThanOrEqual(box.x - 0.5);
   }
+});
+
+test('hidden Discord bar actions remain available from More at narrow sizes', async ({ page }) => {
+  await page.setViewportSize({ width: 780, height: 360 });
+  await show(page, [bar('b', 0, 0, 2, 1), note('rest', 2, 0, 10, 6)]);
+  const b = page.locator('.w-discord-bar');
+  await expect(b.locator('.dcb-btn.deafen')).toBeHidden();
+  const more = b.locator('.dcb-overflow');
+  await expect(more).toBeVisible();
+  await more.click();
+  const menu = page.getByRole('dialog', { name: 'Show more' });
+  await expect(menu.locator('.deafen')).toBeVisible();
+  await expect(menu.locator('.mute, .leave')).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden();
+  await more.click();
+  await menu.locator('.deafen').click();
+  await expect(menu).toHaveCount(0);
+  await expect(b.locator('.dcb-btn.deafen')).toHaveClass(/\bon\b/);
 });

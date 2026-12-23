@@ -920,6 +920,14 @@ W['discord-bar'] = {
     let data = null, lastKey = '', busy = null;
     let share = null, shareBusy = false, shareWaiting = false, shareNext = 0;
     const rings = new Map();
+    let overflowMenu = null, syncMore = () => {};
+    const closeMore = () => {
+      if (!overflowMenu) return;
+      const menu = overflowMenu; overflowMenu = null;
+      menu.close(); menu.remove();
+    };
+    const sizeObserver = new ResizeObserver(() => syncMore());
+    sizeObserver.observe(box);
     const load = async () => { try { data = await api('/discord'); } catch (_) {} };
     const loadShare = async () => {
       shareWaiting = true;
@@ -935,7 +943,7 @@ W['discord-bar'] = {
     };
     // after a rebuild (a rotation, a settings save) a late answer must not reflow the old page
     let destroyed = false;
-    const hide = (v) => { if (!destroyed && box.hidden !== v) { box.hidden = v; reflow?.(); } };
+    const hide = (v) => { if (!destroyed && box.hidden !== v) { if (v) closeMore(); box.hidden = v; reflow?.(); } };
     // It hides only on a page grid that can give its rows away (a Smart Stack card has no reflow), never in the
     // settings' live preview, and only once the agent has answered, so it doesn't blink away while the page loads.
     const canHide = o.autoHide !== false && !!reflow && !PREVIEW;
@@ -965,6 +973,7 @@ W['discord-bar'] = {
       box.replaceChildren(controls);
     };
     const render = (force = false) => {
+      if (destroyed) return;
       renderBackground();
       const s = data?.snapshot;
       if (!s?.channelId || !data.enabled || !s.connected) {
@@ -977,6 +986,7 @@ W['discord-bar'] = {
         }
         lastKey = '';
         hide(false);
+        closeMore(); syncMore = () => {};
         box.replaceChildren(h('div', 'empty', !data ? t('w.loading') : !data.enabled ? t('w.discord.turnOn') : !s.connected ? (s.error || t('panel.connecting')) : t('w.discord.notInChannel')));
         return;
       }
@@ -989,6 +999,7 @@ W['discord-bar'] = {
       const key = JSON.stringify([quiet, data.control, data.share, data.shareState, data.chatTab, data.chatUnread, busy, live, share?.name, shareBusy]);
       if (!force && key === lastKey) { for (const m of s.members) rings.get(m.id)?.classList.toggle('speaking', !!m.speaking); return; }
       lastKey = key;
+      closeMore();
       rings.clear();
       const btn = (kind) => {
         const { on, ic, label } = dcCall(kind, s);
@@ -1017,6 +1028,43 @@ W['discord-bar'] = {
         chatB.addEventListener('click', () => { haptic(); dcOpen('chat'); });
       }
       const btns = [btn('mute'), btn('deafen'), screen, chatB, btn('leave')].filter(Boolean);
+      const more = labelled(h('button', 'dcb-btn dcb-overflow', '⋯'), t('panel.showMore'));
+      more.hidden = true;
+      more.setAttribute('aria-haspopup', 'dialog');
+      const hidden = () => btns.filter(b => getComputedStyle(b).display === 'none');
+      syncMore = () => {
+        const actions = hidden();
+        if (overflowMenu && (more.hidden || !visible() || actions.some((b, i) => b !== overflowMenu.actions[i])
+            || actions.length !== overflowMenu.actions.length)) closeMore();
+        more.hidden = !actions.length;
+        more.classList.toggle('has-unread', actions.some(b => b.querySelector('.dcb-dot')));
+      };
+      more.onclick = () => {
+        const actions = hidden();
+        if (!actions.length) return;
+        closeMore();
+        const menu = h('dialog', 'dcb-menu');
+        menu.setAttribute('aria-label', t('panel.showMore'));
+        // The panel also handles Escape and arrow keys on document (overview and page navigation).
+        // While this modal has focus, those keys belong to the dialog instead.
+        menu.addEventListener('keydown', e => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { e.preventDefault(); closeMore(); }
+        });
+        const close = labelled(h('button', 'dcb-menu-close', t('panel.close')), t('panel.close'));
+        close.onclick = closeMore;
+        for (const action of actions) {
+          const item = action.cloneNode(true);
+          item.onclick = () => { closeMore(); action.click(); };
+          menu.append(item);
+        }
+        menu.append(close);
+        menu.actions = actions;
+        menu.addEventListener('close', () => { if (overflowMenu === menu) overflowMenu = null; menu.remove(); });
+        overflowMenu = menu;
+        document.body.append(menu);
+        menu.showModal();
+      };
       // a member list scrolled by hand (tall bars) stays where it was when someone joins or leaves
       const scrolled = box.querySelector('.dcb-chips')?.scrollTop || 0;
       box.replaceChildren(h('div', 'dcb' + (live ? ' live' : ''),
@@ -1024,7 +1072,8 @@ W['discord-bar'] = {
           h('div', 'dcb-head', icon('volume-2', 'dcb-vi'), h('b', 'dcb-name', s.channelName || ''), live ? h('span', 'dcb-badge', t('w.discord.live')) : null, here?.guild ? h('span', 'dcb-guild', here.guild) : null),
           h('div', 'dcb-chips', ...chips),
           h('div', 'dcb-stack', ...stack, s.members.length > 5 ? h('span', 'dcb-av dcb-more', '+' + (s.members.length - 5)) : null)),
-        h('div', 'dcb-btns n' + btns.length, ...btns)));
+        h('div', 'dcb-btns n' + btns.length, ...btns.slice(0, -1), more, btns[btns.length - 1])));
+      syncMore();
       if (scrolled) { const list = box.querySelector('.dcb-chips'); if (list) list.scrollTop = scrolled; }
     };
     const visible = () => dcVisible(box, page);
@@ -1046,7 +1095,7 @@ W['discord-bar'] = {
       loadShare().then(() => render());
     };
     // 'fast' also counts down the grace period before hiding
-    return { update: (kind) => { if (destroyed) return; poll(); if (!callButtons) pollShare(); if (kind !== 'fast' || awaySince) render(); }, destroy: () => { destroyed = true; } };
+    return { update: (kind) => { if (destroyed) return; if (!visible()) closeMore(); poll(); if (!callButtons) pollShare(); if (kind !== 'fast' || awaySince) render(); }, destroy: () => { destroyed = true; sizeObserver.disconnect(); closeMore(); } };
   },
 };
 
