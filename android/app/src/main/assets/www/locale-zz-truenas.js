@@ -389,7 +389,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.truenas.add": "＋ Añadir un servidor",
       "s.truenas.type": "Tipo de servidor",
       "s.truenas.user": "Usuario",
-      "s.truenas.key": "Clave API",
+      "s.truenas.key": "Clave de API",
       "s.truenas.testOk": "Conectado: {host}, TrueNAS {version}. Guarda para conservar el certificado.",
       "s.truenas.testOkUnraid": "Conectado: {host}, Unraid {version}. Guarda para conservar el certificado.",
       "s.truenas.pinRead": "Certificado leído y mostrado abajo; no se envió nada más. Pulsa Probar de nuevo para iniciar sesión con la clave API.",
