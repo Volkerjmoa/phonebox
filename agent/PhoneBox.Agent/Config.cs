@@ -2396,6 +2396,7 @@ public sealed partial class ConfigStore(string path)
         catch (Exception ex)
         {
             Volatile.Write(ref _snapshot, null);
+            _readError = PlaceOf(ex);
             Console.Error.WriteLine($"could not read config ({path}): {ex.Message}");
         }
     }
@@ -2405,6 +2406,24 @@ public sealed partial class ConfigStore(string path)
         if (_statInterval > TimeSpan.Zero)
             Volatile.Write(ref _snapshot, new CacheSnapshot(_config, _seen.Ticks, _timeProvider.GetTimestamp()));
     }
+
+    /// <summary>
+    /// Under the lock, after <see cref="RefreshLocked"/>: the settings file is there but could not be read, for example a
+    /// hand edit with a value of the wrong type. The settings in memory are then older ones, or the defaults, and writing
+    /// them would lose everything in the file. A missing file has nothing to lose.
+    /// </summary>
+    private bool UnreadableLocked() => _stamp != _seen && File.Exists(path);
+
+    /// <summary>Save refused: the settings file can't be read (see <see cref="UnreadableLocked"/>), with the place in it when known.</summary>
+    private string UnreadableError() =>
+        $"The settings file could not be read, so nothing was saved and the file was left as it is: {path}"
+        + (_readError is { Length: > 0 } where ? $" ({where})" : "") + ". Correct it, or put back config.json.bak, then reload this page.";
+
+    /// <summary>Where the last failed read stopped: the setting's path and line, never its value (it can be a key).</summary>
+    private string? _readError;
+
+    private static string? PlaceOf(Exception ex) =>
+        ex is JsonException { Path: { Length: > 0 } at } json ? $"{at}, line {(json.LineNumber ?? 0) + 1}" : null;
 
     /// <summary>Save refused: the file changed after the caller loaded it (<see cref="Save"/> with an expected version).</summary>
     public const string Conflict = "The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.";
@@ -2459,9 +2478,8 @@ public sealed partial class ConfigStore(string path)
         {
             RefreshLocked();
             var before = _seen.Ticks;
-            // a newer file that could not be read is never overwritten with the settings read before it: the user's
-            // hand edit would be lost (a missing file has nothing to lose)
-            if (_stamp != _seen && File.Exists(path)) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
+            // a newer file that could not be read is never overwritten with the settings read before it
+            if (UnreadableLocked()) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
             var copy = _config.Plugins.ToDictionary(x => x.Key, x => x.Value.Clone(), StringComparer.Ordinal);
             if (change(copy) is not { } next) { _pluginScope.Value?.Note(before, before); return null; }
             // only the approvals change: the rest is written back as it was read, without the settings page's checks,
@@ -2558,6 +2576,7 @@ public sealed partial class ConfigStore(string path)
             // the plugin approvals come only from UpdatePlugins: any other save (the settings page, a script's PUT, a
             // phone-side edit) keeps the stored ones, whatever its body says
             RefreshLocked();
+            if (UnreadableLocked()) return UnreadableError();
             cfg.Plugins = _config.Plugins;
             savedVersion = WriteLocked(cfg);
         }
