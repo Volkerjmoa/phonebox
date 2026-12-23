@@ -11,6 +11,7 @@ public sealed class AgentConfig
     internal const int DefaultLibreHardwareMonitorPort = 8085;
 
     public CodexBarConfig CodexBar { get; set; } = new();
+    public GitHubConfig GitHub { get; set; } = new();
     public ControlDeckConfig Controls { get; set; } = new();
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
@@ -550,6 +551,11 @@ public sealed class AgentConfig
             "quotaring" => ProviderMatches(w.Str("provider"), id),
             _ => false,
         });
+}
+
+public sealed class GitHubConfig
+{
+    public List<string>? Hosts { get; set; }
 }
 
 public sealed class WeatherConfig
