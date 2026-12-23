@@ -55,7 +55,30 @@ public sealed class ShortcutFolderTests : IDisposable
         Assert.False(f.SubPageHold);
         Assert.Null(c.Shortcuts[1].LongPress);      // holding a key can't run a folder
         Assert.Equal(["a"], c.Shortcuts[2].Cycle);  // nor can a cycle
-        Assert.Null(Shortcuts.Run(c, "f", NullLogger.Instance));
+    }
+
+    [Fact]
+    public void RunningAFolderIsAnError()
+    {
+        // a macro, a rule or battery care that still names a key that became a folder must not take it for a run
+        var c = Load("""
+            {"shortcuts":[{"id":"f","label":"F","folder":["a"]},{"id":"a","label":"A","cmd":"a.exe"},
+                          {"id":"m","label":"M","cmd":"builtin:macro","steps":["shortcut:f"]}]}
+            """);
+        Assert.Contains("folder", Shortcuts.Run(c, "f", NullLogger.Instance));
+        Assert.NotNull(Shortcuts.Run(c, "m", NullLogger.Instance));
+    }
+
+    [Theory]
+    [InlineData("7", "null")]
+    [InlineData("\"b\"", "\"yes\"")]
+    [InlineData("{\"b\":[1]}", "[true]")]
+    public void ABadValueIsNoFolderAndKeepsTheRest(string folder, string keepOpen)
+    {
+        var c = Load($$"""{"shortcuts":[{"id":"a","label":"A","cmd":"a.exe","folder":{{folder}},"folderKeepOpen":{{keepOpen}}},{"id":"b","label":"B","cmd":"b.exe"}]}""");
+        Assert.Equal(["a.exe", "b.exe"], c.Shortcuts.Select(s => s.Cmd));
+        Assert.Null(c.Shortcuts[0].Folder);
+        Assert.False(c.Shortcuts[0].FolderKeepOpen);
     }
 
     [Fact]

@@ -8398,14 +8398,17 @@ function actionFields(s, upd, text, cmdIn, preset) {
 // A folder: the keys it opens on the phone, in the order they were ticked (a key that was never saved has no id to list yet).
 function folderFields(s) {
   const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
+  const boxes = choices.map((o) => h('input', { type: 'checkbox', checked: s.folder.includes(o.id), onchange: (e) => {
+    s.folder = s.folder.filter((id) => id !== o.id);
+    if (e.target.checked) s.folder.push(o.id);
+    limit();
+    changed();
+  } }));
+  const limit = () => { for (const b of boxes) b.disabled = !b.checked && s.folder.length >= 60; }; // Shortcut.MaxFolder
+  limit();
   return [
     h('div', { class: 'field', id: 'keyFolder' }, h('label', {}, t('s.k.folderKeys')),
-      choices.length ? h('div', { class: 'opts' }, ...choices.map((o) => h('label', { class: 'check' },
-        h('input', { type: 'checkbox', checked: s.folder.includes(o.id), onchange: (e) => {
-          s.folder = s.folder.filter((id) => id !== o.id);
-          if (e.target.checked) s.folder.push(o.id);
-          changed();
-        } }), rich(`${o.icon || ''} ${o.label || o.id}`.trim())))) : h('span', { class: 'hint' }, t('s.k.folderNone')),
+      choices.length ? h('div', { class: 'opts' }, ...choices.map((o, i) => h('label', { class: 'check' }, boxes[i], rich(`${o.icon || ''} ${o.label || o.id}`.trim())))) : h('span', { class: 'hint' }, t('s.k.folderNone')),
       h('span', { class: 'hint' }, t('s.k.folderHint')), h('span', { class: 'hint' }, t('s.k.folderMacro'))),
     h('label', { class: 'check', style: { marginTop: '4px' } },
       h('input', { type: 'checkbox', checked: !!s.folderKeepOpen, onchange: (e) => { s.folderKeepOpen = e.target.checked; changed(); } }),

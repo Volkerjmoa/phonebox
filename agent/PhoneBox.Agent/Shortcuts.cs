@@ -299,8 +299,11 @@ public static class Shortcuts
             if (number is not null && (sc.Value is null || !ShortcutValues.CanTake(sc))) throw new InvalidOperationException("this shortcut takes no value");
             switch (sc.Cmd)
             {
-                case var none when (sc.SubPage ?? (object?)sc.Folder) is not null && string.IsNullOrWhiteSpace(none):
-                    return null; // a key that only opens a sub page or a folder: the phone has done that by itself
+                case var none when sc.SubPage is not null && string.IsNullOrWhiteSpace(none):
+                    return null; // a key that only opens a sub page: the phone has done that by itself
+                case var none when sc.Folder is not null && string.IsNullOrWhiteSpace(none):
+                    // the phone opens a folder without asking: a macro, a rule or battery care must not take this for a run
+                    return $"'{sc.Label}' is a folder of keys, so it runs nothing";
                 case "builtin:cycle":
                     return RunCycle(cfg, sc, log, push, audio, depth);
                 case "builtin:keys":

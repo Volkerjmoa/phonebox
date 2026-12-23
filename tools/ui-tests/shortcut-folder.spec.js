@@ -229,3 +229,25 @@ test('the settings make a key a folder, and offer a folder or a sub page, not bo
   await kind.selectOption('run');
   expect(await page.evaluate(() => 'folder' in cfg.shortcuts[0] || 'folderKeepOpen' in cfg.shortcuts[0])).toBe(false);
 });
+
+test('a folder takes at most 60 keys, in the settings and on the phone', async ({ page }) => {
+  const many = Array.from({ length: 61 }, (_, i) => key('k' + i));
+  await open(page, [folder('work', [' k0 ', ...many.map((k) => k.id)]), ...many, folder('kept', []), folder('empty', [])]);
+  await onPage(page, 'work').click();
+  await expect(win(page).locator('.key')).toHaveCount(60);
+
+  await page.evaluate(() => {
+    const c = JSON.parse(localStorage.getItem('pb-demo-config'));
+    c.shortcuts[0].folder = c.shortcuts.slice(1, 60).map((s) => s.id); // 59 of the 61 keys
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+  });
+  await page.goto('/settings/#shortcuts');
+  await page.locator('#deck .key:not(.add)').first().click();
+  const box = (id) => page.locator('#keyFolder label.check').nth(id).locator('input');
+  await box(59).check();
+  await expect(box(60)).toBeDisabled();
+  await box(0).uncheck(); // a ticked key can still be taken out, which makes room
+  await box(60).check();
+  await expect(box(0)).toBeDisabled();
+  expect(await page.evaluate(() => cfg.shortcuts[0].folder.length)).toBe(60);
+});

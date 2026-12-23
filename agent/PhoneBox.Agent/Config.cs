@@ -2210,8 +2210,10 @@ public sealed class Shortcut
     /// <summary>Ids of the keys this key holds as a folder: a tap opens them in a window on the phone, and the key itself runs
     /// nothing. Null = not a folder; an empty list is a folder with nothing in it. A key has a folder or a
     /// <see cref="SubPage"/>, never both, and a folder holds no folder.</summary>
+    [JsonConverter(typeof(FolderJsonConverter))]
     public List<string>? Folder { get; set; }
     /// <summary>With <see cref="Folder"/>: the window stays open after a key in it was tapped.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool FolderKeepOpen { get; set; }
     public const int MaxFolder = 60;
     /// <summary>builtin:cycle: ids of the shortcuts to run one after another, a tap each; the key shows the one that ran last.</summary>
@@ -3769,6 +3771,22 @@ internal sealed class LenientStringListJsonConverter : JsonConverter<List<string
         foreach (var s in value ?? []) writer.WriteStringValue(s);
         writer.WriteEndArray();
     }
+}
+
+/// <summary><see cref="Shortcut.Folder"/>: a list as <see cref="LenientStringListJsonConverter"/> reads it; anything else is no folder
+/// (null), not an empty one, so the key keeps its command.</summary>
+internal sealed class FolderJsonConverter : JsonConverter<List<string>>
+{
+    private static readonly LenientStringListJsonConverter Ids = new();
+
+    public override List<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.StartArray) return Ids.Read(ref reader, typeToConvert, options);
+        reader.TrySkip();
+        return null;
+    }
+
+    public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) => Ids.Write(writer, value, options);
 }
 
 internal sealed class ApprovalTextSizeJsonConverter : JsonConverter<int>
