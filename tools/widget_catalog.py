@@ -12,10 +12,15 @@ INDEX = ROOT / 'agent' / 'PhoneBox.Agent' / 'widgets.json'
 FOLDERS = ROOT / 'android' / 'app' / 'src' / 'main' / 'assets' / 'www' / 'widgets'
 
 
+def _not_json(constant):
+    raise ValueError(f'{constant} is not JSON')
+
+
 def _entries(path):
     """[(entry, its text as written)] of a JSON file that holds a list of objects."""
     text, decoder, found = path.read_text(encoding='utf-8'), json.JSONDecoder(), []
-    json.loads(text)  # the loop below skips commas without checking them; the agent refuses a file that is not valid JSON
+    # refuse what the agent refuses: the loop below skips commas without checking them, and Python also reads NaN and Infinity
+    if not isinstance(json.loads(text, parse_constant=_not_json), list): raise ValueError(f'{path}: not a list')
     at = text.index('[') + 1
     while True:
         while text[at] in ' \t\r\n,': at += 1

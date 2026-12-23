@@ -242,7 +242,7 @@
     const sources = [...document.querySelectorAll('script[defer][src]')].filter(el => !executed.has(el));
     const modules = new Map();
     async function read(name) {
-      if (!/^(widgets\/)?[\w.-]+\.js$/.test(name)) throw new Error('Bad panel asset');
+      if (!/^(widgets\/([\w-]+\/)?)?[\w.-]+\.js$/.test(name)) throw new Error('Bad panel asset');
       const r = await fetch(new URL(name, location.href), { keepalive: true, redirect: 'error' });
       if (!r.ok) throw new Error(name + ' ' + r.status);
       return r.text();
