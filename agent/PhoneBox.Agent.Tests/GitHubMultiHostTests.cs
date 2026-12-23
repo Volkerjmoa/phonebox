@@ -112,6 +112,56 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Empty(snap.NotificationItems);
     }
 
+    [Theory]
+    [InlineData("graphql", false, 1)]
+    [InlineData("graphql", true, 1)]
+    [InlineData("notifications?per_page=50", false, 2)]
+    public async Task UncheckingHostDuringPollSkipsFollowUpCallsAndDropsRows(string pausedEndpoint, bool fail, int expectedCalls)
+    {
+        const string selected = "[\"example.ghe.com\"]";
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pause = false;
+        var (monitor, config) = Create(selected, withNotes: true, run: async (args, ct) =>
+        {
+            var result = Run(args);
+            if (pause && args is ["api", "--hostname", "example.ghe.com", var endpoint, ..] && endpoint == pausedEndpoint)
+            {
+                started.TrySetResult();
+                await resume.Task.WaitAsync(ct);
+                if (fail) return new GhRun(1, "", "extended query failed");
+            }
+            return result;
+        });
+        Assert.Null(config.Save(ConfigJson(selected, true).Replace("\"notifications\":true", "\"notifications\":true,\"countMentions\":true")));
+        await monitor.PollAsync(default);
+        Assert.Single(monitor.Snapshot()!.MyPrs);
+        _apiCalls.Clear();
+
+        pause = true;
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+        var poll = monitor.PollAsync(timeout.Token);
+        try
+        {
+            await started.Task.WaitAsync(timeout.Token);
+            Assert.Null(config.Save(ConfigJson("[]", true)));
+        }
+        finally { resume.TrySetResult(); }
+        await poll;
+
+        Assert.Equal(expectedCalls, _apiCalls.Count);
+        Assert.Equal(pausedEndpoint, _apiCalls.Last()[3]);
+        var snap = Assert.IsType<GhSnapshot>(monitor.Snapshot());
+        Assert.Empty(snap.Hosts);
+        Assert.Empty(snap.MyPrs);
+        Assert.Empty(snap.ReviewRequests);
+        Assert.Empty(snap.NotificationItems);
+        Assert.Equal(0, snap.Notifications);
+        Assert.Null(snap.UpdatedAt);
+        Assert.Null(snap.Error);
+        Assert.Empty(snap.Errors);
+    }
+
     [Fact]
     public async Task FailedDiscoveryOnlyUsesAPreviouslyHealthyList()
     {
@@ -138,12 +188,12 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Single(monitor.Snapshot()!.MyPrs);
     }
 
-    private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes)
+    private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null)
     {
         var path = Path.Combine(_dir.FullName, "config.json");
         File.WriteAllText(path, ConfigJson(selected, withNotes));
         var config = new ConfigStore(path);
-        var hosts = new GitHubHosts { Run = (args, _) => Task.FromResult(Run(args)) };
+        var hosts = new GitHubHosts { Run = run ?? ((args, _) => Task.FromResult(Run(args))) };
         return (new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, config, hosts), config);
     }
 

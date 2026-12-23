@@ -78,6 +78,8 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     private readonly object _snapshotLock = new();
     private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
 
+    private sealed class HostDeselectedException : Exception;
+
     private sealed class HostState(GitHubHost host)
     {
         public GitHubHost Host { get; } = host;
@@ -175,9 +177,6 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         var selected = GitHubHosts.Select(discovery, cfg);
         var withNotes = NotesWantedBy(cfg);
         var withCounters = CountersWantedBy(cfg);
-        var selectedNames = selected.Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
-        foreach (var name in _states.Keys.Where(name => !selectedNames.Contains(name)).ToArray())
-            _states.Remove(name);
         var states = selected.Select(host =>
         {
             if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
@@ -185,8 +184,30 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             return state;
         }).ToArray();
 
-        _snap = BuildSnapshot(states);
+        PruneDeselectedHosts(config?.Get());
+        PublishSelectedSnapshot();
         await Task.WhenAll(states.Select(PollHostAsync));
+
+        void PublishSelectedSnapshot() =>
+            _snap = BuildSnapshot(states.Where(s => _states.ContainsKey(s.Host.Host)).ToArray());
+
+        void PruneDeselectedHosts(AgentConfig? currentConfig)
+        {
+            var currentNames = GitHubHosts.Select(discovery, currentConfig).Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
+            foreach (var name in _states.Keys.Where(name => !currentNames.Contains(name)).ToArray())
+                _states.Remove(name);
+        }
+
+        Task<string> RunSelectedHostApi(string host, string[] apiArgs, CancellationToken token)
+        {
+            lock (_snapshotLock)
+            {
+                token.ThrowIfCancellationRequested();
+                PruneDeselectedHosts(config?.Get());
+                if (!_states.ContainsKey(host)) throw new HostDeselectedException();
+                return RunHostApi(host, apiArgs, token);
+            }
+        }
 
         async Task PollHostAsync(HostState state)
         {
@@ -194,21 +215,26 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             string? error = null;
             try
             {
-                data = await Fetch(state, withNotes, withCounters, RunHostApi, ct);
+                data = await Fetch(state, withNotes, withCounters, RunSelectedHostApi, ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (HostDeselectedException) { }
             catch (Exception ex)
             {
-                log.LogDebug("github ({Host}): {Msg}", state.Host.Host, ex.Message);
                 error = ex.Message;
             }
 
             lock (_snapshotLock)
             {
                 ct.ThrowIfCancellationRequested();
-                state.Data = data;
-                state.Error = error;
-                _snap = BuildSnapshot(states);
+                PruneDeselectedHosts(config?.Get());
+                if (_states.ContainsKey(state.Host.Host))
+                {
+                    state.Data = data;
+                    state.Error = error;
+                    if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
+                }
+                PublishSelectedSnapshot();
             }
         }
     }
@@ -311,7 +337,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         {
             throw; // a stop is not a failure: never fall back on cancellation
         }
-        catch (Exception ex) when (withCounters)
+        catch (Exception ex) when (withCounters && ex is not HostDeselectedException)
         {
             log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ex.Message);
             usedFallback = true;
@@ -398,6 +424,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             if (withCounters) mentions = CountMentions(notifs);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (HostDeselectedException) { throw; }
         catch { }
 
         GhCounters? counters = null;
