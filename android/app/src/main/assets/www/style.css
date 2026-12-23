@@ -2221,6 +2221,48 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
   .kp-mini-sub { display: none; }
   .kp-head .mq-dot { display: none; }
 }
+/* Internet box (widgets/isp.js): the internet provider's box. One blue for what comes down and one orange for what goes up, in
+   every view; the tile is the size container, so the figures grow with it. */
+.w-isp { padding: 9px 12px; --ib-down: #60a5fa; --ib-up: #f59e0b; --ib-meta: clamp(10px, calc(9px + .8cqmin), 14px); --ib-text: clamp(12px, calc(10.5px + 1.1cqmin), 17px); }
+.ib-body { height: 100%; display: flex; flex-direction: column; gap: clamp(4px, 1.8cqmin, 12px); overflow: hidden; font-size: var(--ib-text); font-variant-numeric: tabular-nums; }
+.ib-body > * { flex: none; min-width: 0; }
+.ib-meta { color: var(--muted); font-size: var(--ib-meta); font-weight: 400; }
+.ib-meta, .ib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.ib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ib-head > b { white-space: nowrap; }
+.ib-state { display: flex; align-items: center; gap: .5em; white-space: nowrap; }
+.ib-dot { flex: none; width: .6em; height: .6em; border-radius: 50%; background: var(--dim); }
+.ib-dot.ok { background: var(--ok); }
+.ib-rates { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.ib-big { display: flex; align-items: baseline; gap: .25em; white-space: nowrap; font-size: clamp(16px, calc(9px + 6cqmin), 48px); line-height: 1.1; }
+.ib-big small { font-size: .5em; color: var(--muted); }
+.ib-arrow { font-size: .8em; }
+.ib-body .down { color: var(--ib-down); }
+.ib-body .up { color: var(--ib-up); }
+.ib-rate b { font-weight: 650; }
+.ib-rate.down b, .ib-rate.up b { color: var(--text); }
+.ib-bar { height: 4px; margin: 5px 0 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
+.ib-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ib-down); }
+.ib-rate.up .ib-bar i { background: var(--ib-up); }
+.ib-body > .ib-plot { flex: 1 1 0; min-height: 0; width: 100%; display: block; }
+.ib-plot path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.ib-foot { display: flex; justify-content: space-between; gap: 10px; color: var(--muted); font-size: var(--ib-meta); white-space: nowrap; }
+.ib-foot > span { flex: none; }
+/* a small tile keeps the devices and the temperature whole: the uptime between them is what gives way */
+.ib-foot > span:nth-child(2):not(:last-child) { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ib-body > .ib-pairs { flex: 0 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-x pan-y; display: grid; grid-template-columns: repeat(auto-fit, minmax(92px, 1fr)); gap: 8px 12px; }
+.ib-pair { display: flex; flex-direction: column; min-width: 0; }
+.ib-pair.wide { grid-column: 1 / -1; }
+.ib-pair b { font-weight: 600; overflow-wrap: anywhere; }
+.ib-pair.err b { color: var(--err); }
+.ib-body > .ib-list { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; touch-action: pan-x pan-y; }
+.ib-list::-webkit-scrollbar, .ib-pairs::-webkit-scrollbar { display: none; }
+.ib-row { display: flex; align-items: center; gap: 9px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.ib-row:last-child { border-bottom: 0; }
+.ib-row.gone { opacity: .55; }
+.ib-ico { flex: none; width: 1.4em; text-align: center; }
+.ib-main { flex: 1; min-width: 0; }
+.ib-both { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--ib-meta); white-space: nowrap; }
 /* NAS (widgets/truenas.js): a TrueNAS or Unraid server's overview, pools, alerts, disks or containers. Every size grows
    with the tile (cqmin is its smaller side), from a 3 × 2 tile on a phone to a whole tablet page, and colours only ever
    say a state: green, amber, red, grey. The head is the printers' (kp-*); the tile itself is the size container. */

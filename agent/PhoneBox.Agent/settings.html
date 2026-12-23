@@ -1218,6 +1218,13 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <div class="field" style="max-width:420px"><label for="jellyfinUser" data-i18n="s.jellyfin.user">User for Continue watching and Latest additions</label><select id="jellyfinUser"></select></div>
       </div>
 
+      <div class="card" data-status="isp.freebox.enabled" data-area="connections" id="ispCard" data-keywords="freebox free router modem internet provider isp fai">
+        <h3 data-i18n="s.isp.title">Internet box</h3>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="isp.freebox.enabled" aria-labelledby="freeboxEnabledLabel"><span></span></label> <span id="freeboxEnabledLabel" data-i18n="s.freebox.enable">Read a Freebox</span></div>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.freebox.hint">Read-only, for a Freebox from Free (France) on this computer's network. The box asks you once, on its own front, to accept PhoneBox. The access it grants stays on this computer and never reaches the phone; to withdraw it, remove PhoneBox in Freebox OS › Access management › Applications. The box is asked only while an enabled page shows the widget. See docs/FREEBOX.md.</p>
+        <div class="row"><button class="btn sm" id="freeboxConnect" data-i18n="s.freebox.connect">Connect the Freebox</button><button class="btn sm" id="freeboxDisconnect" data-i18n="s.freebox.forget" hidden>Forget this Freebox</button><span class="hint" id="freeboxState" role="status"></span></div>
+      </div>
+
       <div class="card" data-status="computerTime.enabled" data-area="data" id="computerTimeCard">
         <h3 data-i18n="s.computerTime.title">Computer time</h3>
         <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="computerTime.enabled" aria-labelledby="computerTimeEnabledLabel"><span></span></label> <span id="computerTimeEnabledLabel" data-i18n="s.computerTime.enable">Record how long each app is in front (for the Computer time widget)</span></div>
@@ -2080,6 +2087,7 @@ codex</pre>
 <script src="../panel/locale-zz-gitea.js"></script>
 <script src="../panel/locale-zz-mail.js"></script>
 <script src="../panel/locale-zz-jellyfin.js"></script>
+<script src="../panel/locale-zz-isp.js"></script>
 <script src="../panel/locale-zz-computertime.js"></script>
 <script src="../panel/locale-zz-pagepicture.js"></script>
 <script src="../panel/locale-zz-changelog.js"></script>
@@ -6430,6 +6438,29 @@ async function renderWebsitesState() {
   } catch (_) {}
 }
 setInterval(renderWebsitesState, 3000);
+// Internet box › Freebox: the box shows the request on its own front, so this page only asks and waits. The agent keeps
+// what the box grants in a file of its own; none of it comes back here, and none of it is part of a save.
+let freeboxTimer = 0;
+const freeboxError = (kind) => t('w.freebox.err.' + (['refused', 'timeout', 'network', 'notLocal'].includes(kind) ? 'network' : ['rate', 'appsDenied'].includes(kind) ? kind : 'other'));
+function showFreeboxPairing(r) {
+  clearTimeout(freeboxTimer);
+  $('freeboxDisconnect').hidden = !r?.paired;
+  $('freeboxConnect').disabled = r?.state === 'pending';
+  $('freeboxState').textContent = !r ? t('w.unavailable') : r.state === 'pending' ? t('s.freebox.accept') : r.state === 'denied' ? t('s.freebox.denied')
+    : r.state === 'timeout' ? t('s.freebox.expired') : r.state === 'error' ? freeboxError(r.errorKind) : r.paired ? t('s.cd.connected') : '';
+  if (r?.state === 'pending') freeboxTimer = setTimeout(readFreeboxPairing, 1500);
+}
+async function freeboxPairing(method) {
+  try {
+    const r = await fetch('/api/isp/freebox/pair', { method, cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    showFreeboxPairing(method === 'DELETE' ? { paired: false, state: 'none' } : await r.json());
+  } catch (_) { showFreeboxPairing(null); }
+}
+const readFreeboxPairing = () => freeboxPairing('GET');
+$('freeboxConnect').onclick = () => { $('freeboxConnect').disabled = true; $('freeboxState').textContent = t('panel.connecting'); freeboxPairing('POST'); };
+$('freeboxDisconnect').onclick = () => freeboxPairing('DELETE');
+
 // Jellyfin: the key is write-only like the Slack token ("apiKeySet" instead) and the agent keeps it only for the address it
 // was saved for, so the page says when a changed address needs its own. The users are fetched only on request.
 let jellyfinSavedUrl = '';
@@ -9182,6 +9213,7 @@ function bindForm() {
   renderWebsites();
   renderMail();
   renderJellyfin();
+  readFreeboxPairing();
   renderComputerTimeApps();
   renderSlack();
   renderTrello();
@@ -9546,6 +9578,8 @@ function fillDefaults() {
   cfg.trueNas ??= { enabled: false, servers: [] };
   cfg.websites ??= { enabled: false, everySec: 60, sites: [] };
   cfg.jellyfin ??= { enabled: false };
+  cfg.isp ??= {};
+  cfg.isp.freebox ??= { enabled: false };
   cfg.computerTime = { enabled: false, idleMin: 5, ignore: [], ...cfg.computerTime };
   cfg.stocks ??= [];
   cfg.workBuddy = { sessions: false, phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90, alwaysAllow: false, alwaysCountdownSec: 10, showProgress: false, shareSessionTitles: false, progressDetail: 'off', showUsage: false, ...cfg.workBuddy };
@@ -9871,7 +9905,7 @@ const TR_TAG = /<\/?[A-Za-z][^<>]*>/;
 const trI18n = () => window.PhoneBoxI18n;
 // widgets whose strings are keyed w.<name>.…: the name the catalog gives them
 const TR_WIDGETS = { a: 'Audio', bambu: 'Bambu Lab', camera: 'Camera', checklist: 'Checklist', computerTime: 'Computer time', console: 'App console',
-  dictate: 'Dictate', discord: 'Discord', gh: 'GitHub', ghstars: 'GitHub stars', haVoice: 'Home Assistant voice', hermes: 'Hermes', jellyfin: 'Jellyfin',
+  dictate: 'Dictate', discord: 'Discord', gh: 'GitHub', ghstars: 'GitHub stars', haVoice: 'Home Assistant voice', hermes: 'Hermes', jellyfin: 'Jellyfin', isp: 'Internet box', freebox: 'Freebox',
   klipper: 'Klipper', lyrics: 'Lyrics', mail: 'Mail', note: 'Note', octoprint: 'OctoPrint', spl: 'Spotify playlists', steam: 'Steam friends',
   steamlib: 'Steam library', trello: 'Trello', websites: 'Websites' };
 
