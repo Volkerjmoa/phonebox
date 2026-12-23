@@ -335,7 +335,7 @@ const LIMITS = { HDD: [45, 55], SSD: [60, 70], NVME: [70, 80] };
 /** How warm a TrueNAS disk runs for its kind: 'ok', 'warn', 'err', or 'unk' with no reading. */
 const tClass = (d) => {
   // TrueNAS calls an NVMe drive an SSD: its device name tells it apart
-  const [warm, hot] = LIMITS[/^nvme/.test(d.name) ? 'NVME' : String(d.type || '').toUpperCase()] || LIMITS.SSD;
+  const [warm, hot] = LIMITS[/^nvme/.test(d.name) ? 'NVME' : String(d.type || '').toUpperCase()] || LIMITS.HDD;
   return d.temp == null ? 'unk' : d.temp >= hot ? 'err' : d.temp >= warm ? 'warn' : 'ok';
 };
 
@@ -641,8 +641,10 @@ W.truenas = {
       const servers = data?.servers || [];
       const want = String(o.server || '').trim().toLowerCase();
       const s = want ? servers.find((x) => x.name.toLowerCase() === want) : servers[0];
-      // a TrueNAS overview's lines move on with each reading, also one with the same figures
-      const seen = s && !['pools', 'alerts', 'disks'].includes(o.show) ? past.get(s.name)?.at(-1)?.at : null;
+      // a TrueNAS overview's lines move on with each reading, also one with the same figures;
+      // a Synology alerts view draws the overview too (its API has no alerts), so its lines move the same way
+      const seen = s && (!['pools', 'alerts', 'disks'].includes(o.show) || (s.type === 'synology' && o.show === 'alerts'))
+        ? past.get(s.name)?.at(-1)?.at : null;
       const key = JSON.stringify([data, failed, o.show, o.server, seen, Math.floor(Date.now() / 60000)],
         (k, v) => (k === 'at' || k === 'updated' || k === 'uptimeAt' ? undefined : v));
       if (key === lastKey) return;
