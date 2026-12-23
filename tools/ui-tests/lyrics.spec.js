@@ -141,7 +141,7 @@ test('a player without a length is followed when the agent knows the position (#
     window.__pos = null;
     window.fetch = async (url, ...rest) => {
       const res = await real(url, ...rest);
-      if (!String(url).includes('/api/state')) return res;
+      if (!/\/api\/(state|media)(\?|$)/.test(String(url))) return res; // the widget reads the song from both
       const body = await res.clone().json();
       if (body.media) Object.assign(body.media, { durMs: 0 }, window.__pos === null ? { posMs: 0 } : { posMs: window.__pos, posKnown: true });
       return new Response(JSON.stringify(body), { status: res.status, headers: { 'content-type': 'application/json' } });

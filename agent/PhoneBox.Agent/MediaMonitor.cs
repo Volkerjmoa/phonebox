@@ -134,6 +134,16 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log) : BackgroundService
         var tl = s.GetTimelineProperties();
         var playing = pb.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
 
+        // the title and the timeline are read together, before the artwork can take a while
+        var sampledAt = System.Diagnostics.Stopwatch.GetTimestamp();
+        var rate = MediaTimeline.NormalizePlaybackRate(pb.PlaybackRate);
+        var elapsedMs = tl.LastUpdatedTime.Year > 2000
+            ? (DateTimeOffset.Now - tl.LastUpdatedTime).TotalMilliseconds
+            : 0;
+        var durMs = (long)Math.Max(0, (tl.EndTime - tl.StartTime).TotalMilliseconds);
+        var posMs = MediaTimeline.AdvancePositionMs((long)tl.Position.TotalMilliseconds, elapsedMs, playing, rate, durMs);
+        var timeline = StreamTimelines.Shared.Read(s.SourceAppUserModelId, props.Title, props.Artist, posMs, durMs, playing);
+
         var key = $"{s.SourceAppUserModelId}|{props.Title}|{props.Artist}";
         // Refresh after metadata events and while a new track's thumbnail is still settling.
         try
@@ -151,14 +161,6 @@ public sealed class MediaMonitor(ILogger<MediaMonitor> log) : BackgroundService
         catch (Exception ex) { log.LogDebug("cover art: {Msg}", ex.Message); }
 
         var players = _mgr!.GetSessions().ToList(); // for the "1 / 2" on Now playing and its swipe
-        var sampledAt = System.Diagnostics.Stopwatch.GetTimestamp();
-        var rate = MediaTimeline.NormalizePlaybackRate(pb.PlaybackRate);
-        var elapsedMs = tl.LastUpdatedTime.Year > 2000
-            ? (DateTimeOffset.Now - tl.LastUpdatedTime).TotalMilliseconds
-            : 0;
-        var durMs = (long)Math.Max(0, (tl.EndTime - tl.StartTime).TotalMilliseconds);
-        var posMs = MediaTimeline.AdvancePositionMs((long)tl.Position.TotalMilliseconds, elapsedMs, playing, rate, durMs);
-        var timeline = StreamTimelines.Shared.Read(s.SourceAppUserModelId, props.Title, props.Artist, posMs, durMs, playing);
 
         _control = s; // the session Control/PauseAsync use is published with the snapshot that describes it
         _snap = new MediaSnapshot(

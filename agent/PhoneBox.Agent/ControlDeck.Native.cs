@@ -260,7 +260,7 @@ internal sealed partial class WindowsDeckNative(MediaMonitor? mediaMonitor = nul
             "playpause" => await s.TryTogglePlayPauseAsync(), "next" => await s.TrySkipNextAsync(),
             "prev" => await s.TrySkipPreviousAsync(), "pause" => await s.TryPauseAsync(),
             "seek" when s.GetPlaybackInfo().Controls.IsPlaybackPositionEnabled && value >= 0
-                && value <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
+                && value + StreamTimelines.Shared.StartOf(id) <= (s.GetTimelineProperties().EndTime - s.GetTimelineProperties().StartTime).TotalMilliseconds =>
                     await s.TryChangePlaybackPositionAsync(s.GetTimelineProperties().StartTime.Ticks
                         + TimeSpan.FromMilliseconds(value + StreamTimelines.Shared.StartOf(id)).Ticks),
             "shuffle" when s.GetPlaybackInfo().Controls.IsShuffleEnabled => await s.TryChangeShuffleActiveAsync(value != 0),

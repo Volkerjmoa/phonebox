@@ -11,7 +11,7 @@ public sealed class StreamTimelineTests
     {
         var pos = clock0 + sessionMs;
         var dur = clock0 + sessionMs / 10_000 * 10_000 + 281_000;
-        return t.Apply(Src, track, pos, dur, true);
+        return t.Apply(Src, (track, null), pos, dur, true);
     }
 
     [Fact]
@@ -19,7 +19,7 @@ public sealed class StreamTimelineTests
     {
         var t = new StreamTimeline();
         for (var s = 0; s <= 400; s++)
-            Assert.Equal((s * 1000L, 200_000L), t.Apply(Src, "a|b|c", s * 1000L, 200_000, true));
+            Assert.Equal((s * 1000L, 200_000L), t.Apply(Src, ("a|b|c", null), s * 1000L, 200_000, true));
         Assert.Equal(0, t.Base);
     }
 
@@ -52,7 +52,7 @@ public sealed class StreamTimelineTests
         var frozen = 2_000_000 + 60_000 / 10_000 * 10_000 + 281_000;
         (long Pos, long Dur) last = default;
         for (var s = 61_000; s <= 155_000; s += 1000)
-            last = t.Apply(Src, "a", 2_000_000 + s, frozen, true);
+            last = t.Apply(Src, ("a", null), 2_000_000 + s, frozen, true);
         Assert.Equal((155_000L, 0L), last);
     }
 
@@ -70,7 +70,7 @@ public sealed class StreamTimelineTests
     {
         var t = new StreamTimeline();
         for (var s = 0; s <= 100_000; s += 1000)
-            Assert.Equal((2_000_000L, 2_281_000L), t.Apply(Src, "a", 2_000_000, 2_281_000, false));
+            Assert.Equal((2_000_000L, 2_281_000L), t.Apply(Src, ("a", null), 2_000_000, 2_281_000, false));
         Assert.Equal(0, t.Base);
     }
 
@@ -78,8 +78,8 @@ public sealed class StreamTimelineTests
     public void ASeekBackKeepsATrackOnItsOwnTimeline()
     {
         var t = new StreamTimeline();
-        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, "a", s, 200_000, true);
-        Assert.Equal((20_000L, 200_000L), t.Apply(Src, "a", 20_000, 200_000, true));
+        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, ("a", null), s, 200_000, true);
+        Assert.Equal((20_000L, 200_000L), t.Apply(Src, ("a", null), 20_000, 200_000, true));
         Assert.Equal(0, t.Base);
     }
 
@@ -97,8 +97,8 @@ public sealed class StreamTimelineTests
     public void ANormalTimelineNeedsNoWordOnItsPosition()
     {
         var t = new StreamTimeline();
-        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, "a", s, 200_000, true);
-        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, "b", s, 180_000, true);
+        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, ("a", null), s, 200_000, true);
+        for (var s = 0; s <= 100_000; s += 1000) t.Apply(Src, ("b", null), s, 180_000, true);
         Assert.False(t.PositionKnown);
     }
 
@@ -108,7 +108,7 @@ public sealed class StreamTimelineTests
         var t = new StreamTimeline();
         for (var s = 0; s <= 100_000; s += 1000) Poll(t, "a", s);
         Assert.NotEqual(0, t.Base);
-        Assert.Equal((3_000L, 240_000L), t.Apply(Src, "a video", 3_000, 240_000, true));
+        Assert.Equal((3_000L, 240_000L), t.Apply(Src, ("a video", null), 3_000, 240_000, true));
         Assert.Equal(0, t.Base);
     }
 
@@ -118,7 +118,7 @@ public sealed class StreamTimelineTests
         var t = new StreamTimeline();
         for (var s = 0; s <= 60_000; s += 1000) Poll(t, "a", s);
         for (var s = 0; s <= 300_000; s += 1000)
-            Assert.Equal((60_000L, 0L), t.Apply(Src, "a", 2_060_000, 2_341_000, false));
+            Assert.Equal((60_000L, 0L), t.Apply(Src, ("a", null), 2_060_000, 2_341_000, false));
         Assert.Equal((61_000L, 0L), Poll(t, "a", 61_000));
     }
 
@@ -127,7 +127,7 @@ public sealed class StreamTimelineTests
     {
         var t = new StreamTimeline();
         for (var s = 0; s <= 100_000; s += 1000)
-            Assert.Equal((s, 200_000L), t.Apply(Src, "video", s, 200_000, true));
+            Assert.Equal((s, 200_000L), t.Apply(Src, ("video", null), s, 200_000, true));
         (long Pos, long Dur) last = default;
         for (var s = 0; s <= 60_000; s += 1000) last = Poll(t, "live", s);
         Assert.Equal((60_000L, 0L), last);
@@ -140,9 +140,9 @@ public sealed class StreamTimelineTests
         StreamTimelines.Reading music = default, video = default;
         for (var s = 0; s <= 100_000; s += 1000)
         {
-            music = all.Read(Src, s < 50_000 ? "a" : "b", "x", 2_000_000 + s, 2_281_000 + s / 10_000 * 10_000, true);
+            music = all.Read(Src, s < 50_000 ? "a" : "b", "x", 2_000_000 + s, 2_281_000 + s / 10_000 * 10_000, true, s);
             if (s == 49_000) Assert.Equal(new(0, 0, false), music); // nobody saw where "a" began
-            video = all.Read("Other", "v", "y", s, 200_000, true);
+            video = all.Read("Other", "v", "y", s, 200_000, true, s);
         }
         Assert.Equal(new(50_000, 0, true), music);
         Assert.Equal(new(100_000, 200_000, false), video);
@@ -152,12 +152,52 @@ public sealed class StreamTimelineTests
     }
 
     [Fact]
+    public void ATrackThatBeganWhileNobodyLookedHasNoKnownStart()
+    {
+        var all = new StreamTimelines();
+        StreamTimelines.Reading Look(string title, long s) =>
+            all.Read(Src, title, "x", 2_000_000 + s, 2_281_000 + s / 10_000 * 10_000, true, s);
+        for (var s = 0; s <= 60_000; s += 1000) Look("a", s);
+        Assert.Equal(new(0, 0, false), Look("b", 200_000)); // not looked at for 140 s: "b" can be anywhere
+        Assert.Equal(new(0, 0, false), Look("b", 201_000));
+        Assert.Equal(new(0, 0, true), Look("c", 202_000));
+        Assert.Equal(new(5_000, 0, true), Look("c", 207_000));
+    }
+
+    [Fact]
+    public void ASongThatWasPausedBehindAVideoHasNoKnownStart()
+    {
+        var t = new StreamTimeline();
+        for (var s = 0; s <= 40_000; s += 1000) t.Apply(Src, ("video", null), s, 200_000, true);
+        for (var s = 0; s <= 60_000; s += 1000) Poll(t, "song", s); // its clock is far from the video's
+        Assert.NotEqual(0, t.Base);
+        Assert.False(t.PositionKnown);
+    }
+
+    [Fact]
+    public void AVideoJustBehindTheClockIsNotTheSession()
+    {
+        var t = new StreamTimeline();
+        for (var s = 0; s <= 59_000; s += 1000) Poll(t, "a", s, clock0: 100_000);
+        Assert.Equal((120_000L, 240_000L), t.Apply(Src, ("video", null), 120_000, 240_000, true));
+    }
+
+    [Fact]
+    public void TitleAndArtistAreComparedOneByOne()
+    {
+        var t = new StreamTimeline();
+        for (var s = 0; s <= 60_000; s += 1000) Poll(t, "a", s);
+        t.Apply(Src, ("A|B", "C"), 2_061_000, 2_341_000, true);
+        Assert.Equal((0L, 0L), t.Apply(Src, ("A", "B|C"), 2_070_000, 2_351_000, true));
+    }
+
+    [Fact]
     public void AChangeOfPlayerStartsOver()
     {
         var t = new StreamTimeline();
         for (var s = 0; s <= 100_000; s += 1000) Poll(t, "a", s);
         Assert.NotEqual(0, t.Base);
-        Assert.Equal((5_000L, 200_000L), t.Apply("Other", "x", 5_000, 200_000, true));
+        Assert.Equal((5_000L, 200_000L), t.Apply("Other", ("x", null), 5_000, 200_000, true));
         Assert.Equal(0, t.Base);
     }
 }

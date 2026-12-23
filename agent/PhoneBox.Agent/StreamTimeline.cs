@@ -13,11 +13,14 @@ internal sealed class StreamTimeline
     private const long WindowMs = 30_000;
     // a timeline that has not grown for this long while the position moved is a normal one after all
     private const long GiveUpMs = 180_000;
-    // a session's clock never goes back at a track change; this much leaves room for a position estimated a little too far
-    private const long BackMs = 15_000;
+    // at a track change a session's clock goes on from where it was; this much leaves room for an estimated position
+    private const long BackMs = 15_000, AheadMs = 30_000;
+    // a position this small is the start of a track on any timeline
+    private const long NearStartMs = 5_000;
 
-    private string? _source, _track;
-    private long _base, _refPos, _refDur;
+    private string? _source;
+    private (string? Title, string? Artist)? _track;
+    private long _base, _refPos, _refDur, _lastPos;
     private bool _stream, _sawStart;
 
     /// <summary>What to add to a position on the track to get the player's own position (0 for a normal timeline).</summary>
@@ -30,15 +33,18 @@ internal sealed class StreamTimeline
     /// track that was already playing when the agent first looked.</summary>
     public bool PositionKnown => _stream && _sawStart;
 
-    public (long PosMs, long DurMs) Apply(string source, string track, long posMs, long durMs, bool playing)
+    /// <param name="gap">The player was not looked at for a while, so a new track may have begun long ago.</param>
+    public (long PosMs, long DurMs) Apply(string source, (string? Title, string? Artist) track, long posMs, long durMs, bool playing, bool gap = false)
     {
         if (source != _source) { _source = source; _track = null; _stream = false; }
         if (track != _track)
         {
-            _sawStart = _track is not null;
+            // the clock jumped: another page of the same browser took over, with a timeline of its own, and its track may have
+            // been playing for a while
+            var goesOn = posMs >= _lastPos - BackMs && posMs <= _lastPos + AheadMs;
+            _sawStart = _track is not null && !gap && (goesOn || posMs < NearStartMs);
+            if (_stream && !gap && !goesOn) _stream = false;
             _track = track;
-            // another page of the same browser took over, with a timeline of its own
-            if (_stream && posMs < _refPos - BackMs) _stream = false;
             _base = posMs;
             if (!_stream) { _refPos = posMs; _refDur = durMs; }
         }
@@ -68,6 +74,7 @@ internal sealed class StreamTimeline
                 }
             }
         }
+        _lastPos = posMs;
         return _stream ? (Math.Max(0, posMs - _base), 0) : (posMs, durMs);
     }
 }
@@ -79,6 +86,7 @@ internal sealed class StreamTimeline
 internal sealed class StreamTimelines
 {
     private const int MaxPlayers = 32;
+    private const long GapMs = 10_000; // both readers look every second or two while they are in use
 
     public static readonly StreamTimelines Shared = new();
 
@@ -90,7 +98,7 @@ internal sealed class StreamTimelines
     /// <param name="PositionKnown">There is no length, but the position is right.</param>
     public readonly record struct Reading(long PosMs, long DurMs, bool PositionKnown);
 
-    public Reading Read(string source, string? title, string? artist, long posMs, long durMs, bool playing)
+    public Reading Read(string source, string? title, string? artist, long posMs, long durMs, bool playing, long? nowMs = null)
     {
         lock (_gate)
         {
@@ -99,9 +107,11 @@ internal sealed class StreamTimelines
                 if (_players.Count >= MaxPlayers) _players.Remove(_players.MinBy(x => x.Value.Seen).Key);
                 p.Timeline = new StreamTimeline();
             }
-            _players[source] = (p.Timeline, Environment.TickCount64);
+            var now = nowMs ?? Environment.TickCount64;
+            var gap = now - p.Seen > GapMs;
+            _players[source] = (p.Timeline, now);
             // not the album: one that arrives a moment after the title would move the start of the track
-            var (pos, dur) = p.Timeline.Apply(source, $"{title}|{artist}", posMs, durMs, playing);
+            var (pos, dur) = p.Timeline.Apply(source, (title, artist), posMs, durMs, playing, gap);
             // a track whose start nobody saw has no position to show, like one from a player without a timeline
             if (p.Timeline.IsSession && !p.Timeline.PositionKnown) pos = 0;
             return new(pos, dur, p.Timeline.PositionKnown);
