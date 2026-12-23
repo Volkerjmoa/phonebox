@@ -1565,6 +1565,34 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
         <label class="check"><input type="checkbox" data-bind="commandCode.shareSessionTitles"> <span data-i18n="s.commandCode.shareSessionTitles">Show Command Code session titles on the phone (Command Code writes a title for each session)</span></label>
       </div>
 
+      <div class="card" data-status="dsh.phoneApprovals" data-area="ai">
+        <h3>DeepSeek Harness</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.approvals.dshHint">DSH has no hook file: install the DSH phone-bridge plugin in DSH and turn this on. The computer's own approval and the phone are asked at the same time and the first answer wins; without a phone, or with no answer, DSH asks in its own approval UI. DSH's approval request carries no command or file, so the phone shows the tool and DSH's reason only: an Allow there approves without showing what will run.</p>
+        <div class="row" style="margin-bottom:10px;gap:8px;flex-wrap:wrap;align-items:center">
+          <label for="dshPluginTarget" data-i18n="s.dsh.profile" style="min-width:92px">Install into</label>
+          <select id="dshPluginTarget" style="max-width:260px"></select>
+          <button class="btn" id="dshPluginBtn" data-i18n="s.dsh.install">Install plugin</button>
+          <span class="hint" id="dshPluginState" role="status"></span>
+        </div>
+        <p class="hint" id="dshPluginHint" style="margin:-4px 0 12px" data-i18n="s.dsh.restart">Restart DeepSeek Harness after installing or removing the plugin.</p>
+        <details id="dshManualInstall" style="margin:-4px 0 12px" hidden>
+          <summary data-i18n="s.dsh.manualSummary">Install from DSH's own Plugins page (no restart)</summary>
+          <p class="hint" style="margin:6px 0" data-i18n="s.dsh.manualSteps">In DSH open Plugins → Add plugin, paste the folder path below and install, then choose Enable now. DSH applies the bridge without a restart.</p>
+          <div class="row" style="gap:8px;align-items:center;margin-top:6px">
+            <code id="dshPluginPath" style="flex:1;min-width:0;word-break:break-all;font-size:12px"></code>
+            <button class="btn sm" id="dshPluginCopy" type="button" data-i18n="s.dsh.manualCopy">Copy path</button>
+          </div>
+        </details>
+        <div class="row" style="margin-bottom:8px"><label class="switch"><input type="checkbox" data-bind="dsh.phoneApprovals" aria-labelledby="dshAskOnPhoneLabel"><span></span></label> <span id="dshAskOnPhoneLabel" data-i18n="s.claude.askOnPhone">Ask on the phone</span></div>
+        <label class="check"><input type="checkbox" data-bind="dsh.onlyWhenAway"> <span data-i18n="s.claude.onlyWhenAway">Only when I am away from the PC (no keyboard or mouse for a minute)</span></label>
+        <div class="field" style="max-width:260px;margin-top:12px"><label data-i18n="s.approvals.dshTimeout">Seconds to answer before DSH's own approval takes over (the computer and the phone are asked at the same time; the first answer wins)</label><input type="number" min="10" max="3600" data-bind="dsh.timeoutSec" data-type="int"></div>
+        <p class="hint" style="margin:4px 0 0" data-i18n="s.approvals.dshTimeoutHint">The plugin has its own limit (timeoutMs, 80 seconds by default): a longer value here does not keep the phone able to answer past it.</p>
+        <details id="dshManualHome" style="margin-top:10px">
+          <summary data-i18n="s.approvals.dshHome">DSH home folder (its profiles are found there; empty = DSH_HOME, else ~/.dsh)</summary>
+          <div class="field" style="max-width:420px;margin-top:8px"><label data-i18n="s.approvals.dshHome">DSH home folder (its profiles are found there; empty = DSH_HOME, else ~/.dsh)</label><input type="text" data-bind="dsh.home" placeholder="C:\Users\you\.dsh"></div>
+        </details>
+      </div>
+
       <div class="card" data-status="hermes.sessions" data-area="ai">
         <h3 data-i18n="s.hermes.title">Hermes</h3>
         <p class="hint" style="margin:0 0 12px" data-i18n="s.hermes.hint">Show Hermes Agent on the phone (off by default). The agent reads Hermes' local SQLite stores read-only while a switch here is on: session metadata and token counters for the AI sessions widget, and per-profile state plus the kanban board for the Office widget. Stores: $HERMES_HOME/state.db (%LOCALAPPDATA%\hermes on Windows when it exists, ~/.hermes otherwise, plus one store per named profile). Messages, prompts, replies, tool arguments and task bodies are never read, stored or sent.</p>
@@ -2045,6 +2073,7 @@ codex</pre>
 <script src="../panel/locale-zz-ghstars.js"></script>
 <script src="../panel/locale-zz-hermes.js"></script>
 <script src="../panel/locale-zz-kiro.js"></script>
+<script src="../panel/locale-zz-dsh.js"></script>
 <script src="../panel/locale-zz-spectrum-source.js"></script>
 <script src="../panel/locale-zz-clipboard.js"></script>
 <script src="../panel/locale-zz-ghnotes.js"></script>
@@ -6947,6 +6976,147 @@ function renderClaudeHookTargets(targets) {
     // with WSL's default NAT networking the hooks cannot reach the agent on 127.0.0.1
     targets.some((x) => x.wsl) ? h('div', {}, t('s.claude.wslHookHint')) : '');
 }
+// DeepSeek Harness phone-bridge: the agent lists the computer's DSH profiles and installs or removes the bundle
+// through DSH's own CLI. Only the selected profile is touched; the profile list is read on page load and after an action.
+let dshPluginTargets = [];
+let dshPluginBusy = false;
+let dshPluginFailed = false;
+let dshPluginBundlePath = '';
+let dshPluginBundleReady = false;
+let settingsLoaded = false;
+let dshPluginLoadSeq = 0;
+let dshBusySince = 0;
+let dshBusyWasInstalled = false;
+let dshBusyTimer = null;
+const DSH_TARGET_KEY = 'pb-dsh-plugin-target';
+const dshMultiHome = () => new Set(dshPluginTargets.map((x) => x.home || '')).size > 1;
+const dshTargetKey = (x) => dshMultiHome() ? (x.home || '') + '|' + x.profile : x.profile;
+function dshBusyText() {
+  const secs = dshBusySince ? Math.max(0, Math.floor((Date.now() - dshBusySince) / 1000)) : 0;
+  return t(dshBusyWasInstalled ? 's.dsh.remove' : 's.dsh.install') + '…' + (secs ? ' · ' + secs + 's' : '');
+}
+function renderDshPlugin() {
+  const sel = $('dshPluginTarget'), btn = $('dshPluginBtn'), state = $('dshPluginState'), hint = $('dshPluginHint');
+  if (!sel || !btn) return;
+  if (!dshPluginTargets.length) {
+    sel.replaceChildren();
+    sel.disabled = true;
+    btn.hidden = true;
+    hint.hidden = true;
+    const manual = $('dshManualInstall');
+    if (manual) manual.hidden = true;
+    state.textContent = t(dshPluginFailed ? 's.dsh.failed' : 's.dsh.noProfile');
+    return;
+  }
+  let choice = sel.value || '';
+  try { choice = localStorage.getItem(DSH_TARGET_KEY) || choice; } catch (_) {}
+  if (!dshPluginTargets.some((x) => dshTargetKey(x) === choice)) choice = dshTargetKey(dshPluginTargets[0]);
+  sel.replaceChildren(...dshPluginTargets.map((x) => h('option', { value: dshTargetKey(x), selected: dshTargetKey(x) === choice, title: x.home || '' }, dshMultiHome() ? x.profile + ' · ' + (x.home || '') : x.profile)));
+  sel.value = choice;
+  sel.disabled = dshPluginBusy;
+  btn.hidden = false;
+  // Keep the button focusable/clickable while busy so it does not look like a dead disabled control. The click
+  // handler ignores a second press; the label, elapsed time and progress cursor say that work is in progress.
+  btn.disabled = false;
+  btn.setAttribute('aria-disabled', dshPluginBusy ? 'true' : 'false');
+  btn.style.cursor = dshPluginBusy ? 'progress' : '';
+  const target = dshPluginTargets.find((x) => dshTargetKey(x) === sel.value) || dshPluginTargets[0];
+  const manual = $('dshManualInstall');
+  if (manual) manual.hidden = !(target.profile.toLowerCase() === 'desktop' && dshPluginBundlePath && dshPluginBundleReady);
+  btn.textContent = dshPluginBusy
+    ? t(dshBusyWasInstalled ? 's.dsh.remove' : 's.dsh.install') + '…'
+    : t(target.installed ? 's.dsh.remove' : 's.dsh.install');
+  btn.dataset.installed = target.installed ? '1' : '';
+  state.textContent = dshPluginBusy
+    ? dshBusyText()
+    : dshPluginFailed
+      ? t('s.dsh.failed')
+      : t(target.installed ? 's.dsh.installed' : 's.dsh.notInstalled') + (target.version ? ' · ' + target.version : '');
+  hint.textContent = t(dshPluginBusy ? 's.dsh.waiting' : 's.dsh.restart');
+  hint.hidden = false;
+}
+async function loadDshPlugin(force) {
+  // A navigation load must not supersede the refresh the mutation handler is waiting for: if it did, that handler
+  // could finish and clear the busy guard while the replacement load was still in flight. Only the handler may force.
+  if (dshPluginBusy && !force) return;
+  const seq = ++dshPluginLoadSeq;
+  try {
+    const r = await fetch('/api/dsh/plugin', { cache: 'no-store' });
+    if (!r.ok) throw new Error(String(r.status));
+    const j = await r.json();
+    if (seq !== dshPluginLoadSeq) return;
+    dshPluginTargets = Array.isArray(j.targets) ? j.targets.filter((x) => x && typeof x.profile === 'string') : [];
+    dshPluginBundlePath = typeof j.bundlePath === 'string' ? j.bundlePath : '';
+    dshPluginBundleReady = j.bundleReady === true;
+    const bundlePath = $('dshPluginPath');
+    if (bundlePath) bundlePath.textContent = dshPluginBundlePath;
+    dshPluginFailed = false;
+  } catch (_) {
+    if (seq !== dshPluginLoadSeq) return;
+    dshPluginTargets = [];
+    dshPluginFailed = true;
+  }
+  renderDshPlugin();
+}
+$('dshPluginTarget').onchange = () => {
+  try { localStorage.setItem(DSH_TARGET_KEY, $('dshPluginTarget').value); } catch (_) {}
+  if (!dshPluginBusy) dshPluginFailed = false;
+  renderDshPlugin();
+};
+$('dshPluginCopy').onclick = async () => {
+  if (!dshPluginBundlePath) return;
+  const code = $('dshPluginPath');
+  let copied = false;
+  try { await navigator.clipboard.writeText(dshPluginBundlePath); copied = true; } catch (_) {}
+  if (!copied) {
+    try {
+      const range = document.createRange();
+      range.selectNodeContents(code);
+      const selection = getSelection();
+      selection.removeAllRanges();
+      selection.addRange(range);
+      copied = document.execCommand('copy');
+    } catch (_) {}
+  }
+  if (copied) {
+    const button = $('dshPluginCopy');
+    button.textContent = '✓';
+    setTimeout(() => { button.textContent = t('s.dsh.manualCopy'); }, 1200);
+    toast(t('s.wh.copied'), 'ok');
+  }
+};
+$('dshPluginBtn').onclick = async () => {
+  if (dshPluginBusy) return;
+  if (JSON.stringify(cfg) !== saved) { toast(t('s.js.saveFirst'), true); return; }
+  const target = dshPluginTargets.find((x) => dshTargetKey(x) === $('dshPluginTarget').value);
+  if (!target) return;
+  dshBusyWasInstalled = target.installed;
+  dshBusySince = Date.now();
+  dshPluginBusy = true;
+  dshPluginFailed = false;
+  renderDshPlugin();
+  if (dshBusyTimer) clearInterval(dshBusyTimer);
+  dshBusyTimer = setInterval(() => {
+    if (!dshPluginBusy) return;
+    const state = $('dshPluginState');
+    if (state) state.textContent = dshBusyText();
+  }, 1000);
+  let ok = false;
+  try {
+    const r = await fetch('/api/dsh/plugin?profile=' + encodeURIComponent(target.profile)
+      + (target.home ? '&home=' + encodeURIComponent(target.home) : ''), { method: target.installed ? 'DELETE' : 'POST' });
+    ok = r.ok;
+  } catch (_) { ok = false; }
+  if (dshBusyTimer) { clearInterval(dshBusyTimer); dshBusyTimer = null; }
+  try {
+    await loadDshPlugin(true);
+  } finally {
+    dshPluginBusy = false;
+    if (!ok) dshPluginFailed = true;
+    renderDshPlugin();
+  }
+  toast(t(ok ? (target.installed ? 's.plugins.rm.done' : 's.dsh.installed') : 's.dsh.failed'), !ok);
+};
 // Extra Claude Code accounts: blank rows are dropped by the agent when saving
 function renderClaudeDirs() {
   const dirs = cfg.claude.extraCredentialDirs ??= [];
@@ -9530,6 +9700,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
   }
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
+  settingsLoaded = true;
   buildIndex({ keepView }); route({ keepView });
 }
 
@@ -11466,6 +11637,7 @@ function route({ keepView = false } = {}) {
     window.scrollTo(0, Math.max(0, top - $('hdr').getBoundingClientRect().bottom));
   }
   if (askedGuide && !$('setupGuide').hidden) $('setupGuide').scrollIntoView({ block: 'nearest' });
+  if (settingsLoaded && id === 'general' && r.slug === 'deepseek-harness') void loadDshPlugin();
 }
 window.addEventListener('hashchange', () => route());
 // the sticky header's height is measured, not assumed: the index starts under it and ends at the window's bottom edge

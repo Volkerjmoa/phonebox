@@ -62,6 +62,13 @@ if (!args.Contains("--config")) AppPaths.EnsureConfig();
 AppPaths.RestrictConfig(configPath);
 var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
 configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
+// People who do not use DSH should not get a DSH discovery file or an extracted bundle at every start. Existing
+// installs (a bundle folder) still refresh so a new PhoneBox build can update the files their profiles link to.
+if (DshPlugin.ShouldEnsureFiles(configStore.Get().Dsh.PhoneApprovals, DshPlugin.BundleDir))
+{
+    DshBridgeDiscovery.Write(configDir, Port);
+    DshPlugin.RefreshExtractedBundle();
+}
 var lanCfg = configStore.Get().Lan;
 // a port Windows reserves or another program holds would stop the whole agent when it starts listening: Wi-Fi stays off
 // instead, and Settings says why (/api/lan "portProblem")
@@ -650,6 +657,7 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     long? expected = long.TryParse(req.Headers["X-Config-Version"], out var v) ? v : null; // scripts may leave it out
     var body = await r.ReadToEndAsync();
     var current = cfg.GetLive().Config;
+    var dshWasOn = current.Dsh.PhoneApprovals;
     // a bad port would otherwise turn into 8765 without a word, a taken one would stop the agent at its restart, and one
     // equal to the Wi-Fi port would leave Wi-Fi off. The agent's own listeners are not checked: the Wi-Fi port, which the
     // same save may move, is checked against the new local port below
@@ -698,6 +706,11 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     }
     if (err == ConfigStore.Conflict) return Results.Json(new { error = err }, statusCode: StatusCodes.Status409Conflict);
     if (err is not null) return Results.BadRequest(new { error = err });
+    if (!dshWasOn && cfg.Get().Dsh.PhoneApprovals)
+    {
+        DshBridgeDiscovery.Write(configDir, Port);
+        DshPlugin.RefreshExtractedBundle();
+    }
     deck.StopDisabledControls();
     photos.SettingsSaved();
     cameras.SettingsSaved();
@@ -1845,6 +1858,55 @@ app.MapMethods(CodexMcpRegistration.Route, ["POST", "DELETE"], (HttpRequest req,
 app.MapPost("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(true, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 app.MapDelete("/api/codex/hook", (ConfigStore cfg) => CodexHook.Configure(false, Port, cfg.Get().Claude.TimeoutSec) is { } err ? Results.BadRequest(new { error = err }) : Results.Ok());
 
+// DSH (DeepSeek Harness) approval bridge: a DSH plugin posts PermissionRequest JSON here and waits for the phone's
+// Allow / Deny. No hook file is installed — the plugin owns the address. An empty response leaves DSH's own
+// approval answerers in place; DSH's ctx.approval seam fails closed when nobody answers.
+app.MapPost(DshHook.Endpoint, async (HttpRequest req, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions) =>
+{
+    if (!cfg.Get().Dsh.PhoneApprovals) { approvals.Skipped("DSH", "Ask on the phone is off"); return Results.Text(""); }
+    // the same 64 KB ceiling the other hook endpoints use: a request is a tool call, not a file
+    if (await CopilotApprovals.ReadBody(req) is not { } input) return Results.Text("");
+    var output = await DshHook.HandleAsync(input, cfg, approvals, sessions, req.HttpContext.RequestAborted);
+    return output is null ? Results.Text("") : Results.Json(output);
+});
+// The Settings page installs or removes the DSH phone-bridge bundle in a profile through the DSH CLI (pnpm add/remove
+// plus bundle selection). Only the settings page may change a profile; the GET lists the profiles it can choose from.
+app.MapGet("/api/dsh/plugin", async (ConfigStore cfg, CancellationToken ct) =>
+{
+    var plugins = await DshPlugin.SnapshotAsync(cfg.Get().Dsh.Home, ct, probeVersions: true);
+    return Results.Json(new
+    {
+        home = plugins.Home,
+        bundlePath = DshPlugin.BundleDir,
+        bundleReady = Directory.Exists(DshPlugin.BundleDir),
+        targets = plugins.Targets.Select(t => new { profile = t.Profile, kind = t.Kind, cli = t.Cli,
+            installed = t.Installed, home = t.Home, version = t.Version }),
+    });
+});
+app.MapPost("/api/dsh/plugin", async (HttpRequest req, string? profile, string? home, ConfigStore cfg, CancellationToken ct) =>
+{
+    if (!PhoneQuestions.FromSettings(req, Port)) return Results.NotFound();
+    DshBridgeDiscovery.Write(configDir, Port);
+    var state = await DshPlugin.ChangeAsync(cfg.Get().Dsh.Home, profile ?? "", install: true, ct, app.Logger, home);
+    return state switch
+    {
+        "installed" => Results.Json(new { state }),
+        "not-found" => Results.NotFound(new { state }),
+        _ => Results.Json(new { state }, statusCode: StatusCodes.Status500InternalServerError),
+    };
+});
+app.MapDelete("/api/dsh/plugin", async (HttpRequest req, string? profile, string? home, ConfigStore cfg, CancellationToken ct) =>
+{
+    if (!PhoneQuestions.FromSettings(req, Port)) return Results.NotFound();
+    var state = await DshPlugin.ChangeAsync(cfg.Get().Dsh.Home, profile ?? "", install: false, ct, app.Logger, home);
+    return state switch
+    {
+        "absent" => Results.Json(new { state }),
+        "not-found" => Results.NotFound(new { state }),
+        _ => Results.Json(new { state }, statusCode: StatusCodes.Status500InternalServerError),
+    };
+});
+
 // Cursor beforeShellExecution / beforeMCPExecution hooks (local only): the same phone decision in Cursor's own shape.
 app.MapPost(CursorHook.Endpoint, async (HttpRequest req, ConfigStore cfg, ApprovalStore approvals, SessionMonitor sessions) =>
 {
@@ -1953,6 +2015,11 @@ app.MapDelete("/api/pi/hook", (ConfigStore cfg) => PiHook.ConfigureAll(false, Po
 app.MapGet("/api/approvals", (ApprovalStore a) =>
     Results.Json(new { items = a.Snapshot(), now = a.AgentNow() }));
 ApprovalApi.Map(app, gate); // decided from the phone's ports only
+// A DSH approval is offered on both the computer and the phone. When one side answers first, the bridge withdraws
+// the other side's card by id so it does not linger. Only DSH cards can be withdrawn this way.
+// Withdrawal stays available after the phone switch is turned off so a pending card can still be cleaned up.
+app.MapDelete("/api/hooks/dsh/approval/{id}", (string id, ApprovalStore a) =>
+    a.WithdrawById(id, "DSH") ? Results.Ok() : Results.NotFound());
 
 // Spectrum bars widget: each call keeps audio capture running for a few seconds and returns the latest bands
 // (the live stream also sends them as "spectrum" events; panels without the stream poll this instead).

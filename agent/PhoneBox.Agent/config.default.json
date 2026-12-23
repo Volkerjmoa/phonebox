@@ -100,6 +100,9 @@
   // default: spending is yours alone. Task-usage transcript reads need both this and "sessions" on; while
   // either is off those reads stop, but session discovery may still read transcript tails while "sessions" is on.
   "workBuddy": { "sessions": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off", "quickReplies": [] },
+  // DeepSeek Harness permission prompts on the phone via the DSH phone-bridge plugin (off by default); "home" names
+  // the DSH home whose profiles are found (empty = DSH_HOME, else ~/.dsh)
+  "dsh": { "phoneApprovals": false, "onlyWhenAway": false, "timeoutSec": 90, "home": "" },
   // App console widget (Windows): keys and dial bindings per app, matched by the focused window's process name.
   // "gameMode" (off) sends the keys as hardware scan codes, for games that ignore ordinary key events (#1647)
   "console": { "profiles": [], "gameMode": false },

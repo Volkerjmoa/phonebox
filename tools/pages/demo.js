@@ -78,6 +78,7 @@
       antigravity: { sessions: false, shareSessionTitles: false },
        hermes: { sessions: false, shareSessionTitles: false, office: true, shareTaskTitles: true },
       opencode: { phoneApprovals: false, sessions: false, timeoutSec: 90, onlyWhenAway: false, alwaysCountdownSec: 10, watchWsl: false, shareSessionTitles: false },
+      dsh: { phoneApprovals: false, onlyWhenAway: false, timeoutSec: 90 },
       pages: PAGES.filter((id) => byId[id]).map((id) => {
         const t = byId[id], seen = {};
         // like the editor's pick() (settings.html defaultOptions): a template lists only what differs from the
@@ -1972,6 +1973,20 @@
     // the Pet widget's own Claude Code hook (Settings › AI), off until installed
     if (path === '/api/pet/hook') return json({ installed: false, path: '' });
     if (path === '/api/antigravity/hook') return json({ installed: false, path: '~/.gemini/config/hooks.json' });
+    // DeepSeek Harness plugin install targets: the desktop profile and one CLI profile, toggled per profile
+    if (path === '/api/dsh/plugin') {
+      const profiles = ['desktop', 'web'];
+      const requested = q.get('profile') || 'desktop';
+      if (method === 'POST' || method === 'DELETE') {
+        if (!profiles.includes(requested)) return json({ error: 'unknown profile' }, 404);
+        store.set('pb-demo-dsh-' + requested, method === 'POST');
+      }
+      return json({ home: '~/.dsh', bundlePath: 'C:/Users/me/AppData/Local/PhoneBox/dsh-plugin', bundleReady: true, targets: profiles.map((profile) => ({
+        profile, kind: profile === 'desktop' ? 'desktop' : 'cli',
+        cli: profile === 'desktop' ? 'C:/Program Files/DeepSeek Harness/resources/runtime/cli/bin/dsh.cmd' : '/usr/local/bin/dsh',
+        installed: store.get('pb-demo-dsh-' + profile, false),
+      })) });
+    }
     if (path === '/api/codex/mcp/copy' && method === 'POST') return new Response(null, { status: 204 });
     if (path === '/api/codex/mcp/registration' || path === '/api/codex/mcp/registration/status') {
       if (path.endsWith('/registration') && (method === 'POST' || method === 'DELETE')) store.set('pb-demo-codex-mcp', method === 'POST');
