@@ -836,7 +836,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
             var storage = await rpc.CallAsync("SYNO.Storage.CGI.Storage", 1, "load_info", "/webapi/entry.cgi", null, ct);
             var (pools, disks) = SynologyReport.Storage(storage);
             link.Pools = pools.Count > 0 ? pools : null;
-            link.Disks = disks.Count > 0 && link.Shows.HasFlag(Views.Disks) ? disks : null;
+            link.Disks = disks.Count > 0 && (link.Shows.HasFlag(Views.Disks) || link.Shows.HasFlag(Views.Overview)) ? disks : null;
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Pools = null; link.Disks = null; }
 

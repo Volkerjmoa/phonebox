@@ -10,7 +10,7 @@ import { every } from './helpers.js';
 // (space, layout, errors, the last scrub or parity check), the alerts, the disks (their temperatures as the server keeps
 // them: nothing here wakes a disk) or, for Unraid, the Docker containers.
 
-const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config'];
+const ERRORS = ['network', 'notLocal', 'auth', 'expired', 'session', 'role', 'pinChanged', 'tls', 'notTrueNas', 'version', 'config', 'blocked'];
 /** An Unraid server has its own words where the two differ (its key, its role, its API, its Strict mode). */
 const UNRAID_ERRORS = ['network', 'auth', 'role', 'notUnraid', 'strict', 'config'];
 const err = (kind, type) => {
@@ -655,7 +655,7 @@ W.truenas = {
       // empty list (or a "role" note) would read like a permissions problem when none can fix it
       view = s.type === 'unraid'
         ? { pools: uPools, alerts: uAlerts, disks: uDisks, docker: uDocker }[o.show]?.(s) || uOverview(s)
-        : s.type === 'synology' && o.show === 'alerts' ? overview(s)
+        : s.type === 'synology' && o.show === 'alerts' ? overview(s, past.get(s.name))
         : { pools, alerts, disks }[o.show]?.(s) || overview(s, past.get(s.name));
       // a request that failed keeps the last answer on screen, and says how old it is
       box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));

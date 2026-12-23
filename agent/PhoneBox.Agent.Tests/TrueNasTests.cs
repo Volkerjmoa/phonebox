@@ -625,7 +625,7 @@ public sealed class TrueNasTests : IDisposable
         try
         {
             await Until(() => monitor.Snapshot().Single() is { State: "connected", Pools.Count: 1 }, () => JsonSerializer.Serialize(monitor.Snapshot()) + " req=" + nas.Requests);
-            Assert.DoesNotContain("api=SYNO.Storage.CGI.Disk", string.Join(",", nas.Paths));
+            Assert.DoesNotContain("form=SYNO.Storage.CGI.Disk", string.Join(",", nas.Paths));
             Assert.Null(monitor.Snapshot().Single().Disks);
 
             // a disks view arrives: the disks of the same storage reply reach the phone,

@@ -103,6 +103,11 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   in Settings does not revoke it on the server: to retire a key, delete it in TrueNAS or Unraid. A Synology server's
   user name and DSM password are stored the same way, under the same rules: the password is write-only, never sent to
   the phone or the log, and stays only in `config.json` (and `config.json.bak` until the next save) on this computer.
+  A save writes the new settings to `config.json.tmp` next to `config.json` (owner-only on macOS and Linux) and moves
+  it over the file; a crash between the two can leave that temporary copy holding the same keys, tokens and passwords
+  until the next save removes it. If you later install an older PhoneBox release (a downgrade), an old agent may load a
+  Synology server as a TrueNAS one and send the DSM administrator password over the TrueNAS protocol; before
+  downgrading, back up and delete your Synology servers' configuration.
 - **Website status**: each site's name, address, expected status, word and pinned certificate fingerprint, entered in
   **Settings › General › Website status**, are stored in `config.json` on this computer. The address is never sent to the
   phone or written to the log, since it can carry a token. The phone gets each site's name, an id made from it, and the

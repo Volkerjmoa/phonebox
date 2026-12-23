@@ -10,7 +10,7 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.truenas.enable": "Read NAS servers (for the NAS widget)",
       "s.truenas.hint": "The agent only reads each server's state over your local network, only while a widget shows it; it changes nothing on the server and never reads the disks themselves. Pick the type, enter the IP address, the HTTPS port of the web interface (443 unless you changed it) and a read-only API key (for TrueNAS, also its user), then press Test to pin the server's certificate. The key never reaches the phone. See docs/TRUENAS.md.",
       "s.truenas.unraidHint": "Unraid 7.2 or later: set Use SSL/TLS to Yes (Settings › Management Access) and create an API key with the Viewer role; no user is needed. Strict mode (a myunraid.net address) is not supported yet.",
-      "s.truenas.synologyHint": "Synology DSM 7 or later: an administrator account (DSM refuses these reads to a normal user); leave every DSM application denied to it, so it can only sign in. Its password signs in like a web interface login.",
+      "s.truenas.synologyHint": "Synology DSM 7 or later: a dedicated administrator account (the built-in admin account cannot be restricted); leave every DSM application denied to it, so it can only sign in. Its password signs in like a web interface login.",
       "s.truenas.add": "＋ Add a server",
       "s.truenas.type": "Server type",
       "s.truenas.user": "User",
