@@ -203,7 +203,7 @@ Musl Linux (such as Alpine) has no release build. See the [full compatibility ta
 | [Steam widgets](docs/STEAM.md) | Steam friends and friend activity, and the Steam Web API key |
 | [Gitea](docs/GITEA.md) | Pull requests on your own Gitea server: waiting for your review, your own with their CI state, and unread notifications; read-only |
 | [Mail](docs/MAIL.md) | Unread counts of your IMAP accounts (counts only) |
-| [Task board (Trello)](docs/TRELLO.md) | Your open Trello cards by due date, read-only |
+| Task board | Read-only [Trello cards](docs/TRELLO.md) or [Microsoft To Do tasks](docs/MICROSOFT-TODO.md) by due date |
 | [WorkBuddy](docs/WORKBUDDY.md) | How far each WorkBuddy chat's task list has got and what its last turn changed, read from its own files |
 | [Watch-style notifications](docs/WATCH-NOTIFICATIONS.md) | A full-screen page that shows a notification the way a smartwatch does |
 | [Pet characters](docs/PET-CHARACTERS.md) | Drawing your own character for the Pet widget from PNG frames |

@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.DataProtection;
 using System.Globalization;
 using System.Net;
 using System.Text;
@@ -138,6 +139,11 @@ builder.Services.AddSingleton(sp => new IosUsbBridge(
     sp.GetRequiredService<ILogger<IosUsbBridge>>()));
 builder.Services.AddHostedService(sp => sp.GetRequiredService<IosUsbBridge>());
 builder.Services.AddSingleton<SpotifyControl>();
+builder.Services.AddDataProtection();
+builder.Services.AddSingleton(sp => new MicrosoftTodo(configPath + ".todo-read",
+    sp.GetRequiredService<IDataProtectionProvider>().CreateProtector("PhoneBox.MicrosoftTodo.Read"),
+    new HttpClient(new HttpClientHandler { AllowAutoRedirect = false })
+        { Timeout = TimeSpan.FromSeconds(15), MaxResponseContentBufferSize = 4 * 1024 * 1024 }, TimeProvider.System));
 builder.Services.AddSingleton<PlexControl>();
 builder.Services.AddSingleton<JellyfinMonitor>();
 builder.Services.AddSingleton<ControlDeck>();
@@ -1194,6 +1200,19 @@ app.MapGet("/api/websites", (WebsiteMonitor sites, ConfigStore cfg) =>
     var w = cfg.Get().Websites; // one read: the switch and the sites come from the same save
     return Results.Json(new { enabled = w.Enabled, sites = sites.Snapshot(w) });
 });
+// The user code goes only to desktop Settings. Never forward the OAuth responses.
+app.MapPost("/api/todo-account/{action}", (string action, Guid? client, Guid? attempt, HttpRequest req, MicrosoftTodo todo, CancellationToken ct) =>
+{
+    req.HttpContext.Response.Headers.CacheControl = "no-store";
+    return SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers)
+        ? todo.Account(action, client, attempt, ct) : Task.FromResult<IResult>(Results.NotFound());
+});
+app.MapGet("/api/todo", (string? widget, HttpRequest req, MicrosoftTodo todo, ConfigStore cfg, CancellationToken ct) =>
+{
+    req.HttpContext.Response.Headers.CacheControl = "no-store";
+    return todo.Panel(() => MicrosoftTodo.View(cfg.Get(), req.Headers["X-PhoneBox-Device"], widget), ct);
+});
+
 // Task board: the cached Trello cards only (a phone request never calls Trello). The key and token stay on the computer.
 app.MapGet("/api/trello", (TrelloMonitor trello, ConfigStore cfg, HttpResponse res) =>
 {

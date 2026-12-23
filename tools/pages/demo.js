@@ -1343,13 +1343,33 @@
     }
     // Website status: the agent's last check of each site (made up; never an address). The third one is down
     if (path === '/api/websites/test' && method === 'POST') return json({ ok: true, code: 200, ms: 84, errorKind: null, fingerprint: null });
+    if (path.startsWith('/api/todo-account/')) return json({ connected: false });
+    if (path === '/api/todo') {
+      const board = panelWidget(await config(), q.get('widget'), 'trello');
+      if (board?.options?.source !== 'todo') return json({ enabled: false });
+      const day = offset => {
+        const d = new Date();
+        d.setDate(d.getDate() + offset);
+        return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+      };
+      const view = board.options.view;
+      const cards = [
+        { name: 'Renew library books', list: 'Errands', date: day(-1) },
+        { name: 'Plan the weekend', list: 'Tasks', date: day(0), star: true },
+        { name: 'Pick up groceries', list: 'Errands', date: day(2) },
+        { name: 'Read a chapter', list: 'Tasks' },
+        { name: 'Mail invitations', list: 'Tasks', done: true },
+      ].filter(c => view === 'completed' ? c.done : !c.done && (view === 'today' ? c.date === day(0)
+        : view === 'important' ? c.star : view === 'planned' ? c.date : true));
+      return json({ enabled: true, snapshot: { connected: true, cards } });
+    }
     // Task board: made-up Trello cards (an overdue one, one due today, one next week, one without a due date)
     if (path === '/api/trello/open' && method === 'POST') return json({ ok: true });
     if (path === '/api/trello') {
       const day = 86_400_000, t0 = new Date(); t0.setHours(17, 0, 0, 0);
       const card = (id, name, due, board, list, labels = [], done = false) => ({ id: id.repeat(24), name, due, done, board, list, labels });
       // as the agent: a tap opens a card only while a Task board widget has "Open cards on the PC" on
-      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && w.options?.open === true);
+      const canOpen = shownWidgets(await config()).some((w) => w.type === 'trello' && w.options?.source !== 'todo' && w.options?.open === true);
       return json({ enabled: true, canOpen, snapshot: { connected: true, error: null, updated: now() - 60000, checked: now() - 60000, cards: [
         card('a', 'Send the invoice', t0.getTime() - 2 * day, 'Work', 'Doing', [{ name: 'Urgent', color: 'red' }]),
         card('b', 'Review the release notes', t0.getTime(), 'Work', 'Review', [{ name: 'Docs', color: 'blue' }]),
