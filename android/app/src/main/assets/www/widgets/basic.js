@@ -140,9 +140,9 @@ function fitClockLines(box, date, wx) {
 }
 
 /**
- * Side by side, a status line still too long for the card once renderStatus has dropped its quota readings gives up the
- * phone's battery too, whole (#2276), so that what it ends with (an agent waiting, an update) is read instead of cut in half.
- * The computer's name stays; what is still too long is cut as before.
+ * A clock's status line still too long for the card once renderStatus has dropped its quota readings gives up the phone's
+ * battery too, whole (#2276), so that what it ends with (an agent waiting, an update) is read instead of cut in half. A
+ * line that fits is left as it is. The computer's name stays; what is still too long is cut as before.
  */
 function fitClockStatus(status) {
   const bat = status.children[3]; // renderStatus: the dot, the name, then "·" and the battery
@@ -168,14 +168,21 @@ W.clock = {
     const side = o.layout === 'side' && !!(date || wx);
     box.classList.toggle('clock-side', side);
     box.classList.toggle('clock-side-wx', side && !!wx);
-    if (status && side) status.pbStatusFit = fitClockStatus;
+    if (status) status.pbStatusFit = fitClockStatus;
     if (side && wx) box.append(status || '', h('div', 'clock-row', h('div', 'clock-main', date || '', time), h('div', 'clock-info', wx)));
     else if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date)));
     else box.append(status || '', time, date || '', wx || '');
     // the date above the time side by side takes its height from the time, as in the stacked layout
     box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && (!side || wx) ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
     const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
-    const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+    // a card that changes width draws its status line again, the quota readings first: what it gave up may fit now, or
+    // more may have to go (renderStatus, then fitClockStatus)
+    let statusWidth = 0;
+    const refit = () => {
+      fit();
+      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; renderStatus(status, o); }
+    };
+    const watch = (date || wx || status) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => refit()) : null;
     // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
     // longer hour or a status line's first text all change the room without changing the card. fit() decides from scratch,
     // so the size it leaves is the same the next time and this settles. Not the seconds: they would measure every second.

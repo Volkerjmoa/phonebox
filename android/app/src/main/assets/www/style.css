@@ -626,7 +626,7 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 .w-clock.date-wrap > .status, .w-clock.wx-wrap > .status, .w-clock.date-wrap > .clock-row, .w-clock.wx-wrap > .clock-row { flex-shrink: 0; }
 /* Layout: Side by side */
 .clock-row { display: flex; align-items: center; min-width: 0; min-height: 0; }
-.clock-row > .clock { flex: none; }
+.clock-row > .clock, .clock-main > .clock { flex: none; }
 .clock-info { flex: 1; min-width: 0; margin-inline-start: 4%; }
 .clock-info .date { margin-top: 0; }
 /* with the weather (#2276): the date above the time, and the weather alone in its column, its lines under the icon and
@@ -639,7 +639,8 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 .w-clock.clock-centered .clock-row { justify-content: center; }
 .w-clock.clock-centered .clock-info { flex: 0 1 auto; text-align: start; }
 @supports (font-size: 1cqh) {
-  .clock-row > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
+  /* the time beside the weather too, with the date above it in its column (#2276): the same size as beside the date */
+  .clock-row > .clock, .clock-main > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
 }
 
 /* ---------- weather & forecast ---------- */
