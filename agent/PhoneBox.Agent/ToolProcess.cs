@@ -33,6 +33,7 @@ internal static class ToolProcess
     internal sealed record Result(int ExitCode, string Output, string Error)
     {
         internal bool StdoutTruncated { get; init; }
+        internal bool ErrorLineContinues { get; init; }
         internal string? ErrorTail { get; init; }
     }
 
@@ -114,6 +115,7 @@ internal static class ToolProcess
             return new Result(process.ExitCode, stdout.Text, stderr.Text)
             {
                 StdoutTruncated = stdout.Truncated,
+                ErrorLineContinues = stderr.LineContinues,
                 ErrorTail = stderr.Tail,
             };
         }
@@ -137,23 +139,23 @@ internal static class ToolProcess
         }
     }
 
-    private static async Task<(string Text, bool Truncated, string? Tail)> ReadAsync(StreamReader reader, int? maxBytes,
+    private static async Task<(string Text, bool Truncated, string? Tail, bool LineContinues)> ReadAsync(StreamReader reader, int? maxBytes,
         bool keepTail, CancellationToken ct)
     {
         if (maxBytes is not int limit)
-            return (await reader.ReadToEndAsync(ct), false, null);
+            return (await reader.ReadToEndAsync(ct), false, null, false);
 
         var buffer = new byte[limit + 1];
         var stream = reader.BaseStream;
         var count = await stream.ReadAtLeastAsync(buffer, buffer.Length, throwOnEndOfStream: false, ct);
         if (count <= limit)
-            return (reader.CurrentEncoding.GetString(buffer, 0, count), false, null);
+            return (reader.CurrentEncoding.GetString(buffer, 0, count), false, null, false);
 
         var prefix = reader.CurrentEncoding.GetString(buffer, 0, limit);
         if (!keepTail)
         {
             await stream.CopyToAsync(Stream.Null, 4096, ct);
-            return (prefix, true, null);
+            return (prefix, true, null, false);
         }
 
         // Keep only the end of oversized stderr, where gh prints the final HTTP diagnostic.
@@ -169,7 +171,8 @@ internal static class ToolProcess
 
         // Prevent a mid-line cut from looking like the start of a new diagnostic.
         var boundary = tail[0] == '\n' ? "" : "\0";
-        return (prefix, true, boundary + reader.CurrentEncoding.GetString(tail, 1, tail.Length - 1));
+        var lineContinues = !prefix.EndsWith('\n') && buffer[limit] != '\n' && buffer[limit] != '\r';
+        return (prefix, true, boundary + reader.CurrentEncoding.GetString(tail, 1, tail.Length - 1), lineContinues);
     }
 
     private static void Close(IDisposable stream)

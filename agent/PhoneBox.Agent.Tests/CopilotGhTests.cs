@@ -63,6 +63,23 @@ public sealed class CopilotGhTests
         });
     }
 
+    [Theory]
+    [InlineData("debug: previous response (HTTP 404)", " was cached", 403)]
+    [InlineData("gh: Not Found (HTTP 404)", "", 404)]
+    [InlineData("gh: Not Found (HTTP 404)", "\r", 404)]
+    public async Task LargeStderrChecksTheLineEndingAtThePrefixLimit(string line, string continuation, int expected)
+    {
+        if (OperatingSystem.IsWindows()) return;
+        int padding = 64 * 1024 - line.Length - 1;
+        await WithFakeGhAsync($"head -c {padding} /dev/zero >&2; printf '\\n%s\\n' '{line}{continuation}' >&2; " +
+            "head -c 8192 /dev/zero >&2; printf '\\n403\\n' >&2; exit 1", async () =>
+        {
+            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
+            Assert.Equal(expected, response.StatusCode);
+            Assert.Null(response.Body);
+        });
+    }
+
     [Fact]
     public async Task DefaultApiPreservesCallerCancellation()
     {

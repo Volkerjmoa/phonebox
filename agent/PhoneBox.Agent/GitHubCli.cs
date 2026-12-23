@@ -24,7 +24,9 @@ internal static class GitHubCli
             return ParseApi(await run(args, ct));
 
         var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes);
-        return ParseApi(new GhRun(result.ExitCode, result.Output, result.Error), result.StdoutTruncated, result.ErrorTail);
+        // A mid-line cutoff must not match the end of a diagnostic.
+        var error = result.ErrorLineContinues ? result.Error + "\0" : result.Error;
+        return ParseApi(new GhRun(result.ExitCode, result.Output, error), result.StdoutTruncated, result.ErrorTail);
     }
 
     internal static GhApiResponse ParseApi(GhRun run) => ParseApi(run, stdoutTruncated: false, errorTail: null);
