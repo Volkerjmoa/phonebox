@@ -1755,6 +1755,10 @@ W.sessions = {
       const sid = s.id || '';
       let data = null;
       let gone = false;
+      // Older agents don't advertise ShowUsage: let their endpoint decide, as before.
+      const usageAllowed = () => cfg.workBuddy?.showUsage !== false && cfg.workBuddy?.sessions !== false;
+      let allowed = usageAllowed();
+      let generation = 0;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
         h('strong', null, p == null ? '—' : `${tokenText(p.tokens)} · ${creditText(p.credit)} · ${tpv('{n} calls', { n: count.format(num(p.calls)) })}`));
       const render = () => {
@@ -1781,15 +1785,26 @@ W.sessions = {
       // A task-level read parses the whole transcript, so poll sparingly; a dismissed panel stops
       // asking and a late answer after dismissal is dropped.
       const refresh = () => {
-        if (gone || !sid) return;
+        if (gone || !sid || !allowed || !usageAllowed()) return;
+        const requestGeneration = generation;
         api('/work/usage?id=' + encodeURIComponent(sid), 'GET', 8000).then((d) => {
-          if (!gone) { data = d; render(); }
+          if (!gone && requestGeneration === generation && usageAllowed()) { data = d; render(); }
         }, () => { /* an unanswered poll keeps the last answer, if any */ });
       };
       render();
       refresh();
+      // Follow config changes while the dialog is open, without polling the transcript.
+      const settingsTimer = setInterval(() => {
+        const next = usageAllowed();
+        if (next === allowed) return;
+        allowed = next;
+        generation++;
+        data = null;
+        render();
+        if (allowed) refresh();
+      }, 1000);
       const timer = setInterval(refresh, 120000);
-      return () => { gone = true; clearInterval(timer); };
+      return () => { gone = true; clearInterval(timer); clearInterval(settingsTimer); };
     };
     const openDetails = (s) => {
       haptic();

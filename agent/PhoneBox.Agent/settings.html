@@ -3958,6 +3958,11 @@ function outputEdit(w, stack, id) {
   if (!edits.has(key)) edits.set(key, { revision: 0 });
   return edits.get(key);
 }
+// Save reloads cfg. A picture chosen behind an in-flight save would otherwise be queued
+// with the old draft and silently discarded. Disable even an already-open file picker.
+function syncOutputPictureControls() {
+  for (const el of document.querySelectorAll('[data-output-picture]')) el.disabled = !!saving;
+}
 function outputDeviceRow(check, name, value, edit, choose) {
   const title = t('s.output.icon') + ' · ' + name;
   const picker = h('div', { class: 'output-picker', hidden: true });
@@ -3973,10 +3978,12 @@ function outputDeviceRow(check, name, value, edit, choose) {
     toggle.setAttribute('aria-expanded', 'false');
     render(next);
   };
-  const file = h('input', { type: 'file', hidden: true, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
+  const file = h('input', { type: 'file', hidden: true, 'data-output-picture': '', disabled: !!saving, accept: '.png,.webp,.svg,image/png,image/webp,image/svg+xml', onchange: () => {
     const picture = iconPicture(file.files[0]);
     file.value = '';
     if (!picture) return;
+    // A native file dialog opened before Save can still return a selection. Do not drop it silently.
+    if (saving) { toast(t('s.k.uploadFailed'), true); return; }
     const draft = cfg;
     const revision = ++edit.revision;
     const current = () => draft === cfg && revision === edit.revision;
@@ -4011,7 +4018,7 @@ function outputDeviceRow(check, name, value, edit, choose) {
       h('button', { type: 'button', class: 'icon-btn', title: symbol, 'aria-label': symbol, 'aria-pressed': String(symbol === current),
         onclick: () => select(symbol) }, emo(symbol)))),
       h('div', { class: 'row' }, file,
-        h('button', { type: 'button', class: 'btn sm', onclick: () => file.click() }, t('s.k.upload') + '…'),
+        h('button', { type: 'button', class: 'btn sm', 'data-output-picture': '', disabled: !!saving, onclick: () => file.click() }, t('s.k.upload') + '…'),
         h('button', { type: 'button', class: 'btn sm', disabled: !current, onclick: () => select(null) }, t('s.k.remove')),
         h('span', { class: 'hint' }, t('s.output.iconHint'))));
   }
@@ -9549,8 +9556,10 @@ function save() {
     saving = null;
     btn.classList.remove('busy'); btn.removeAttribute('aria-busy');
     syncCustomFontWeightControls();
+    syncOutputPictureControls();
   });
   syncCustomFontWeightControls();
+  syncOutputPictureControls();
   return saving;
 }
 async function doSave() {
@@ -11239,8 +11248,18 @@ function cardTitle(card) { return (card.querySelector('h3')?.textContent || '').
 const STATUS_VALUES = ['weather.city'];
 // a switch that is on while its card still misses what it needs: On would say it works
 function needsSetup(card) { return card?.dataset.status === 'charge.enabled' && chargeNeedsSetup(); }
+// whether the switch bound to `path` is shown in its card: no block between them is hidden
+// (a path with no switch counts)
+function shownInCard(card, path) {
+  const input = card.querySelector(`[data-bind="${CSS.escape(path)}"]`);
+  for (let el = input?.parentElement; el && el !== card; el = el.parentElement) if (el.hidden) return false;
+  return true;
+}
 function statusText(card) {
-  const paths = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  // A switch that this system does not show does not count: the device batteries card keeps the Windows readers and the
+  // Linux one in two blocks, loadInfo hides the other system's block, and its saved values stay as they are.
+  const all = (card?.dataset.status || '').split(',').map((p) => p.trim()).filter(Boolean);
+  const paths = all.filter((p) => shownInCard(card, p));
   if (!paths.length || !cfg) return '';
   if (needsSetup(card)) return t('s.idx.setup');
   // Off would say nothing looks after the battery
@@ -11249,7 +11268,10 @@ function statusText(card) {
   // A card can stand for more than one setting: the device batteries card has a switch per vendor. It is on when any
   // of them is on, and off when they are all off.
   const booleans = values.filter((v) => typeof v === 'boolean');
-  if (booleans.length) return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
+  // A switch with no saved value shows unchecked: in a card of several switches it counts as off, so a card whose shown
+  // switches were all left out (only the other system's were saved) says Off rather than nothing.
+  if (booleans.length || (all.length > 1 && values.every((v) => v == null)))
+    return t(booleans.some((v) => v) ? 's.idx.on' : 's.idx.off');
   const path = paths[0];
   const value = values[0];
   if (!STATUS_VALUES.includes(path)) return '';

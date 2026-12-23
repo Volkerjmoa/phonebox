@@ -104,6 +104,40 @@ test('an output picture is previewed locally and only its id is stored', async (
   expect(await page.evaluate(() => window.__w.options)).toEqual({ outputIcons: { speaker: 'a'.repeat(64) } });
 });
 
+
+test('output picture picking is disabled while Save runs, including an open picker', async ({ page }) => {
+  await editor(page);
+  await page.evaluate(() => {
+    const original = window.fetch;
+    window.fetch = async (url, init) => {
+      if (url === '/api/settings' && init?.method === 'PUT') {
+        await new Promise(resolve => { window.finishSave = resolve; });
+        return new Response(JSON.stringify({ error: 'test' }), { status: 400 });
+      }
+      return original(url, init);
+    };
+  });
+  const probe = await inspect(page, { type: 'audio-outputs', options: {} });
+  await probe.getByRole('button', { name: /Desk speakers/ }).click();
+  const picker = probe.locator('.output-picker:not([hidden])');
+  const upload = picker.getByRole('button', { name: /Upload/ });
+  const file = picker.locator('input[type=file]');
+  await expect(upload).toBeEnabled();
+  await page.evaluate(() => { save(); });
+  await page.waitForFunction(() => typeof window.finishSave === 'function');
+  await expect(upload).toBeDisabled();
+  await expect(file).toBeDisabled();
+  // A newly rendered device row must also be disabled until the save finishes.
+  await probe.getByRole('button', { name: 'Refresh' }).click();
+  await expect(picker).toHaveCount(0);
+  await probe.getByRole('button', { name: /Desk speakers/ }).click();
+  await expect(upload).toBeDisabled();
+  await expect(file).toBeDisabled();
+  await page.evaluate(() => window.finishSave());
+  await expect(upload).toBeEnabled();
+  await expect(file).toBeEnabled();
+});
+
 test('output uploads infer missing or generic types from supported extensions only', async ({ page }) => {
   await editor(page);
   await page.evaluate(() => {

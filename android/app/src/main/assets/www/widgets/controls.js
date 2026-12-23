@@ -1572,13 +1572,14 @@ W.trackpad = {
     // drag starts, a longer one when a gesture fires, and a light tick for every notch of a scroll. "Haptic feedback"
     // sets how strong they are (or turns them off) and "Tick while scrolling" turns the scroll ticks on (off by default).
     // They go through the panel's buzz(), so night mode and the display's vibration switch silence them too. The gestures
-    // vibrate only for a Mac: the agent ignores them on any other computer, where a vibration would suggest something happened.
+    // vibrate only where the agent says they do something (a Mac, or Linux with /dev/uinput); elsewhere it ignores them, and a
+    // vibration would suggest something happened. An agent from before it said so sends no `gestures`: then only a Mac.
     const strength = o.haptics === 'off' ? 0 : ({ light: 0.6, strong: 1.8 }[o.haptics] ?? 1);
     const scrollTicks = o.scrollHaptics === true;
     const patterns = { click: '0,14', rightClick: '0,14,70,14', drag: '0,30', swipe: '0,20,45,20', spread: '0,45', pinch: '0,45', scroll: '0,8' };
     const feel = (kind) => {
       if (!strength || (kind === 'scroll' && !scrollTicks) || !patterns[kind]) return;
-      if ((kind === 'swipe' || kind === 'spread' || kind === 'pinch') && D.state?.os !== 'macos') return;
+      if ((kind === 'swipe' || kind === 'spread' || kind === 'pinch') && !(D.state?.gestures ?? D.state?.os === 'macos')) return;
       // only the vibrations get weaker or stronger, not the pauses between them
       const pattern = patterns[kind].split(',').map((ms, i) => (i % 2 ? Math.max(4, Math.round(Number(ms) * strength)) : Number(ms))).join(',');
       buzz(pattern);

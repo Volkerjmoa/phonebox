@@ -68,6 +68,18 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
+#if !WINDOWS
+        // turning the Linux receiver switch off drops their readings at once (OnSettingsReplaced)
+        if (config is not null) config.Replaced += OnSettingsReplaced;
+        try { await Poll(ct); }
+        finally { if (config is not null) config.Replaced -= OnSettingsReplaced; }
+#else
+        await Poll(ct);
+#endif
+    }
+
+    private async Task Poll(CancellationToken ct)
+    {
         while (!ct.IsCancellationRequested)
         {
             var lastRequest = Interlocked.Read(ref _lastRequest);
@@ -209,12 +221,21 @@ public sealed partial class BatteryMonitor(ILogger<BatteryMonitor> log, ConfigSt
                     }
                     else
                     {
+                        var session = LinuxSession();
                         _linuxTask = Task.Run(() =>
                         {
                             try
                             {
-                                var devices = _linuxReader.Scan(() => !ct.IsCancellationRequested && LinuxReceiversEnabled());
-                                _linuxDevices = LinuxReceiversEnabled() ? devices : [];
+                                // turned off and on since the last scan: the back-off starts over,
+                                // as when the poll sees it off
+                                if (session != _linuxScannedSession)
+                                {
+                                    _linuxReader.Reset();
+                                    _linuxScannedSession = session;
+                                }
+                                var devices = _linuxReader.Scan(() => !ct.IsCancellationRequested
+                                    && LinuxReceiversEnabled() && LinuxSession() == session);
+                                PublishLinuxScan(devices, session);
                             }
                             catch (Exception ex) { log.LogDebug("Linux receivers: {Msg}", ex.Message); }
                         }, ct);

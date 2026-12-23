@@ -761,6 +761,17 @@ public class ConfigTests
     public void FinishStyleIsBannerOrCard(string json, string expected) =>
         Assert.Equal(expected, Load(json).Display.FinishStyle);
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void WorkBuddyUsageSettingReachesPublicConfig(bool enabled)
+    {
+        var c = Load("{}");
+        c.WorkBuddy.ShowUsage = enabled;
+        var workBuddy = JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("workBuddy");
+        Assert.Equal(enabled, workBuddy.GetProperty("showUsage").GetBoolean());
+    }
+
     // #1379: high-risk second tap stays on by default and reaches the phone through ToPublic
     [Fact]
     public void ConfirmHighRiskSecondTapDefaultsOnAndIsPublic()

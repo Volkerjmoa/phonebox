@@ -61,6 +61,7 @@ var configRanBefore = UsbTrust.RanBefore(configPath);
 if (!args.Contains("--config")) AppPaths.EnsureConfig();
 AppPaths.RestrictConfig(configPath);
 var configStore = new ConfigStore(configPath, ConfigStore.DefaultStatInterval);
+WorkBuddyHistory.ObserveSettings(configStore);
 configStore.PersistGenerated(); // keep the Wi-Fi token stable across restarts
 var lanCfg = configStore.Get().Lan;
 // a port Windows reserves or another program holds would stop the whole agent when it starts listening: Wi-Fi stays off
@@ -680,14 +681,9 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
     lock (IconCommit)
     {
         var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
-        var workbuddySessionsBefore = cfg.Get().WorkBuddy.Sessions;
         // the stored keys are read again here: a save that ended while this one waited (another tab, a script, a phone
         // blocked) keeps what it wrote, instead of getting the settings read above back
         (err, savedVersion, proposed) = SettingsSave.Commit(cfg, body, expected, steamId);
-        // Turning the WorkBuddy sessions switch off must drop any cached history immediately, just as a
-        // disabled read does — otherwise a stale page could answer until the stamp or TTL invalidates it.
-        if (err is null && workbuddySessionsBefore && !cfg.Get().WorkBuddy.Sessions)
-            WorkBuddyHistory.Forget();
         if (err is null)
         {
             outputIcons.Cleanup(cfg.Get());
@@ -951,7 +947,8 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         update = StateParts.Read("update", () => upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null),
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
         host = Environment.MachineName,
-        os = AppPaths.Os, // the Trackpad's gesture vibration is only for the computers that act on a gesture (macOS)
+        os = AppPaths.Os,
+        gestures = KeySender.GesturesWork, // the Trackpad vibrates for a gesture only where one does something (#2286)
         cfgVersion = cfgStore.CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
         pushVersion = push.Version,
         agentVersion = AppPaths.Version, // read-only: the overview shows it beside the app's own when the two differ (#2199)
@@ -2309,6 +2306,8 @@ app.MapDelete("/api/settings/sound", (string kind, HttpRequest req, ConfigStore 
     }
 });
 
+// the Trackpad's virtual touchpad on Linux goes when the agent stops
+app.Lifetime.ApplicationStopping.Register(() => { try { KeySender.TrackpadStopping(); } catch { } });
 app.Lifetime.ApplicationStarted.Register(() =>
     app.Logger.LogInformation("PhoneBox agent {Version} ready on http://127.0.0.1:{Port}, phone USB port {UsbPort} (config: {Path})",
         AppPaths.Version, Port, usb.Port, configPath));
