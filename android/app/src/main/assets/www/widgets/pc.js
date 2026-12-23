@@ -2740,13 +2740,14 @@ W.quotaring = {
   needs: ['quotas', 'tick'],
   create(box, { o, at }) {
     const prov = o.provider || 'claude';
+    const baseProviderId = (id) => String(id || '').split('@')[0];
     const layoutOpt = ['single', 'dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
     const idx1 = parseQuotaLimit(o.limit) ?? 0;
     // a layout uses only its own limits; the others stay saved for switching back
     const indices = layoutOpt === 'single'
       ? [idx1]
       : [idx1, parseQuotaLimit(o.limit2), layoutOpt === 'dual' ? null : parseQuotaLimit(o.limit3)].filter((v) => v != null);
-    const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
+    const st = Q_STYLE[baseProviderId(prov)] || { color: '#94a3b8', logo: '●' };
     const paint = () => {
       const white = document.body.dataset.theme === 'white';
       const base = white ? st.light || 'var(--muted)' : st.color;
@@ -2767,8 +2768,8 @@ W.quotaring = {
     const showRemaining = o.showRemaining === true;
     const displayPct = (l) => showRemaining ? Math.max(0, Math.min(100, 100 - l.percent)) : l.percent;
     const displayElapsed = (pace) => pace?.elapsed != null ? (showRemaining ? 1 - pace.elapsed : pace.elapsed) : undefined;
-    const resetTextOf = (p, l) => fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
-    const emptyMsg = (p) => tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
+    const resetTextOf = (p, l) => fmtReset(l.resetsAt, baseProviderId(p?.id || prov) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
+    const emptyMsg = (p) => tp(baseProviderId(p?.id || prov) === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
 
     const renderSingle = (p, l) => {
       box.classList.remove('qr-bars-mode', 'qr-dual-mode');
@@ -2883,7 +2884,8 @@ W.quotaring = {
       })]);
 
     const render = () => {
-      const p = quotaProviders().find((x) => x.id === prov);
+      const providers = quotaProviders();
+      const p = providers.find((x) => x.id === prov) ?? providers.find((x) => baseProviderId(x.id) === prov);
       const limits = indices.map((i) => p?.limits?.[i]).filter(Boolean).slice(0, 3);
       resolvedCount = limits.length || indices.length;
       const mode = resolveMode(limits.length);
