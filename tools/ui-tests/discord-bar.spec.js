@@ -472,6 +472,21 @@ test('hidden Discord bar actions remain available from More at narrow sizes', as
 });
 
 
+for (const id of ['approval', 'otherPcAsk']) {
+  test(`Discord More gives way to #${id}`, async ({ page }) => {
+    await page.setViewportSize({ width: 780, height: 360 });
+    await show(page, [bar('b', 0, 0, 2, 1), note('rest', 2, 0, 10, 6)]);
+    const more = page.locator('.w-discord-bar .dcb-overflow');
+    await more.click();
+    await expect(page.locator('.dcb-menu')).toBeVisible();
+    await page.evaluate(id => { document.getElementById(id).hidden = false; }, id);
+    await expect(page.locator('.dcb-menu')).toHaveCount(0);
+    await more.evaluate(el => el.click());
+    await expect(page.locator('.dcb-menu')).toHaveCount(0);
+    expect(await page.evaluate(id => document.getElementById(id).hidden, id)).toBe(false);
+  });
+}
+
 test('Discord More closes when an instant page jump leaves its bar far behind', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await show(page, [note('home', 0, 0, 12, 6)], { more: [

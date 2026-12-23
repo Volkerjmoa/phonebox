@@ -1043,6 +1043,10 @@ W['discord-bar'] = {
         const actions = hidden();
         if (!actions.length) return;
         closeMore();
+        // A modal makes the rest of the document inert, including time-limited prompt controls.
+        const prompts = ['approval', 'otherPcAsk'].map(id => document.getElementById(id)).filter(Boolean);
+        const promptVisible = () => prompts.some(el => !el.hidden);
+        if (promptVisible()) return;
         const menu = h('dialog', 'dcb-menu');
         menu.setAttribute('aria-label', t('panel.showMore'));
         // The panel also handles Escape and arrow keys on document (overview and page navigation).
@@ -1060,7 +1064,15 @@ W['discord-bar'] = {
         }
         menu.append(close);
         menu.actions = actions;
-        menu.addEventListener('close', () => { if (overflowMenu === menu) overflowMenu = null; menu.remove(); });
+        const watch = new MutationObserver(() => {
+          if (overflowMenu === menu && promptVisible()) closeMore();
+        });
+        for (const el of prompts) watch.observe(el, { attributeFilter: ['hidden'] });
+        menu.addEventListener('close', () => {
+          watch.disconnect();
+          if (overflowMenu === menu) overflowMenu = null;
+          menu.remove();
+        });
         overflowMenu = menu;
         document.body.append(menu);
         menu.showModal();
