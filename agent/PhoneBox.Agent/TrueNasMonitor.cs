@@ -812,10 +812,12 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         }
         catch (SynologyFailure f) when (Optional(f)) { link.Info = null; }
 
-        // Utilization: SYNO.Core.System.Utilization (its temperature is the machine's, in SYNO.DSM.Info)
+        // Utilization: SYNO.Core.System.Utilization (its temperature is the machine's, in SYNO.DSM.Info).
+        // Version 1: DSM 7.4.1 answers error 104 to version 2 (and 7.2 takes both), and the reply's
+        // shape is the same, so the older version works for every DSM
         try
         {
-            var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 2, "get", "/webapi/entry.cgi", null, ct);
+            var util = await rpc.CallAsync("SYNO.Core.System.Utilization", 1, "get", "/webapi/entry.cgi", null, ct);
             var live = SynologyReport.Live(util, now);
             // the utilization says nothing of the temperature; the info reply just did
             link.Live = live is null ? null : live with { CpuTemp = info?.Temp ?? live.CpuTemp };

@@ -16,6 +16,9 @@ const UNRAID_ERRORS = ['network', 'auth', 'role', 'notUnraid', 'strict', 'config
 const err = (kind, type) => {
   const k = ['dns', 'refused', 'timeout'].includes(kind) ? 'network' : kind;
   if (type === 'unraid' && UNRAID_ERRORS.includes(k)) return t('w.truenas.unraid.err.' + k);
+  // a version error on a Synology server is the agent and DSM disagreeing, not a TrueNAS
+  // version's: the generic words would point a DSM user at a version they have not got
+  if (type === 'synology' && k === 'version') return t('w.truenas.err.blockedSynVersion');
   return t('w.truenas.err.' + (ERRORS.includes(k) ? k : 'other'));
 };
 

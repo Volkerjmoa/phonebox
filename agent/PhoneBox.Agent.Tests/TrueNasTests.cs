@@ -478,6 +478,25 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(null, CancellationToken.None)).ErrorKind);
     }
 
+    [Fact(DisplayName = "Synology: an API or version the server lacks (102, 104) is a version error, not a bad reply")]
+    public async Task SynologyVersionKinds()
+    {
+        await using var nas = await FakeSynology.StartAsync();
+        var server = new TrueNasServer { Host = "127.0.0.1", Port = nas.Port, Username = "admin", ApiKey = "password", Type = "synology", Fingerprint = nas.Fingerprint };
+        // a call whose API or version the server lacks answers 102 or 104 (DSM 7.4.1
+        // answers 104 to a Utilization it has no version 2 of): "version", not "other"
+        foreach (var code in new[] { 102, 104 })
+        {
+            nas.FailApi = ("SYNO.DSM.Info", code);
+            Assert.Equal("version", (await TrueNasMonitor.TestAsync(server, CancellationToken.None)).ErrorKind);
+            nas.FailApi = null;
+        }
+        // anything else is not a version: the generic kind stands
+        nas.FailApi = ("SYNO.DSM.Info", 400);
+        Assert.Equal("other", (await TrueNasMonitor.TestAsync(server, CancellationToken.None)).ErrorKind);
+        nas.FailApi = null;
+    }
+
     [Fact(DisplayName = "Synology: error codes map to their kinds (session, role, version, other); a password keeps its characters")]
     public void SynologyErrorCodesAndPassword()
     {
@@ -535,6 +554,10 @@ public sealed class TrueNasTests : IDisposable
             Assert.Null(s.Info!.Hostname); // no hostname in the real Info reply; the model stands for the server
             Assert.Equal("DS918+", s.Info.Model);
             Assert.Equal(40.0, s.Live!.CpuTemp); // the Info reply's temperature reaches the live figures
+
+            // Utilization is asked at version 1: DSM 7.4.1 answers 104 (no such version) to 2,
+            // and every DSM 7 takes 1, so the older version is what goes out
+            Assert.Contains("SYNO.Core.System.Utilization&1&get", string.Join(",", nas.Paths));
 
             var phone = JsonSerializer.Serialize(new { enabled = true, servers = monitor.Snapshot() });
             Assert.DoesNotContain("127.0.0.1", phone);
@@ -958,6 +981,8 @@ public sealed class TrueNasTests : IDisposable
         public string Fingerprint { get; private set; } = "";
         /// <summary>Answer the Nth entry.cgi round with a session error (code 106), like DSM closing a session; 0 = never.</summary>
         public int SessionAfter;
+        /// <summary>Answer any call to this API name with this DSM error code, instead of the fixture.</summary>
+        public (string Api, int Code)? FailApi;
         public int Requests => Volatile.Read(ref _requests);
         public int Open => Volatile.Read(ref _open);
         public List<string> Paths => [.. _paths];
@@ -1001,7 +1026,7 @@ public sealed class TrueNasTests : IDisposable
             var form = ctx.Request.HasFormContentType ? await ctx.Request.ReadFormAsync() : null;
             string Field(string name) => form?[name].FirstOrDefault() ?? ctx.Request.Query[name].FirstOrDefault() ?? "";
             _paths.Enqueue(path + ctx.Request.QueryString + "|form=" + string.Join("&",
-                new[] { "api", "method" }.Select(Field).Where(f => f != ""))); // the form tells the login from the logout
+                new[] { "api", "version", "method" }.Select(Field).Where(f => f != ""))); // the form tells the login from the logout
             _pathOnly.Enqueue(path);
             _contentTypes.Enqueue(ctx.Request.ContentType ?? "");
 
@@ -1054,6 +1079,14 @@ public sealed class TrueNasTests : IDisposable
                 {
                     ctx.Response.ContentType = "application/json";
                     await ctx.Response.WriteAsync("""{"success":false,"error":{"code":106}}""");
+                    return;
+                }
+
+                // a named API told to fail: its DSM error code instead of the fixture's answer
+                if (FailApi is { } fail && fail.Api == Field("api"))
+                {
+                    ctx.Response.ContentType = "application/json";
+                    await ctx.Response.WriteAsync("""{"success":false,"error":{"code":""" + fail.Code + """}}""");
                     return;
                 }
 

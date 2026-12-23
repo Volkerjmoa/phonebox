@@ -205,7 +205,7 @@ internal sealed class SynologyRpc : IAsyncDisposable
                     // a session gone: the next round logs in again (DSM's session codes, per its Web API guide)
                     106 or 107 or 119 => new SynologyFailure("session"),
                     105 => new SynologyFailure("role"),   // no permission for this API on the logged-in account
-                    102 => new SynologyFailure("version"),   // API does not exist
+                    102 or 104 => new SynologyFailure("version"),   // the API or the version asked does not exist
                     _ => new SynologyFailure("other"),
                 };
             }
