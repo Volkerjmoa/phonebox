@@ -36,10 +36,11 @@ Progress: step 1 (#1711), the `layout` option of step 5 (#1716), `ShowsQuota` (#
   (write-only) or later `External` (the ai-usagebar source of #371).
 - **No migration of shipped keys.** `claude.extraCredentialDirs` (it also drives sessions, hooks and the pet),
   `zai.apiKey`, `ollama.apiKey` and `minimax.apiKey` stay where they are. `quotaAccounts` (#1711) is the one store for
-  every account added from now on: `{ provider, label, id, apiKey? | dir? }`. `codexBar.extraCodexHomes` remains the
-  authoritative Codex profile store until #1744. That migration imports each existing `{ label, dir }` entry as a
-  `quotaAccounts` row `{ provider: "codex", label, id, dir }`, preserving its label and path and assigning a stable id;
-  after the migration `quotaAccounts` is authoritative and the legacy array is no longer read for quotas. The
+  every account added from now on: `{ provider, label, id, apiKey? | path? }`. `codexBar.extraCodexHomes` remains the
+  authoritative Codex profile store until #1744. That migration first adds `codex` to `QuotaAccount.Providers` and
+  `QuotaAccount.PathProviders`, then imports each existing `{ label, dir }` entry as a `quotaAccounts` row
+  `{ provider: "codex", label, id, path }`, preserving its label and path and assigning a stable id before
+  normalization; after the migration `quotaAccounts` is authoritative and the legacy array is no longer read for quotas. The
   `opencodeGo` / `kimi` / `stepfun` objects stay as tiny `{ apiKey }` classes until the registry reads and redacts them
   generically. `AiAccounts.All(config)` will be the one view over all of these.
 
