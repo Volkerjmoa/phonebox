@@ -48,7 +48,11 @@ addEventListener('touchcancel',function(){sw=null},{capture:true,passive:true});
 addEventListener('touchend',function(e){var s=sw,t=Date.now();sw=null;if(!s||e.changedTouches.length!==1)return;var dx=e.changedTouches[0].screenX-s.x,dy=e.changedTouches[0].screenY-s.y;
 after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3)post({phonebox:'swipe',dir:dx<0?1:-1})})},{capture:true,passive:true});
 addEventListener('pagehide',function(){if(asking){asking=false;post({phonebox:'attention',on:false})}for(var id in vals){var q=vals[id];if(q.timer){clearTimeout(q.timer);q.timer=0;post({phonebox:'run',id:id,value:q.v,asked:q.asked})}}});
-addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;data[m.kind]=m.value;(subs[m.kind]||[]).forEach(function(f){try{f(m.value)}catch(err){console.error(err)}})});})();<\/script>`;
+addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;
+if(m.kind==='push'&&m.delta){var d=m.delta,p={...data.push};
+// Copy own entries without treating a pushed "__proto__" key as a prototype setter.
+if(d.item===null)delete p[d.key];else Object.defineProperty(p,d.key,{value:d.item,enumerable:true,writable:true,configurable:true});data.push=p}
+else data[m.kind]=m.value;(subs[m.kind]||[]).forEach(function(f){try{f(data[m.kind])}catch(err){console.error(err)}})});})();<\/script>`;
 export const HTML_KINDS = ['state', 'push', 'weather', 'work', 'quotas'];
 // About 15 frames a second (~66.7 ms on the 30 fps live stream, with a few ms for timer jitter) so custom pages do not
 // get flooded at 30 fps while staying smooth.
@@ -143,7 +147,26 @@ W.html = {
     // Share Spectrum bars' capture keep-alive and visibility check so a Custom HTML widget counts only while on screen.
     const unwatchSpectrum = wantsSpectrum ? watchSpectrum(box, page) : null;
     let loaded = false, lastSpecSent = -Infinity, lastSpecAt = null;
-    const send = (kind) => { if (D[kind] != null) try { frame.contentWindow?.postMessage({ phonebox: 'data', kind, value: D[kind] }, '*'); } catch (_) {} };
+    let lastPush = null;
+    const send = (kind) => {
+      if (D[kind] == null) return;
+      try {
+        if (kind !== 'push') { frame.contentWindow?.postMessage({ phonebox: 'data', kind, value: D[kind] }, '*'); return; }
+        if (!loaded || !frame.contentWindow) return;
+        // Push events replace individual items in place. Remember the references, not their (possibly large)
+        // data. A single changed/deleted item needs only that item; a reload or multi-key catch-up gets a snapshot.
+        const next = new Map(Object.entries(D.push));
+        let delta = null, changes = 0;
+        if (lastPush) {
+          for (const [key, item] of next) if (lastPush.get(key) !== item) { delta = { key, item }; changes++; }
+          for (const key of lastPush.keys()) if (!next.has(key)) { delta = { key, item: null }; changes++; }
+          if (changes === 0) return;
+        }
+        const msg = changes === 1 ? { phonebox: 'data', kind, delta } : { phonebox: 'data', kind, value: D.push };
+        frame.contentWindow.postMessage(msg, '*');
+        lastPush = next;
+      } catch (_) {}
+    };
     const sendSpectrum = () => {
       if (!wantsSpectrum || !loaded || !D.spectrum || !spectrumShown(box, page)) return;
       if (D.spectrumAt == null || Date.now() - D.spectrumAt > FRAME_GRACE || D.spectrumAt === lastSpecAt) return;
@@ -155,6 +178,7 @@ W.html = {
     };
     frame.addEventListener('load', () => {
       loaded = true;
+      lastPush = null; // a new frame has no prior push data
       HTML_KINDS.forEach(send);
       sendSpectrum();
     });

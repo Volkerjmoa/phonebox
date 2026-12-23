@@ -533,6 +533,11 @@ calls `fn` with each update (and `phonebox.data` holds the latest), `phonebox.go
 `phonebox.run('shortcut-id')` runs a shortcut, `phonebox.run('shortcut-id', 37)` sends it a number, for a key
 that takes one ([Numbers for a shortcut](#numbers-for-a-shortcut)), and in a Smart Stack `phonebox.attention(true)`
 asks the stack to show the card and `phonebox.attention(false)` lets it go (see **Smart Stack** above).
+Push callbacks still receive the whole current map, even when only one key changes. Inside the callback, compare
+the `item.at` timestamp for the key you display before redrawing it; handle deletion too. If your producer can
+send multiple values in the same millisecond, compare the value as well (timestamps can match). The panel sends a
+single changed item to the frame instead of cloning the whole store on each single-key update.
+
 With **Receive the audio spectrum** on (off by default), `phonebox.on('spectrum', fn)` gets an array of 48 band
 levels (0–100, the same numbers **Spectrum bars** draws) at about 15 frames a second while the widget is on an enabled
 page and on screen (Windows, and Linux with **Show sound levels on Linux** on), and pauses while it is hidden, on
