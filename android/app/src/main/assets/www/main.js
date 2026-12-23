@@ -2414,7 +2414,8 @@ export function notifyTransitions(sessions, changes = null) {
 
 export function linkGitHubPullRequest(row, { repo, number, host }) {
   if (PREVIEW || !repo || !(number > 0)) return;
-  const targetHost = host || 'github.com';
+  const targetHost = host === undefined ? 'github.com' : host;
+  if (typeof targetHost !== 'string' || targetHost === '') return;
   const openHost = bridge?.openGitHubPullRequestHost;
   const openLegacy = targetHost === 'github.com' && bridge?.openGitHubPullRequest;
   if (!openHost && !openLegacy) return;

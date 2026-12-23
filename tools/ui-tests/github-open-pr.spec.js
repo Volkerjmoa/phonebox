@@ -106,6 +106,22 @@ test('a bridge without host support cannot send an enterprise row to github.com'
   expect(await page.evaluate(() => window.__opened)).toEqual([['owner/repo', 7]]);
 });
 
+for (const withHostBridge of [false, true]) {
+  test(`malformed hosts stay unlinked on the ${withHostBridge ? 'host-aware' : 'legacy'} bridge`, async ({ page }) => {
+    await open(page, true, withHostBridge);
+    await showSnapshot(page, {
+      reviewRequests: ['', null].map(host => ({ ...enterprisePr, host })),
+      myPrs: [],
+      notificationItems: [false, 0, 42].map(host => ({ ...enterpriseNote, host })),
+    });
+    const rows = page.locator('.gh-pr').filter({ has: page.locator('.rp') });
+    await expect(rows).toHaveCount(5);
+    for (const row of await rows.all()) await row.click();
+    expect(await page.evaluate(() => window.__opened)).toEqual([]);
+    await expect(page.locator('.gh-pr.link, .gh-pr[role="button"], .gh-pr[tabindex]')).toHaveCount(0);
+  });
+}
+
 test('host errors have separate lines and keep the successful rows', async ({ page }) => {
   await open(page, false);
   await showSnapshot(page, {
