@@ -462,7 +462,30 @@ test('hidden Discord bar actions remain available from More at narrow sizes', as
   await expect(menu).toHaveCount(0);
   await expect(page.locator('#overview')).toBeHidden();
   await more.click();
+  await page.evaluate(() => window.onAndroidBack());
+  await expect(menu).toHaveCount(0);
+  await expect(page.locator('#overview')).toBeHidden();
+  await more.click();
   await menu.locator('.deafen').click();
   await expect(menu).toHaveCount(0);
   await expect(b.locator('.dcb-btn.deafen')).toHaveClass(/\bon\b/);
+});
+
+
+test('Discord More closes when an instant page jump leaves its bar far behind', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await show(page, [note('home', 0, 0, 12, 6)], { more: [
+    { id: 'two', title: 'Two', enabled: true, widgets: [note('two', 0, 0, 12, 6)] },
+    { id: 'three', title: 'Three', enabled: true, widgets: [note('three', 0, 0, 12, 6)] },
+    { id: 'four', title: 'Four', enabled: true, widgets: [bar('b', 0, 0, 2, 1), note('rest', 2, 0, 10, 6)] },
+  ] });
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(3, true));
+  const more = page.locator('.dcb-overflow');
+  await expect(more).toBeVisible();
+  await more.click();
+  const menu = page.getByRole('dialog', { name: 'Show more' });
+  await expect(menu).toBeVisible();
+  await page.evaluate(async () => (await import('/panel/main.js')).goPage(0, true));
+  await expect.poll(() => page.evaluate(async () => (await import('/panel/main.js')).curPage)).toBe(0);
+  await expect(menu).toHaveCount(0);
 });

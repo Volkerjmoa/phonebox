@@ -4240,6 +4240,14 @@ export function flashTitle() {
   showPageName(curPage);
 }
 
+// Discord More is a body-level modal, so its bar's inactive page may no longer get updates.
+function closeDiscordMore() {
+  const menu = document.querySelector('dialog.dcb-menu[open]');
+  if (!menu) return false;
+  menu.close();
+  return true;
+}
+
 export function onScroll() {
   ringSettle();
   const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
@@ -4247,6 +4255,7 @@ export function onScroll() {
   const prev = curPage;
   // Pages stay mounted beside one another. Close fullscreen and release its video only when another page lands.
   if (prev >= 0) leaveFullscreenPage(pager.children[prev], pager.children[p]);
+  closeDiscordMore();
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
@@ -4963,6 +4972,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeDiscordMore()) return;
   if (closeTopFinishCard()) return; // the finished card first, unless the night screen or the note editor is over it
   if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
