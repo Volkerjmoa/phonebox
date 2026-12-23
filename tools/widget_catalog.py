@@ -15,6 +15,7 @@ FOLDERS = ROOT / 'android' / 'app' / 'src' / 'main' / 'assets' / 'www' / 'widget
 def _entries(path):
     """[(entry, its text as written)] of a JSON file that holds a list of objects."""
     text, decoder, found = path.read_text(encoding='utf-8'), json.JSONDecoder(), []
+    json.loads(text)  # the loop below skips commas without checking them; the agent refuses a file that is not valid JSON
     at = text.index('[') + 1
     while True:
         while text[at] in ' \t\r\n,': at += 1
