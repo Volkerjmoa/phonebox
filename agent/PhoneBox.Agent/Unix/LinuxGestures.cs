@@ -8,6 +8,8 @@ namespace PhoneBox.Agent;
 /// gestures do (Hyprland's <c>gesture</c> lines, say): PhoneBox decides nothing about what a gesture means.
 /// It needs write access to <c>/dev/uinput</c>, the same access ydotool's service has. PhoneBox never asks for root nor
 /// changes permissions: without that access the gestures are ignored, with one line in the log.
+/// Two-finger scrolling can go through the same pad (#2313): two fingers go down on the first scroll, move by each one and
+/// lift after a short pause, so the desktop and the apps get touchpad scrolling (back/forward swipes, their own coasting).
 /// The device exists while the Trackpad is in use: it is removed when the last Trackpad socket closes (unless a phone on USB
 /// used it lately), after a minute without any Trackpad input, and when the agent stops (and by the kernel if the agent dies).
 /// Everything that touches the device runs under one lock; closing the Trackpad starts a new session, and work queued in an
@@ -32,8 +34,9 @@ internal static class LinuxGestures
         ABS_MT_TRACKING_ID = 0x39;
     private const int INPUT_PROP_POINTER = 0, INPUT_PROP_BUTTONPAD = 2;
 
-    // The pad: 100 × 66 mm at 30 units per mm. libinput needs the resolution to measure how far the fingers went.
-    internal const int Width = 3000, Height = 2000, Resolution = 30, Slots = 5;
+    // The pad: 200 × 133 mm at 30 units per mm, about a large laptop's, so a long scroll seldom has to start again at the edge.
+    // libinput needs the resolution to measure how far the fingers went.
+    internal const int Width = 6000, Height = 4000, Resolution = 30, Slots = 5;
     internal const int Steps = 24, StepMs = 12, Spacing = 300; // a swipe takes about 0.3 s; fingers 10 mm apart
     private const int Travel = 1200; // 40 mm: far past what libinput and the desktops need to take it as a swipe
 
@@ -167,6 +170,93 @@ internal static class LinuxGestures
         return bytes;
     }
 
+    /// <summary>
+    /// Two fingers scrolling on the pad: what to write for each scroll the phone sends. Amounts are the phone's, in wheel
+    /// terms (120 a notch; positive <paramref name="dy"/> scrolls up, positive dx right), and the fingers move as fingers on a
+    /// touchpad without natural scrolling would for that: up for up. The desktop's own natural-scrolling setting then applies.
+    /// Fingers go down where they have the most room in the direction they move, and near an edge they are lifted and put down
+    /// again at once, so a long scroll goes on.
+    /// </summary>
+    internal sealed class ScrollFingers
+    {
+        internal const double PadPerDelta = 1.3; // a notch (120) moves the fingers about 5 mm, which scrolls about as far
+        internal const int Margin = 300, MaxStep = 900;
+        private double _restX, _restY;
+
+        public bool Down { get; private set; }
+        public int X { get; private set; } = Width / 2;
+        public int Y { get; private set; } = Height / 2;
+
+        /// <summary>The frames for one scroll; with no amount, the fingers only go down (a touch stops the desktop's coasting).</summary>
+        public List<Input[]> Move(double dx, double dy, Func<int> nextTrackingId)
+        {
+            var frames = new List<Input[]>();
+            var mx = dx * PadPerDelta + _restX;
+            var my = -dy * PadPerDelta + _restY;
+            var stepX = Math.Clamp((int)Math.Truncate(mx), -MaxStep, MaxStep);
+            var stepY = Math.Clamp((int)Math.Truncate(my), -MaxStep, MaxStep);
+            _restX = mx - Math.Truncate(mx);
+            _restY = my - Math.Truncate(my);
+            if (!Down) frames.Add(PutDown(stepX, stepY, nextTrackingId()));
+            if (stepX == 0 && stepY == 0) return frames;
+            if (!Fits(X + stepX, Y + stepY))
+            {
+                frames.Add(Lift(2));
+                Down = false;
+                frames.Add(PutDown(stepX, stepY, nextTrackingId()));
+            }
+            X += stepX;
+            Y += stepY;
+            frames.Add(At(X, Y, null));
+            return frames;
+        }
+
+        /// <summary>Lifts the fingers, if they are down.</summary>
+        public Input[]? Up()
+        {
+            if (!Down) return null;
+            Down = false;
+            _restX = _restY = 0;
+            return Lift(2);
+        }
+
+        /// <summary>The device went: its fingers went with it.</summary>
+        public void Forget() { Down = false; _restX = _restY = 0; }
+
+        private static bool Fits(int x, int y) =>
+            x - Spacing / 2 >= Margin && x + Spacing / 2 <= Width - Margin && y >= Margin && y <= Height - Margin;
+
+        // the far side from where the fingers are going, in each direction they move
+        private Input[] PutDown(int stepX, int stepY, int trackingId)
+        {
+            X = Width / 2 - Math.Sign(stepX) * (Width / 2 - Margin - Spacing / 2 - MaxStep);
+            Y = Height / 2 - Math.Sign(stepY) * (Height / 2 - Margin - MaxStep);
+            Down = true;
+            return At(X, Y, trackingId);
+        }
+
+        private static Input[] At(int x, int y, int? trackingId)
+        {
+            var events = new List<Input>();
+            for (var i = 0; i < 2; i++)
+            {
+                events.Add(new(EV_ABS, ABS_MT_SLOT, i));
+                if (trackingId is int id) events.Add(new(EV_ABS, ABS_MT_TRACKING_ID, id + i));
+                events.Add(new(EV_ABS, ABS_MT_POSITION_X, x + (i == 0 ? -Spacing / 2 : Spacing / 2)));
+                events.Add(new(EV_ABS, ABS_MT_POSITION_Y, y));
+            }
+            if (trackingId is not null)
+            {
+                events.Add(new(EV_KEY, BTN_TOUCH, 1));
+                events.Add(new(EV_KEY, BTN_TOOL_DOUBLETAP, 1));
+            }
+            events.Add(new(EV_ABS, ABS_X, x - Spacing / 2));
+            events.Add(new(EV_ABS, ABS_Y, y));
+            events.Add(new(EV_SYN, SYN_REPORT, 0));
+            return [.. events];
+        }
+    }
+
     internal const string NoAccess =
         "Trackpad gestures are ignored: they need write access to /dev/uinput, as ydotool has (see docs/SETUP.md)";
 
@@ -179,6 +269,12 @@ internal static class LinuxGestures
     private static volatile bool _stopping;
     private static Timer? _idle;
     private const int ReadyMs = 500, IdleMs = 60_000, RetryMs = 30_000, MaxQueued = 2;
+    private static readonly ScrollFingers Scrolling = new();
+    private static long _scrollDownAt, _lastScrollAt;
+    private static Timer? _scrollLift;
+    // lifted after this long without a scroll (the scroll stop), and never sooner than this after going down, so even the
+    // shortest scroll is no two-finger tap (libinput's tap ends at 180 ms)
+    internal const int ScrollPauseMs = 150, ScrollMinDownMs = 250;
 
     /// <summary>
     /// Whether gestures work here, so the phone vibrates for one: the device is there, or <c>/dev/uinput</c> opens for writing
@@ -252,6 +348,8 @@ internal static class LinuxGestures
                         if (!_reported) { _reported = true; onFailure?.Invoke(new LinuxGesturesUnavailable(why)); }
                         return;
                     }
+                    LiftScroll(); // a gesture never starts with the scroll's fingers still down
+                    if (_fd < 0) return;
                     var wait = ReadyMs - (Environment.TickCount64 - _createdAt);
                     if (wait > 0) Thread.Sleep((int)wait);
                     var plan = Gesture(type, _nextTrackingId)!;
@@ -265,6 +363,57 @@ internal static class LinuxGestures
             finally { Interlocked.Decrement(ref _queued); }
         });
         return true;
+    }
+
+    /// <summary>
+    /// A two-finger scroll from the phone, on the pad. False when the pad can't take it (no access, not made yet or not ready
+    /// for libinput, a gesture playing): the caller then sends wheel steps as before. Holds the lock only to write one frame.
+    /// </summary>
+    public static bool Scroll(int dx, int dy)
+    {
+        if (!OperatingSystem.IsLinux() || _stopping) return false;
+        var now = Environment.TickCount64;
+        Volatile.Write(ref _lastUsedAt, now);
+        if (Volatile.Read(ref _fd) < 0 || !Monitor.TryEnter(Gate)) return false;
+        try
+        {
+            if (_fd < 0 || now - _createdAt < ReadyMs) return false;
+            var wasDown = Scrolling.Down;
+            var fd = _fd;
+            foreach (var frame in Scrolling.Move(dx, dy, NextTrackingIds))
+                if (!Write(fd, frame)) { Destroy(); return false; }
+            if (!wasDown && Scrolling.Down) _scrollDownAt = now;
+            _lastScrollAt = now;
+            _scrollLift ??= new Timer(_ => LiftScrollWhenQuiet());
+            _scrollLift.Change(ScrollPauseMs, Timeout.Infinite);
+            return true;
+        }
+        finally { Monitor.Exit(Gate); }
+    }
+
+    private static int NextTrackingIds()
+    {
+        var id = _nextTrackingId;
+        _nextTrackingId = _nextTrackingId > 60_000 ? 1 : _nextTrackingId + 2;
+        return id;
+    }
+
+    private static void LiftScrollWhenQuiet()
+    {
+        lock (Gate)
+        {
+            if (!Scrolling.Down) return;
+            var now = Environment.TickCount64;
+            var wait = Math.Max(ScrollPauseMs - (now - _lastScrollAt), ScrollMinDownMs - (now - _scrollDownAt));
+            if (wait > 0) { _scrollLift?.Change(wait, Timeout.Infinite); return; }
+            LiftScroll();
+        }
+    }
+
+    /// <summary>Under the lock: the scroll fingers off the pad (before a gesture, and when the pad goes).</summary>
+    private static void LiftScroll()
+    {
+        if (Scrolling.Up() is { } lift && _fd >= 0 && !Write(_fd, lift)) Destroy();
     }
 
     /// <summary>
@@ -342,6 +491,7 @@ internal static class LinuxGestures
     private static void Destroy()
     {
         if (_fd < 0) return;
+        if (Scrolling.Up() is { } lift) Write(_fd, lift);
         _idle?.Dispose();
         _idle = null;
         ioctl(_fd, UI_DEV_DESTROY, 0);

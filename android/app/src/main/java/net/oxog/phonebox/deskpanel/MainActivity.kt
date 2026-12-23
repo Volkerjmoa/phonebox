@@ -1584,7 +1584,7 @@ class MainActivity : Activity(), SensorEventListener {
         private fun phoneMediaOn() = BridgePrefs.phoneMediaEnabled(applicationContext)
 
         // moveto: a spot of the Camera widget's picture of the computer's screen (dx, dy from 0 to 1 across display delta)
-        private val validTrackpadTypes = setOf("move", "moveto", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll") +
+        private val validTrackpadTypes = setOf("move", "moveto", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll", "fingerscroll") +
             // multi-finger gestures: three or four fingers swiping, four or five spreading or pinching (the agent follows the Mac's settings)
             listOf("swipe3up", "swipe3down", "swipe3left", "swipe3right", "swipe4up", "swipe4down", "swipe4left", "swipe4right", "spread", "pinch")
 

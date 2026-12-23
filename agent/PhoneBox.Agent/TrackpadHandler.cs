@@ -120,6 +120,17 @@ public static class TrackpadHandler
                 if (delta != 0) KeySender.MouseScroll(delta);
                 break;
             }
+            case "fingerscroll":
+            {
+                // a two-finger scroll in the fingers' own direction, for Linux's virtual touchpad (#2313); none of it moves
+                // more than a scroll may, and where the touchpad can't take it, it becomes wheel steps as before
+                var dy = msg.Dy is { } y && double.IsFinite(y) ? Math.Clamp((int)Math.Round(y), -MaxScrollDelta, MaxScrollDelta) : 0;
+                var dx = msg.Dx is { } x && double.IsFinite(x) ? Math.Clamp((int)Math.Round(x), -MaxScrollDelta, MaxScrollDelta) : 0;
+                if (KeySender.TouchpadScroll(dx, dy)) break;
+                if (dx != 0) KeySender.MouseHorizontalScroll(dx);
+                if (dy != 0) KeySender.MouseScroll(dy);
+                break;
+            }
             case "hscroll":
             {
                 var hVal = msg.Delta ?? msg.Dx;

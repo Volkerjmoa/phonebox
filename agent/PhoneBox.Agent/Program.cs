@@ -965,6 +965,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         host = Environment.MachineName,
         os = AppPaths.Os,
         gestures = KeySender.GesturesWork, // the Trackpad vibrates for a gesture only where one does something (#2286)
+        touchpadScroll = KeySender.TouchpadScrollWorks, // two-finger scroll goes through a touchpad: the phone doesn't coast (#2313)
         cfgVersion = cfgStore.CachedVersion.ToString(), // from the stat cache: no stat per frame (#1620)
         pushVersion = push.Version,
         agentVersion = AppPaths.Version, // read-only: the overview shows it beside the app's own when the two differ (#2199)

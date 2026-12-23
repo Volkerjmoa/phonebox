@@ -1374,6 +1374,65 @@ test('the Trackpad widget supports double-tap and drag when doubleTapDrag is ena
   await ctx.close();
 });
 
+for (const natural of [false, true]) {
+  test(`the Trackpad widget sends two-finger scrolling in the fingers' own direction, without coasting, when the computer plays it on a touchpad (natural scrolling ${natural ? 'on' : 'off'})`, async ({ browser, baseURL }) => {
+    const ctx = await browser.newContext({ baseURL, viewport: { width: 780, height: 360 } });
+    await ctx.addInitScript(() => {
+      window.__phoneboxKey = 'pb-key-test';
+      window.__demoOs = 'linux';
+      window.__demoTouchpadScroll = true;
+      window.__tpEvents = [];
+      window.Android = {
+        battery: () => '{}', version: () => 'test', haptic() {}, buzz() {}, setBrightness() {}, setVolumeKeys() {}, is24Hour: () => true,
+        transport: () => 'usb', pcs: () => '[]',
+        trackpad: (key, type, dx, dy, delta) => { if (key === 'pb-key-test') window.__tpEvents.push({ type, dx, dy, delta }); },
+      };
+    });
+    const page = await ctx.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    await layout(page, [widget('trackpad', { control: true, scrollBar: 'none', naturalScroll: natural })]);
+    await page.waitForTimeout(500); // the first state frame, with the touchpad flag
+    const play = (steps) => page.evaluate(async (steps) => {
+      const pad = document.querySelector('.deck-trackpad');
+      for (const [type, id, x, y] of steps) {
+        if (type === 'wait') { await new Promise((r) => setTimeout(r, id)); continue; }
+        pad.dispatchEvent(new PointerEvent(type, { pointerId: id, pointerType: 'touch', clientX: x, clientY: y, bubbles: true, cancelable: true }));
+      }
+    }, steps);
+    const events = () => page.evaluate(() => window.__tpEvents.splice(0));
+    await events();
+    // a fast flick down: the touchpad gets the fingers as they land, then their movement
+    await play([
+      ['pointerdown', 1, 220, 100], ['pointerdown', 2, 280, 100],
+      ['pointermove', 1, 220, 140], ['pointermove', 2, 280, 140], ['wait', 16],
+      ['pointermove', 1, 220, 190], ['pointermove', 2, 280, 190], ['wait', 16],
+      ['pointermove', 1, 220, 240], ['pointermove', 2, 280, 240],
+      ['pointerup', 1, 220, 240], ['pointerup', 2, 280, 240],
+    ]);
+    const sent = await events();
+    expect(sent[0]).toEqual({ type: 'fingerscroll', dx: 0, dy: 0, delta: 0 });
+    expect(sent.every((e) => e.type === 'fingerscroll')).toBe(true);
+    // fingers moving down: the same direction whatever the widget's natural scrolling (the computer's setting decides)
+    const dy = sent.reduce((sum, e) => sum + e.dy, 0);
+    expect(dy).toBeLessThan(0);
+    await page.waitForTimeout(250);
+    expect(await events()).toEqual([]); // no coasting from the phone
+    // sideways: fingers moving right send a positive dx
+    await play([
+      ['pointerdown', 3, 200, 150], ['pointerdown', 4, 200, 210],
+      ['pointermove', 3, 260, 150], ['pointermove', 4, 260, 210], ['wait', 16],
+      ['pointermove', 3, 320, 150], ['pointermove', 4, 320, 210],
+      ['pointerup', 3, 320, 150], ['pointerup', 4, 320, 210],
+    ]);
+    const side = await events();
+    expect(side.every((e) => e.type === 'fingerscroll')).toBe(true);
+    expect(side.reduce((sum, e) => sum + e.dx, 0)).toBeGreaterThan(0);
+    expect(errors).toEqual([]);
+    await ctx.close();
+  });
+}
+
 test('the Trackpad widget does not drift the cursor during staggered 2-finger scrolling and coasts with inertia after a flick', async ({ browser, baseURL }) => {
   const ctx = await browser.newContext({ baseURL, viewport: { width: 780, height: 360 } });
   await ctx.addInitScript(() => {

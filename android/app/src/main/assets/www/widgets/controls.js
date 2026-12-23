@@ -1742,6 +1742,10 @@ W.trackpad = {
       };
       inertiaRaf = requestAnimationFrame(tick);
     }
+    // two-finger scrolling that the computer plays on a touchpad (Linux, #2313): sent in the fingers' own direction, with no
+    // coasting here, since the desktop's natural-scrolling setting and its own coasting apply there
+    let scrollByFingers = false;
+    const fingerScroll = () => Boolean(D.state?.touchpadScroll);
     function queueScroll(dx, dy) {
       accScrollX += dx;
       accScrollY += dy;
@@ -1760,7 +1764,7 @@ W.trackpad = {
       const sy = Math.round(accScrollY);
       accScrollX -= sx;
       accScrollY -= sy;
-      if (sx !== 0 || sy !== 0) { send({ type: 'scroll', dx: sx, dy: sy, delta: sy }); scrollFeel(sx, sy); }
+      if (sx !== 0 || sy !== 0) { send(scrollByFingers ? { type: 'fingerscroll', dx: sx, dy: sy, delta: sy } : { type: 'scroll', dx: sx, dy: sy, delta: sy }); scrollFeel(sx, sy); }
     }
     // a light tick for each notch of a wheel (120), at most one every 45 ms so a fast scroll hums instead of buzzing
     let scrollSince = 0, lastScrollTick = 0;
@@ -1863,6 +1867,12 @@ W.trackpad = {
         isBar,
       });
       maxActivePointers = Math.max(maxActivePointers, activePointers.size);
+      // two fingers land: the computer's touchpad gets them at once, which stops the desktop's coasting as a real touch does
+      if (activePointers.size === 2 && !isBar && fingerScroll() && ![...activePointers.values()].some(p => p.isBar)) {
+        flushScroll();
+        scrollByFingers = true;
+        send({ type: 'fingerscroll', dx: 0, dy: 0, delta: 0 });
+      }
       if (activePointers.size > 1) {
         clearPendingInitMove();
         accDx = 0; accDy = 0; moveScheduled = false;
@@ -1923,6 +1933,8 @@ W.trackpad = {
 
       if (pt.isBar) {
         const factor = natural ? 1 : -1;
+        if (scrollByFingers) flushScroll();
+        scrollByFingers = false;
         queueScroll(0, rawDy * scrollSpeed * 10 * factor);
         return;
       }
@@ -2004,8 +2016,10 @@ W.trackpad = {
           isDragging = false;
           send({ type: 'mouseup' });
         }
-        const factorY = natural ? 1 : -1;
-        const factorX = natural ? -1 : 1;
+        const byFingers = fingerScroll();
+        if (byFingers !== scrollByFingers) { flushScroll(); scrollByFingers = byFingers; }
+        const factorY = natural && !byFingers ? 1 : -1;
+        const factorX = natural && !byFingers ? -1 : 1;
         // Two pointers concurrently fire pointermove; scale by 5 so total 2-finger sensitivity matches 1-finger scrollbar
         const scale = scrollSpeed * 5;
         const dxDelta = rawDx * scale * factorX;
@@ -2108,7 +2122,7 @@ W.trackpad = {
         cumScrollY = 0;
       }
       if (activePointers.size === 0) {
-        const shouldCoast = !sequenceCancelled && e.type !== 'pointercancel' && !gestureFired && maxActivePointers === 2 && moved;
+        const shouldCoast = !sequenceCancelled && e.type !== 'pointercancel' && !gestureFired && maxActivePointers === 2 && moved && !scrollByFingers;
         maxActivePointers = 0; moved = false; tapFired = false; sequenceCancelled = false;
         gestureFired = false; gestureBase = null; scrollSince = 0;
         if (scrollBarEl) scrollBarEl.classList.remove('is-scrolling');

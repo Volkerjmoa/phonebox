@@ -375,6 +375,12 @@ public static class KeySender
     /// <summary>Whether a gesture does something here, so the phone vibrates for one: never on Windows.</summary>
     public static bool GesturesWork => false;
 
+    /// <summary>Whether two-finger scrolling goes through a touchpad, so the phone leaves coasting to the desktop: not on Windows.</summary>
+    public static bool TouchpadScrollWorks => false;
+
+    /// <summary>A two-finger scroll as touchpad scrolling; false: send wheel steps instead (always, on Windows).</summary>
+    public static bool TouchpadScroll(int dx, int dy) => false;
+
     /// <summary>The Trackpad is in use (Linux keeps its virtual touchpad ready).</summary>
     public static void TrackpadUsed(bool byRequest) { }
 
@@ -769,6 +775,19 @@ public static class KeySender
     /// really be opened.
     /// </summary>
     public static bool GesturesWork => OperatingSystem.IsMacOS() || LinuxGestures.Available;
+
+    /// <summary>
+    /// Whether two-finger scrolling goes through a touchpad (Linux, with /dev/uinput), so the phone stops coasting by itself
+    /// and sends the fingers' own direction: the desktop's natural-scrolling setting and its coasting apply (#2313).
+    /// </summary>
+    public static bool TouchpadScrollWorks => OperatingSystem.IsLinux() && LinuxGestures.Available;
+
+    /// <summary>A two-finger scroll as touchpad scrolling; false: the caller sends wheel steps instead.</summary>
+    public static bool TouchpadScroll(int dx, int dy)
+    {
+        if (TestMouseSink is not null) { TestMouseSink(new MouseCall("fingerScroll", dx, dy, 0)); return true; }
+        return OperatingSystem.IsLinux() && LinuxGestures.Scroll(dx, dy);
+    }
 
     /// <summary>
     /// The Trackpad is in use: Linux makes its virtual touchpad ahead of a gesture and keeps it. <paramref name="byRequest"/>:

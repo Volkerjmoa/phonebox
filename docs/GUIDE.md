@@ -237,6 +237,14 @@ workspace` in its config makes a three-finger swipe sideways change workspaces f
 desktop takes its touchpad gestures from libinput (tested on Hyprland). It needs write access to `/dev/uinput`, the same
 access `ydotool` needs (see [SETUP.md](SETUP.md)); without it the gestures are ignored and the agent's log says so once.
 
+With that access, two-finger scrolling goes through the same virtual touchpad: two fingers go down when yours land, move
+as yours do and lift just after you stop. Apps then get touchpad scrolling, not wheel steps: smooth scrolling, their own
+coasting after a flick (the phone leaves that to them, so the widget's **Inertial scrolling** does not apply) and a browser's sideways swipe back and forward (tested in Zen on
+Hyprland). The direction is then set on the computer: its touchpad **natural scrolling** setting counts (on Hyprland,
+`input:touchpad:natural_scroll`), and the widget's **Natural scrolling** does not, so the two never turn it twice.
+**Scroll speed** still applies. The edge scrollbar keeps sending wheel steps and follows the widget's setting, and without
+`/dev/uinput` access, or with an older phone app, two-finger scrolling sends wheel steps as before.
+
 The pad answers each touch with its own vibration: a tick for a click, two for a right click, a firmer one when a drag
 starts and a longer one when a gesture fires (only where the agent says gestures work: a Mac, or Linux with access to
 `/dev/uinput` as above; elsewhere the computer ignores them, so the phone does not vibrate for them. The vibration says
