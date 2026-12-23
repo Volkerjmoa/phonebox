@@ -261,7 +261,7 @@ function overview(s, past = []) {
   // the agent counts every alert; its list stops at 20 (an older agent sends only the list)
   const look = s.alerts ? s.alerts.filter((a) => LEVEL[a.level]) : null;
   const looks = s.alertCount?.look ?? look?.length, notices = s.alertCount?.notices ?? (look ? s.alerts.length - look.length : 0);
-  const disks = s.disks || [], heats = disks.map(tClass);
+  const disks = s.disks || [], heats = disks.map((d) => tClass(d, s.type));
   const temps = disks.map((d) => d.temp).filter((c) => c != null), hottest = temps.length ? Math.max(...temps) : null;
   const shared = [
     blk('tn-meter space' + (full ? ' warn' : ''), 1, top('hard-drive', t('w.truenas.unraid.space')), big(space != null ? space + '%' : '—'),
@@ -303,7 +303,7 @@ function pools(s) {
   const rows = [head(s, info.hostname || s.name, tVersion(s))];
   if (s.state === 'error') rows.push(h('div', 'st-error', err(s.errorKind, s.type)));
   // the hottest of each pool's disks, when the server gave their temperatures
-  const tHeat = (d) => ({ err: 'err', warn: 'warn' })[tClass(d)] || '';
+  const tHeat = (d) => ({ err: 'err', warn: 'warn' })[tClass(d, s.type)] || '';
   const all = [...(s.pools || []).map((p) => [p, false]), ...(s.boot ? [[{ ...s.boot, name: t('w.truenas.boot') }, true]] : [])];
   const list = all.map(([p, small]) => pool(p, small, small ? null : hotChip((s.disks || []).filter((d) => d.pool === p.name), tHeat)));
   if (list.length) rows.push(h('div', 'tn-pools', ...lookFirst(list, (i) => SEV[tone(all[i][0])])));
@@ -335,10 +335,14 @@ function alerts(s) {
 /** Warm and hot for a disk of this type, in °C: spinning disks run cooler than SSDs, NVMe drives hotter. */
 const LIMITS = { HDD: [45, 55], SSD: [60, 70], NVME: [70, 80] };
 
-/** How warm a TrueNAS disk runs for its kind: 'ok', 'warn', 'err', or 'unk' with no reading. */
-const tClass = (d) => {
+/** How warm a disk runs for its kind on this server: 'ok', 'warn', 'err', or 'unk' with no reading.
+ *  A Synology disk's type is its DSM class (e.g. SATA), unknown to the limits: DSM's own disks are
+ *  spinning ones, so they get the HDD limits. A TrueNAS disk of an unknown type is treated as an SSD:
+ *  its list names only what needs the cooler HDD numbers, so the warmer SSD ones are the safe guess. */
+const tClass = (d, type) => {
   // TrueNAS calls an NVMe drive an SSD: its device name tells it apart
-  const [warm, hot] = LIMITS[/^nvme/.test(d.name) ? 'NVME' : String(d.type || '').toUpperCase()] || LIMITS.HDD;
+  const [warm, hot] = LIMITS[/^nvme/.test(d.name) ? 'NVME' : String(d.type || '').toUpperCase()]
+    || (type === 'synology' ? LIMITS.HDD : LIMITS.SSD);
   return d.temp == null ? 'unk' : d.temp >= hot ? 'err' : d.temp >= warm ? 'warn' : 'ok';
 };
 
@@ -349,7 +353,7 @@ function disks(s) {
   if (!list) { rows.push(h('div', 'tn-note', t('w.truenas.err.role'))); return h('div', 'kp-card tn-card', ...rows); }
   if (!list.length) { rows.push(h('div', 'tn-note', t('w.truenas.noDisks'))); return h('div', 'kp-card tn-card', ...rows); }
   const deg = (c) => (c == null ? '—' : pcDeg(c) + degUnit());
-  const clsOf = tClass;
+  const clsOf = (d) => tClass(d, s.type);
   rows.push(h('div', 'tn-grid tn-disks', ...lookFirst(list.map((d) => {
     const cls = clsOf(d);
     const sub = [d.model, d.size ? size(d.size) : null].filter(Boolean).join(' · ');

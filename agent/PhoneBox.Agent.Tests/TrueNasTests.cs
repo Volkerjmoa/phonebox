@@ -476,6 +476,11 @@ public sealed class TrueNasTests : IDisposable
         Assert.Equal("auth", (await TrueNasMonitor.TestAsync(S("wrong"), CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(new TrueNasServer { Host = "127.0.0.1", Port = nas.Port, Type = "synology", Fingerprint = nas.Fingerprint }, CancellationToken.None)).ErrorKind);
         Assert.Equal("config", (await TrueNasMonitor.TestAsync(null, CancellationToken.None)).ErrorKind);
+        // a login the account may not finish (402, e.g. no application rights) is
+        // the account's role, not its password: the texts point at the rights
+        nas.LoginCode = 402;
+        Assert.Equal("role", (await TrueNasMonitor.TestAsync(S("wrong"), CancellationToken.None)).ErrorKind);
+ 
     }
 
     [Fact(DisplayName = "Synology: an API or version the server lacks (102, 104) is a version error, not a bad reply")]
@@ -983,6 +988,8 @@ public sealed class TrueNasTests : IDisposable
         public int SessionAfter;
         /// <summary>Answer any call to this API name with this DSM error code, instead of the fixture.</summary>
         public (string Api, int Code)? FailApi;
+        /// <summary>Answer the login with this DSM error code instead of 400 (0 = wrong password).</summary>
+        public int LoginCode;
         public int Requests => Volatile.Read(ref _requests);
         public int Open => Volatile.Read(ref _open);
         public List<string> Paths => [.. _paths];
@@ -1048,7 +1055,7 @@ public sealed class TrueNasTests : IDisposable
                             return;
                         }
                         ctx.Response.ContentType = "application/json";
-                        await ctx.Response.WriteAsync("""{"success":false,"error":{"code":400}}""");
+                        await ctx.Response.WriteAsync("""{"success":false,"error":{"code":""" + (LoginCode != 0 ? LoginCode : 400) + """}}""");
                         return;
                     }
                     if (method == "logout")

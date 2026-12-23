@@ -120,7 +120,6 @@ internal sealed class SynologyRpc : IAsyncDisposable
                 ["method"] = "login",
                 ["account"] = s.Username ?? "",
                 ["passwd"] = s.ApiKey ?? "",
-                ["session"] = "FileStation",
                 ["format"] = "sid",
             };
             using var loginContent = new FormUrlEncodedContent(loginBody);
@@ -140,6 +139,8 @@ internal sealed class SynologyRpc : IAsyncDisposable
                     // a wrong account or password, a disabled or guest one
                     400 => new SynologyFailure("auth"),
                     401 => new SynologyFailure("auth"),
+                    // permission denied for the account (2FA setup, no rights): the texts say "role"
+                    402 => new SynologyFailure("role"),
                     // a blocked address or account (too many tries): trying again soon only locks it harder
                     407 or 411 => new SynologyFailure("blocked"),
                     // a password the server has expired
