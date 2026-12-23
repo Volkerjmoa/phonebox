@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **NaN Builders quotas** ([#2268](https://github.com/ersinkoc/phonebox/issues/2268), [#2270](https://github.com/ersinkoc/phonebox/pull/2270), thanks @Pacoaldev): the credits used and left of a NaN Builders plan on the AI quotas, CodexBar, Quota ring and Clock widgets, read with an API key from Settings › General › AI quotas & CodexBar or `NAN_API_KEY`. Off by default.
+- **Application mixer: show the apps you pick** ([#2275](https://github.com/ersinkoc/phonebox/issues/2275), [#2288](https://github.com/ersinkoc/phonebox/pull/2288), thanks @jvnvn, and @TeagleCL for the idea): tick several apps under **Applications to show**; none ticked shows them all, and a mixer saved with one app keeps it. Update the phone's app too before you tick apps: an older one can't read the list.
+- **Pairing: an extra Wi-Fi address with a typo is left out** ([#2269](https://github.com/ersinkoc/phonebox/pull/2269), thanks @d0ukan): `192.168.1` was read as `192.168.0.1`, so the phone tried another device.
+- **VGN mice** ([#2282](https://github.com/ersinkoc/phonebox/pull/2282), thanks @mehmetnadir): of two mice of the same model, each keeps its name while the other one is switched off, and a request Windows finishes late no longer leaves memory behind.
+- **Spanish** ([#2278](https://github.com/ersinkoc/phonebox/pull/2278), thanks @ediervillaneda): 92 texts corrected and 111 translated that were still in English.
+- **Korean** ([#2271](https://github.com/ersinkoc/phonebox/pull/2271), thanks @Uguls): the App console widget's texts, some of them garbled, are correct.
+- **Docs**: the Trackpad section says that Wayland works, with `ydotool` 1.x ([#2284](https://github.com/ersinkoc/phonebox/pull/2284), thanks @vigneshwaran484), and the StepFun and quota pages match the code again ([#2274](https://github.com/ersinkoc/phonebox/pull/2274), thanks @xianfanwindy).
+
 ## 0.13.0 — 2026-12-23
 
 - **StepFun quotas** ([#2237](https://github.com/ersinkoc/phonebox/issues/2237), [#2242](https://github.com/ersinkoc/phonebox/pull/2242), thanks @xianfanwindy): the credits of a StepFun Step Plan on the AI quotas, CodexBar, Quota ring and Clock widgets, read with an API key from Settings › General › AI quotas & CodexBar or `STEP_API_KEY`. Off by default.
