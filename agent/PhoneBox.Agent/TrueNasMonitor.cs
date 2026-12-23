@@ -579,7 +579,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
     internal TimeSpan LiveStale { get; init; } = TimeSpan.FromSeconds(30);
     /// <summary>A Synology's live figures are read once a round (DSM pushes nothing), so their
     /// freshness window is the whole polling interval, not the WebSocket's 30 seconds.</summary>
-    internal TimeSpan LiveStaleSynology { get; init; } = TimeSpan.FromSeconds(90);
+    internal TimeSpan LiveStaleSynology { get; init; } = TimeSpan.FromSeconds(180);
     internal Func<string, CancellationToken, Task<IPAddress[]>> Resolve { get; init; } = Dns.GetHostAddressesAsync;
 
     /// <summary>The widget's answer: every server in the settings, in their order.</summary>
@@ -606,7 +606,7 @@ public sealed class TrueNasMonitor(ConfigStore config, ILogger<TrueNasMonitor> l
         if (link.Signature != Signature(s)) return new TrueNasServerStatus(s.Name!, type, Connecting, null, null, null, null, null, null);
         var at = Interlocked.Read(ref link.Updated);
         // a TrueNAS pushes its live figures a few seconds apart (stale after 30 s); Synology is read
-        // once a round, so its figures stay valid for the whole interval (stale after 90 s)
+        // once a round, so its figures stay valid for the whole interval (stale after 180 s)
         var stale = type == TrueNasConfig.SynologyType ? LiveStaleSynology.TotalMilliseconds : LiveStale.TotalMilliseconds;
         var live = link.Live is { } l && now - l.At <= stale ? l : null;
         return new TrueNasServerStatus(s.Name!, type, link.State, link.ErrorKind, at > 0 ? at : null, link.Info, link.Pools, link.Boot, live,
