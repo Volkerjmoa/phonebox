@@ -154,6 +154,7 @@ same views and one more:
 - **Docker** (Unraid only): each container and its state, the ones that need a look first: unhealthy, stopped though
   set to start on its own, or paused; how long each has been up, or how long ago it stopped and with which exit code
   when it was not 0. Docker rounds these times to one unit ("47 hours", "2 days"), and the widget keeps that unit.
+  Each shows the icon its Unraid template names, or the first letter of its name when there is none.
 
 The overview says **Needs attention** when the array is stopped, a disk or a pool is disabled, missing or invalid or
 has errors, or the last parity check failed or found errors; and, in amber, when the array or a pool is 90 % full or
@@ -209,6 +210,7 @@ TrueNAS.
 | Disks | Each parity, data and pool disk's `name`, `status`, `temp`, `numErrors`, `size`, `isSpinning` and `rotational`, at most 40. The model and the serial number are not asked for. A disk is warm from 45 °C (HDD) or 60 °C (SSD) and hot 10 °C above |
 | Alerts | `notifications.overview.unread` (the counts by level) and `notifications.warningsAndAlerts` (the unread warnings and alerts: subject, description and time). The text is the server's own, so it can name the server, a disk, a share or a container |
 | Docker | `docker.containers`: the name, the `state`, `autoStart`, and from the `status` text the health Docker adds ("(healthy)" or "(unhealthy)") and the time ("Up 2 days", "Exited (137) 9 days ago"), at most 64 |
+| Container icons | `docker.containers.iconUrl`, read with the containers: the web address in the container's template. While a **Docker** view is on screen, on the phone or in the live preview in Settings, the agent downloads the picture (PNG, JPEG, WebP, GIF or ICO, up to 2 MB) and keeps it in memory. Only a public address is used: an icon on your own network, an SVG, or an older Unraid API without this field (4.25, for example) leaves the first letter |
 
 The API gives a disk's `size` in units of 1,024 bytes and the `fs` fields in units of 1,000 bytes; the agent turns both
 into bytes.
@@ -227,7 +229,7 @@ missing role, a changed certificate or a Strict address only every 5 minutes.
 
 The phone gets each server's name, the connection's state (and only the kind of an error) and what the table above
 lists. It never gets the address, the port, the key or the certificate's fingerprint, and it never contacts Unraid
-itself.
+itself, nor the sites the container icons come from.
 
 ### Troubleshooting Unraid
 
@@ -239,5 +241,6 @@ itself.
 | Something answered, but not the Unraid API | The address and the port, and that the server runs Unraid 7.2 or later |
 | Unraid's Strict mode is not supported yet | Set **Use SSL/TLS** to **Yes** and enter the server's local IP address |
 | Docker did not answer | That Docker is enabled on the server (Settings › Docker) |
+| A letter instead of a container's icon | That its template has an **Icon URL** that opens in a browser, on the internet and not an SVG. A picture that failed is tried again after about 5 minutes |
 | The server did not answer as expected (in the Alerts view only) | Nothing in PhoneBox: Unraid's notifications failed while the rest answered, and the widget asks for them again at its next read, a minute later |
 | The server's certificate changed | See [The certificate](#the-certificate) |

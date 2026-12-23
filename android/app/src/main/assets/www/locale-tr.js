@@ -591,7 +591,9 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "w.discord.unread": "{n} okunmamış",
       "w.discord.inVoice": "Kanalda {n} kişi",
       "w.discord.clear": "Temizle",
-      "w.discord.dmCount": "DM {n}"
+      "w.discord.dmCount": "DM {n}",
+      "s.opencode.shareConversation": "OpenCode sohbetini telefonda göster (varsayılan olarak kapalı; girdileriniz ve asistanın yanıtları yalnızca telefonunuza gönderilir)",
+      "s.opencode.chat": "Telefonun bir OpenCode oturumuna girdi göndermesine izin ver (varsayılan olarak kapalı; girdi bir JSON gövdesiyle gider, yaklaşık 16 KB)"
     },
     "catalog": {
       "Equalizer": "Ekolayzır",
@@ -1313,6 +1315,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Yeni bildirim yokken gizle (yanındaki widget'lar yerini alır)"
     },
     "panel": {
+      "Nothing to send.": "Gönderilecek bir şey yok.",
+      "That message is too long (about 16 KB at most).": "O ileti çok uzun (en fazla yaklaşık 16 KB).",
+      "That session id is not valid.": "O oturum kimliği geçersiz.",
+      "That OpenCode session is no longer listed.": "O OpenCode oturumu artık listelenmiyor.",
+      "That OpenCode session was not found.": "O OpenCode oturumu bulunamadı.",
+      "OpenCode answered with an error.": "OpenCode bir hatayla yanıtladı.",
+      "The prompt could not be sent.": "Girdi gönderilemedi.",
+      "Message…": "İleti…",
+      "Send": "Gönder",
+      "Done": "Tamam",
+      "Chat failed": "Sohbet başarısız",
       "Equalizer": "Ekolayzır",
       "Equalizer on": "Ekolayzır açık",
       "{name} Hz": "{name} Hz",

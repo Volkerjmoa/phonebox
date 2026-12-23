@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "ro": {
     "strings": {
+      "s.approvals.dshHint": "DSH nu are fișier hook: instalează pluginul phone-bridge în DSH și activează asta. Aprobarea computerului și telefonul sunt întrebate în același timp, iar primul răspuns câștigă; fără telefon sau fără răspuns, DSH întreabă în propria fereastră de aprobare. Cererea DSH nu conține comandă sau fișier, așa că telefonul arată doar instrumentul și motivul DSH: Permite acolo aprobă fără a arăta ce va rula.",
+      "s.approvals.dshTimeout": "Secunde pentru răspuns înainte ca aprobarea DSH să preia (computerul și telefonul sunt întrebate în același timp; primul răspuns câștigă)",
+      "s.approvals.dshTimeoutHint": "Pluginul are propria limită (timeoutMs, 80 de secunde implicit): o valoare mai mare aici nu ține telefonul capabil să răspundă mai mult.",
+      "s.approvals.dshSessions": "Arată sesiunile DSH în widgetul de sesiuni AI",
+      "s.approvals.dshTitles": "Arată titlurile sesiunilor DSH pe telefon (DSH le creează din prima ta cerere)",
+      "s.approvals.dshHome": "Folderul principal DSH (gol = DSH_HOME, altfel ~/.dsh)",
       "s.llamaswap.title": "Statistici llama-swap",
       "s.llamaswap.hint": "Afișează routerul LLM local pe un widget llama-swap: ce modele sunt încărcate, cererile în curs cu durata lor, cererile și tokenii de astăzi și viteza de generare (oprit implicit). Doar contoarele, numele modelelor și id-ul și durata fiecărei cereri în curs sunt trimise pe telefon — niciodată prompturi, cereri sau răspunsuri. Se trimit și versiunea routerului și ora ultimei cereri.",
       "s.llamaswap.url": "Adresa serverului (gol = oprit)",
@@ -675,6 +681,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "Solicitările de permisiune și întrebările agentului OpenCode ajung pe telefon cât timp rulează serviciul lui în fundal. Oprit până îl pornești aici. „Permite mereu” salvează modelul cerut pentru proiect, așa că se activează doar după o scurtă numărătoare inversă.",
       "s.opencode.askOnPhone": "Întreabă pe telefon",
       "s.opencode.sessions": "Arată sesiunile OpenCode",
+      "s.opencode.shareConversation": "Arată conversația OpenCode pe telefon (dezactivat în mod prestabilit; prompt-urile tale și răspunsurile asistentului, trimise doar pe telefonul tău)",
+      "s.opencode.chat": "Permite telefonului să trimită un prompt unei sesiuni OpenCode (dezactivat în mod prestabilit; prompt-ul călătorește într-un corp JSON, aproximativ 16 KB)",
       "s.opencode.countdown": "Secunde până când „Permite mereu” poate fi apăsat (0 = imediat)",
       "s.opencode.watchWsl": "Urmărește și OpenCode în WSL (distribuțiile oprite nu sunt pornite niciodată pentru asta)",
       "s.approvals.cursor": "Cursor",
@@ -2024,6 +2032,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Ascunde când nu există notificări recente (widgeturile vecine îi iau locul)"
     },
     "panel": {
+      "Nothing to send.": "Nimic de trimis.",
+      "That message is too long (about 16 KB at most).": "Mesajul acela e prea lung (maxim aproximativ 16 KB).",
+      "That session id is not valid.": "Id-ul sesiunii acela nu este valid.",
+      "That OpenCode session is no longer listed.": "Sesiunea OpenCode aceea nu mai e listată.",
+      "That OpenCode session was not found.": "Sesiunea OpenCode aceea nu a fost găsită.",
+      "OpenCode answered with an error.": "OpenCode a răspuns cu o eroare.",
+      "The prompt could not be sent.": "Prompt-ul nu a putut fi trimis.",
+      "Message…": "Mesaj…",
+      "Send": "Trimite",
+      "Done": "Gata",
+      "Chat failed": "Chat-ul a eșuat",
       "Equalizer": "Egalizator",
       "Equalizer on": "Egalizator pornit",
       "{name} Hz": "{name} Hz",

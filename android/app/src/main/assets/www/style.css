@@ -391,6 +391,10 @@ body.controls-top .battery-reminder { top: 84px; }
 .ov-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ov-name b { color: var(--muted); font-weight: 600; }
 
+#configCacheWarning { position: fixed; bottom: 30px; left: var(--pad-l); z-index: 6;
+  max-width: min(300px, calc(100% - 24px)); box-sizing: border-box; padding: 6px 10px; border-radius: 8px;
+  background: #3c2c13; color: #fde68a; font-size: 12px; line-height: 1.35; pointer-events: none; }
+#configCacheWarning[hidden], body.night #configCacheWarning { display: none; }
 #offline {
   position: fixed; top: 8px; right: var(--pad-r); z-index: 6; display: none;
   font-size: 11.5px; padding: 3px 10px; border-radius: 99px; background: rgba(239, 68, 68, .18); color: #fca5a5;
@@ -626,13 +630,21 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 .w-clock.date-wrap > .status, .w-clock.wx-wrap > .status, .w-clock.date-wrap > .clock-row, .w-clock.wx-wrap > .clock-row { flex-shrink: 0; }
 /* Layout: Side by side */
 .clock-row { display: flex; align-items: center; min-width: 0; min-height: 0; }
-.clock-row > .clock { flex: none; }
+.clock-row > .clock, .clock-main > .clock { flex: none; }
 .clock-info { flex: 1; min-width: 0; margin-inline-start: 4%; }
 .clock-info .date { margin-top: 0; }
+/* with the weather (#2276): the date above the time, and the weather alone in its column, its lines under the icon and
+   temperature so they have the column's whole width */
+.clock-main { flex: none; display: flex; flex-direction: column; min-width: 0; }
+/* the time sets the column's width; the date takes none of its own and wraps under it (fitClockLines) */
+.clock-main > .date { margin: 0 0 2px; width: 0; min-width: 100%; }
+.w-clock.clock-side-wx .wx { flex-wrap: wrap; margin-top: 0; gap: 2px 6px; }
+.w-clock.clock-side-wx .wx-meta { flex: 1 1 100%; }
 .w-clock.clock-centered .clock-row { justify-content: center; }
 .w-clock.clock-centered .clock-info { flex: 0 1 auto; text-align: start; }
 @supports (font-size: 1cqh) {
-  .clock-row > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
+  /* the time beside the weather too, with the date above it in its column (#2276): the same size as beside the date */
+  .clock-row > .clock, .clock-main > .clock { font-size: min(calc(var(--tf, .6) * 100cqh), calc(var(--clock-cap, 30cqw) * .6)); }
 }
 
 /* ---------- weather & forecast ---------- */
@@ -1956,6 +1968,15 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 /* On the theme's own tile the buttons take the theme's colours: white on a dark fill was about 2:1 on the white theme */
 .w-discord-bar[data-discord-bar-background="theme"] .dcb-btn:not(.on):not(.leave):not(.live) { background: var(--card-hi); color: var(--text); }
 .w-discord-bar[data-discord-bar-background="theme"] .dcb-btn.on { box-shadow: inset 0 0 0 1px var(--line); } /* a white button on a white tile */
+.dcb-btn[hidden] { display: none; }
+.dcb-overflow { font-size: 24px; }
+.dcb-overflow.has-unread::after { content: ''; position: absolute; top: 2px; right: 2px; width: 10px; height: 10px; border-radius: 50%; background: #f23f43; }
+[dir="rtl"] .dcb-overflow.has-unread::after { right: auto; left: 2px; }
+.dcb-menu { border: 1px solid var(--line); border-radius: 14px; padding: 12px; background: #303442; color: #fff; max-width: calc(100vw - 32px); }
+.dcb-menu::backdrop { background: rgba(3, 5, 9, .78); }
+.dcb-menu .dcb-btn, .dcb-menu-close { display: flex; width: 100%; height: auto; min-height: 42px; margin-bottom: 6px; padding: 6px 12px; white-space: normal; }
+.dcb-menu .dcb-l { display: inline; }
+.dcb-menu-close { justify-content: center; border: none; border-radius: 12px; color: inherit; background: rgba(0, 0, 0, .28); font: inherit; margin-bottom: 0; }
 .dcb-btn:disabled { opacity: .6; }
 .dcb-btn.busy { opacity: .55; }
 .dcb-btn:active { transform: scale(.95); }
@@ -1986,12 +2007,15 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 @container (max-width: 300px) and (max-height: 89px) {
   .dcb { justify-content: center; gap: 6px; padding: 0 6px; }
   .dcb-info, .dcb-btn.deafen, .dcb-btn.chat, .dcb-btn.share:not(.live) { display: none; }
-  .dcb-btns { gap: 6px; }
-  .dcb-btn { width: min(44px, 40cqh); height: min(44px, 40cqh); min-width: 32px; min-height: 32px; }
+  .dcb-btns { gap: 3px; max-width: 100%; }
+  .dcb-btn { width: min(44px, 40cqh); height: min(44px, 40cqh); min-width: 0; min-height: 32px; }
+  .dcb-btn .ico { max-width: 100%; }
 }
 @container (max-width: 300px) and (min-height: 90px) {
   .dcb { flex-direction: column; justify-content: center; gap: 8px; padding: 6px 8px; }
   .dcb-info { flex: none; width: 100%; align-items: center; }
+  .dcb-btns { max-width: 100%; }
+  .dcb-btn { min-width: 0; }
   .dcb-vi, .dcb-stack { display: none; }
   .dcb-name { font-size: 14px; }
 }
@@ -2412,6 +2436,8 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .tn-app.err { border-inline-start-color: var(--err); background: color-mix(in srgb, var(--err) 9%, transparent); }
 .tn-face { position: relative; flex: none; width: clamp(28px, calc(18px + 3cqmin), 48px); height: clamp(28px, calc(18px + 3cqmin), 48px); border-radius: 50%;
   display: grid; place-items: center; background: color-mix(in srgb, var(--text) 10%, transparent); color: var(--text); font-weight: 700; font-size: calc(clamp(28px, calc(18px + 3cqmin), 48px) * .42); }
+.tn-face.pic { border-radius: 0; background: none; }
+.tn-face img { position: absolute; top: 0; left: 0; width: 100%; height: 100%; object-fit: contain; }
 .tn-face .mq-dot { position: absolute; right: -1px; bottom: -1px; width: 34%; height: 34%; background: var(--dim); box-shadow: 0 0 0 2.5px var(--bg); }
 .tn-app.ok .tn-face .mq-dot { background: var(--ok); }
 .tn-app.warn .tn-face .mq-dot { background: var(--warn); }
@@ -3067,7 +3093,7 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 }
 /* One layer (#2201): the stack's own card is the only frame. The card inside draws none of its own, whatever the theme
    or appearance gives a .card: no background, border, radius, shadow (depth, neumorphism, instrument, terminal) or blur */
-.stack-item > .w {
+.stack-item > .w, .stack-item > .w.has-widget-radius {
   width: 100%;
   height: 100%;
   background: transparent !important;
@@ -3076,6 +3102,18 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
   box-shadow: none !important;
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
+}
+/* nor its decorations, which drew a second, inset card at rest (#2276): Glass's sheen and Terminal's corner marks. And
+   the cards lie on the stack's edges, not inside its padding (an appearance's widget padding, which the stack keeps like
+   every widget): the card inside fills the stack edge to edge and keeps its own padding for its content */
+.stack-item > .w[data-widget-surface="glass"]::before, html[data-theme="terminal"] .stack-item > .w.card::after { display: none !important; }
+.w-stack > .stack-wrap { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: auto; height: auto; }
+/* The dots have a strip of their own at the bottom (#2276): a card's content ends above them, so they never lie over its
+   buttons. Its own background (transparent here) is not cut; the cards that fill the stack with a picture or a page
+   (Photo frame, Camera, Image, Custom HTML) keep their whole height, with the dots over the picture as before (#2221). */
+.w-stack { --stack-dots-room: 22px; }
+.w-stack.has-dots .stack-item > .w:not(.w-photos):not(.w-camera):not(.w-image):not(.w-html) {
+  border-bottom: var(--stack-dots-room) solid transparent !important;
 }
 .stack-dots {
   position: absolute;
@@ -3234,17 +3272,6 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 .ac-knob::after { content: ""; position: absolute; top: 8%; left: 50%; width: 4px; height: 22%; margin-left: -2px; border-radius: 2px; background: var(--accent, #60a5fa); }
 .ac-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; }
 .ac-note[hidden] { display: none; }
-/* numpad (#909): a PC keypad, + and Enter two rows tall and 0 two columns wide, in the order of the keys */
-.w.np { position: relative; display: flex; }
-.np-grid { flex: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(5, minmax(0, 1fr)); grid-gap: 6px; min-height: 0; }
-.np-key { border: 1px solid rgba(255, 255, 255, .08); border-radius: 10px; background: rgba(255, 255, 255, .06); color: var(--text); font: inherit; font-size: 18px; padding: 0; min-width: 0; min-height: 0; overflow: hidden; white-space: nowrap; }
-.np-key.np-digit { background: rgba(255, 255, 255, .1); font-size: 20px; }
-.np-key[data-key="numlock"] { font-size: 13px; }
-.np-key.np-tall { grid-row: span 2; }
-.np-key.np-wide { grid-column: span 2; }
-.np-key:active { background: rgba(255, 255, 255, .18); }
-.np-key:disabled { opacity: .45; }
-.np-note { position: absolute; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; background: rgba(0, 0, 0, .55); border-radius: inherit; }
 /* dictation: a big microphone button, what was heard, and a status line */
 .w.dc { display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 10px; }
 .dc-mic { width: 84px; height: 84px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .1); background: rgba(255, 255, 255, .07); color: var(--text); display: flex; align-items: center; justify-content: center; flex: none; }
@@ -3736,6 +3763,38 @@ body[data-theme="white"] .w-lyrics.staged { background: #0e0d12; border-color: t
 .ls-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #10b981; box-shadow: 0 0 7px rgba(16, 185, 129, .7); margin-inline-end: 6px; position: relative; top: 2px; }
 .ls-dot.on { background: #f59e0b; box-shadow: 0 0 7px rgba(245, 158, 11, .8); }
 
+/* Basalt widget: the local inference engine's status - live speed, slot and cache pressure, totals, models */
+.w-basalt { padding: 10px 12px; display: flex; flex-direction: column; min-width: 0; }
+.bs-list { flex: 1; min-height: 0; display: grid; gap: 7px; overflow-y: auto; align-content: start; padding: 2px 0; }
+.bs-hero { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.bs-hero-n { display: inline-flex; align-items: baseline; gap: 6px; flex: none; min-width: 0; }
+.bs-hero-v { font-size: clamp(20px, 24cqh, 30px); font-weight: 500; letter-spacing: -0.02em; line-height: 1.05; }
+.bs-hero-u { font-size: 12px; font-weight: 600; color: var(--muted); }
+.bs-spark-w { flex: 1; min-width: 40px; height: 26px; display: flex; }
+.bs-spark { width: 100%; height: 100%; }
+.bs-spark polyline { fill: none; stroke: #10b981; stroke-width: 1.5; }
+.bs-exp { display: grid; gap: 5px; min-width: 0; }
+.bs-exp-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; min-width: 0; }
+.bs-exp-held { font-size: 11px; font-weight: 600; color: var(--muted); }
+.bs-exp-map svg { width: 100%; height: auto; display: block; }
+.bs-exp-leg { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 11px; color: var(--muted); }
+.bs-leg-item { display: inline-flex; align-items: center; gap: 5px; }
+.bs-sw { flex: none; width: 8px; height: 8px; border-radius: 2px; }
+.bs-stats { display: grid; gap: 4px; min-width: 0; }
+.bs-stat { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; }
+.bs-k { color: var(--muted); flex: none; }
+.bs-v { color: var(--text); text-align: end; word-break: break-word; direction: ltr; unicode-bidi: isolate; }
+.bs-models { display: grid; gap: 3px; min-width: 0; }
+.bs-model-row { display: flex; align-items: baseline; gap: 6px; font-size: 12.5px; min-width: 0; }
+.bs-mdot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: #6b7280; position: relative; top: -1px; }
+.bs-mdot.loaded { background: #10b981; }
+.bs-mdot.asleep { background: #f59e0b; }
+.bs-mid { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.bs-mstate { margin-inline-start: auto; flex: none; font-size: 11px; font-weight: 600; color: var(--muted); }
+.bs-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: #6b7280; margin-inline-end: 6px; position: relative; top: 2px; }
+.bs-dot.on { background: #10b981; box-shadow: 0 0 7px rgba(16, 185, 129, .7); }
+.bs-dot.off { background: #ef4444; box-shadow: 0 0 7px rgba(239, 68, 68, .7); }
+
 /* Prayer times (widgets/prayer-times.js): offline daily schedule and live countdown to the next prayer */
 .w-prayer-times { padding: 9px 12px 8px; display: flex; flex-direction: column; gap: 6px; }
 .pt-next { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; border-bottom: 1px solid var(--line); padding-bottom: 5px; min-width: 0; }
@@ -4105,6 +4164,21 @@ body[data-theme="white"] :is(.hm-chip.done b, .hm-column.hm-done .hm-column-name
 .wb-history-body[hidden] { display: none; }
 .wb-hist-row { padding: 6px 8px; margin: 3px 0; border-radius: 6px; background: var(--inset, rgba(127,127,127,.08)); }
 .wb-history-more { color: var(--accent, #d97757); text-align: center; }
+
+/* OpenCode chat field inside an OpenCode session's details panel (built only while the chat switch is on):
+   a message field and an accent Send button in one row, a transient note under them. */
+.oc-chat-row { display: flex; gap: 6px; margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+.oc-field { flex: 1; min-width: 0; resize: none; box-sizing: border-box; padding: 8px 11px;
+  border-radius: 10px; border: 1px solid var(--line); background: rgba(255, 255, 255, .05); color: var(--text);
+  font: inherit; font-size: 14px; }
+.oc-field:focus { outline: none; border-color: var(--accent, #a78bfa); }
+.oc-send { flex: none; border: none; border-radius: 10px; background: var(--accent, #a78bfa); color: #111;
+  font: inherit; font-weight: 700; padding: 8px 14px; }
+.oc-send:disabled { opacity: .45; }
+.oc-send:active { transform: scale(.95); }
+.oc-note { font-size: 11.5px; color: var(--dim); margin-top: 4px; }
+.oc-note[hidden] { display: none; }
+.oc-note.bad { color: var(--err); }
 
 /* Moving and resizing cards on the phone (card-edit.js). No inset: the panel runs from Chromium 80. */
 body.card-edit .grid > .w { overflow: visible; }

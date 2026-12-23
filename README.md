@@ -52,7 +52,7 @@ Windows, Linux and macOS. No root, PhoneBox account or cloud service required.</
 <sub>Example layouts with demo data.</sub></p>
 
 PhoneBox pairs a full-screen **Android app** with a small **desktop agent**. Build your panel in a browser-based
-visual editor: **167 widgets**, **36 templates**, multiple pages and a live preview. Connect several phones with
+visual editor: **168 widgets**, **36 templates**, multiple pages and a live preview. Connect several phones with
 their own layouts, or switch one phone between paired computers.
 
 ## What you can do
@@ -187,6 +187,7 @@ Musl Linux (such as Alpine) has no release build. See the [full compatibility ta
 |---|---|
 | [Installation and connections](docs/SETUP.md) | Setup options, warnings, manual and source installs, USB, Wi-Fi, Tailscale, updates, uninstall and troubleshooting |
 | [User guide](docs/GUIDE.md) | Template gallery, widgets, AI integrations, editor, Claude Code prompts, webhooks and automation rules |
+| [DeepSeek Harness prompts](docs/DSH.md) | The DSH plugin that shows approval prompts on the phone, its configuration and troubleshooting |
 | [Appearance](docs/APPEARANCE.md) | Fonts, surfaces, presets, inheritance and live preview |
 | [Control Deck](docs/CONTROL-DECK.md) | Audio, media, OBS, shortcuts, tasks, protocols, dependencies and platform limits |
 | [Discord widget](docs/DISCORD.md) | Creating the Discord application, connecting it, controls and troubleshooting |

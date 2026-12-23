@@ -1,6 +1,6 @@
-import { LOCALE, agentClock, ago, api, degUnit, fmtDur, fmtRate, h, icon, pcDeg, t, tp } from '../main.js';
+import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
-import { every } from './helpers.js';
+import { agentPictures, every } from './helpers.js';
 
 // ---------------------------------------------------------------- NAS: a TrueNAS or Unraid server's overview or its pools
 // The agent reads each server (Settings › General › NAS servers) through its API, read-only, only while this widget shows
@@ -19,9 +19,10 @@ const err = (kind, type) => {
   // a version error on a Synology server is the agent and DSM disagreeing, not a TrueNAS
   // version's: the generic words would point a DSM user at a version they have not got
   if (type === 'synology' && k === 'version') return t('w.truenas.err.blockedSynVersion');
-  // DSM auth/expired errors need their own words, not the TrueNAS API key messages
+  // DSM signs in with an account's password, not with an API key and its role
   if (type === 'synology' && k === 'auth') return t('w.truenas.err.synAuth');
   if (type === 'synology' && k === 'expired') return t('w.truenas.err.synExpired');
+  if (type === 'synology' && k === 'role') return t('w.truenas.err.synRole');
   return t('w.truenas.err.' + (ERRORS.includes(k) ? k : 'other'));
 };
 
@@ -598,6 +599,36 @@ function rough(sec) {
 /** Trouble first: unhealthy, then stopped though set to start on its own, then paused; then running, then stopped. */
 const rank = (c) => (c.healthy === false ? 0 : c.state === 'EXITED' && c.autoStart ? 1 : c.state === 'PAUSED' ? 2 : c.state === 'RUNNING' ? 3 : 4);
 
+// the containers' pictures, asked of the agent by the id it gave (four servers of 64 containers at most)
+const icons = agentPictures(256);
+
+/** A container's face: its picture, or its name's first letter while there is none; its state is a dot on it.
+ *  `loadIcon` asks for the picture, once the widget is on screen, and again for one that failed. */
+function containerFace(c) {
+  const letter = h('span', 'tn-letter', [...c.name][0]?.toUpperCase() || '?');
+  const face = h('span', 'tn-face', letter, h('span', 'mq-dot'));
+  if (!c.icon) return face;
+  const show = (url) => {
+    if (!url) return;
+    const img = h('img');
+    img.alt = '';
+    // the letter goes only once the picture is drawn: many are see-through, and one the browser can't read shows nothing
+    img.addEventListener('load', () => { letter.remove(); face.classList.add('pic'); }, { once: true });
+    img.addEventListener('error', () => img.remove(), { once: true });
+    img.src = url;
+    face.prepend(img);
+  };
+  let asked = null;
+  face.loadIcon = () => {
+    if (asked && !asked.failedAt) return; // shown or on its way
+    const entry = icons(c.icon, '/truenas/icon?id=' + encodeURIComponent(c.icon)); // the same failed one until it is time to retry
+    if (entry === asked) return;
+    asked = entry;
+    if (entry.url) show(entry.url); else entry.ready.then(show);
+  };
+  return face;
+}
+
 function uDocker(s) {
   const list = s.docker;
   const rows = uFrame(s, list ? list.filter((c) => c.state === 'RUNNING').length + '/' + list.length : '');
@@ -618,9 +649,7 @@ function uDocker(s) {
       : c.state === 'PAUSED' ? t('w.truenas.unraid.pausedState') : t('w.truenas.unraid.stopped') + (c.exitCode ? ' (' + c.exitCode + ')' : '');
     const sub = [word, c.state === 'EXITED' && c.stoppedSec != null ? t('time.ago', { dur: rough(c.stoppedSec) }) : null,
       c.healthy === false ? t('w.truenas.unraid.unhealthy') : null, c.state === 'EXITED' && c.autoStart ? t('w.truenas.unraid.autostart') : null];
-    // the name's first letter until the agent brings the container's icon
-    const face = h('span', 'tn-face', [...c.name][0]?.toUpperCase() || '?', h('span', 'mq-dot'));
-    return h('div', 'tn-app ' + cls, face,
+    return h('div', 'tn-app ' + cls, containerFace(c),
       h('div', 'tn-alert-text', h('span', 'tn-msg', c.name), h('span', 'kp-info', sub.filter(Boolean).join(' · '))));
   })));
   return card(rows);
@@ -628,7 +657,7 @@ function uDocker(s) {
 
 W.truenas = {
   needs: ['tick'],
-  create(box, { o }) {
+  create(box, { o, page }) {
     let data = null, failed = false, okAt = 0, lastKey = '', view = null;
     const load = () => api('/truenas', 'GET', 5000).then((r) => { data = r; failed = false; }, () => { failed = true; });
     // each server's last readings, for the overview's lines: only what this widget saw, kept while it shows
@@ -670,9 +699,17 @@ W.truenas = {
       box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));
       fit(view);
     };
+    // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the servers' state is kept ready
+    // there, but the containers' pictures come from the internet, so they wait until the widget is on screen
+    const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
+      && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
+    const draw = () => {
+      render();
+      if (visible()) for (const face of box.querySelectorAll('.tn-face')) face.loadIcon?.();
+    };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (view?.isConnected) fit(view); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } render(); });
-    return { update: () => { tick(); render(); }, destroy() { watch?.disconnect(); } };
+    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } draw(); });
+    return { update: () => { tick(); draw(); }, destroy() { watch?.disconnect(); } };
   },
 };

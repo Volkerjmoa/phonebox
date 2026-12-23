@@ -28,7 +28,7 @@ import { FRAME_GRACE, spectrumShown, watchSpectrum } from './spectrum.js';
 export const VALUE_GAP = 300;
 export const HTML_PRELUDE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><style>:root{color-scheme:dark}html,body{margin:0;height:100%;background:transparent;color:#eef2f6;font-family:Roboto,"Segoe UI",system-ui,sans-serif;overflow:hidden}</style>
-<script>(function(){var subs={},data={},vals=Object.create(null),last=0,post=function(m){m.frame='__PB_FRAME__';parent.postMessage(m,'*')};window.phonebox={data:data,
+<script>(function(){var subs={},data={},pushBase=null,vals=Object.create(null),last=0,post=function(m){m.frame='__PB_FRAME__';parent.postMessage(m,'*')};window.phonebox={data:data,
 on:function(k,f){(subs[k]=subs[k]||[]).push(f);if(data[k]!==undefined)try{f(data[k])}catch(e){console.error(e)}},
 run:function(id,v){id=String(id);if(v===undefined||v===null)return post({phonebox:'run',id:id});v=Number(v);if(!isFinite(v))return;
 var now=performance.now(),q=vals[id]||(vals[id]={at:-1e9});q.v=v;q.asked=last=Math.max(performance.timeOrigin+now,last+0.001);if(q.timer)return;var wait=q.at+${VALUE_GAP}-now;
@@ -48,7 +48,21 @@ addEventListener('touchcancel',function(){sw=null},{capture:true,passive:true});
 addEventListener('touchend',function(e){var s=sw,t=Date.now();sw=null;if(!s||e.changedTouches.length!==1)return;var dx=e.changedTouches[0].screenX-s.x,dy=e.changedTouches[0].screenY-s.y;
 after(e,function(no){if(!no&&!s.no&&t-s.t<700&&Math.abs(dx)>=40&&Math.abs(dx)>Math.abs(dy)*1.3)post({phonebox:'swipe',dir:dx<0?1:-1})})},{capture:true,passive:true});
 addEventListener('pagehide',function(){if(asking){asking=false;post({phonebox:'attention',on:false})}for(var id in vals){var q=vals[id];if(q.timer){clearTimeout(q.timer);q.timer=0;post({phonebox:'run',id:id,value:q.v,asked:q.asked})}}});
-addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;data[m.kind]=m.value;(subs[m.kind]||[]).forEach(function(f){try{f(m.value)}catch(err){console.error(err)}})});})();<\/script>`;
+addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;
+if(m.kind==='push'){
+// The public map is mutable; the baseline must not share any of its objects or the message's objects.
+// Push values are JSON trees. Preserve -0 and overflowed numbers even on older WebViews.
+var copy=function clone(v){if(!v||typeof v!=='object')return v;
+if(Array.isArray(v))return v.map(clone);
+var out={};Object.keys(v).forEach(function(k){Object.defineProperty(out,k,{value:clone(v[k]),enumerable:true,writable:true,configurable:true})});return out};
+if(!pushBase&&(m.delta||m.unchanged))return;
+if(m.delta){var d=m.delta;
+if(d.item===null)delete pushBase[d.key];else Object.defineProperty(pushBase,d.key,{value:copy(d.item),enumerable:true,writable:true,configurable:true})}
+else if(!m.unchanged)pushBase=copy(m.value);
+data.push=copy(pushBase)}
+else data[m.kind]=m.value;
+var value=data[m.kind];(subs[m.kind]||[]).forEach(function(f){try{f(value)}catch(err){console.error(err)}})});
+post({phonebox:'ready'});})();<\/script>`;
 export const HTML_KINDS = ['state', 'push', 'weather', 'work', 'quotas'];
 // About 15 frames a second (~66.7 ms on the 30 fps live stream, with a few ms for timer jitter) so custom pages do not
 // get flooded at 30 fps while staying smooth.
@@ -143,7 +157,32 @@ W.html = {
     // Share Spectrum bars' capture keep-alive and visibility check so a Custom HTML widget counts only while on screen.
     const unwatchSpectrum = wantsSpectrum ? watchSpectrum(box, page) : null;
     let loaded = false, lastSpecSent = -Infinity, lastSpecAt = null;
-    const send = (kind) => { if (D[kind] != null) try { frame.contentWindow?.postMessage({ phonebox: 'data', kind, value: D[kind] }, '*'); } catch (_) {} };
+    let lastPush = null;
+    const send = (kind) => {
+      if (D[kind] == null) return;
+      try {
+        if (kind !== 'push') { frame.contentWindow?.postMessage({ phonebox: 'data', kind, value: D[kind] }, '*'); return; }
+        if (!frame.contentWindow) return;
+        // Scripts can listen before the frame's images finish loading. Do not retain a baseline
+        // until load: a full snapshot repairs anything sent before the listener existed.
+        if (!loaded) { frame.contentWindow.postMessage({ phonebox: 'data', kind, value: D.push }, '*'); return; }
+        // Push events replace individual items in place. Remember the references, not their (possibly large)
+        // data. A single changed/deleted item needs only that item; a reload or multi-key catch-up gets a snapshot.
+        const next = new Map(Object.entries(D.push));
+        let delta = null, changes = 0;
+        if (lastPush) {
+          for (const [key, item] of next) if (lastPush.get(key) !== item) { delta = { key, item }; changes++; }
+          for (const key of lastPush.keys()) if (!next.has(key)) { delta = { key, item: null }; changes++; }
+          if (changes === 0) {
+            frame.contentWindow.postMessage({ phonebox: 'data', kind, unchanged: true }, '*');
+            return;
+          }
+        }
+        const msg = changes === 1 ? { phonebox: 'data', kind, delta } : { phonebox: 'data', kind, value: D.push };
+        frame.contentWindow.postMessage(msg, '*');
+        lastPush = next;
+      } catch (_) {}
+    };
     const sendSpectrum = () => {
       if (!wantsSpectrum || !loaded || !D.spectrum || !spectrumShown(box, page)) return;
       if (D.spectrumAt == null || Date.now() - D.spectrumAt > FRAME_GRACE || D.spectrumAt === lastSpecAt) return;
@@ -155,6 +194,7 @@ W.html = {
     };
     frame.addEventListener('load', () => {
       loaded = true;
+      lastPush = null; // a new frame has no prior push data
       HTML_KINDS.forEach(send);
       sendSpectrum();
     });
@@ -163,6 +203,12 @@ W.html = {
       if (!e.data || (e.source !== frame.contentWindow && e.data.frame !== token)) return;
       const m = e.data;
       if (gone && !(m.phonebox === 'run' && 'value' in m)) return;
+      // The WindowProxy survives a reload. Seed the new listener before images finish loading.
+      // A ready message may itself arrive after load, so don't roll back the load flag.
+      if (m.phonebox === 'ready' && e.source === frame.contentWindow && m.frame === token && loaded) {
+        lastPush = null;
+        send('push');
+      }
       if (m.phonebox === 'run' && (cfg.shortcuts || []).some((s) => s.id === m.id)) {
         if (!('value' in m)) { haptic(); api('/run/' + encodeURIComponent(m.id), 'POST', 5000).catch(() => toast(t('panel.pcNoAnswer'), 'err')); }
         else if (typeof m.value === 'number' && Number.isFinite(m.value)) runValue(m.id, m.value, m.asked);
@@ -920,6 +966,14 @@ W['discord-bar'] = {
     let data = null, lastKey = '', busy = null;
     let share = null, shareBusy = false, shareWaiting = false, shareNext = 0;
     const rings = new Map();
+    let overflowMenu = null, syncMore = () => {};
+    const closeMore = () => {
+      if (!overflowMenu) return;
+      const menu = overflowMenu; overflowMenu = null;
+      menu.close(); menu.remove();
+    };
+    const sizeObserver = new ResizeObserver(() => syncMore());
+    sizeObserver.observe(box);
     const load = async () => { try { data = await api('/discord'); } catch (_) {} };
     const loadShare = async () => {
       shareWaiting = true;
@@ -935,7 +989,7 @@ W['discord-bar'] = {
     };
     // after a rebuild (a rotation, a settings save) a late answer must not reflow the old page
     let destroyed = false;
-    const hide = (v) => { if (!destroyed && box.hidden !== v) { box.hidden = v; reflow?.(); } };
+    const hide = (v) => { if (!destroyed && box.hidden !== v) { if (v) closeMore(); box.hidden = v; reflow?.(); } };
     // It hides only on a page grid that can give its rows away (a Smart Stack card has no reflow), never in the
     // settings' live preview, and only once the agent has answered, so it doesn't blink away while the page loads.
     const canHide = o.autoHide !== false && !!reflow && !PREVIEW;
@@ -965,6 +1019,7 @@ W['discord-bar'] = {
       box.replaceChildren(controls);
     };
     const render = (force = false) => {
+      if (destroyed) return;
       renderBackground();
       const s = data?.snapshot;
       if (!s?.channelId || !data.enabled || !s.connected) {
@@ -977,6 +1032,7 @@ W['discord-bar'] = {
         }
         lastKey = '';
         hide(false);
+        closeMore(); syncMore = () => {};
         box.replaceChildren(h('div', 'empty', !data ? t('w.loading') : !data.enabled ? t('w.discord.turnOn') : !s.connected ? (s.error || t('panel.connecting')) : t('w.discord.notInChannel')));
         return;
       }
@@ -989,6 +1045,7 @@ W['discord-bar'] = {
       const key = JSON.stringify([quiet, data.control, data.share, data.shareState, data.chatTab, data.chatUnread, busy, live, share?.name, shareBusy]);
       if (!force && key === lastKey) { for (const m of s.members) rings.get(m.id)?.classList.toggle('speaking', !!m.speaking); return; }
       lastKey = key;
+      closeMore();
       rings.clear();
       const btn = (kind) => {
         const { on, ic, label } = dcCall(kind, s);
@@ -1017,6 +1074,55 @@ W['discord-bar'] = {
         chatB.addEventListener('click', () => { haptic(); dcOpen('chat'); });
       }
       const btns = [btn('mute'), btn('deafen'), screen, chatB, btn('leave')].filter(Boolean);
+      const more = labelled(h('button', 'dcb-btn dcb-overflow', '⋯'), t('panel.showMore'));
+      more.hidden = true;
+      more.setAttribute('aria-haspopup', 'dialog');
+      const hidden = () => btns.filter(b => getComputedStyle(b).display === 'none');
+      syncMore = () => {
+        const actions = hidden();
+        if (overflowMenu && (more.hidden || !visible() || actions.some((b, i) => b !== overflowMenu.actions[i])
+            || actions.length !== overflowMenu.actions.length)) closeMore();
+        more.hidden = !actions.length;
+        more.classList.toggle('has-unread', actions.some(b => b.querySelector('.dcb-dot')));
+      };
+      more.onclick = () => {
+        const actions = hidden();
+        if (!actions.length) return;
+        closeMore();
+        // A modal makes the rest of the document inert, including time-limited prompt controls.
+        const prompts = ['approval', 'otherPcAsk'].map(id => document.getElementById(id)).filter(Boolean);
+        const promptVisible = () => prompts.some(el => !el.hidden);
+        if (promptVisible()) return;
+        const menu = h('dialog', 'dcb-menu');
+        menu.setAttribute('aria-label', t('panel.showMore'));
+        // The panel also handles Escape and arrow keys on document (overview and page navigation).
+        // While this modal has focus, those keys belong to the dialog instead.
+        menu.addEventListener('keydown', e => {
+          e.stopPropagation();
+          if (e.key === 'Escape') { e.preventDefault(); closeMore(); }
+        });
+        const close = labelled(h('button', 'dcb-menu-close', t('panel.close')), t('panel.close'));
+        close.onclick = closeMore;
+        for (const action of actions) {
+          const item = action.cloneNode(true);
+          item.onclick = () => { closeMore(); action.click(); };
+          menu.append(item);
+        }
+        menu.append(close);
+        menu.actions = actions;
+        const watch = new MutationObserver(() => {
+          if (overflowMenu === menu && promptVisible()) closeMore();
+        });
+        for (const el of prompts) watch.observe(el, { attributeFilter: ['hidden'] });
+        menu.addEventListener('close', () => {
+          watch.disconnect();
+          if (overflowMenu === menu) overflowMenu = null;
+          menu.remove();
+        });
+        overflowMenu = menu;
+        document.body.append(menu);
+        menu.showModal();
+      };
       // a member list scrolled by hand (tall bars) stays where it was when someone joins or leaves
       const scrolled = box.querySelector('.dcb-chips')?.scrollTop || 0;
       box.replaceChildren(h('div', 'dcb' + (live ? ' live' : ''),
@@ -1024,7 +1130,8 @@ W['discord-bar'] = {
           h('div', 'dcb-head', icon('volume-2', 'dcb-vi'), h('b', 'dcb-name', s.channelName || ''), live ? h('span', 'dcb-badge', t('w.discord.live')) : null, here?.guild ? h('span', 'dcb-guild', here.guild) : null),
           h('div', 'dcb-chips', ...chips),
           h('div', 'dcb-stack', ...stack, s.members.length > 5 ? h('span', 'dcb-av dcb-more', '+' + (s.members.length - 5)) : null)),
-        h('div', 'dcb-btns n' + btns.length, ...btns)));
+        h('div', 'dcb-btns n' + btns.length, ...btns.slice(0, -1), more, btns[btns.length - 1])));
+      syncMore();
       if (scrolled) { const list = box.querySelector('.dcb-chips'); if (list) list.scrollTop = scrolled; }
     };
     const visible = () => dcVisible(box, page);
@@ -1046,7 +1153,7 @@ W['discord-bar'] = {
       loadShare().then(() => render());
     };
     // 'fast' also counts down the grace period before hiding
-    return { update: (kind) => { if (destroyed) return; poll(); if (!callButtons) pollShare(); if (kind !== 'fast' || awaySince) render(); }, destroy: () => { destroyed = true; } };
+    return { update: (kind) => { if (destroyed) return; if (!visible()) closeMore(); poll(); if (!callButtons) pollShare(); if (kind !== 'fast' || awaySince) render(); }, destroy: () => { destroyed = true; sizeObserver.disconnect(); closeMore(); } };
   },
 };
 

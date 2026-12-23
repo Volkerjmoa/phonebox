@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "th": {
     "strings": {
+      "s.approvals.dshHint": "DSH ไม่มีไฟล์ฮุก: ติดตั้งปลั๊กอิน phone-bridge ใน DSH แล้วเปิดตัวนี้ การอนุมัติของคอมพิวเตอร์เองและโทรศัพท์จะถูกถามพร้อมกัน และคำตอบแรกเป็นผู้ชนะ หากไม่มีโทรศัพท์หรือไม่มีคำตอบ DSH จะถามในหน้าต่างอนุมัติของตัวเอง คำขอของ DSH ไม่มีคำสั่งหรือไฟล์ โทรศัพท์จึงแสดงเพียงเครื่องมือและเหตุผลที่ DSH ให้ การกดอนุญาตที่นั่นคือการอนุมัติโดยไม่เห็นว่าจะรันอะไร",
+      "s.approvals.dshTimeout": "จำนวนวินาทีในการตอบก่อนที่การอนุมัติของ DSH เองจะเข้ามาแทน (คอมพิวเตอร์และโทรศัพท์ถูกถามพร้อมกัน คำตอบแรกเป็นผู้ชนะ)",
+      "s.approvals.dshTimeoutHint": "ปลั๊กอินมีขีดจำกัดของตัวเอง (timeoutMs ค่าเริ่มต้น 80 วินาที) การตั้งค่าที่มากขึ้นที่นี่ไม่ได้ทำให้โทรศัพท์ตอบได้นานกว่านั้น",
+      "s.approvals.dshSessions": "แสดงเซสชัน DSH ในวิดเจ็ตเซสชัน AI",
+      "s.approvals.dshTitles": "แสดงชื่อเซสชัน DSH บนโทรศัพท์ (DSH สร้างจากคำสั่งแรกของคุณ)",
+      "s.approvals.dshHome": "โฟลเดอร์หลักของ DSH (ว่าง = DSH_HOME มิฉะนั้น ~/.dsh)",
       "s.ap.widgetSettingsTab": "การตั้งค่า",
       "s.ap.widgetAppearanceTab": "รูปลักษณ์",
       "s.ap.useGlobalFill": "ใช้การเติมวิดเจ็ตทั่วทั้งระบบ",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode คำถามขออนุญาตและคำถามของตัวแทนจะถูกส่งไปยังโทรศัพท์ในขณะที่บริการพื้นหลังกำลังทำงานอยู่ ไม่ใช้จนกว่าคุณจะเปิดใช้งานมันที่นี่ การอนุญาต จะบันทึกรูปแบบที่ร้องขอไว้สำหรับโครงการเสมอ ดังนั้น มันจะเริ่มทำงานหลังจากเวลานับถอยหลังสั้น ๆ",
       "s.opencode.askOnPhone": "ถามทางโทรศัพท์",
       "s.opencode.sessions": "แสดงวาระงาน OpenCode",
+      "s.opencode.shareConversation": "แสดงบทสนทนา OpenCode ในโทรศัพท์ (ปิดเป็นค่าเริ่มต้น; ข้อความของคุณและคำตอบของผู้ช่วย จะส่งไปยังโทรศัพท์ของคุณเท่านั้น)",
+      "s.opencode.chat": "อนุญาตให้โทรศัพท์ส่งพรอมป์ต์ไปยังวาระการทำงาน OpenCode (ปิดเป็นค่าเริ่มต้น; พรอมป์ต์ส่งไปกับตัว JSON ประมาณ 16 KB)",
       "s.opencode.countdown": "จำนวนวินาทีก่อนที่คุณจะสามารถกดปุ่มอนุญาตได้ (0 = ทำซ้ำ)",
       "s.opencode.watchWsl": "ดู OpenCode ใน WSL ด้วย (ดิสโทปที่หยุดทำงานจะไม่เริ่มงานในกรณีนี้)",
       "s.approvals.cursor": "Cursor",
@@ -2040,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "ซ่อนเมื่อไม่มีแจ้งเตือนล่าสุด (วิดเจ็ตข้างเคียงจะใช้พื้นที่แทน)"
     },
     "panel": {
+      "Nothing to send.": "ไม่มีอะไรจะส่ง.",
+      "That message is too long (about 16 KB at most).": "ข้อความนั้นยาวเกินไป (มากสุดประมาณ 16 KB).",
+      "That session id is not valid.": "รหัสวาระนั้นไม่ถูกต้อง.",
+      "That OpenCode session is no longer listed.": "วาระ OpenCode นั้นไม่ได้อยู่ในรายการแล้ว.",
+      "That OpenCode session was not found.": "ไม่พบวาระ OpenCode นั้น.",
+      "OpenCode answered with an error.": "OpenCode ตอบด้วยข้อผิดพลาด.",
+      "The prompt could not be sent.": "ส่งพรอมป์ต์ไม่ได้.",
+      "Message…": "ข้อความ…",
+      "Send": "ส่ง",
+      "Done": "เสร็จแล้ว",
+      "Chat failed": "แชทล้มเหลว",
       "Equalizer": "อีควอไลเซอร์",
       "Equalizer on": "อีควอไลเซอร์เปิดอยู่",
       "{name} Hz": "{name} Hz",

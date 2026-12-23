@@ -256,12 +256,15 @@ async function changeUnraid(page, kind) {
       if (kind === 'dockerRole') Object.assign(s, { docker: null, unanswered: { docker: 'role' } });
       if (kind === 'dockerOff') s.docker = null;
       if (kind === 'dockerOther') Object.assign(s, { docker: null, unanswered: { docker: 'other' } });
+      if (kind === 'dockerBadIcon') s.docker = s.docker.map((c) => ({ ...c, icon: 'gone' }));
       if (kind === 'dockerNone') s.docker = [];
       if (kind === 'dockerLong') s.docker = [14, 56, 90, 720, 730].map((days, i) => ({ name: 'c' + i, state: 'RUNNING', healthy: null, autoStart: true, upSec: days * 86400 }));
     };
     const changed = async (input, init) => {
       const res = await demo(input, init);
-      if (!new URL(typeof input === 'string' ? input : input.url, location.href).pathname.endsWith('/api/truenas')) return res;
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path.endsWith('/api/truenas/icon') && !res.ok) window.__failedIcons = (window.__failedIcons || 0) + 1;
+      if (!path.endsWith('/api/truenas')) return res;
       const body = await res.json();
       for (const s of body.servers || []) if (s.type === 'unraid' && s.pools?.length) edit(s);
       return new Response(JSON.stringify(body), { headers: { 'Content-Type': 'application/json' } });
@@ -454,6 +457,63 @@ test('the Unraid alerts, disks and Docker views', async ({ page }) => {
   await expect(containers.nth(4).locator('.kp-info')).toHaveText('Up 5m');
   await expect(containers.nth(5)).toHaveClass(/\boff\b/);
   await expect(containers.nth(5).locator('.kp-info')).toHaveText('Stopped · 9d ago');
+});
+
+test('a container shows its picture once it loads, and its first letter when it has none or it fails', async ({ page }) => {
+  await open(page, unraid('docker'));
+  const face = (name) => page.locator('.w-truenas .tn-app', { hasText: name }).locator('.tn-face');
+  await expect(face('database').locator('img')).toHaveAttribute('src', /^blob:/); // from the agent, never the picture's site
+  await expect(face('database')).toHaveClass(/\bpic\b/);
+  await expect(face('database')).toHaveText('');
+  await expect(face('database').locator('.mq-dot')).toBeVisible();
+  await expect(face('photos').locator('img')).toHaveCount(0);
+  await expect(face('photos')).toHaveText('P');
+
+  await changeUnraid(page, 'dockerBadIcon');
+  await open(page, unraid('docker'));
+  // the face starts with its letter: wait until the picture has failed and the widget has dealt with it
+  await expect.poll(() => page.evaluate(() => window.__failedIcons || 0)).toBe(1); // the same id for all: asked for once
+  await page.evaluate(() => new Promise((done) => { requestAnimationFrame(() => setTimeout(done, 100)); }));
+  await expect(face('database')).toHaveText('D');
+  await expect(face('database').locator('img')).toHaveCount(0);
+});
+
+test("the containers' pictures are asked for only once the Docker view is on screen", async ({ page }) => {
+  // counts what the panel asks the demo for: the servers' state, and the pictures
+  await page.addInitScript(() => {
+    const native = window.fetch;
+    let demo = null;
+    window.__state = window.__icons = 0;
+    const counted = (input, init) => {
+      const path = new URL(typeof input === 'string' ? input : input.url, location.href).pathname;
+      if (path.endsWith('/api/truenas')) window.__state++;
+      if (path.endsWith('/api/truenas/icon')) window.__icons++;
+      return demo(input, init);
+    };
+    Object.defineProperty(window, 'fetch', { configurable: true, get: () => (demo ? counted : native), set: (f) => { demo = f; } });
+  });
+  const count = (name) => page.evaluate((n) => window[n], name);
+  const clock = { id: 'c', type: 'clock', x: 0, y: 0, w: 6, h: 4, options: {} };
+  const docker = big({ server: 'Unraid', show: 'docker' });
+
+  // on the neighbouring page: its containers are ready, their pictures are not asked for
+  const cfg = config([clock], UNRAID);
+  cfg.pages.push({ id: 'two', title: 'Two', widgets: docker });
+  await open(page, cfg);
+  await expect(page.locator('.w-truenas .tn-app')).toHaveCount(6);
+  await expect.poll(() => count('__state'), { timeout: 15000 }).toBeGreaterThan(1);
+  expect(await count('__icons')).toBe(0);
+  await page.locator('#dots .dot').nth(1).click();
+  await expect(page.locator('.w-truenas .tn-face.pic')).toHaveCount(4);
+  expect(await count('__icons')).toBe(4); // one for each container that has one
+
+  // the same behind another card of a Smart Stack
+  const stack = { id: 's', type: 'stack', x: 0, y: 0, w: 12, h: 6, options: { interval: 0, widgets: [
+    { id: 'c', type: 'clock', enabled: true, options: {} }, { id: 'n', type: 'truenas', enabled: true, options: docker[0].options }] } };
+  await open(page, config([stack], UNRAID));
+  await expect(page.locator('.w-truenas .tn-app')).toHaveCount(6);
+  await expect.poll(() => count('__state'), { timeout: 15000 }).toBeGreaterThan(1);
+  expect(await count('__icons')).toBe(0);
 });
 
 test('Docker is an Unraid view: a TrueNAS server shows its overview instead', async ({ page }) => {

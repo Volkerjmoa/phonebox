@@ -129,6 +129,29 @@ public sealed class ControlDeckCommandTests
     }
 
     [Fact]
+    public async Task MixerRoutesOnlyTheApplicationsPickedOnTheWidget()
+    {
+        using var f = new Fixture(configFields: """
+            ,"pages":[{"id":"audio","enabled":true,"widgets":[
+              {"id":"list","type":"audio-mixer","options":{"routeOutput":true,"application":["spotify","browser"]}},
+              {"id":"other","type":"audio-mixer","options":{"routeOutput":true,"application":["spotify"]}},
+              {"id":"text","type":"audio-mixer","options":{"routeOutput":true,"application":"spotify"}},
+              {"id":"old","type":"audio-mixer","options":{"routeOutput":true,"application":"browser"}},
+              {"id":"all","type":"audio-mixer","options":{"routeOutput":true,"application":[]}}]}]
+            """);
+        f.Native.Sessions = [new("stream", "Browser", 42, "speaker", 40, false, 0, "browser-bin")];
+        Task<DeckResult> Route(string widget) =>
+            f.Deck.Act("route-application", "application:browser", null, null, null, null, default, "headset", "audio/" + widget);
+
+        Assert.False((await Route("other")).Ok);
+        Assert.False((await Route("text")).Ok);
+        Assert.Empty(f.Native.Writes);
+        Assert.True((await Route("list")).Ok);
+        Assert.True((await Route("old")).Ok);
+        Assert.True((await Route("all")).Ok);
+    }
+
+    [Fact]
     public async Task MixerRejectsStaleSessionsInvalidOutputsAndOverlongTargets()
     {
         using var f = new Fixture(configFields: """

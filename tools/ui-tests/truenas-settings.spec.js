@@ -174,6 +174,12 @@ test('a Synology row asks for a DSM password and its Test names DSM', async ({ p
   await testButton(page).click();
   await expect(row(page).locator('.truenas-state')).toHaveText('Connected: diskstation, DSM 7.2.1-69057 Update 5. Save to keep the certificate.');
   expect(await page.evaluate(() => window.__tests[0])).toMatchObject({ type: 'synology', host: '192.168.1.40', port: 5001, username: 'admin' });
+  // and so do its refusals: DSM has a password and an administrator, not an API key and a role
+  for (const [kind, text] of [['auth', /^DSM refused the password/], ['expired', /^The DSM password has expired/], ['role', /^DSM does not let this account read the server/]]) {
+    await page.evaluate((k) => { window.__answer = { ok: false, errorKind: k }; }, kind);
+    await testButton(page).click();
+    await expect(row(page).locator('.truenas-state')).toHaveText(text);
+  }
 });
 
 test('the widget editor offers Alerts for a Synology server only before one exists, and Docker only for Unraid', async ({ page }) => {

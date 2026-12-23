@@ -1,4 +1,4 @@
-import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
+import { API, PREVIEW, PANEL_HEADERS, api, applyState, bridge, buzz, curPage, D, dimmed, eInk, emojiIcon, evSeq, fmtTime, h, en, haptic, icon, idle, invalidatePhoneAudio, phoneAudio, phoneVolume, loadPanelPicture, nightOn, pages, toast, store, scrollBehavior, t, tp, tpv } from '../main.js';
 import { W } from '../registry.js';
 import { trackpadLink } from './trackpad-link.js';
 
@@ -83,7 +83,7 @@ async function micsOn() {
     : tp('A microphone could not be unmuted');
   toast(text, r.ok ? 'ok' : 'err', '', 4);
 }
-function slider(label, send, max = 100) {
+function slider(label, send, max = 100, followFocused = false) {
   const input = h('input', 'deck-slider'); input.type = 'range'; input.min = 0; input.max = max; input.step = 1;
   input.setAttribute('aria-label', label);
   const number = h('output', 'deck-value');
@@ -95,7 +95,7 @@ function slider(label, send, max = 100) {
   input.onchange = async () => { editing = false; try { await send(+input.value); } catch (e) { fail(e); } };
   // a touch that does not move the fader sends no "change": the fader must follow the computer again afterwards
   input.onpointerup = input.onpointercancel = input.onlostpointercapture = input.onblur = () => { editing = false; };
-  return { input, number, set(value) { if (!editing && document.activeElement !== input) input.value = String(value); number.textContent = String(editing ? input.value : value); fill(); } };
+  return { input, number, set(value) { if (!editing && (followFocused || document.activeElement !== input)) input.value = String(value); number.textContent = String(editing ? input.value : value); fill(); } };
 }
 // A meter reads in dB, as mixers and the computer's own meters do: -60 dBFS is empty, 0 dBFS full. Ordinary music
 // around -20 dBFS (a linear peak of 0.1) then fills two thirds of the bar instead of a tenth.
@@ -279,7 +279,9 @@ function audioView(box, options, mode, widget) {
     if (mode === 'output') items = items.filter(d => d.direction === 'output');
     if (mode !== 'mic' && options.device) items = items.filter(d => pickedDevice(d, options.device, data.audio.devices || []));
     else if (mode !== 'balance') items = items.filter(listed);
-    if (options.application) { const want = options.application.toLowerCase(); items = items.filter(d => [d.name, d.processName].some(n => n?.toLowerCase().includes(want))); }
+    // one app (text, as saved before) or several ticked in Settings (a list); none = all
+    const wanted = [options.application].flat().filter(a => typeof a === 'string' && a).map(a => a.toLowerCase());
+    if (wanted.length) items = items.filter(d => [d.name, d.processName].some(n => wanted.some(want => n?.toLowerCase().includes(want))));
     if (mode === 'balance') items = items.filter(d => d.direction === 'output' && d.channels >= 2 && (options.device || d.default));
     outputs = routeEnabled && data.canRouteApplications ? data.audio.devices.filter(d => d.direction === 'output') : [];
     if (!items.length) {
@@ -1140,20 +1142,34 @@ export function listenToggleButton(key, o, guardBox, compact = false, onState = 
   };
 }
 
-function listening(box, key, o) {
+function listening(box, key, o, heading) {
+  const body = h('div', 'listen-body', heading);
+  box.append(body);
   const state = h('div', 'deck-caption', t('w.listeningOff'));
   const parts = listenToggleButton(key, o, box);
+  const readVolume = () => !PREVIEW && parts.allowed && isListening() ? phoneAudio() : null;
+  const volume = slider(tp('Volume'), value => {
+    if (!readVolume()?.canControl || !phoneVolume(value)) return;
+    paintCaption();
+  }, 100, true);
+  const row = h('label', 'listen-volume', icon('volume-2'), volume.input, volume.number);
+  row.hidden = true;
   const paintCaption = () => {
     if (listenPlayer.ctl) state.textContent = t('w.listeningOn');
     else if (parts.allowed) state.textContent = t('w.listeningOff');
+    const audio = readVolume();
+    row.hidden = !(audio?.canControl && Number.isFinite(audio.volume));
+    if (!row.hidden) volume.set(audio.volume);
+    // Use the volume row in place of the status text so a two-row widget still fits.
+    state.hidden = !row.hidden;
   };
   listenPlayer.views.add(paintCaption);
-  box.append(parts.toggle, state);
+  body.append(parts.toggle, state, row);
   return {
     render(data) {
       parts.render(data);
+      paintCaption();
       if (!parts.allowed) state.textContent = tp('Enable listening in desktop settings');
-      else paintCaption();
     },
     destroy() { parts.destroy(); listenPlayer.views.delete(paintCaption); },
   };
@@ -1239,7 +1255,7 @@ export function registerDeckWidget(type, title, mode = type) {
       else if (mode === 'devices') render = audioDevicesView(box, o);
       else if (mode === 'sources' || mode === 'plans') render = chooser(box, o, mode === 'sources' ? 'media' : 'plans');
       else if (mode === 'ptt') component = hold(box, o);
-      else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o);
+      else if (mode === 'listen') component = listening(box, `${page.id}/${w.id}`, o, heading);
       else if (['remote', 'seek', 'modes'].includes(mode)) render = mediaView(box, o, mode, heading);
       else if (mode === 'panic' || mode === 'mics-camera-off') {
         box.append(mode === 'panic' ? button(tp('Mute audio + microphones'), () => deckCommand('panic'))
@@ -1570,13 +1586,14 @@ W.trackpad = {
     // drag starts, a longer one when a gesture fires, and a light tick for every notch of a scroll. "Haptic feedback"
     // sets how strong they are (or turns them off) and "Tick while scrolling" turns the scroll ticks on (off by default).
     // They go through the panel's buzz(), so night mode and the display's vibration switch silence them too. The gestures
-    // vibrate only for a Mac: the agent ignores them on any other computer, where a vibration would suggest something happened.
+    // vibrate only where the agent says they do something (a Mac, or Linux with /dev/uinput); elsewhere it ignores them, and a
+    // vibration would suggest something happened. An agent from before it said so sends no `gestures`: then only a Mac.
     const strength = o.haptics === 'off' ? 0 : ({ light: 0.6, strong: 1.8 }[o.haptics] ?? 1);
     const scrollTicks = o.scrollHaptics === true;
     const patterns = { click: '0,14', rightClick: '0,14,70,14', drag: '0,30', swipe: '0,20,45,20', spread: '0,45', pinch: '0,45', scroll: '0,8' };
     const feel = (kind) => {
       if (!strength || (kind === 'scroll' && !scrollTicks) || !patterns[kind]) return;
-      if ((kind === 'swipe' || kind === 'spread' || kind === 'pinch') && D.state?.os !== 'macos') return;
+      if ((kind === 'swipe' || kind === 'spread' || kind === 'pinch') && !(D.state?.gestures ?? D.state?.os === 'macos')) return;
       // only the vibrations get weaker or stronger, not the pauses between them
       const pattern = patterns[kind].split(',').map((ms, i) => (i % 2 ? Math.max(4, Math.round(Number(ms) * strength)) : Number(ms))).join(',');
       buzz(pattern);
@@ -1725,6 +1742,10 @@ W.trackpad = {
       };
       inertiaRaf = requestAnimationFrame(tick);
     }
+    // two-finger scrolling that the computer plays on a touchpad (Linux, #2313): sent in the fingers' own direction, with no
+    // coasting here, since the desktop's natural-scrolling setting and its own coasting apply there
+    let scrollByFingers = false;
+    const fingerScroll = () => Boolean(D.state?.touchpadScroll);
     function queueScroll(dx, dy) {
       accScrollX += dx;
       accScrollY += dy;
@@ -1743,7 +1764,7 @@ W.trackpad = {
       const sy = Math.round(accScrollY);
       accScrollX -= sx;
       accScrollY -= sy;
-      if (sx !== 0 || sy !== 0) { send({ type: 'scroll', dx: sx, dy: sy, delta: sy }); scrollFeel(sx, sy); }
+      if (sx !== 0 || sy !== 0) { send(scrollByFingers ? { type: 'fingerscroll', dx: sx, dy: sy, delta: sy } : { type: 'scroll', dx: sx, dy: sy, delta: sy }); scrollFeel(sx, sy); }
     }
     // a light tick for each notch of a wheel (120), at most one every 45 ms so a fast scroll hums instead of buzzing
     let scrollSince = 0, lastScrollTick = 0;
@@ -1846,6 +1867,12 @@ W.trackpad = {
         isBar,
       });
       maxActivePointers = Math.max(maxActivePointers, activePointers.size);
+      // two fingers land: the computer's touchpad gets them at once, which stops the desktop's coasting as a real touch does
+      if (activePointers.size === 2 && !isBar && fingerScroll() && ![...activePointers.values()].some(p => p.isBar)) {
+        flushScroll();
+        scrollByFingers = true;
+        send({ type: 'fingerscroll', dx: 0, dy: 0, delta: 0 });
+      }
       if (activePointers.size > 1) {
         clearPendingInitMove();
         accDx = 0; accDy = 0; moveScheduled = false;
@@ -1906,6 +1933,8 @@ W.trackpad = {
 
       if (pt.isBar) {
         const factor = natural ? 1 : -1;
+        if (scrollByFingers) flushScroll();
+        scrollByFingers = false;
         queueScroll(0, rawDy * scrollSpeed * 10 * factor);
         return;
       }
@@ -1987,8 +2016,10 @@ W.trackpad = {
           isDragging = false;
           send({ type: 'mouseup' });
         }
-        const factorY = natural ? 1 : -1;
-        const factorX = natural ? -1 : 1;
+        const byFingers = fingerScroll() && ![...activePointers.values()].some(p => p.isBar);
+        if (byFingers !== scrollByFingers) { flushScroll(); scrollByFingers = byFingers; }
+        const factorY = natural && !byFingers ? 1 : -1;
+        const factorX = natural && !byFingers ? -1 : 1;
         // Two pointers concurrently fire pointermove; scale by 5 so total 2-finger sensitivity matches 1-finger scrollbar
         const scale = scrollSpeed * 5;
         const dxDelta = rawDx * scale * factorX;
@@ -2091,7 +2122,7 @@ W.trackpad = {
         cumScrollY = 0;
       }
       if (activePointers.size === 0) {
-        const shouldCoast = !sequenceCancelled && e.type !== 'pointercancel' && !gestureFired && maxActivePointers === 2 && moved;
+        const shouldCoast = !sequenceCancelled && e.type !== 'pointercancel' && !gestureFired && maxActivePointers === 2 && moved && !scrollByFingers;
         maxActivePointers = 0; moved = false; tapFired = false; sequenceCancelled = false;
         gestureFired = false; gestureBase = null; scrollSince = 0;
         if (scrollBarEl) scrollBarEl.classList.remove('is-scrolling');

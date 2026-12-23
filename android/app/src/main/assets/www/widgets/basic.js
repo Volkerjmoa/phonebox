@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -94,19 +94,62 @@ function fitClockLines(box, date, wx) {
     const parts = [...box.querySelectorAll('.status, .clock, .date, .wx, .wx-meta')].map((e) => e.getBoundingClientRect()).filter((r) => r.height > 0);
     return parts.every((r) => r.top >= room.top - 0.5 && r.bottom <= room.bottom + 0.5);
   };
-  return () => {
+  // cut on its line, or past its two lines once wrapped
+  const cut = (e) => e.scrollWidth > e.clientWidth + 1 || e.scrollHeight > e.clientHeight + 1;
+  // Side by side with the weather in its own column (#2276): a weather line that still doesn't fit gives up its last
+  // " · " part whole (the city, then "feels like"), never half a word. The full text comes back when there is room.
+  const shortened = new Map(); // span -> [full text, shown text]
+  const restore = () => {
+    for (const [e, [full, shown]] of shortened) if (e.textContent === shown) e.textContent = full;
+    shortened.clear();
+  };
+  const dropPart = () => {
+    for (const e of lines) {
+      if (e === date || !cut(e)) continue;
+      const parts = e.textContent.split(' · ');
+      if (parts.length < 2) continue;
+      const full = shortened.get(e)?.[0] ?? e.textContent;
+      e.textContent = parts.slice(0, -1).join(' · ');
+      shortened.set(e, [full, e.textContent]);
+      return true;
+    }
+    return false;
+  };
+  // strict: a line left cut on one line doesn't count as placed (side by side tries a shorter text first)
+  const place = (strict) => {
     wrap(false, false);
-    if (!box.clientWidth || !box.clientHeight) return;
-    const cut = (e) => e.scrollWidth > e.clientWidth + 1;
     const d = !!date && cut(date), w = lines.some((e) => e !== date && cut(e));
-    if (!d && !w) return;
+    if (!d && !w) return true;
     for (const [dd, ww] of [[d, w], [d, false], [false, w]]) {
       if (!dd && !ww) continue;
       wrap(dd, ww);
-      if (fits()) return;
+      if (fits() && (!strict || !lines.some((e) => cut(e)))) return true;
     }
     wrap(false, false);
+    return false;
   };
+  return () => {
+    restore();
+    wrap(false, false);
+    if (!box.clientWidth || !box.clientHeight) return;
+    if (!box.classList.contains('clock-side-wx')) { place(false); return; }
+    if (place(true)) return;
+    while (dropPart()) if (place(true)) return;
+    place(false);
+  };
+}
+
+/**
+ * A clock's status line still too long for the card once renderStatus has dropped its quota readings gives up the phone's
+ * battery too, whole (#2276), so that what it ends with (an agent waiting, an update) is read instead of cut in half. A
+ * line that fits is left as it is. The computer's name stays; what is still too long is cut as before.
+ */
+function fitClockStatus(status) {
+  const bat = status.children[3]; // renderStatus: the dot, the name, then "·" and the battery
+  if (status.scrollWidth > status.clientWidth + 1 && bat && !bat.className && status.children[2]?.classList.contains('sep')) {
+    status.children[2].remove();
+    bat.remove();
+  }
 }
 
 W.clock = {
@@ -119,14 +162,27 @@ W.clock = {
     box.classList.toggle('clock-centered', o.align === 'center');
     box.classList.toggle('no-colon-blink', o.blinkColon === false);
     const time = h('div', 'clock', hh, colon, mm, ss, ap);
-    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there
+    // Side by side: the time on one side, the date and the weather on the other; with neither there is nothing to put there.
+    // With the weather, the date sits above the time and the weather has its column to itself (#2276): a narrow card gives
+    // the weather's lines the whole column, not what is left beside the date.
     const side = o.layout === 'side' && !!(date || wx);
     box.classList.toggle('clock-side', side);
-    if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date || '', wx || '')));
+    box.classList.toggle('clock-side-wx', side && !!wx);
+    if (status) status.pbStatusFit = fitClockStatus;
+    if (side && wx) box.append(status || '', h('div', 'clock-row', h('div', 'clock-main', date || '', time), h('div', 'clock-info', wx)));
+    else if (side) box.append(status || '', h('div', 'clock-row', time, h('div', 'clock-info', date)));
     else box.append(status || '', time, date || '', wx || '');
-    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && !side ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
+    // the date above the time side by side takes its height from the time, as in the stacked layout
+    box.style.setProperty('--tf', (0.84 - (status ? 0.1 : 0) - (date && (!side || wx) ? 0.11 : 0) - (wx && !side ? 0.2 : 0)).toFixed(2));
     const fit = date || wx ? fitClockLines(box, date, wx) : () => {};
-    const watch = (date || wx) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => fit()) : null;
+    // a card that changes width draws its status line again, the quota readings first: what it gave up may fit now, or
+    // more may have to go (renderStatus, then fitClockStatus)
+    let statusWidth = 0;
+    const refit = () => {
+      fit();
+      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; renderStatus(status, o); }
+    };
+    const watch = (date || wx || status) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => refit()) : null;
     // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a
     // longer hour or a status line's first text all change the room without changing the card. fit() decides from scratch,
     // so the size it leaves is the same the next time and this settles. Not the seconds: they would measure every second.
@@ -1378,6 +1434,31 @@ W.quotas = {
 
 W.codexbar = W.quotas;
 
+// OpenCode chat inside an OpenCode session's details panel: the native request bookkeeping mirrors ha-voice's bridge flow.
+// The app answers window.onOpencodeChatResult({requestId, status, body}); the matching entry is resolved here.
+// The POST only hands the prompt over: the agent answers one JSON body, {ok:true} or {error:"code"} — no stream.
+const ocChatNativeRequests = new Map();
+let ocChatNativeRequestId = 0;
+window.onOpencodeChatResult = (result) => {
+  const requestId = Number(result?.requestId) || 0;
+  const entry = ocChatNativeRequests.get(requestId);
+  if (!entry) return;
+  ocChatNativeRequests.delete(requestId);
+  entry.resolve({ status: Number(result?.status) || 0, body: String(result?.body || '') });
+};
+// The agent's own error codes, in the panel's words (OpenCodeChat.cs emits one code per refusal).
+const OC_ERRORS = {
+  'missing': 'Nothing to send.',
+  'too-long': 'That message is too long (about 16 KB at most).',
+  'bad-id': 'That session id is not valid.',
+  'no-session': 'That OpenCode session is no longer listed.',
+  'not-found': 'That OpenCode session was not found.',
+  'http': 'OpenCode answered with an error.',
+  'send-fail': 'The prompt could not be sent.',
+};
+// The prompt POST is short — the agent answers as soon as it has the text; matched by X-PhoneBox-Timeout.
+const OC_CHAT_TIMEOUT_MS = 20_000;
+
 W.sessions = {
   needs: ['work', 'tick'],
   create(box, ctx) {
@@ -1423,7 +1504,6 @@ W.sessions = {
     paintEditions();
     box.append(head, wbFilter, list);
     box.style.setProperty('--c', '#d97757');
-
     // WorkBuddy history fold-out: the time the user was away. Lives on its own path, keeps its own store,
     // and is never handed to notifyTransitions — a history row is not a live session and must not trip a
     // toast or the status dot. The toggle is only shown while the WorkBuddy sessions switch is on: the
@@ -1589,10 +1669,12 @@ W.sessions = {
       if (histOpen && !histLoaded) { histLoaded = true; histFetch(false); }
     });
     histWrap.hidden = true; // revealed in update() only while WorkBuddy sessions are on
+    // The native request that may still be in flight when the widget is destroyed: destroy() cancels it.
+    let pendingNative = 0;
     const tokens = (n) => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(1) + 'M' : n >= 1e3 ? (n / 1e3).toFixed(1) + 'k' : String(n);
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
-    const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : '◎';
+    const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : tool === 'dsh' ? '✦' : '◎';
     const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
@@ -1755,6 +1837,10 @@ W.sessions = {
       const sid = s.id || '';
       let data = null;
       let gone = false;
+      // Older agents don't advertise ShowUsage: let their endpoint decide, as before.
+      const usageAllowed = () => cfg.workBuddy?.showUsage !== false && cfg.workBuddy?.sessions !== false;
+      let allowed = usageAllowed();
+      let generation = 0;
       const period = (label, p) => h('div', 'wb-check-row', h('span', null, label),
         h('strong', null, p == null ? '—' : `${tokenText(p.tokens)} · ${creditText(p.credit)} · ${tpv('{n} calls', { n: count.format(num(p.calls)) })}`));
       const render = () => {
@@ -1781,15 +1867,26 @@ W.sessions = {
       // A task-level read parses the whole transcript, so poll sparingly; a dismissed panel stops
       // asking and a late answer after dismissal is dropped.
       const refresh = () => {
-        if (gone || !sid) return;
+        if (gone || !sid || !allowed || !usageAllowed()) return;
+        const requestGeneration = generation;
         api('/work/usage?id=' + encodeURIComponent(sid), 'GET', 8000).then((d) => {
-          if (!gone) { data = d; render(); }
+          if (!gone && requestGeneration === generation && usageAllowed()) { data = d; render(); }
         }, () => { /* an unanswered poll keeps the last answer, if any */ });
       };
       render();
       refresh();
+      // Follow config changes while the dialog is open, without polling the transcript.
+      const settingsTimer = setInterval(() => {
+        const next = usageAllowed();
+        if (next === allowed) return;
+        allowed = next;
+        generation++;
+        data = null;
+        render();
+        if (allowed) refresh();
+      }, 1000);
       const timer = setInterval(refresh, 120000);
-      return () => { gone = true; clearInterval(timer); };
+      return () => { gone = true; clearInterval(timer); clearInterval(settingsTimer); };
     };
     const openDetails = (s) => {
       haptic();
@@ -1832,7 +1929,7 @@ W.sessions = {
       // a small label over each value, four to a row: the facts take one line instead of four
       panel.append(h('div', 'session-grid', rows.filter(([, value]) => value != null)
         .map(([label, value]) => h('div', 'session-cell', h('span', null, tp(label)), h('strong', null, value)))));
-      if (s.tool === 'codex' || s.tool === 'grok' || s.tool === 'vibe' || (s.tool === 'antigravity' && s.totalTokens != null) || ((s.tool === 'pi' || s.tool === 'gentle-shell' || s.tool === 'hermes') && s.totalTokens != null)) panel.append(h('p', 'session-note', tp('Token totals are for this local session, not your account allowance.')));
+      if (s.tool === 'codex' || s.tool === 'grok' || s.tool === 'vibe' || s.tool === 'dsh' || (s.tool === 'antigravity' && s.totalTokens != null) || ((s.tool === 'pi' || s.tool === 'gentle-shell' || s.tool === 'hermes') && s.totalTokens != null)) panel.append(h('p', 'session-note', tp('Token totals are for this local session, not your account allowance.')));
       if (s.tool === 'workbuddy') {
         stopConversation = workbuddyCheck(panel, s);
         // this task's own usage under the check card, fetched from that task's transcript
@@ -1853,6 +1950,60 @@ W.sessions = {
       }
       if (s.tool === 'kiro' && s.credits != null) panel.append(h('p', 'session-note', tp('Credits are for this session; the plan\'s usage is on the AI quotas widget.')));
       if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode') stopConversation = conversationSection(panel, s);
+      // The OpenCode chat field lives in this panel, only while the switch is on, and always targets THIS
+      // session's id (no fallback). The native bridge only; the reply appears in the conversation above on
+      // its own poll, so nothing here needs to refresh it.
+      if (s.tool === 'opencode' && cfg.opencode?.chat === true && bridge?.postOpencodeChat) {
+        const sessionId = s.id.startsWith('opencode:') ? s.id.slice('opencode:'.length) : s.id;
+        const field = h('textarea', 'oc-field');
+        field.rows = 1;
+        field.placeholder = tp('Message…');
+        field.setAttribute('aria-label', tp('Message…'));
+        const sendBtn = h('button', 'oc-send', tp('Send'));
+        sendBtn.type = 'button';
+        const note = h('div', 'oc-note');
+        panel.append(h('div', 'oc-chat-row', field, sendBtn), note);
+        let sending = false;
+        const say = (text, bad = false) => { note.textContent = text || ''; note.hidden = !text; note.classList.toggle('bad', bad); };
+        const send = async () => {
+          const text = field.value.trim();
+          if (sending || !text) return;
+          haptic();
+          sending = true;
+          sendBtn.disabled = true;
+          say('');
+          let delivered = false;
+          const body = JSON.stringify({ sessionId, text });
+          try {
+            if (!bridge?.postOpencodeChat) throw new Error('Native bridge unavailable');
+            // one JSON answer: {ok:true} when the prompt was handed over, {error:"code"} on a refusal
+            const requestId = ++ocChatNativeRequestId;
+            pendingNative = requestId;
+            const native = await new Promise((resolve, reject) => {
+              ocChatNativeRequests.set(requestId, { resolve, reject });
+              let accepted = false;
+              try { accepted = bridge.postOpencodeChat(requestId, '/api/opencode/chat', body, OC_CHAT_TIMEOUT_MS) === true; } catch (_) { accepted = false; }
+              if (!accepted) { ocChatNativeRequests.delete(requestId); pendingNative = 0; reject(new Error('Native request could not be started')); }
+            });
+            pendingNative = 0;
+            if (native.status && native.status >= 400) throw new Error('HTTP ' + native.status);
+            const data = JSON.parse(native.body || '');
+            if (data?.ok === true) { delivered = true; say(tp('Done')); }
+            else say(tp(OC_ERRORS[data?.error] || 'Chat failed'), true);
+          } catch (_) {
+            say(tp('Chat failed'), true);
+          } finally {
+            sending = false;
+            sendBtn.disabled = false;
+            // the draft is cleared only on a delivered turn (ok:true); a refusal or a failure keeps it
+            if (delivered && field.value.trim() === text) field.value = '';
+          }
+        };
+        sendBtn.onclick = send;
+        field.addEventListener('keydown', (e) => {
+          if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); send(); }
+        });
+      }
       backdrop.append(panel);
       document.body.append(backdrop);
       close.focus();
@@ -2022,7 +2173,17 @@ W.sessions = {
           else if (s) { openDetail.titleEl.textContent = titleOf(s); openDetail.hadTitle = !!s.title; }
         }
     };
-    return { update };
+    const destroy = () => {
+      // a native request still in flight is cancelled with the widget; its promise is released so the turn ends
+      if (pendingNative) {
+        const id = pendingNative;
+        pendingNative = 0;
+        const entry = ocChatNativeRequests.get(id);
+        if (entry) { ocChatNativeRequests.delete(id); entry.resolve({ status: 0, body: '' }); }
+        try { bridge?.cancelOpencodeChat(id); } catch (_) {}
+      }
+    };
+    return { update, destroy };
   },
 };
 
@@ -2969,13 +3130,18 @@ W.note = {
           const mark = configMark();
           const result = await api(path, 'POST', 8000);
           o.text = submitted;
-          // a config read that started after this save already holds it (or something newer): leave it alone.
-          // Otherwise the config the panel holds gets the text first, then the version, so an identical refresh keeps
+          // A read issued during the POST may have observed either side of the write.
+          // Without an intervening read, the config the panel holds gets the text first, then the version, so an identical refresh keeps
           // it and a rebuild doesn't bring the old text back; reads that started before the save can't apply over it
           if (!configReadSince(mark)) {
             const saved = (cfg.pages || []).find((p) => p.id === page.id)?.widgets?.find((x) => x.id === w.id);
             if (saved) { saved.options = { ...(saved.options || {}), text: submitted }; store.set('cfg', cfg); }
             localWriteStored(result?.version);
+          } else {
+            // Preserve an already-applied version, fence off pending pre-ack reads and reconcile
+            // with a fresh read in case the applied one still contained the old note.
+            localWriteStored();
+            void loadConfig();
           }
           paint();
           // a refresh while the editor was open rebuilt the page under it: draw the new widget from the updated config

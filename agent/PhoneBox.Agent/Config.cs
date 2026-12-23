@@ -123,9 +123,14 @@ public sealed class AgentConfig
     /// <summary>Usage stats of the local llama-swap LLM router; off until its address is entered.</summary>
     [JsonConverter(typeof(LlamaSwapSectionJsonConverter))]
     public LlamaSwapConfig LlamaSwap { get; set; } = new();
+    /// <summary>The local Basalt inference engine on the Basalt widget (status, models and chat); off until its address is entered.</summary>
+    [JsonConverter(typeof(LenientSectionJsonConverter<BasaltConfig>))]
+    public BasaltConfig Basalt { get; set; } = new();
     /// <summary>OpenCode prompts and sessions on the phone; everything is off until the settings page turns it on.</summary>
     [JsonPropertyName("opencode")]
     public OpenCodeConfig OpenCode { get; set; } = new();
+    /// <summary>DeepSeek Harness permission prompts on the phone; off until the settings page turns it on.</summary>
+    public DshConfig Dsh { get; set; } = new();
     public List<PageConfig> Pages { get; set; } = [];
     public List<Shortcut> Shortcuts { get; set; } = [];
     public List<RuleConfig> Rules { get; set; } = [];
@@ -176,6 +181,9 @@ public sealed class AgentConfig
     /// <summary>StepFun Step Plan quotas: the API key is write-only and stays on this computer (STEP_API_KEY is used without one).</summary>
     [JsonPropertyName("stepfun")]
     public StepFunConfig StepFun { get; set; } = new();
+    /// <summary>NaN Builders quotas: the API key is write-only and stays on this computer (NAN_API_KEY is used without one).</summary>
+    [JsonPropertyName("nan")]
+    public NanConfig Nan { get; set; } = new();
     /// <summary>
     /// The other accounts of the plans that are read with an API key (Z.ai, Ollama Cloud, the MiniMax Token Plan):
     /// each one gets a card of its own, next to the provider's own card. The keys are write-only and stay on this
@@ -316,15 +324,17 @@ public sealed class AgentConfig
         // conditions names its first trigger, which the phone draws an icon for
         rules = Rules.Select(r => new { r.Id, r.Name, r.Enabled, When = r.Leaves().FirstOrDefault()?.When ?? r.When, r.Then }),
         charge = new { Charge.Enabled, Charge.Min, Charge.Max, Charge.Reminders, Charge.ReminderAutoDismiss },
-        // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern)
-        opencode = new { OpenCode.AlwaysCountdownSec },
+        // OpenCode prompts: how long the Allow always button waits before it can be pressed (it saves a pattern),
+        // and the chat switch the panel's send row follows (the read switches stay enforced here, not forwarded)
+        opencode = new { OpenCode.AlwaysCountdownSec, Chat = OpenCode.Chat },
         // the WorkBuddy switches as booleans: the phone's self-check card follows them, and ShowProgress is the
         // one the settings page needs back to draw its own checkbox from the saved file (the settings file, the
         // timeouts and the paths all stay on this computer). ShareSessionTitles rides along for the same reason:
         // the settings page has a checkbox of its own for it, and a checkbox drawn from a stale value would lie.
         // ProgressDetail rides too: the row's own step rendering is the phone's choice to draw, but the phone can
         // only draw what it is told (an older agent that sends no field reads as off on the phone).
-        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
+        // ShowUsage lets an already-open details panel clear its cached usage as soon as the switch is off.
+        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShowUsage, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
         // the bridge switches: the phone's Phone bridge screen follows them (nothing here is a secret). "supported" is what the
         // panel's Phone bridge button waits for: on Windows and Linux there is no bridge, and the screen could only say so.
         bridge = new { Bridge.Clipboard, Bridge.Notifications, Bridge.CopyCodes, supported = bridgeExists ?? BridgeConfig.PlatformHasBridge },
@@ -403,6 +413,13 @@ public sealed class AgentConfig
     /// StepFun is not in the default provider list, so this stays false until someone picks it.
     /// </summary>
     public bool ShowStepFunQuota() => ShowProviderQuota("stepfun");
+
+    /// <summary>
+    /// True when an enabled page (including enabled Smart Stack children) shows NaN Builders quotas: a Quotas or CodexBar
+    /// widget, or a Clock with its status line, whose providers include NaN Builders, or a Quota ring set to NaN Builders.
+    /// NaN Builders is not in the default provider list, so this stays false until someone picks it.
+    /// </summary>
+    public bool ShowNanQuota() => ShowProviderQuota("nan");
 
     /// <summary>
     /// True when an enabled page (including enabled Smart Stack children) shows Command Code quotas: a Quotas or CodexBar
@@ -693,6 +710,10 @@ public sealed class DisplayConfig
     /// <summary>Play a chime when a notification arrives, at the finish sound's volume. A notification's own "sound" wins.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool NotifySound { get; set; }
+    /// <summary>Let a notification be spoken: its "speak" and "audio" fields, and GET /api/voice/{id}. Off by default, since
+    /// anyone with the webhook key can send one and the phone's text-to-speech may use an online voice.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool NotifySpeak { get; set; }
     /// <summary>Play a short click on every tap that gives haptic feedback, at a third of the chimes' volume.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool TapSound { get; set; }
@@ -1320,6 +1341,33 @@ public enum WorkBuddyProgressDetail
     Full = 2,
 }
 
+/// <summary>DeepSeek Harness: permission prompts are forwarded by a DSH plugin to this agent's loopback hook endpoint.
+/// The plugin owns the address, so there is no hook file to install. Off by default: letting the phone approve a
+/// tool call is opt-in, like the other agents.</summary>
+public sealed class DshConfig
+{
+    /// <summary>Show DSH permission prompts on the phone (needs the DSH phone-bridge plugin).</summary>
+    // A hand-edited "phoneApprovals": 0 must read as off rather than fail the whole file, which would leave the
+    // previous config (and so the previous value of this switch) in force.
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool PhoneApprovals { get; set; }
+    /// <summary>How long the phone may take before DSH's own approval answerers keep the question.</summary>
+    [JsonConverter(typeof(VibeTimeoutSecJsonConverter))]
+    public int TimeoutSec { get; set; } = 90;
+    /// <summary>Only use the phone when the computer has been idle for a minute (you are away from the keyboard).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool OnlyWhenAway { get; set; }
+    /// <summary>Show recent DSH sessions on the AI sessions widget (off by default: the session log holds the prompts).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Sessions { get; set; }
+    /// <summary>Show the title DSH drew from the first prompt on the phone (off by default, only with Sessions on).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareSessionTitles { get; set; }
+    /// <summary>Where DSH keeps its home (its profiles and its <c>sessions</c> folder are read from there). Empty means DSH_HOME, else ~/.dsh.</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string? Home { get; set; }
+}
+
 public sealed class OpenCodeConfig
 {
     /// <summary>Show OpenCode permission prompts on the phone. Off until Settings › General turns it on: letting the
@@ -1343,6 +1391,10 @@ public sealed class OpenCodeConfig
     /// off until you turn it on.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareConversation { get; set; }
+    /// <summary>Let the phone send a prompt to an OpenCode session, off by default. Checked on every POST; the prompt
+    /// rides a JSON body (about 16 KB limit), never the URL.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool Chat { get; set; }
 }
 
 /// <summary>
@@ -1771,6 +1823,47 @@ public sealed class OllamaConfig
     }
 }
 
+/// <summary>
+/// The local Basalt inference engine (the OpenAI-compatible server behind basalt-hub): where it listens, the API
+/// key its /v1 endpoints require and how often the widget's data is polled. Nothing is polled while the address
+/// is empty. The API key is write-only, like the Ollama one.
+/// </summary>
+public sealed class BasaltConfig
+{
+    /// <summary>The server address, e.g. <c>http://127.0.0.1:8080</c> (empty = off).</summary>
+    [JsonConverter(typeof(LenientStringJsonConverter))]
+    public string Url { get; set; } = "";
+    /// <summary>The engine's API key. Settings may write it but never read it.</summary>
+    public string? ApiKey { get; set; }
+    /// <summary>How often the server is polled, in seconds (10 to 3600).</summary>
+    [JsonConverter(typeof(BasaltRefreshJsonConverter))]
+    public int RefreshSeconds { get; set; } = DefaultRefreshSeconds;
+
+    internal const int DefaultRefreshSeconds = 30;
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the Ollama key.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["basalt"] is not System.Text.Json.Nodes.JsonObject basalt) return;
+        var set = basalt["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        basalt.Remove("apiKey");
+        basalt["apiKeySet"] = set;
+    }
+
+    /// <summary>A save without a key (the page never had it) keeps the stored one, but only for the address it
+    /// was saved for: a save that moves the address without knowing the key cannot have it sent somewhere else
+    /// (the rule every address-bound secret follows, see <see cref="SettingsSecrets.Keep"/>). "" clears it. The
+    /// proposed address is normalized first: the save runs before the config's own normalization, and the stored
+    /// one is already in its normalized form ("localhost:8080" and "http://localhost:8080" are the same place).</summary>
+    internal static bool KeepApiKey(AgentConfig? proposed, BasaltConfig stored)
+    {
+        if (proposed?.Basalt is not { ApiKey: null } basalt || stored.ApiKey is null) return false;
+        if (ConfigStore.NormalizeBasaltUrl(basalt.Url) != stored.Url) return false;
+        basalt.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
 public sealed class ZaiConfig
 {
     /// <summary>
@@ -1904,6 +1997,32 @@ public sealed class StepFunConfig
 }
 
 /// <summary>
+/// NaN Builders: the API key is write-only and stays on this computer (NAN_API_KEY is used without one). The quota is
+/// read from api.nan.builders, the documented host of the usage endpoint.
+/// </summary>
+public sealed class NanConfig
+{
+    public string? ApiKey { get; set; }
+
+    /// <summary>The settings page's copy: "apiKeySet" instead of the key, as for the other keys.</summary>
+    internal static void Redact(System.Text.Json.Nodes.JsonObject config)
+    {
+        if (config["nan"] is not System.Text.Json.Nodes.JsonObject nan) return;
+        var set = nan["apiKey"] is System.Text.Json.Nodes.JsonValue v && v.TryGetValue<string>(out var k) && k.Length > 0;
+        nan.Remove("apiKey");
+        nan["apiKeySet"] = set;
+    }
+
+    /// <summary>A save without a key (the page never had it) keeps the stored one; "" clears it.</summary>
+    internal static bool KeepApiKey(AgentConfig? proposed, NanConfig stored)
+    {
+        if (proposed?.Nan is not { ApiKey: null } nan || stored.ApiKey is null) return false;
+        nan.ApiKey = stored.ApiKey;
+        return true;
+    }
+}
+
+/// <summary>
 /// Another account of an AI quota provider: a label for the card and either the account's API key (for the plans read
 /// with a key) or the folder/file of its sign-in (for Cline and Command Code). A key is write-only, like the provider's
 /// own key: Settings may write it, but never read it back.
@@ -1911,7 +2030,7 @@ public sealed class StepFunConfig
 public sealed class QuotaAccount
 {
     /// <summary>The providers that can have more than one account.</summary>
-    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "stepfun", "cline", "commandcode"];
+    public static readonly string[] Providers = ["zai", "ollama", "minimax", "opencodego", "kimi", "stepfun", "nan", "cline", "commandcode"];
 
     /// <summary>The providers whose account holds a folder or file of its sign-in instead of an API key.</summary>
     public static readonly string[] PathProviders = ["cline", "commandcode"];
@@ -1925,6 +2044,7 @@ public sealed class QuotaAccount
         ["opencodego"] = "OpenCode Go",
         ["kimi"] = "Kimi",
         ["stepfun"] = "StepFun",
+        ["nan"] = "NaN Builders",
         ["cline"] = "Cline",
         ["commandcode"] = "Command Code",
     };
@@ -2141,11 +2261,13 @@ public sealed partial class ConfigStore(string path)
         var kept = MqttConfig.KeepPassword(proposed, current.Mqtt);
         kept |= SlackConfig.KeepToken(proposed, current.Slack);
         kept |= OllamaConfig.KeepApiKey(proposed, current.Ollama);
+        kept |= BasaltConfig.KeepApiKey(proposed, current.Basalt);
         kept |= ZaiConfig.KeepApiKey(proposed, current.Zai);
         kept |= MiniMaxConfig.KeepApiKey(proposed, current.MiniMax);
         kept |= OpenCodeGoConfig.KeepApiKey(proposed, current.OpenCodeGo);
         kept |= KimiConfig.KeepApiKey(proposed, current.Kimi);
         kept |= StepFunConfig.KeepApiKey(proposed, current.StepFun);
+        kept |= NanConfig.KeepApiKey(proposed, current.Nan);
         kept |= QuotaAccountsConfig.KeepApiKeys(proposed, current);
         kept |= KlipperConfig.KeepApiKeys(proposed, current.Klipper);
         kept |= BambuConfig.KeepAccessCodes(proposed, current.Bambu);
@@ -2477,9 +2599,9 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar ??= new();
         c.Plugins ??= new(StringComparer.Ordinal);
         // The same ids as the checkboxes in settings.html (cb_claude, cb_codex, cb_antigravity, cb_grok, cb_ollama, cb_vibe,
-        // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_stepfun, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
+        // cb_opencode, cb_opencodego, cb_zai, cb_minimax, cb_kimi, cb_stepfun, cb_nan, cb_commandcode, cb_cline, cb_kiro, cb_copilot, cb_kilo).
         // OpenCode's and Kilo's quotas come from CodexBar (codexbar usage --provider opencode / kilo) (#1295, #1964).
-        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
+        c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
@@ -2526,6 +2648,9 @@ public sealed partial class ConfigStore(string path)
             .Take(WorkBuddyElicitation.MaxOptions)
             .ToList();
         c.WorkBuddy.TimeoutSec = Math.Clamp(c.WorkBuddy.TimeoutSec, 10, 3600);
+        c.Dsh ??= new();
+        c.Dsh.TimeoutSec = Math.Clamp(c.Dsh.TimeoutSec, 10, 3600);
+        c.Dsh.Home = string.IsNullOrWhiteSpace(c.Dsh.Home) ? null : c.Dsh.Home.Trim();
         c.Display ??= new();
         c.Display.Appearance?.Normalize();
         if (c.Display.Appearance is { } globalAppearance) globalAppearance.ArtTint = null; // the global level is display.artTint
@@ -2667,6 +2792,10 @@ public sealed partial class ConfigStore(string path)
         c.LlamaSwap ??= new();
         c.LlamaSwap.Url = NormalizeLlamaSwapUrl(c.LlamaSwap.Url);
         c.LlamaSwap.RefreshSeconds = Math.Clamp(c.LlamaSwap.RefreshSeconds, 10, 3600);
+        c.Basalt ??= new();
+        c.Basalt.Url = NormalizeBasaltUrl(c.Basalt.Url);
+        c.Basalt.RefreshSeconds = Math.Clamp(c.Basalt.RefreshSeconds, 10, 3600);
+        c.Basalt.ApiKey = string.IsNullOrWhiteSpace(c.Basalt.ApiKey) ? null : c.Basalt.ApiKey.Trim();
         c.OpenCode.TimeoutSec = Math.Clamp(c.OpenCode.TimeoutSec, 10, 3600);
         c.Vibe.TimeoutSec = Math.Clamp(c.Vibe.TimeoutSec, 10, 3600);
         c.OpenCode.AlwaysCountdownSec = Math.Clamp(c.OpenCode.AlwaysCountdownSec, 0, 60);
@@ -2842,6 +2971,8 @@ public sealed partial class ConfigStore(string path)
         c.Kimi.ApiKey = string.IsNullOrWhiteSpace(c.Kimi.ApiKey) ? null : c.Kimi.ApiKey.Trim();
         c.StepFun ??= new();
         c.StepFun.ApiKey = string.IsNullOrWhiteSpace(c.StepFun.ApiKey) ? null : c.StepFun.ApiKey.Trim();
+        c.Nan ??= new();
+        c.Nan.ApiKey = string.IsNullOrWhiteSpace(c.Nan.ApiKey) ? null : c.Nan.ApiKey.Trim();
         if (string.IsNullOrWhiteSpace(c.Obs.Url)) c.Obs.Url = ObsConfig.DefaultUrl;
         c.HomeAssistant ??= new();
         c.HomeAssistant.Url = string.IsNullOrWhiteSpace(c.HomeAssistant.Url) ? null : c.HomeAssistant.Url.Trim().TrimEnd('/');
@@ -3327,6 +3458,11 @@ public sealed partial class ConfigStore(string path)
             && !string.IsNullOrWhiteSpace(parsed.Host) ? candidate : "";
     }
 
+    /// <summary>The Basalt engine's address is normalized exactly like the llama-swap router's: an http(s) base
+    /// address with no query or fragment. The engine's endpoints (health, v1/models, metrics) are
+    /// joined onto it as relative paths.</summary>
+    internal static string NormalizeBasaltUrl(string? u) => NormalizeLlamaSwapUrl(u);
+
     // ToLowerInvariant keeps the Turkish capital İ (U+0130) as it is, so it is mapped by hand like the other letters
     private static string Slug(string s) => NonSlug().Replace(s.ToLowerInvariant()
         .Replace('İ', 'i').Replace('ı', 'i').Replace('ğ', 'g').Replace('ü', 'u').Replace('ş', 's').Replace('ö', 'o').Replace('ç', 'c'), "-").Trim('-');
@@ -3689,6 +3825,31 @@ internal sealed class LlamaSwapRefreshJsonConverter : JsonConverter<int>
         }
         reader.Skip();
         return LlamaSwapConfig.DefaultRefreshSeconds;
+    }
+
+    public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);
+}
+
+/// <summary>
+/// basalt.refreshSeconds: a whole number is kept (Normalize clamps it to 10-3600), a fractional or out-of-range
+/// number is rounded into that range, and anything else (null, a string, a boolean) is the 30-second default -
+/// never an exception that would cost the rest of the file. The same shape as <see cref="LlamaSwapRefreshJsonConverter"/>
+/// with the Basalt default.
+/// </summary>
+internal sealed class BasaltRefreshJsonConverter : JsonConverter<int>
+{
+    public override bool HandleNull => true;
+
+    public override int Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.Number)
+        {
+            if (reader.TryGetInt32(out var n)) return n;
+            if (reader.TryGetDouble(out var d) && double.IsFinite(d)) return (int)Math.Round(Math.Clamp(d, 10, 3600));
+            return BasaltConfig.DefaultRefreshSeconds;
+        }
+        reader.Skip();
+        return BasaltConfig.DefaultRefreshSeconds;
     }
 
     public override void Write(Utf8JsonWriter writer, int value, JsonSerializerOptions options) => writer.WriteNumberValue(value);

@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "cs": {
     "strings": {
+      "s.approvals.dshHint": "DSH nemá soubor háčku: nainstalujte v DSH plugin phone-bridge a zapněte tohle. Schválení počítače a telefon se ptají současně a vyhrává první odpověď; bez telefonu nebo bez odpovědi se DSH zeptá ve svém vlastním okně schválení. Požadavek DSH neobsahuje příkaz ani soubor, takže telefon zobrazuje jen nástroj a důvod od DSH: Povolit tam schválí, aniž by ukázalo, co se spustí.",
+      "s.approvals.dshTimeout": "Sekundy na odpověď, než schválení DSH převezme (počítač a telefon se ptají současně; vyhrává první odpověď)",
+      "s.approvals.dshTimeoutHint": "Plugin má svůj vlastní limit (timeoutMs, standardně 80 sekund): větší hodnota zde neudrží telefon schopný odpovídat déle.",
+      "s.approvals.dshSessions": "Zobrazovat relace DSH v widgetu relací AI",
+      "s.approvals.dshTitles": "Zobrazovat názvy relací DSH na telefonu (DSH je vytváří z vašeho prvního zadání)",
+      "s.approvals.dshHome": "Domovská složka DSH (prázdné = DSH_HOME, jinak ~/.dsh)",
       "s.ap.widgetSettingsTab": "Nastavení",
       "s.ap.widgetAppearanceTab": "Vzhled",
       "s.ap.useGlobalFill": "Použít globální výplň widgetů",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode Výzvy k oprávnění a otázky agenta přicházejí do telefonu, když je spuštěna služba na pozadí. Vypnuto, dokud jej zde nezapnete. Povolit vždy ukládá požadovaný vzor pro projekt, takže se vyzbrojí až po krátkém odpočítávání.",
       "s.opencode.askOnPhone": "Zeptejte se na telefonu",
       "s.opencode.sessions": "Zobrazit relace OpenCode",
+      "s.opencode.shareConversation": "Zobrazit konverzaci OpenCode v telefonu (ve výchozím stavu vypnuto; vaše zadání a odpovědi asystenta, odesílané jen do vašeho telefonu)",
+      "s.opencode.chat": "Povolit telefonu odeslat zadání do relace OpenCode (ve výchozím stavu vypnuto; zadání jede jako JSON tělo, přibližně 16 KB)",
       "s.opencode.countdown": "Sekundy před stisknutím tlačítka Povolit vždy (0 = najednou)",
       "s.opencode.watchWsl": "Také sledujte OpenCode ve WSL (zastavené distribuce nejsou nikdy spuštěny pro tento účel)",
       "s.approvals.cursor": "Cursor",
@@ -2040,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Skrýt, když nejsou žádná nedávná upozornění (sousední widgety zaberou jeho místo)"
     },
     "panel": {
+      "Nothing to send.": "Nic k odeslání.",
+      "That message is too long (about 16 KB at most).": "Ta zpráva je příliš dlouhá (nejvýše přibližně 16 KB).",
+      "That session id is not valid.": "Toto id relace není platné.",
+      "That OpenCode session is no longer listed.": "Tato relace OpenCode už není v seznamu.",
+      "That OpenCode session was not found.": "Tato relace OpenCode se nenašla.",
+      "OpenCode answered with an error.": "OpenCode odpověděl chybou.",
+      "The prompt could not be sent.": "Zadání se nepovedlo odeslat.",
+      "Message…": "Zpráva…",
+      "Send": "Odeslat",
+      "Done": "Hotovo",
+      "Chat failed": "Chat selhal",
       "Equalizer": "Ekvalizér",
       "Equalizer on": "Ekvalizér zapnutý",
       "{name} Hz": "{name} Hz",

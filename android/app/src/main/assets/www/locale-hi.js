@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "hi": {
     "strings": {
+      "s.approvals.dshHint": "DSH में हुक फ़ाइल नहीं होती: DSH में phone-bridge प्लगइन इंस्टॉल करें और इसे चालू करें। कंप्यूटर की अपनी स्वीकृति और फ़ोन से एक साथ पूछा जाता है, और पहला उत्तर जीतता है; फ़ोन न होने या उत्तर न मिलने पर DSH अपनी ही स्वीकृति विंडो में पूछता है। DSH के अनुरोध में कोई कमांड या फ़ाइल नहीं होती, इसलिए फ़ोन पर सिर्फ़ टूल और DSH का कारण दिखता है: वहाँ अनुमति देना बिना देखे स्वीकार करना है कि क्या चलेगा।",
+      "s.approvals.dshTimeout": "DSH की अपनी स्वीकृति लेने से पहले उत्तर देने के सेकंड (कंप्यूटर और फ़ोन से एक साथ पूछा जाता है; पहला उत्तर जीतता है)",
+      "s.approvals.dshTimeoutHint": "प्लगइन की अपनी सीमा है (timeoutMs, डिफ़ॉल्ट 80 सेकंड): यहाँ बड़ा मान फ़ोन को उससे अधिक समय तक उत्तर देने योग्य नहीं रखता।",
+      "s.approvals.dshSessions": "DSH सत्र AI सत्र विजेट में दिखाएँ",
+      "s.approvals.dshTitles": "DSH सत्र शीर्षक फ़ोन पर दिखाएँ (DSH इन्हें आपके पहले संकेत से बनाता है)",
+      "s.approvals.dshHome": "DSH होम फ़ोल्डर (खाली = DSH_HOME, अन्यथा ~/.dsh)",
       "s.ap.widgetSettingsTab": "सेटिंग्स",
       "s.ap.widgetAppearanceTab": "रूप",
       "s.ap.useGlobalFill": "वैश्विक विजेट भरण का उपयोग करें",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "OpenCode अनुमति प्रोम्प्ट और एजेंट प्रश्न फोन तक पहुँचते हैं जब इसकी पृष्ठभूमि सेवा चल रही होती है. बंद जबतक आप इसे यहाँ चालू नहीं करते. अनुमति हमेशा परियोजना के लिए निवेदित पैटर्न को सहेजता है, इसलिए यह केवल छोटी गिनती के बाद ही आर्म करता है.",
       "s.opencode.askOnPhone": "फोन पर पूछें",
       "s.opencode.sessions": "OpenCode सत्र दिखाएँ",
+      "s.opencode.shareConversation": "फोन पर OpenCode बातचीत दिखाएँ (डिफ़ॉल्ट रूप से बंद; आपके प्रॉम्प्ट और सहायक के जवाब, केवल आपके फोन पर भेजे जाते हैं)",
+      "s.opencode.chat": "फोन को OpenCode सत्र में प्रॉम्प्ट भेजने दें (डिफ़ॉल्ट रूप से बंद; प्रॉम्प्ट एक JSON बॉडी में जाता है, लगभग 16 KB)",
       "s.opencode.countdown": "हमेशा स्वीकारें को दबाने से पहले सेकण्ड (0 = एक साथ)",
       "s.opencode.watchWsl": "WSL में OpenCode भी देखें (स्टॉप डिस्ट्रो इस के लिए कभी शुरू नहीं होता है)",
       "s.approvals.cursor": "Cursor",
@@ -2040,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "कोई हालिया सूचना न होने पर छिपाएँ (पास के विजेट इसकी जगह ले लेंगे)"
     },
     "panel": {
+      "Nothing to send.": "भेजने के लिए कुछ नहीं है.",
+      "That message is too long (about 16 KB at most).": "वह संदेश बहुत लंबा है (अधिकतम लगभग 16 KB).",
+      "That session id is not valid.": "वह सत्र id अमान्य है.",
+      "That OpenCode session is no longer listed.": "वह OpenCode सत्र अब सूची में नहीं है.",
+      "That OpenCode session was not found.": "वह OpenCode सत्र नहीं मिला.",
+      "OpenCode answered with an error.": "OpenCode ने एक त्रुटि के साथ उत्तर दिया.",
+      "The prompt could not be sent.": "प्रॉम्प्ट नहीं भेजा जा सका.",
+      "Message…": "संदेश…",
+      "Send": "भेजें",
+      "Done": "पूर्ण",
+      "Chat failed": "चैट विफल",
       "Equalizer": "इक्वलाइज़र",
       "Equalizer on": "इक्वलाइज़र चालू",
       "{name} Hz": "{name} Hz",

@@ -2,6 +2,12 @@
 window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
   "uk": {
     "strings": {
+      "s.approvals.dshHint": "У DSH немає файлу хука: встановіть плагін phone-bridge у DSH і ввімкніть це. Підтвердження комп'ютера й телефон запитуються одночасно, і перемагає перша відповідь; без телефона або без відповіді DSH питає у власному вікні підтвердження. Запит DSH не містить ані команди, ані файлу, тому телефон показує лише інструмент і причину DSH: «Дозволити» там схвалює, не показуючи, що виконуватиметься.",
+      "s.approvals.dshTimeout": "Секунд на відповідь, перш ніж підтвердження DSH візьме справу на себе (комп'ютер і телефон запитуються одночасно; перемагає перша відповідь)",
+      "s.approvals.dshTimeoutHint": "У плагіна свій ліміт (timeoutMs, типово 80 секунд): більше значення тут не дасть телефону відповідати довше.",
+      "s.approvals.dshSessions": "Показувати сеанси DSH у віджеті сеансів ШІ",
+      "s.approvals.dshTitles": "Показувати заголовки сеансів DSH на телефоні (DSH створює їх із вашого першого запиту)",
+      "s.approvals.dshHome": "Основна тека DSH (порожньо = DSH_HOME, інакше ~/.dsh)",
       "s.ap.widgetSettingsTab": "Налаштування",
       "s.ap.widgetAppearanceTab": "Вигляд",
       "s.ap.useGlobalFill": "Використовувати глобальне заповнення віджетів",
@@ -690,6 +696,8 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "s.opencode.hint": "Запитання про дозвіл і запити агента OpenCode надходять на телефон під час роботи служби фону. Вимкнено, поки ви не ввімкнете цей параметр тут. Дозволити завжди зберігає запитаний шаблон для проекту, отже він буде активовано лише після короткого відліку часу.",
       "s.opencode.askOnPhone": "Запитайте по телефону",
       "s.opencode.sessions": "Показати сеанси OpenCode",
+      "s.opencode.shareConversation": "Показувати розмову OpenCode на телефоні (за замовчуванням вимкнено; ваші запити та відповіді асистента, що надсилаються лише на ваш телефон)",
+      "s.opencode.chat": "Дозволити телефону надсилати запит до сеансу OpenCode (за замовчуванням вимкнено; запит їде в JSON-тілі, приблизно 16 КБ)",
       "s.opencode.countdown": "Секунд, після яких можна буде натиснути кнопку Дозволити завжди (0 = одразу)",
       "s.opencode.watchWsl": "Також дивіться OpenCode у WSL (зупинені дистрибутиви ніколи не запускаються для цього)",
       "s.approvals.cursor": "Cursor",
@@ -2040,6 +2048,17 @@ window.PhoneBoxLocaleData = Object.assign(window.PhoneBoxLocaleData || {}, {
       "Hide when there are no recent pings (the widgets next to it take its place)": "Ховати, коли немає недавніх сповіщень (сусідні віджети займуть її місце)"
     },
     "panel": {
+      "Nothing to send.": "Немає що надіслати.",
+      "That message is too long (about 16 KB at most).": "Це повідомлення задовге (найбільше близько 16 KB).",
+      "That session id is not valid.": "Ідентифікатор цього сеансу недійсний.",
+      "That OpenCode session is no longer listed.": "Цей сеанс OpenCode більше не перелічено.",
+      "That OpenCode session was not found.": "Цей сеанс OpenCode не знайдено.",
+      "OpenCode answered with an error.": "OpenCode відповів помилкою.",
+      "The prompt could not be sent.": "Не вдалося надіслати запит.",
+      "Message…": "Повідомлення…",
+      "Send": "Надіслати",
+      "Done": "Готово",
+      "Chat failed": "Чат не вдалося",
       "Equalizer": "Еквалайзер",
       "Equalizer on": "Еквалайзер увімкнено",
       "{name} Hz": "{name} Hz",

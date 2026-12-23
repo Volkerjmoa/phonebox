@@ -143,6 +143,25 @@ class MainActivity : Activity(), SensorEventListener {
             haVoiceRequests.clear()
         }
     }
+    private val chatRequestGate = Any()
+    private val chatRequests = mutableMapOf<Int, Future<*>>()
+    private val chatExecutor = Executors.newCachedThreadPool { r ->
+        Thread(r, "opencode-chat-request").apply { isDaemon = true }
+    }
+
+    private fun cancelChatRequest(requestId: Int) {
+        if (requestId <= 0) return
+        synchronized(chatRequestGate) {
+            chatRequests.remove(requestId)?.cancel(true)
+        }
+    }
+
+    private fun cancelChatRequests() {
+        synchronized(chatRequestGate) {
+            chatRequests.values.forEach { it.cancel(true) }
+            chatRequests.clear()
+        }
+    }
     @Volatile private var resumed = false
     /** Safe graphics (see [SafeGraphics]): decided at the start of onCreate, changed by the owner through the bridge. */
     @Volatile private var graphicsState = SafeGraphics.State()
@@ -457,13 +476,13 @@ class MainActivity : Activity(), SensorEventListener {
         }
     }
 
-    /** Proof that the computer answers: stamp the clock and, when the verdict keys off data (mode "data"),
-     *  do not wait for the next fallback tick either - reconcile right away, so the keyguard that the
-     *  agent's KEYCODE_WAKEUP left standing is dismissed within a second instead of within standbyPollMs.
-     *  Mode "power" keys off the charge state: an answer proves nothing there, and posting anyway
-     *  would feed a probe-tick-probe hot loop whenever the agent answers over Wi-Fi with the cable out.
-     *  Neither does a locked computer: it keeps the verdict absent, so the same loop would run until it unlocks
-     *  (the unlock edge posts its own tick). See StandbyPolicy.tickOnHostAnswer. */
+    /** Proof that the computer answers: stamp the clock and, when the verdict keys off data (mode "data"
+     *  or "wifi-data") and the screen hold was released, reconcile without waiting for the next fallback tick.
+     *  In ADB data mode this also dismisses the keyguard left by the agent's KEYCODE_WAKEUP; direct
+     *  Wi-Fi data mode restores the app's screen hold but does not wake the device itself.
+     *  Mode "power" keys off the charge state, not an answer. A locked computer also keeps the ADB data
+     *  verdict absent until unlock. Posting immediately in either case would create a probe-tick-probe loop.
+     *  See StandbyPolicy.tickOnHostAnswer. */
     private fun markHostAnswer() {
         if (standbyDestroyed) return
         standbyAgentDataAt = SystemClock.elapsedRealtime()
@@ -1242,6 +1261,7 @@ class MainActivity : Activity(), SensorEventListener {
         }
         dismissFullscreenView()
         cancelHaVoiceRequests()
+        cancelChatRequests()
         link.searchesAutomatically = false
         PhoneMediaMonitor.onChange = null
         AppBadges.onChange = null
@@ -1265,6 +1285,7 @@ class MainActivity : Activity(), SensorEventListener {
         panelInFront = false
         dismissFullscreenView(restoreFocus = false)
         cancelHaVoiceRequests()
+        cancelChatRequests()
         haVoiceExecutor.shutdownNow()
         PhoneMediaMonitor.onChange = null
         AppBadges.onChange = null
@@ -1584,7 +1605,7 @@ class MainActivity : Activity(), SensorEventListener {
         private fun phoneMediaOn() = BridgePrefs.phoneMediaEnabled(applicationContext)
 
         // moveto: a spot of the Camera widget's picture of the computer's screen (dx, dy from 0 to 1 across display delta)
-        private val validTrackpadTypes = setOf("move", "moveto", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll") +
+        private val validTrackpadTypes = setOf("move", "moveto", "click", "rightClick", "mousedown", "mouseup", "scroll", "hscroll", "fingerscroll") +
             // multi-finger gestures: three or four fingers swiping, four or five spreading or pinching (the agent follows the Mac's settings)
             listOf("swipe3up", "swipe3down", "swipe3left", "swipe3right", "swipe4up", "swipe4down", "swipe4left", "swipe4right", "spread", "pinch")
 
@@ -2194,6 +2215,68 @@ class MainActivity : Activity(), SensorEventListener {
             if (ok(key)) cancelHaVoiceRequest(requestId)
         }
 
+        /**
+         * Starts the OpenCode chat POST and returns immediately. The agent answers one short JSON body
+         * ({ok:true} or {error:"code"}); the whole answer is delivered back to the panel with the request id.
+         */
+        @JavascriptInterface
+        fun postOpencodeChat(key: String, requestId: Int, pathAndQuery: String, body: String, timeout: Int): Boolean {
+            if (!ok(key) || destroyed || !resumed ||
+                !OpenCodeChatRequest.accepted(requestId, pathAndQuery, body, timeout)) return false
+
+            return try {
+                synchronized(chatRequestGate) {
+                    val future = chatExecutor.submit {
+                        try {
+                            val reply = link.request(
+                                "POST",
+                                pathAndQuery,
+                                body.toByteArray(Charsets.UTF_8),
+                                "application/json",
+                                timeout,
+                            )
+                            val text = try {
+                                reply.body.bufferedReader(Charsets.UTF_8).use { it.readText() }
+                            } catch (_: Exception) {
+                                ""
+                            }
+
+                            val deliver = synchronized(chatRequestGate) {
+                                chatRequests.remove(requestId) != null
+                            }
+                            if (deliver && !destroyed && resumed) {
+                                val script = OpenCodeChatRequest.resultScript(requestId, reply.code, text)
+                                runOnUiThread {
+                                    if (!destroyed && resumed && hasWeb)
+                                        web.evaluateJavascript(script, null)
+                                }
+                            }
+                        } catch (_: Exception) {
+                            val deliver = synchronized(chatRequestGate) {
+                                chatRequests.remove(requestId) != null
+                            }
+                            if (deliver && !destroyed && resumed) {
+                                val script = OpenCodeChatRequest.resultScript(requestId, 0, "")
+                                runOnUiThread {
+                                    if (!destroyed && resumed && hasWeb)
+                                        web.evaluateJavascript(script, null)
+                                }
+                            }
+                        }
+                    }
+                    chatRequests[requestId] = future
+                }
+                true
+            } catch (_: RejectedExecutionException) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun cancelOpencodeChat(key: String, requestId: Int) {
+            if (ok(key)) cancelChatRequest(requestId)
+        }
+
         /** Optional TTS for the Home Assistant voice widget. No text is stored or logged. */
         @JavascriptInterface
         fun speakHaVoice(key: String, text: String, lang: String): Boolean {
@@ -2201,6 +2284,17 @@ class MainActivity : Activity(), SensorEventListener {
             runOnUiThread {
                 if (ok(key) && !destroyed && resumed)
                     haVoiceTts.speak(text, lang.take(20).filter { it.isLetterOrDigit() || it == '-' })
+            }
+            return true
+        }
+
+        /** Reads a notification aloud (Let notifications speak). Shares the engine with [speakHaVoice]; no text is stored or logged. */
+        @JavascriptInterface
+        fun speakNotification(key: String, text: String, lang: String): Boolean {
+            if (!ok(key) || destroyed || !resumed) return false
+            runOnUiThread {
+                if (ok(key) && !destroyed && resumed)
+                    haVoiceTts.speak(text, lang.take(20).filter { it.isLetterOrDigit() || it == '-' }, report = false)
             }
             return true
         }

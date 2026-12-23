@@ -12,6 +12,7 @@ import { batteryReminder } from './battery-reminder.js';
 import { newYearFireworks } from './fireworks.js';
 import { showFinishCard, closeTopFinishCard } from './finish-card.js';
 import { watchOtherPcs } from './other-pcs.js';
+import { notifyVoice, stopNotifyVoice } from './notify-voice.js';
 import { cached } from './widgets/helpers.js';
 import './widgets/basic.js';
 import './widgets/stack.js';
@@ -22,7 +23,7 @@ import './widgets/web.js';
 import './widgets/photos.js';
 import './widgets/controls.js';
 import './widgets/console.js';
-import './widgets/numpad.js';
+import './widgets/numpad/widget.js';
 import './widgets/dictate.js';
 import './widgets/camera.js';
 import './widgets/spectrum.js';
@@ -49,6 +50,7 @@ import './widgets/phoneapps.js';
 import './widgets/phone-queue.js';
 import './widgets/ha-voice.js';
 import './widgets/plugin.js';
+import './widgets/basalt.js';
 
 // PhoneBox desk panel. Pages are grids of widgets, designed in the agent's settings page.
 // A phone is 12 × 6. A tablet keeps the 12 columns and adds rows, so the page holds more widgets.
@@ -97,7 +99,7 @@ export const $ = (id) => document.getElementById(id);
 // the panel's own frames receive (MainActivity.bridgeKey). This wrapper adds it.
 const BRIDGE = ['battery', 'buzz', 'buzzAtStrength', 'haptic', 'is24Hour', 'pcs', 'connectionSettings', 'selectPc', 'forgetPc', 'setPcLook', 'setBrightness', 'setHomeScreen', 'setCallScreen', 'setOrientation',
   'setPinned', 'setVolumeKeys', 'graphics', 'setGraphics', 'setStandby', 'setHostLocked', 'setLanguage', 'transport', 'sensors', 'version', 'canListen', 'listen', 'stopListening', 'cancelListening', 'setBluetoothMic', 'trackpad', 'trackpadDrop', 'screenVideo', 'screenVideoPlace', 'screenVideoStop', 'clipboardText', 'setClipboardText', 'postClipboard', 'canWake', 'wakePc', 'openBridge', 'openPhoneMedia', 'phoneMedia', 'phoneMediaArt', 'phoneMediaControl', 'phoneMediaPlayers', 'phoneMediaPlayerIcon', 'selectPhoneMediaPlayer', 'openPhoneMediaPlayer', 'setPhoneMediaPlayerOrder', 'phoneQueue', 'phoneQueuePlay', 'phoneAudio', 'phoneVolume', 'phoneMute', 'openGitHubPullRequest', 'nextAlarm', 'openAlarms', 'setTorch',
-  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'speakHaVoice', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
+  'phoneApps', 'appInfo', 'appBadges', 'launchApp', 'updateApp', 'postHaVoice', 'cancelHaVoice', 'postOpencodeChat', 'cancelOpencodeChat', 'speakHaVoice', 'speakNotification', 'stopHaVoice', 'systemTheme', 'pluginRecovery', 'canMinimize', 'minimizePanel', 'watchOtherPcs'];
 export const bridge = typeof Android === 'undefined' ? null : Object.fromEntries(BRIDGE.filter((m) => typeof Android[m] === 'function')
   .map((m) => [m, (...args) => Android[m](window.__phoneboxKey || '', ...args)]));
 // Live preview inside the agent's layout editor: the layout comes from the editor (unsaved), not from the agent.
@@ -122,7 +124,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -141,9 +143,19 @@ function readGraphics() {
 function applyGraphics(g) { if (g) document.documentElement.classList.toggle('safe-gfx', g.safe === true); }
 if (!PREVIEW) applyGraphics(readGraphics());
 
+let configCacheFailed = false;
 export const store = {
   get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} },
+  set(k, v) {
+    let ok = false;
+    try { localStorage.setItem(k, JSON.stringify(v)); ok = true; } catch (_) {}
+    if (k === 'cfg') {
+      configCacheFailed = !ok;
+      const warning = $('configCacheWarning');
+      if (warning) warning.hidden = ok;
+    }
+    return ok;
+  },
 };
 
 export let cfg = PREVIEW ? { ...DEFAULT_CFG, pages: [] } : { ...DEFAULT_CFG, ...store.get('cfg', {}) };
@@ -278,9 +290,9 @@ const CHIME_RESUME_LEAD = 0.4;
 /**
  * Plays a sound made with Web Audio on the panel's one AudioContext. Silent on the night screen, like buzz().
  * schedule(ctx, lead) schedules the sound to start lead seconds after the context's clock and returns how long it
- * lasts, in seconds.
+ * lasts, in seconds. onDropped() is called when the output did not wake in time and the sound was left out.
  */
-export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) => {
+export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false, onDropped } = {}) => {
   try {
     if (nightOn) return;
     const Ctx = window.AudioContext || window.webkitAudioContext;
@@ -322,9 +334,10 @@ export const playSound = (schedule, { awakeSec = 1, onlyIfAwake = false } = {}) 
       if (!nightOn && performance.now() - asked < 3000) { play(CHIME_RESUME_LEAD); return; }
       // dropped: let the output sleep again, as it would have after the sound
       sleepAfter(1);
+      onDropped?.();
     };
     const r = ctx.resume();
-    if (r && r.then) r.then(resumed, () => {}); else resumed();
+    if (r && r.then) r.then(resumed, () => onDropped?.()); else resumed();
   } catch (_) {}
 };
 /**
@@ -364,8 +377,15 @@ function tapClick() {
   }, { awakeSec: TAP_AWAKE_SEC, onlyIfAwake: true });
 }
 
+/** The panel's one AudioContext, made on first use; null without Web Audio. */
+export const soundContext = () => {
+  const Ctx = window.AudioContext || window.webkitAudioContext;
+  if (!chimeCtx && Ctx) chimeCtx = new Ctx();
+  return chimeCtx;
+};
 const customSounds = new Map();
-const playBuffer = (buf, volume) => {
+/** Plays a decoded clip. onSource gets its source node right before it starts, to stop it later; false keeps it from starting. */
+export const playBuffer = (buf, volume, onSource, onDropped) => {
   playSound((ctx, lead) => {
     const src = ctx.createBufferSource();
     const gain = ctx.createGain();
@@ -373,9 +393,10 @@ const playBuffer = (buf, volume) => {
     gain.gain.value = Math.min(100, Math.max(10, +volume || 60)) / 100;
     src.connect(gain);
     gain.connect(ctx.destination);
+    if (onSource && onSource(src) === false) return 0;
     src.start(ctx.currentTime + lead);
     return buf.duration || 0;
-  });
+  }, { onDropped });
 };
 /** Plays the user's uploaded clip for a sound ('finish', 'approval', 'notify') when present, falling back to its built-in tone (#1339). */
 export const playConfiguredSound = (sound, volume, canPlay) => {
@@ -385,10 +406,8 @@ export const playConfiguredSound = (sound, volume, canPlay) => {
   if (!rev) { chime(volume, soundTone(sound)); return; }
   const cached = customSounds.get(sound);
   if (cached && cached.rev === rev && cached.buffer) { playBuffer(cached.buffer, volume); return; }
-  const Ctx = window.AudioContext || window.webkitAudioContext;
-  if (!Ctx) return;
-  if (!chimeCtx) chimeCtx = new Ctx();
-  const ctx = chimeCtx;
+  const ctx = soundContext();
+  if (!ctx) return;
   if (!cached || cached.rev !== rev) {
     const ctl = new AbortController();
     const timer = setTimeout(() => ctl.abort(), 2500);
@@ -667,7 +686,7 @@ export function clockPeriod(date) {
   }
 }
 /** A session tool's name as the Sessions widget and the finished card show it. */
-export const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : 'Codex';
+export const toolTitle = (tool) => tool === 'copilot' ? 'GitHub Copilot' : tool === 'claude' ? 'Claude Code' : tool === 'codex' ? 'Codex' : tool === 'cursor' ? 'Cursor' : tool === 'opencode' ? 'OpenCode' : tool === 'antigravity' ? 'Antigravity' : tool === 'grok' ? 'Grok' : tool === 'workbuddy' ? 'WorkBuddy' : tool === 'pi' ? 'Pi' : tool === 'gentle-shell' ? 'Gentle Shell' : tool === 'vibe' ? 'Mistral Vibe' : tool === 'zcode' ? 'zcode' : tool === 'minimax-code' ? 'MiniMax Code' : tool === 'commandcode' ? 'Command Code' : tool === 'hermes' ? 'Hermes' : tool === 'cline' ? 'Cline' : tool === 'kiro' ? 'Kiro' : tool === 'dsh' ? 'DeepSeek Harness' : 'Codex';
 export const fmtClock = (H, M, period = H < 12 ? 'AM' : 'PM') => (hour12() ? `${H % 12 || 12}:${pad(M)} ${period}` : `${pad(H)}:${pad(M)}`);
 const fmtNightClock = (d) => fmtClock(d.getHours(), d.getMinutes(), clockPeriod(d));
 // the night clock is sized by the screen's height, and also by its width for the characters it shows (style.css), so a
@@ -1390,6 +1409,7 @@ export function renderStatus(el, o = {}) {
   if (hadFocus) el.querySelector('[data-app-update]')?.focus();
   // Too long for the widget: drop the quota summaries, the most dispensable part.
   while (el.scrollWidth > el.clientWidth + 1 && el.querySelector('.qm')) [...el.querySelectorAll('.qm')].pop().remove();
+  el.pbStatusFit?.(el); // a widget that shortens it further for its card (the side-by-side clock, #2276)
 }
 
 // ---------------------------------------------------------------- shortcuts
@@ -2224,6 +2244,7 @@ export const Q_STYLE = {
   opencodego: { color: '#5eead4', light: '#115e59', logo: '◈' },
   kimi: { color: '#f0abfc', light: '#86198f', logo: '◐' },
   stepfun: { color: '#60a5fa', light: '#1e40af', logo: '跃' },
+  nan: { color: '#f97316', light: '#9a3412', logo: 'N' },
   cline: { color: '#7dd3fc', light: '#075985', logo: '⬡' },
   vibe: { color: '#9b59b6', light: '#6c3483', logo: '◇' },
   kiro: { color: '#a78bfa', light: '#5b21b6', logo: 'ᗣ' },
@@ -2590,6 +2611,7 @@ export const levelOf = (v) => v.level || (typeof v.value === 'string' ? (/^(ok|p
 // ---------------------------------------------------------------- notifications (POST /api/notify)
 let notifyChimeAt = -Infinity; // performance.now() of the last chime: the wall clock can step back
 export function handleNotify(d) {
+  if (d.stopSpeaking === true && !d.title && !d.text) { stopNotifyVoice(); return; } // nothing to show, and no chime
   const level = d.level === 'error' ? 'err' : d.level === 'ok' || d.level === 'success' ? 'ok' : d.level === 'warn' ? 'warn' : '';
   // before the night screen wakes: chime() keeps quiet at night. The notification's own sound wins over the option.
   // Not while the panel is paused or hidden, and one chime for notifications that come together (a backlog handled
@@ -2601,6 +2623,7 @@ export function handleNotify(d) {
     const sentAt = notifyChimeAt;
     playConfiguredSound('notify', cfg.display?.finishSoundVolume ?? 70, () => !idle() && notifyChimeAt === sentAt);
   }
+  notifyVoice(d); // before the night screen wakes, like the chime
   if (d.wake && nightOn) { wakeUntil = Date.now() + 30_000; setNight(false); }
   undim();
   // the computer's summary of notifications held back by its burst limit, in this phone's language
@@ -3121,11 +3144,13 @@ export function handleEvent(e) {
     else requestPage(e.data);
   }
   else if (e.kind === 'back' && e.data) requestBack(e.data.rule);
-  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
+  // basalt alone is gated here: every ask keeps the agent polling the engine, and llama-swap's monitor
+  // polls on its own schedule either way
+  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
   else if (e.kind === 'reload') location.reload();
 }
 
-export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', numpad: '🔢', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', truenas: '🗄️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', games: '🕹️', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
+export const WIDGET_ICONS = { equalizer: '🎚️', phoneapps: '📱', camera: '📹', dictate: '🎙️', spectrum: '📶', 'app-console': '🎛️', discord: '💬', 'discord-bar': '🔊', 'discord-chat': '🗨️', 'discord-pings': '📣', steam: '👥', 'steam-activity': '🔔', slack: '💼', bambu: '🖨️', klipper: '🖨️', octoprint: '🖨️', truenas: '🗄️', websites: '🌐', trello: '🗂️', mail: '✉️', jellyfin: '🎬', rules: '⚡', chargecare: '🔋', nextup: '⏭️', moon: '🌙', wordclock: '🔤', clock: '🕒', weather: '⛅', forecast: '🌦️', media: '🎵', 'audio-devices': '🎧', clipboard: '📋', 'computer-time': '⌛', lyrics: '🎤', stat: '📈', gauge: '⏲️', chart: '📊', meters: '💾', gpu: '🎮', games: '🕹️', quotas: '✳️', sessions: '🤖', 'llama-swap': '🦙', 'hermes-office': '☿',
   github: '🐙', gitea: '🍵', 'github-stars': '⭐', processes: '⚙️', shortcuts: '🎛️', button: '🔘', worldclock: '🌍', calendar: '📅', pomodoro: '🍅', focushistory: '📈', countdown: '⏳', note: '📝', command: '💻', 'ha-voice': '🎙️',
   push: '📡', mqtt: '🛰️', inbox: '📬', label: '🔤', analog: '🕰️', progress: '📆', stopwatch: '⏱️', timer: '⏲️', alarm: '⏰', counter: '🔢', pet: '💧', breathe: '🫁', quote: '💬',
   checklist: '✅', battery: '🔋', topprocs: '🔥', quotaring: '🎯', volume: '🔊', sun: '🌅', air: '🍃', 'prayer-times': '🕌', hackernews: '📰', hadash: '🏡', feeds: '🗞️', photos: '🖼️', exchange: '💱', crypto: '🪙', image: '🖼️', pcswitch: '🖥️', pagebuttons: '🧭', 'plex-queue': '🎛️', 'phone-queue': '🎛️', 'plex-playlists': '🎶', 'spotify-library': '🎶' };
@@ -4239,6 +4264,14 @@ export function flashTitle() {
   showPageName(curPage);
 }
 
+// Discord More is a body-level modal, so its bar's inactive page may no longer get updates.
+function closeDiscordMore() {
+  const menu = document.querySelector('dialog.dcb-menu[open]');
+  if (!menu) return false;
+  menu.close();
+  return true;
+}
+
 export function onScroll() {
   ringSettle();
   const p = subOpen >= 0 ? subOpen : Math.min(mainCount - 1, pageAt(Math.round(pager.scrollLeft / pageWidth())));
@@ -4246,6 +4279,7 @@ export function onScroll() {
   const prev = curPage;
   // Pages stay mounted beside one another. Close fullscreen and release its video only when another page lands.
   if (prev >= 0) leaveFullscreenPage(pager.children[prev], pager.children[p]);
+  closeDiscordMore();
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
@@ -4316,7 +4350,7 @@ export function openOverview() {
     const map = h('div', 'ov-map', p.widgets.flatMap((w) => {
       const at = landscapePlace(w) && placeWidget(w, g.cols, g.rows);
       if (!at) return [];
-      const b = h('span', null, emo(WIDGET_ICONS[w.type] || '◻'));
+      const b = h('span', null, emo((W[w.type] && W[w.type].icon) || WIDGET_ICONS[w.type] || '◻'));
       b.style.gridArea = `${at.y + 1} / ${at.x + 1} / span ${at.h} / span ${at.w}`;
       return [b];
     }));
@@ -4962,6 +4996,7 @@ document.addEventListener('wheel', (e) => {
 }, { passive: true });
 window.onAndroidBack = () => {
   if (!$('approval').hidden) return; // answer it (or let it time out); Back must not dismiss a permission prompt
+  if (closeDiscordMore()) return;
   if (closeTopFinishCard()) return; // the finished card first, unless the night screen or the note editor is over it
   if (cardEditActive()) { exitCardEdit(); return; }
   if (aodOn && nightOn) { aodKey(true); return; }
@@ -5100,7 +5135,7 @@ export function setNight(on) {
   refreshBatteryReminder?.();
   if (!on) setTorch(false); // the flashlight belongs to the night screen and never outlasts it
   applyBrightness(true);
-  if (on) invalidateMediaFlight();
+  if (on) { invalidateMediaFlight(); stopNotifyVoice(); }
   else watchMedia(true);
   watchOtherPcs(); // the other computers are not asked while the night screen is up
 }
@@ -5720,22 +5755,27 @@ export async function loadConfig() {
   if (PREVIEW) return;
   const request = ++configRequest;
   try {
-    const r = await api('/config');
+    const r = await api('/config', 'GET', 15000); // large layouts over a slow paired link
     if (request < appliedConfigRequest || request < writeBarrier) return;
     const before = JSON.stringify(cfg);
     const previousCharge = cfg.charge;
     const first = cfgVersion === null;
     cfg = { ...DEFAULT_CFG, ...r.config };
+    if (cfg.display?.notifySpeak !== true) stopNotifyVoice(); // switched off while one is speaking
     cfgVersion = r.version;
     nightKnown = true;
     appliedConfigRequest = request;
     const changed = JSON.stringify(cfg) !== before;
+    // If offline storage was full, a later identical response must retry the write too.
+    if (first || changed || configCacheFailed) store.set('cfg', cfg);
     if (first || changed) {
-      store.set('cfg', cfg);
       if (JSON.stringify(previousCharge) !== JSON.stringify(cfg.charge)) refreshBatteryReminder?.();
       if (changed) {
         nightBeforeBuild();
         buildLayout();
+        // the card's first ask: at setOnline nothing was mounted yet to gate on (this config is what mounts
+        // the widgets), so a page showing the widget asks from here instead of waiting for the 30 s tick
+        if (anyNeeds('basalt')) loadBasalt();
         applyDisplay();
         renderMinimizeEntries();
         setTimeout(renderMinimizeEntries, 600); // unpinning stops the lock task on the UI thread, a moment after setPinned returns
@@ -5778,6 +5818,28 @@ export async function loadLlamaSwap() {
     if (mine !== llamaSwapEpoch) return; // a stale failure must not erase a newer success
     D.llamaswap = { connected: false, error: 'unreachable' };
     emit('llamaswap');
+  }
+}
+
+let basaltEpoch = 0;
+let basaltRetry = 0;
+export async function loadBasalt() {
+  const mine = ++basaltEpoch;
+  try {
+    const d = await api('/basalt');
+    if (mine !== basaltEpoch) return; // a newer request already owns the panel state
+    D.basalt = d;
+    emit('basalt');
+    // The agent's first refresh may still be running, so the card says loading: ask again in a couple of
+    // seconds instead of waiting for the next 30 s tick, or the first numbers arrive half a minute late.
+    // One retry per loading answer - once the engine answers (or fails), the 30 s tick takes over.
+    clearTimeout(basaltRetry);
+    if (d.connected === false && d.configured !== false && !d.error) basaltRetry = setTimeout(loadBasalt, 2000);
+  } catch (_) {
+    if (mine !== basaltEpoch) return; // a stale failure must not erase a newer success
+    D.basalt = { connected: false, error: 'unreachable' };
+    emit('basalt');
+    clearTimeout(basaltRetry);
   }
 }
 
@@ -5879,7 +5941,8 @@ export function setOnline(on) {
   document.body.classList.toggle('offline', !on);
   if (on) { wakeAt = 0; clearInterval(wakeTicker); wakeTicker = 0; }
   wakeRender();
-  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
+  // the basalt gate keeps a reconnect from asking the engine while no widget shows it (as wokeUp does)
+  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
   const changed = online !== on;
   if (!on && changed) {
     offlineGeneration++;
@@ -6022,12 +6085,12 @@ export const idle = () => appPaused || document.hidden;
 window.onAppPause = (paused) => {
   const was = idle();
   appPaused = !!paused;
-  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); }
+  if (appPaused) { clearActiveInput(); setTorch(false); invalidateMediaFlight(); stopNotifyVoice(); }
   if (was && !idle()) wokeUp();
   watchOtherPcs();
 };
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); }
+  if (document.hidden) { clearActiveInput(); invalidateMediaFlight(); stopNotifyVoice(); }
   else if (!appPaused) wokeUp();
   watchOtherPcs();
 });
@@ -6040,6 +6103,7 @@ function wokeUp() {
   watchMedia(true);
   if (anyNeeds('quotas')) loadQuotas();
   if (anyNeeds('llamaswap')) loadLlamaSwap();
+  if (anyNeeds('basalt')) loadBasalt();
   if (anyNeeds('calendar')) loadCalendar();
   if (anyNeeds('work') && !streaming()) loadWork();
 }
@@ -6118,6 +6182,7 @@ loadWeather();
 setInterval(loadWeather, 15 * 60_000);
 setInterval(() => { if (online && !idle() && anyNeeds('quotas')) loadQuotas(); }, 30_000);
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap')) loadLlamaSwap(); }, 30_000);
+setInterval(() => { if (online && !idle() && anyNeeds('basalt')) loadBasalt(); }, 30_000);
 // while the router serves requests, their ages change fast: poll every 5 s instead of 30
 setInterval(() => { if (online && !idle() && anyNeeds('llamaswap') && (D.llamaswap?.inflight || 0) > 0) loadLlamaSwap(); }, 5_000);
 setInterval(() => { if (online && !idle() && anyNeeds('calendar')) loadCalendar(); }, 120_000);

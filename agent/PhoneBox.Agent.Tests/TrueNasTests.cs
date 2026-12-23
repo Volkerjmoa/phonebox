@@ -343,6 +343,7 @@ public sealed class TrueNasTests : IDisposable
     public void LanAllowList()
     {
         Assert.True(Lan.AllowedOverLan(new PathString("/api/truenas")));
+        Assert.True(Lan.AllowedOverLan(new PathString("/api/truenas/icon")));
         Assert.False(Lan.AllowedOverLan(new PathString("/api/truenas/test")));
     }
 
@@ -480,7 +481,6 @@ public sealed class TrueNasTests : IDisposable
         // the account's role, not its password: the texts point at the rights
         nas.LoginCode = 402;
         Assert.Equal("role", (await TrueNasMonitor.TestAsync(S("wrong"), CancellationToken.None)).ErrorKind);
- 
     }
 
     [Fact(DisplayName = "Synology: an API or version the server lacks (102, 104) is a version error, not a bad reply")]

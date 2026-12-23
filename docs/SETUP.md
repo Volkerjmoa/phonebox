@@ -126,6 +126,10 @@ curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | b
   xdotool reaches only XWayland windows, so it uses `ydotool` **1.x** (Ubuntu 26.04, Debian 13, Fedora and Arch
   package it), whose `ydotoold` service must be running: 0.1.x can't hold a button or turn the wheel, so drag and
   scroll would not work, and the agent's log says why. The same `/dev/uinput` access as above applies.
+  The Trackpad's multi-finger gestures (X11 and Wayland) need that access too: the agent plays them on a virtual
+  touchpad, "PhoneBox Trackpad", which is there while the Trackpad is in use, so the desktop's own touchpad gestures
+  run. PhoneBox doesn't change any permission itself: without the access the gestures are ignored, with one line in
+  the agent's log.
 - **On macOS**, the agent is signed with PhoneBox's own certificate, not an Apple Developer ID. The first time,
   macOS may ask whether it may control Music or Spotify (for Now Playing), or accept incoming connections (with Wi-Fi
   on). Shortcuts that press keys, and the Trackpad widget (its mouse events and its gestures), need *System Settings ›
