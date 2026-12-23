@@ -86,7 +86,8 @@ What a row shows follows the same privacy switches as the live list: a chat's ti
 only while **Show step, file and chat names (they are read from your chat)** is on, and
 otherwise the row falls back to **Untitled session**. A row marked
 *Not marked ended* means the saved `sessions.status` in WorkBuddy's database was
-`active`, `working`, `pending` or `in_progress` (the agent maps these to `unfinished`).
+`active`, `working`, `pending` or `in_progress` (the agent maps these to `unfinished`,
+ignoring case, so `Active` and `active` mean the same thing).
 It does not establish that the chat is still running; the agent reports the saved status,
 not a live running state or the transcript's last turn.
 
