@@ -8,7 +8,7 @@ public sealed class GitHubHostsTests
         {"hosts":{"Example.GHE.com":[{"state":"success","active":true,"login":"alice"}],
                   "github.com":[{"state":"success","active":false,"login":"old"},{"state":"success","active":true,"login":"me"}],
                   "github.example.com":[{"state":"success","active":true,"login":"bot"}],
-                  "bad.example.com":[{"state":"failed","active":true,"login":"x"}]}}
+                  "github.example.com:8443":[{"state":"failed","active":true,"login":"x"}]}}
         """;
     private const string EmptyAuthStatus = """{"hosts":{}}""";
     private static readonly string[] NoRefresh = ["auth", "status", "--json", "hosts", "--no-refresh"];
@@ -171,7 +171,7 @@ public sealed class GitHubHostsTests
     public void ExplicitSelectionIntersectsWithDiscoveredHostsInDiscoveryOrder()
     {
         var state = new GitHubHostsSnapshot(true, GitHubHosts.ParseAuthStatus(AuthStatus), null);
-        var cfg = new AgentConfig { GitHub = new() { Hosts = ["Example.GHE.com", "bad.example.com", "github.com", "example.ghe.com"] } };
+        var cfg = new AgentConfig { GitHub = new() { Hosts = ["Example.GHE.com", "github.example.com:8443", "github.com", "example.ghe.com"] } };
 
         Assert.Equal([new GitHubHost("github.com", "me"), new("example.ghe.com", "alice")], GitHubHosts.Select(state, cfg));
     }
