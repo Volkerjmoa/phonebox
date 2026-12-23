@@ -733,11 +733,14 @@ and P1 series without either): a picture now and then, or live pictures. More in
 
 ### GitHub tasks
 
-The **GitHub** widget shows your pull requests, review requests and unread notifications. PhoneBox discovers hosts
-with an active sign-in through `gh auth status --json hosts`. In **Settings › General › GitHub**, tick the hosts you
-want it to read. Only `github.com` is selected by default. The widget combines results from the selected hosts and
-labels rows by host when more than one is selected. Pull request links open on their own host. Multiple hosts require
-`gh` 2.81.0 or later. Older versions only support `github.com`.
+The **GitHub** widget shows your pull requests, review requests and unread notifications. With `gh` 2.81.0 or later,
+PhoneBox discovers signed-in hosts with `gh auth status --json hosts --no-refresh`, retrying without `--no-refresh`
+if `gh` rejects the flag. During discovery, `gh` may check authentication against any host it knows, including
+unchecked hosts. In **Settings › General › GitHub**, tick the discovered hosts you want to read. Task requests use
+`gh api --hostname` and go only to those checked hosts. Only `github.com` is selected by default, and older versions
+of `gh` only support `github.com` for this widget. PhoneBox does not read, store or send GitHub tokens for this widget.
+The widget combines results and labels rows by host when more than one is selected. Pull request links open on their
+own host.
 
 ### GitHub stars
 
