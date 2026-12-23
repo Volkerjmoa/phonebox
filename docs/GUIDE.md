@@ -980,8 +980,11 @@ returns. A phone paired over Wi-Fi only (no USB) can stay dark until you touch i
 
 In the phone app, open **Wi-Fi** from the page overview and enable **Let the display sleep when the Wi-Fi agent
 stops answering**. This option starts off. The app uses the agent's **Standby grace** and releases its own screen hold
-after the agent stays unreachable. If the last answer came over USB, direct Wi-Fi standby keeps the app's screen
-hold until Wi-Fi answers. Android's display timeout then turns off the screen when the hold is released. Turn off Android's developer
+after the agent stays unreachable. When **Power standby** is off and the last answer came over USB, direct Wi-Fi
+standby keeps the app's screen hold until a Wi-Fi answer enables silence monitoring. It releases the hold only after
+the agent then stays unreachable for the silence threshold plus the grace. With **Sleep when the agent stops
+answering**, standby can release the hold even without a Wi-Fi answer. Android's display timeout then turns off the
+screen when the hold is released. Turn off Android's developer
 option **Stay awake** while charging if it keeps the screen lit. An opted-in, paired dashboard can also enter standby
 when opened while the computer is already off. Before the agent supplies settings, it uses the default 30-second
 grace. If an agent restart lasts longer than the silence threshold plus the grace (about 42 seconds by default),
