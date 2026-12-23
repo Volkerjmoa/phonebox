@@ -30,7 +30,8 @@ public sealed record QuotaProvider(string Id, string Name, string Plan, IReadOnl
 ///    (the endpoint behind Claude Code's /usage command). The token is only read and NEVER refreshed;
 ///    Claude Code refreshes it itself (refreshing it here could break Claude Code's session).
 ///  - Codex: live account quota through the signed-in Codex CLI app-server, with local session logs as fallback.
-///  - Copilot: gh api for selected GitHub cloud hosts, only while opted in and shown.
+///  - Copilot: <c>gh api --hostname &lt;hôte&gt; copilot_internal/user</c> for discovered, selected GitHub cloud hosts,
+///    only while opted in and shown. gh chooses the API endpoint and supplies the token.
 ///  - Antigravity: a running local server, or the signed-in agy CLI's structured /usage command.
 ///  - Grok: cli-chat-proxy.grok.com with a live xAI bearer from ~/.grok/auth.json (GROK_HOME overrides that folder).
 ///    A Grok Build cursor::session is not sent there. grok usage --json reads that sign-in only when
