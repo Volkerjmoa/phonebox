@@ -74,5 +74,18 @@ test('Custom HTML gets push snapshots while an image is still loading', async ({
     await expect.poll(() => frame.evaluate(() => !!messages.at(-1).value)).toBe(true);
     await page.evaluate(() => fetch('/api/push/fps', { method: 'POST', body: '43' }));
     await expect.poll(() => frame.evaluate(() => messages.at(-1).delta?.item?.data)).toBe(43);
+    // A new document must get a baseline even when its load event is held back.
+    let release;
+    const pending = new Promise(resolve => { release = resolve; });
+    await page.route('**/pending-push-image.png', async route => {
+      await pending;
+      await route.fulfill({ status: 404, body: '' });
+    });
+    try {
+      await Promise.all([frame.waitForNavigation({ waitUntil: 'domcontentloaded' }), frame.evaluate(() => location.reload())]);
+      await page.evaluate(() => fetch('/api/push/fps', { method: 'POST', body: '44' }));
+      await expect.poll(() => frame.evaluate(() => phonebox.data.push?.fps?.data)).toBe(44);
+      expect(await frame.evaluate(() => document.readyState !== 'complete' && maps.every(m => m.temperature?.data === 21.5))).toBe(true);
+    } finally { release(); }
   } finally { finishImage(); }
 });

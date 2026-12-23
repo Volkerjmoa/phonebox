@@ -28,7 +28,7 @@ import { FRAME_GRACE, spectrumShown, watchSpectrum } from './spectrum.js';
 export const VALUE_GAP = 300;
 export const HTML_PRELUDE = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="dark"><style>:root{color-scheme:dark}html,body{margin:0;height:100%;background:transparent;color:#eef2f6;font-family:Roboto,"Segoe UI",system-ui,sans-serif;overflow:hidden}</style>
-<script>(function(){var subs={},data={},pushBase={},vals=Object.create(null),last=0,post=function(m){m.frame='__PB_FRAME__';parent.postMessage(m,'*')};window.phonebox={data:data,
+<script>(function(){var subs={},data={},pushBase=null,vals=Object.create(null),last=0,post=function(m){m.frame='__PB_FRAME__';parent.postMessage(m,'*')};window.phonebox={data:data,
 on:function(k,f){(subs[k]=subs[k]||[]).push(f);if(data[k]!==undefined)try{f(data[k])}catch(e){console.error(e)}},
 run:function(id,v){id=String(id);if(v===undefined||v===null)return post({phonebox:'run',id:id});v=Number(v);if(!isFinite(v))return;
 var now=performance.now(),q=vals[id]||(vals[id]={at:-1e9});q.v=v;q.asked=last=Math.max(performance.timeOrigin+now,last+0.001);if(q.timer)return;var wait=q.at+${VALUE_GAP}-now;
@@ -51,12 +51,18 @@ addEventListener('pagehide',function(){if(asking){asking=false;post({phonebox:'a
 addEventListener('message',function(e){var m=e.data;if(e.source!==parent||!m||m.phonebox!=='data')return;
 if(m.kind==='push'){
 // The public map is mutable; the baseline must not share any of its objects or the message's objects.
-var copy=function(v){return JSON.parse(JSON.stringify(v))};
+// Push values are JSON trees. Preserve -0 and overflowed numbers even on older WebViews.
+var copy=function clone(v){if(!v||typeof v!=='object')return v;
+if(Array.isArray(v))return v.map(clone);
+var out={};Object.keys(v).forEach(function(k){Object.defineProperty(out,k,{value:clone(v[k]),enumerable:true,writable:true,configurable:true})});return out};
+if(!pushBase&&(m.delta||m.unchanged))return;
 if(m.delta){var d=m.delta;
 if(d.item===null)delete pushBase[d.key];else Object.defineProperty(pushBase,d.key,{value:copy(d.item),enumerable:true,writable:true,configurable:true})}
-else pushBase=copy(m.value);
+else if(!m.unchanged)pushBase=copy(m.value);
 data.push=copy(pushBase)}
-else data[m.kind]=m.value;(subs[m.kind]||[]).forEach(function(f){try{f(data[m.kind])}catch(err){console.error(err)}})});})();<\/script>`;
+else data[m.kind]=m.value;
+var value=data[m.kind];(subs[m.kind]||[]).forEach(function(f){try{f(value)}catch(err){console.error(err)}})});
+post({phonebox:'ready'});})();<\/script>`;
 export const HTML_KINDS = ['state', 'push', 'weather', 'work', 'quotas'];
 // About 15 frames a second (~66.7 ms on the 30 fps live stream, with a few ms for timer jitter) so custom pages do not
 // get flooded at 30 fps while staying smooth.
@@ -167,7 +173,10 @@ W.html = {
         if (lastPush) {
           for (const [key, item] of next) if (lastPush.get(key) !== item) { delta = { key, item }; changes++; }
           for (const key of lastPush.keys()) if (!next.has(key)) { delta = { key, item: null }; changes++; }
-          if (changes === 0) return;
+          if (changes === 0) {
+            frame.contentWindow.postMessage({ phonebox: 'data', kind, unchanged: true }, '*');
+            return;
+          }
         }
         const msg = changes === 1 ? { phonebox: 'data', kind, delta } : { phonebox: 'data', kind, value: D.push };
         frame.contentWindow.postMessage(msg, '*');
@@ -194,6 +203,12 @@ W.html = {
       if (!e.data || (e.source !== frame.contentWindow && e.data.frame !== token)) return;
       const m = e.data;
       if (gone && !(m.phonebox === 'run' && 'value' in m)) return;
+      // The WindowProxy survives a reload. Seed the new listener before images finish loading.
+      // A ready message may itself arrive after load, so don't roll back the load flag.
+      if (m.phonebox === 'ready' && e.source === frame.contentWindow && m.frame === token && loaded) {
+        lastPush = null;
+        send('push');
+      }
       if (m.phonebox === 'run' && (cfg.shortcuts || []).some((s) => s.id === m.id)) {
         if (!('value' in m)) { haptic(); api('/run/' + encodeURIComponent(m.id), 'POST', 5000).catch(() => toast(t('panel.pcNoAnswer'), 'err')); }
         else if (typeof m.value === 'number' && Number.isFinite(m.value)) runValue(m.id, m.value, m.asked);
