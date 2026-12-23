@@ -9947,7 +9947,15 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
   return draft;
 }
 
+let githubHostsDraft = null;
+function saveGitHubHosts() {
+  if (githubHostsDraft !== cfg) return;
+  const hosts = [...$('githubHosts').querySelectorAll('input:checked')].map(input => input.value);
+  cfg.github = { hosts };
+}
+
 async function loadGitHubHosts(useDraft = false) {
+  githubHostsDraft = null;
   const current = cfg;
   const list = $('githubHosts');
   const oldGh = $('githubHostsOldGh');
@@ -9968,7 +9976,8 @@ async function loadGitHubHosts(useDraft = false) {
   }
 
   const selected = useDraft ? current.github?.hosts : data.selected;
-  const checked = new Set(selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected : []);
+  const choices = selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected : [];
+  const checked = new Set(choices.filter(host => typeof host === 'string').map(host => host.toLowerCase()));
   const hosts = data.supported ? data.hosts : [{
     host: data.defaultHost,
     user: data.hosts.find(({ host }) => host === data.defaultHost)?.user,
@@ -9978,9 +9987,9 @@ async function loadGitHubHosts(useDraft = false) {
     h('input', { type: 'checkbox', value: host, checked: checked.has(host) }),
     h('bdi', {}, host),
     user ? h('span', {}, '(', h('span', { 'data-i18n': 's.github.account' }, t('s.github.account')), ': ', h('bdi', {}, `@${user}`), ')') : null)));
+  githubHostsDraft = current;
   list.onchange = () => {
-    const hosts = [...list.querySelectorAll('input:checked')].map(input => input.value);
-    cfg.github = { hosts };
+    saveGitHubHosts();
     changed();
   };
 }
@@ -10071,6 +10080,7 @@ async function doSave() {
   if (translationsBlockSave()) return false;
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
+  saveGitHubHosts();
   const submitted = JSON.stringify(cfg);
   const submittedRows = captureSettingsRows(cfg);
   let r;

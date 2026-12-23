@@ -134,6 +134,12 @@ test('host errors have separate lines and keep the successful rows', async ({ pa
   await expect(page.locator('.gh-pr', { hasText: publicPr.title })).toBeVisible();
 });
 
+test('host errors replace the global fallback and use the panel language', async ({ page }) => {
+  await open(page, false, false, 'fr');
+  await showSnapshot(page, { error: 'GitHub request failed.', errors: [{ host: 'github.com', error: 'GitHub request failed.' }] });
+  await expect(page.locator('.gh-err')).toHaveText('github.com: Échec de la requête GitHub.');
+});
+
 test('the global discovery error is translated in the panel language', async ({ page }) => {
   await open(page, false, false, 'fr');
   await showSnapshot(page, { error: 'Could not list GitHub hosts.', hosts: [], reviewRequests: [], myPrs: [], notificationItems: [] });

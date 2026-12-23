@@ -71,14 +71,16 @@ public sealed class GitHubMultiHostTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false, "gh: public query failed")]
-    [InlineData(true, "public query timed out")]
-    public async Task FastHostPublishesRowsAndCountersBeforeSlowHostFails(bool timesOut, string expectedError)
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task FastHostPublishesRowsAndCountersBeforeSlowHostFails(bool timesOut)
     {
+        const string marker = "PRIVATE-CLI-MARKER";
+        var logger = new CallbackLogger(() => { });
         var publicQuery = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
         var (monitor, config) = Create(BothHosts, withNotes: true, run: (args, ct) =>
             args is ["api", "--hostname", "github.com", "graphql", ..]
-                ? publicQuery.Task.WaitAsync(ct) : Task.FromResult(Run(args)));
+                ? publicQuery.Task.WaitAsync(ct) : Task.FromResult(Run(args)), log: logger);
         Assert.Null(config.Save(ConfigJson(BothHosts, true).Replace("\"notifications\":true", "\"notifications\":true,\"countMentions\":true")));
 
         var poll = monitor.PollAsync(default);
@@ -93,15 +95,18 @@ public sealed class GitHubMultiHostTests : IDisposable
         }
         finally
         {
-            if (timesOut) publicQuery.SetException(new TimeoutException("public query timed out"));
-            else publicQuery.SetResult(new GhRun(1, "", "public query failed"));
+            if (timesOut) publicQuery.SetException(new TimeoutException(marker));
+            else publicQuery.SetResult(new GhRun(1, marker, marker));
             await poll.WaitAsync(TestTimeout);
         }
 
         var snap = monitor.Snapshot()!;
         AssertEnterpriseRows(snap);
         Assert.Equal(1, snap.Counters!.Mentions);
-        Assert.Equal(new GhHostError("github.com", expectedError), Assert.Single(snap.Errors));
+        Assert.DoesNotContain(marker, System.Text.Json.JsonSerializer.Serialize(snap));
+        Assert.Equal(2, logger.Messages.Count);
+        Assert.All(logger.Messages, message => Assert.DoesNotContain(marker, message));
+        Assert.Equal(new GhHostError("github.com", "GitHub request failed."), Assert.Single(snap.Errors));
         Assert.Null(snap.Error);
     }
 
@@ -121,7 +126,7 @@ public sealed class GitHubMultiHostTests : IDisposable
         {
             Assert.False(poll.IsCompleted);
             var partial = Assert.IsType<GhSnapshot>(monitor.Snapshot());
-            Assert.Equal(new GhHostError("github.com", "gh: public query failed"), Assert.Single(partial.Errors));
+            Assert.Equal(new GhHostError("github.com", "GitHub request failed."), Assert.Single(partial.Errors));
             Assert.Null(partial.Error);
         }
         finally
@@ -131,10 +136,10 @@ public sealed class GitHubMultiHostTests : IDisposable
         }
 
         var snap = monitor.Snapshot()!;
-        Assert.Equal("github.com: gh: public query failed; example.ghe.com: gh: enterprise query failed", snap.Error);
+        Assert.Equal("GitHub request failed.", snap.Error);
         Assert.Equal([new GhHostView("github.com", "public-user"), new GhHostView("example.ghe.com", "enterprise-user")], snap.Hosts);
-        Assert.Equal([new GhHostError("github.com", "gh: public query failed"),
-            new GhHostError("example.ghe.com", "gh: enterprise query failed")], snap.Errors);
+        Assert.Equal([new GhHostError("github.com", "GitHub request failed."),
+            new GhHostError("example.ghe.com", "GitHub request failed.")], snap.Errors);
         Assert.Empty(snap.MyPrs);
         Assert.Empty(snap.ReviewRequests);
         Assert.Empty(snap.NotificationItems);
@@ -156,7 +161,7 @@ public sealed class GitHubMultiHostTests : IDisposable
 
         var snap = monitor.Snapshot()!;
         AssertEnterpriseRows(snap);
-        Assert.Equal(new GhHostError("github.com", "gh: public query failed"), Assert.Single(snap.Errors));
+        Assert.Equal(new GhHostError("github.com", "GitHub request failed."), Assert.Single(snap.Errors));
         Assert.Null(snap.Error);
     }
 
@@ -489,12 +494,14 @@ public sealed class GitHubMultiHostTests : IDisposable
 
     private sealed class CallbackLogger(Action onDebug) : ILogger<GitHubMonitor>
     {
+        public List<string> Messages { get; } = [];
         public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
-        public bool IsEnabled(LogLevel logLevel) => logLevel == LogLevel.Debug;
+        public bool IsEnabled(LogLevel logLevel) => true;
         public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception,
             Func<TState, Exception?, string> formatter)
         {
-            if (IsEnabled(logLevel)) onDebug();
+            Messages.Add(formatter(state, exception) + exception);
+            if (logLevel == LogLevel.Debug) onDebug();
         }
     }
 
@@ -525,14 +532,84 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OnlyColdPollWaitsForDelayedDiscovery(bool warm)
+    {
+        var status = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var delay = false;
+        var refreshing = false;
+        var (monitor, _) = Create(BothHosts, true, (args, _) =>
+        {
+            if (!delay || args[0] != "auth") return Task.FromResult(Run(args));
+            refreshing = true;
+            return status.Task;
+        });
+        if (warm) await _hosts.RefreshAsync(default);
+        delay = true;
+        var poll = monitor.PollAsync(default);
+        try
+        {
+            Assert.True(refreshing);
+            if (warm)
+            {
+                Assert.True(poll.IsCompletedSuccessfully);
+                AssertCalls("github.com", "example.ghe.com");
+                Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
+            }
+            else
+            {
+                Assert.False(poll.IsCompleted);
+                Assert.Empty(_apiCalls);
+            }
+        }
+        finally
+        {
+            status.SetResult(new GhRun(0, _auth, ""));
+            await poll.WaitAsync(TestTimeout);
+        }
+        AssertCalls("github.com", "example.ghe.com");
+    }
+
+    [Theory]
+    [InlineData("graphql")]
+    [InlineData("notifications?per_page=50")]
+    public async Task SettingsDiscoveryDuringTaskStopsFollowUpAndPublication(string pausedEndpoint)
+    {
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (monitor, _) = Create(BothHosts, true, async (args, ct) =>
+        {
+            var result = Run(args);
+            if (args is ["api", "--hostname", "example.ghe.com", var endpoint, ..] && endpoint == pausedEndpoint)
+                await resume.Task.WaitAsync(ct);
+            return result;
+        });
+        var poll = monitor.PollAsync(default);
+        try
+        {
+            Assert.Equal(pausedEndpoint, _apiCalls.Last()[3]);
+            _auth = """{"hosts":{"github.com":[{"state":"success","active":true,"login":"public-user"}]}}""";
+            Assert.Single((await _hosts.RefreshAsync(default)).Hosts);
+            if (pausedEndpoint != "graphql")
+                Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
+        }
+        finally { resume.SetResult(); }
+        await poll.WaitAsync(TestTimeout);
+        Assert.Equal(pausedEndpoint, _apiCalls.Last()[3]);
+        Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
+        Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.MyPrs).Host);
+    }
+
+    private GitHubHosts _hosts = null!;
     private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null,
         ILogger<GitHubMonitor>? log = null)
     {
         var path = Path.Combine(_dir.FullName, "config.json");
         File.WriteAllText(path, ConfigJson(selected, withNotes));
         var config = new ConfigStore(path);
-        var hosts = new GitHubHosts { Run = run ?? ((args, _) => Task.FromResult(Run(args))) };
-        return (new GitHubMonitor(log ?? NullLogger<GitHubMonitor>.Instance, config, hosts), config);
+        _hosts = new GitHubHosts { Run = run ?? ((args, _) => Task.FromResult(Run(args))) };
+        return (new GitHubMonitor(log ?? NullLogger<GitHubMonitor>.Instance, config, _hosts), config);
     }
 
     private static string ConfigJson(string selected, bool withNotes) => $$"""

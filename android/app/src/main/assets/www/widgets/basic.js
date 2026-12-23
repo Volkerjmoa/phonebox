@@ -2376,8 +2376,8 @@ W.github = {
         const g = D.work?.github;
         if (!g) return;
         const multi = (g.hosts?.length || 0) > 1;
-        err.replaceChildren(g.error ? 'GitHub: ' + tp(g.error) : '',
-          ...(g.errors || []).map(({ host, error }) => h('div', null, `${host}: ${error}`)));
+        err.replaceChildren(!g.errors?.length && g.error ? 'GitHub: ' + tp(g.error) : '',
+          ...(g.errors || []).map(({ host, error }) => h('div', null, `${host}: ${tp(error)}`)));
         // the list is the widget's own option (off by default); the agent sends no titles while no widget asks for them
         const items = o?.notifications === true ? g.notificationItems || [] : [];
         

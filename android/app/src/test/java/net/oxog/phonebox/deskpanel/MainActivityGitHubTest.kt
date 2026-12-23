@@ -17,6 +17,15 @@ import org.robolectric.annotation.Config
 @Config(sdk = [34])
 class MainActivityGitHubTest {
     @Test
+    fun hostnameLengthExcludesTrailingDotAndPort() = withBridge { _, bridge, key ->
+        val name = ("a".repeat(63) + ".").repeat(3) + "b".repeat(61)
+        for (suffix in listOf("", ".", ":8443", ".:8443")) {
+            assertTrue(open(bridge, key, "owner/repo", 7, name + suffix))
+            assertFalse(open(bridge, key, "owner/repo", 7, name + "b" + suffix))
+        }
+    }
+
+    @Test
     fun opensTheSelectedHostWithItsPort() = withBridge { activity, bridge, key ->
         assertTrue(open(bridge, key, "owner/repo", 7, "example.ghe.com:8443"))
         val intent = shadowOf(activity).nextStartedActivity

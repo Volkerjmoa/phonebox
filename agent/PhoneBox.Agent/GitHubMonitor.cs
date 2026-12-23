@@ -73,7 +73,10 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
         """;
 
+    private const string RequestFailed = "GitHub request failed.";
     private volatile GhSnapshot? _snap;
+    private Task? _refresh;
+    private GitHubHostsSnapshot? _publishedDiscovery;
     private readonly GitHubHosts _hosts = hosts ?? new();
     private readonly Lock _snapshotLock = config?.GitHubSelectionLock ?? new();
     private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
@@ -101,7 +104,15 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     /// <summary>The last summary; without the notification titles while no widget asks for them, and without counters when no widget asks for them.</summary>
     public GhSnapshot? Snapshot()
     {
-        var s = _snap;
+        GhSnapshot? s;
+        lock (_snapshotLock)
+        lock (_hosts.DiscoveryLock)
+        {
+            // A warm refresh (including Settings) can finish after all task calls.
+            if (_publishedDiscovery != null && !ReferenceEquals(_publishedDiscovery, _hosts.Latest))
+                PublishSelectedSnapshot(Selected());
+            s = _snap;
+        }
         if (s == null || !Wanted) return null;
         if (s.NotificationItems.Count > 0 && !NotesWanted)
             s = s with { NotificationItems = [] };
@@ -152,10 +163,10 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             }
             try { await PollAsync(ct); }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-            catch (Exception ex)
+            catch (Exception)
             {
-                log.LogDebug("github: {Msg}", ex.Message);
-                _snap = new GhSnapshot(null, 0, [], [], null, ex.Message);
+                log.LogDebug("github: poll failed");
+                _snap = new GhSnapshot(null, 0, [], [], null, RequestFailed);
             }
             // the next reading in 3 minutes, or at once after a refresh; when nothing wants it any more, it is forgotten above
             var (wake, next) = (Wake.Pending, Environment.TickCount64 + (long)TimeSpan.FromMinutes(3).TotalMilliseconds);
@@ -163,54 +174,55 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
     }
 
+    private async Task RefreshDiscoveryAsync(CancellationToken ct)
+    {
+        try { await _hosts.RefreshAsync(ct); }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
+        catch (Exception) { log.LogDebug("github: discovery failed"); }
+    }
+
     internal async Task PollAsync(CancellationToken ct)
     {
-        var discovery = await _hosts.RefreshAsync(ct);
-        ct.ThrowIfCancellationRequested();
-        if (discovery.Error is { } discoveryError)
-        {
-            _snap = new GhSnapshot(null, 0, [], [], null, discoveryError);
-            return;
-        }
+        // Only a cold start needs to wait: no host can be validated until discovery succeeds.
+        if (_refresh is not { IsCompleted: false }) _refresh = RefreshDiscoveryAsync(ct);
+        bool cold;
+        lock (_hosts.DiscoveryLock) cold = _hosts.Latest == null;
+        if (cold) await _refresh;
 
         bool withNotes, withCounters;
         HostState[] states;
         lock (_snapshotLock)
+        lock (_hosts.DiscoveryLock)
         {
             ct.ThrowIfCancellationRequested();
+            if (_hosts.Latest is not { } discovery)
+            {
+                _snap = new GhSnapshot(null, 0, [], [], null, "Could not list GitHub hosts.");
+                return;
+            }
             var cfg = config?.Get();
             var selected = GitHubHosts.Select(discovery, cfg);
             withNotes = NotesWantedBy(cfg);
             withCounters = CountersWantedBy(cfg);
-            PruneDeselectedHosts(selected);
             states = selected.Select(host =>
             {
                 if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
                     _states[host.Host] = state = new HostState(host);
                 return state;
             }).ToArray();
-            PublishSelectedSnapshot();
+            PublishSelectedSnapshot(selected);
         }
 
         await Task.WhenAll(states.Select(PollHostAsync));
 
-        void PublishSelectedSnapshot() =>
-            _snap = BuildSnapshot(states.Where(s => _states.ContainsKey(s.Host.Host)).ToArray());
-
-        void PruneDeselectedHosts(IReadOnlyList<GitHubHost> selected)
-        {
-            var currentNames = selected.Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
-            foreach (var name in _states.Keys.Where(name => !currentNames.Contains(name)).ToArray())
-                _states.Remove(name);
-        }
-
         Task<string> RunSelectedHostApi(string host, string[] apiArgs, CancellationToken token)
         {
             lock (_snapshotLock)
+            lock (_hosts.DiscoveryLock)
             {
                 token.ThrowIfCancellationRequested();
-                PruneDeselectedHosts(GitHubHosts.Select(discovery, config?.Get()));
-                if (!_states.ContainsKey(host)) throw new HostDeselectedException();
+                if (!_states.TryGetValue(host, out var state) || !Selected().Contains(state.Host))
+                    throw new HostDeselectedException();
                 // The runner starts the process synchronously; its completion is awaited outside this lock.
                 return RunHostApi(host, apiArgs, token);
             }
@@ -228,16 +240,17 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (HostDeselectedException) { }
-            catch (Exception ex)
+            catch (Exception)
             {
-                error = ex.Message;
+                error = RequestFailed;
             }
 
             lock (_snapshotLock)
+            lock (_hosts.DiscoveryLock)
             {
                 ct.ThrowIfCancellationRequested();
-                PruneDeselectedHosts(GitHubHosts.Select(discovery, config?.Get()));
-                if (_states.ContainsKey(state.Host.Host))
+                var selected = Selected();
+                if (selected.Contains(state.Host))
                 {
                     if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
                     ct.ThrowIfCancellationRequested();
@@ -245,13 +258,24 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                     state.Data = data;
                     state.Error = error;
                 }
-                PublishSelectedSnapshot();
+                PublishSelectedSnapshot(selected);
             }
         }
     }
 
+    // Called with both the configuration and discovery locks held after first discovery.
+    private IReadOnlyList<GitHubHost> Selected() => GitHubHosts.Select(_hosts.Latest!, config?.Get());
+
+    private void PublishSelectedSnapshot(IReadOnlyList<GitHubHost> selected)
+    {
+        foreach (var state in _states.Values.Where(s => !selected.Contains(s.Host)).ToArray())
+            _states.Remove(state.Host.Host);
+        _snap = BuildSnapshot(selected.Where(h => _states.ContainsKey(h.Host)).Select(h => _states[h.Host]).ToArray());
+        _publishedDiscovery = _hosts.Latest;
+    }
+
     private async Task<string> RunHostApi(string host, string[] apiArgs, CancellationToken ct) =>
-        ReadOutput(await _hosts.Run(["api", "--hostname", host, .. apiArgs], ct));
+        ReadOutput(await _hosts.Run(["api", "--hostname", host, .. apiArgs], ct), keepOutput: apiArgs[0] == "graphql");
 
     private static GhSnapshot BuildSnapshot(HostState[] states)
     {
@@ -259,9 +283,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         var errors = states.Where(state => state.Error != null)
             .Select(state => new GhHostError(state.Host.Host, state.Error!)).ToArray();
         var single = states.Length == 1 ? states[0] : null;
-        var error = single != null ? single.Error
-            : errors.Length > 0 && errors.Length == states.Length ? string.Join("; ", errors.Select(e => $"{e.Host}: {e.Error}"))
-            : null;
+        var error = errors.Length > 0 && errors.Length == states.Length ? RequestFailed : null;
         return new GhSnapshot(single?.Data?.User ?? single?.Host.User, successes.Sum(s => s.Notifications),
             successes.SelectMany(s => s.ReviewRequests).OrderByDescending(pr => pr.Updated).ToArray(),
             successes.SelectMany(s => s.MyPrs).OrderByDescending(pr => pr.Updated).ToArray(),
@@ -340,7 +362,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 }
             }
             // No usable JSON body from the failed GraphQL call, fall back to base query
-            log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ghex.Message);
+            log.LogWarning("github counters: extended query failed; falling back to the base query for this poll");
             usedFallback = true;
             graphqlResponse = await GraphQl(Query);
         }
@@ -350,7 +372,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         }
         catch (Exception ex) when (withCounters && ex is not HostDeselectedException)
         {
-            log.LogWarning("github counters: extended query failed ({Err}); falling back to the base query for this poll", ex.Message);
+            log.LogWarning("github counters: extended query failed; falling back to the base query for this poll");
             usedFallback = true;
             graphqlResponse = await GraphQl(Query);
         }
@@ -657,8 +679,8 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     internal static async Task<string> Gh(string[] args, CancellationToken ct) =>
         ReadOutput(await GitHubCli.RunAsync(args, ct));
 
-    private static string ReadOutput(GhRun result) => result.ExitCode == 0 ? result.Output
-        : throw new GhProcessException(result.Output, "gh: " + result.Error.Trim().Split('\n')[0]);
+    private static string ReadOutput(GhRun result, bool keepOutput = false) => result.ExitCode == 0 ? result.Output
+        : throw new GhProcessException(keepOutput ? result.Output : "", RequestFailed);
 
     // gh writes UTF-8 whatever the console's code page. Left unset, the Windows agent decodes it with a legacy code page,
     // so "relatório" in a pull request title showed as "relatÃ³rio" (#1203). Only gh is pinned here: other tools run

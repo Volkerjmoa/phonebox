@@ -28,7 +28,10 @@ public sealed class GitHubHosts
 
     private readonly SemaphoreSlim _refreshGate = new(1);
     private bool? _supported;
-    private GitHubHostsSnapshot? _lastHealthy;
+    // Each successful discovery replaces the immutable snapshot. Hold this lock through
+    // launch/publication so a Settings refresh cannot overtake the selection check.
+    internal Lock DiscoveryLock { get; } = new();
+    internal GitHubHostsSnapshot? Latest { get; private set; }
 
     internal Func<string[], CancellationToken, Task<GhRun>> Run { get; init; } = GitHubCli.RunAsync;
 
@@ -48,14 +51,14 @@ public sealed class GitHubHosts
             }
 
             if (_supported == false)
-                return new GitHubHostsSnapshot(false, [new(DefaultHost, null)], null);
+                return Publish(new(false, [new(DefaultHost, null)], null));
 
             var status = await Run(["auth", "status", "--json", "hosts", "--no-refresh"], ct);
             if (status.ExitCode != 0 && status.Error.Contains("unknown flag", StringComparison.OrdinalIgnoreCase))
                 status = await Run(["auth", "status", "--json", "hosts"], ct);
 
             if (status.ExitCode != 0) return DiscoveryFailure();
-            return _lastHealthy = new GitHubHostsSnapshot(true, ParseAuthStatus(status.Output), null);
+            return Publish(new(true, ParseAuthStatus(status.Output), null));
         }
         catch (Exception ex) when (ex is Win32Exception or IOException or TimeoutException or JsonException)
         {
@@ -67,8 +70,13 @@ public sealed class GitHubHosts
         }
     }
 
+    private GitHubHostsSnapshot Publish(GitHubHostsSnapshot snapshot)
+    {
+        lock (DiscoveryLock) return Latest = snapshot;
+    }
+
     private GitHubHostsSnapshot DiscoveryFailure() =>
-        _lastHealthy ?? new GitHubHostsSnapshot(_supported == true, [], "Could not list GitHub hosts.");
+        new(_supported == true, Latest?.Hosts ?? [], "Could not list GitHub hosts.");
 
     internal static IReadOnlyList<GitHubHost> ParseAuthStatus(string json)
     {
@@ -110,6 +118,8 @@ public sealed class GitHubHosts
         var match = HostPattern.Match(raw);
         if (!match.Success) return false;
         var port = match.Groups[1];
+        var name = raw.AsSpan(0, port.Success ? port.Index - 1 : raw.Length);
+        if (name.TrimEnd('.').Length > 253) return false;
         if (port.Success && (!ushort.TryParse(port.ValueSpan, NumberStyles.None, CultureInfo.InvariantCulture, out var number) || number == 0))
             return false;
 

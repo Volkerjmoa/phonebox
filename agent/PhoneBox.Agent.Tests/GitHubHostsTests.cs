@@ -93,7 +93,7 @@ public sealed class GitHubHostsTests
         Assert.Empty(empty.Hosts);
         Assert.Null(empty.Error);
         Assert.Empty(failed.Hosts);
-        Assert.Null(failed.Error);
+        Assert.Equal("Could not list GitHub hosts.", failed.Error);
         Assert.Equal(4, calls.Count);
     }
 
@@ -102,7 +102,7 @@ public sealed class GitHubHostsTests
     [InlineData(0, "not JSON")]
     [InlineData(0, "{}")] // Missing hosts is different from an empty hosts object.
     [InlineData(0, null)] // Simulate the runner timing out.
-    public async Task DiscoveryFailureOnlySurfacesWithoutAHealthyList(int exitCode, string? output)
+    public async Task DiscoveryFailureReportsStalenessToSettingsAndKeepsHealthyList(int exitCode, string? output)
     {
         var responses = new Queue<GhRun?>([new(0, "gh version 2.81.0", ""), Failure(), new(0, AuthStatus, ""), Failure()]);
         var hosts = new GitHubHosts { Run = (_, _) => Task.FromResult(responses.Dequeue() ?? throw new TimeoutException()) };
@@ -115,7 +115,7 @@ public sealed class GitHubHostsTests
         Assert.Empty(initial.Hosts);
         Assert.Equal("Could not list GitHub hosts.", initial.Error);
         Assert.Equal(3, healthy.Hosts.Count);
-        Assert.Null(failed.Error);
+        Assert.Equal(initial.Error, GitHubHostsResponse.From(failed, new AgentConfig()).Error);
         Assert.Equal(healthy.Hosts, failed.Hosts);
 
         GhRun? Failure() => output is null ? null : new(exitCode, output, "failed");
@@ -209,12 +209,23 @@ public sealed class GitHubHostsTests
         Assert.Empty(ReadConfig(json).GitHub.Hosts!);
     }
 
+    [Fact]
+    public void HostLengthExcludesTrailingDotAndPort()
+    {
+        var name = string.Concat(Enumerable.Repeat(new string('a', 63) + ".", 3)) + new string('b', 61);
+        foreach (var suffix in new[] { "", ".", ":8443", ".:8443" })
+        {
+            Assert.True(GitHubHosts.TryNormalizeHost(name + suffix, out _));
+            Assert.False(GitHubHosts.TryNormalizeHost(name + "b" + suffix, out _));
+        }
+    }
+
     [Theory]
-    [InlineData("""{"github":{"hosts":["Example.GHE.com","bad/host","example.ghe.com","github.com"]}}""")]
-    [InlineData("""{"github":{"hosts":["Example.GHE.com",null,17,false,{"host":"github.example.com"},["github.example.com"],"github.com"]}}""")]
+    [InlineData("""{"github":{"hosts":["github.com","Example.GHE.com","bad/host","example.ghe.com"]}}""")]
+    [InlineData("""{"github":{"hosts":["github.com","Example.GHE.com",null,17,false,{"host":"github.example.com"},["github.example.com"]]}}""")]
     public void ConfigKeepsFirstValidHostOccurrencesInInputOrder(string json)
     {
-        Assert.Equal(["example.ghe.com", "github.com"], ReadConfig(json).GitHub.Hosts);
+        Assert.Equal(["github.com", "example.ghe.com"], ReadConfig(json).GitHub.Hosts);
     }
 
     [Theory]
