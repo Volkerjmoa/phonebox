@@ -8,6 +8,16 @@ namespace PhoneBox.Agent;
 public sealed record GitHubHost(string Host, string? User);
 public sealed record GitHubHostsSnapshot(bool Supported, IReadOnlyList<GitHubHost> Hosts, string? Error);
 
+public sealed record GitHubHostView(string Host, string? User);
+public sealed record GitHubHostsResponse(bool Supported, string DefaultHost,
+    IReadOnlyList<GitHubHostView> Hosts, IReadOnlyList<string>? Selected, string? Error)
+{
+    public static GitHubHostsResponse From(GitHubHostsSnapshot state, AgentConfig cfg) =>
+        new(state.Supported, GitHubHosts.DefaultHost,
+            state.Hosts.Select(host => new GitHubHostView(host.Host, host.User)).ToArray(),
+            cfg.GitHub.Hosts, state.Error);
+}
+
 public sealed class GitHubHosts
 {
     public const string DefaultHost = "github.com";

@@ -257,6 +257,83 @@ public sealed class GitHubHostsTests
         Assert.Equal("test-secret", config.Slack.Token);
     }
 
+    [Fact]
+    public void ResponseListsDiscoveredAccountsAndKeepsImplicitSelectionNull()
+    {
+        var state = new GitHubHostsSnapshot(true, GitHubHosts.ParseAuthStatus(AuthStatus), null);
+
+        var response = GitHubHostsResponse.From(state, new AgentConfig());
+
+        Assert.True(response.Supported);
+        Assert.Equal("github.com", response.DefaultHost);
+        Assert.Equal([new GitHubHostView("github.com", "me"), new("example.ghe.com", "alice"), new("github.example.com", "bot")], response.Hosts);
+        Assert.Null(response.Selected);
+    }
+
+    [Fact]
+    public void ResponseKeepsSuccessfulEmptyDiscoveryAndExplicitEmptySelection()
+    {
+        var state = new GitHubHostsSnapshot(true, [], null);
+        var cfg = ReadConfig("""{"github":{"hosts":[]}}""");
+
+        var response = GitHubHostsResponse.From(state, cfg);
+
+        Assert.True(response.Supported);
+        Assert.Empty(response.Hosts);
+        Assert.NotNull(response.Selected);
+        Assert.Empty(response.Selected);
+        Assert.Null(response.Error);
+    }
+
+    [Fact]
+    public void ResponseKeepsLegacyFallbackSeparateFromConfiguredSelection()
+    {
+        var state = new GitHubHostsSnapshot(false, [new("github.com", null)], null);
+        var cfg = ReadConfig("""{"github":{"hosts":["example.ghe.com"]}}""");
+
+        var response = GitHubHostsResponse.From(state, cfg);
+
+        Assert.False(response.Supported);
+        Assert.Equal(new GitHubHostView("github.com", null), Assert.Single(response.Hosts));
+        Assert.Equal(["example.ghe.com"], response.Selected);
+        Assert.Null(response.Error);
+    }
+
+    [Fact]
+    public void ResponseSurfacesDiscoveryErrorWithoutInventingHosts()
+    {
+        var state = new GitHubHostsSnapshot(false, [], "Could not list GitHub hosts.");
+
+        var response = GitHubHostsResponse.From(state, new AgentConfig());
+
+        Assert.False(response.Supported);
+        Assert.Empty(response.Hosts);
+        Assert.Null(response.Selected);
+        Assert.Equal("Could not list GitHub hosts.", response.Error);
+    }
+
+    [Fact]
+    public void ResponseJsonContainsOnlyPublicHostDiscoveryFields()
+    {
+        const string authStatus = """
+            {"hosts":{"github.com":[{"state":"success","active":true,"login":"me","token":"test-gh-secret"}]}}
+            """;
+        var state = new GitHubHostsSnapshot(true, GitHubHosts.ParseAuthStatus(authStatus), null);
+        var cfg = ReadConfig("""{"slack":{"enabled":true,"token":"test-config-secret"}}""");
+        var response = GitHubHostsResponse.From(state, cfg);
+
+        var json = JsonSerializer.Serialize(response, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+
+        Assert.DoesNotContain("test-gh-secret", json);
+        Assert.DoesNotContain("test-config-secret", json);
+        using var doc = JsonDocument.Parse(json);
+        Assert.Equal(["defaultHost", "error", "hosts", "selected", "supported"],
+            doc.RootElement.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(JsonValueKind.Null, doc.RootElement.GetProperty("selected").ValueKind);
+        var host = Assert.Single(doc.RootElement.GetProperty("hosts").EnumerateArray());
+        Assert.Equal(["host", "user"], host.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+    }
+
     private static AgentConfig ReadConfig(string json) =>
         ConfigStore.Normalize(JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts)!);
 
