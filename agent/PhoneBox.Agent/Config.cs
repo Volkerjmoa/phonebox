@@ -488,7 +488,8 @@ public sealed class AgentConfig
             {
                 "codexbar" or "quotas" => WidgetShowsCard(w, id, provider),
                 "clock" => w.Bool("status") != false && WidgetShowsCard(w, id, provider),
-                "quotaring" => (w.Str("provider") ?? "claude") is var ring && (ring == id || ring == provider),
+                // a ring with no provider, or an empty one, is Claude's, as the panel draws it (o.provider || 'claude')
+                "quotaring" => (string.IsNullOrEmpty(w.Str("provider")) ? "claude" : w.Str("provider")) is var ring && (ring == id || ring == provider),
                 _ => false,
             });
     }

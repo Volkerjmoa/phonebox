@@ -834,9 +834,31 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// </summary>
     internal async Task ClaudeReadTickAsync(long nowMs, CancellationToken ct)
     {
-        if (!ClaudeRead()) return;
+        if (!ClaudeRead())
+        {
+            DropGoneExtraClaude(config?.Get().Claude.ExtraCredentialDirs ?? []);
+            return;
+        }
+        var started = ClaudeClock.GetTimestamp();
         await ClaudeTickAsync(nowMs, ct);
-        await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [], nowMs, ct);
+        // the extra accounts are asked after the default one: their waits count from then, however long it took
+        await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [],
+            nowMs + (long)ClaudeClock.GetElapsedTime(started).TotalMilliseconds, ct);
+    }
+
+    /// <summary>
+    /// While nothing reads Claude: an extra account removed in Settings, or kept out of the cards (NoQuota), loses its
+    /// card and its reader now, as a read would drop them, so no old card or error (and no quota-error rule on it)
+    /// stays behind. Nothing is read for the others: neither a sign-in nor Anthropic.
+    /// </summary>
+    private void DropGoneExtraClaude(IReadOnlyList<ClaudeCredentialDir> dirs)
+    {
+        var live = dirs.Where(d => d is not null && !d.NoQuota).ToList();
+        var keys = live.Select(d => d.Key()).ToHashSet();
+        foreach (var gone in _extraClaude.Keys.Where(k => !keys.Contains(k)).ToList()) _extraClaude.Remove(gone);
+        var ids = live.Select(d => "claude@" + d.Label).ToHashSet();
+        var view = _extraClaudeView;
+        if (view.Any(p => !ids.Contains(p.Id))) _extraClaudeView = view.Where(p => ids.Contains(p.Id)).ToList();
     }
 
     /// <summary>One pass of the usage loop for Claude, at wall-clock time <paramref name="nowMs"/>.</summary>
