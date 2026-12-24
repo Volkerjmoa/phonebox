@@ -66,11 +66,13 @@
 
 1. 開啟[最新版本](https://github.com/ersinkoc/phonebox/releases/latest)，在 **Assets** 下方下載 `PhoneBox-<version>-win-x64-setup.exe`。
 2. 執行該檔案，不需要系統管理員權限。最後請保持勾選 **Start PhoneBox now**。
-3. 在 <http://127.0.0.1:8765> 開啟設定。
+3. 按兩下時鐘旁的 PhoneBox 圖示開啟設定（預設位址為 <http://127.0.0.1:8765>）。
 
 > **Windows 可能會顯示警告：** 安裝程式尚未簽署，因此 SmartScreen 可能會發出警告。如果是從本儲存庫的發行頁面下載的，請選擇**其他資訊 → 仍要執行**（*More info → Run anyway*）。如果遭 Smart App Control 封鎖，則沒有此選項：請保持該防護開啟，並查看[安裝警告](SETUP.md#quick-start)。
 
 安裝程式不包含 **USB** 連線所需的 adb：請在終端機執行 `winget install Google.PlatformTools`，或使用下方的安裝指令碼，它會詢問是否安裝 adb。**Wi-Fi** 連線不需要 adb。
+
+安裝程式也不會安裝手機應用程式：透過 USB 連接手機後，請在設定中選擇 **一般 → 安裝手機應用**。
 
 #### 安裝指令碼
 

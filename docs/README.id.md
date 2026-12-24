@@ -66,11 +66,13 @@ Untuk **Windows 10/11 x64**, tanpa terminal:
 
 1. Buka [rilis terbaru](https://github.com/ersinkoc/phonebox/releases/latest) dan, di bagian **Assets**, unduh `PhoneBox-<version>-win-x64-setup.exe`.
 2. Jalankan berkas itu. Hak administrator tidak diperlukan. Di akhir, biarkan **Start PhoneBox now** tercentang.
-3. Buka pengaturan di <http://127.0.0.1:8765>.
+3. Klik dua kali ikon PhoneBox di dekat jam untuk membuka pengaturan (secara bawaan <http://127.0.0.1:8765>).
 
 > **Windows mungkin menampilkan peringatan:** penginstal belum ditandatangani, jadi SmartScreen mungkin memperingatkan Anda. Jika Anda mengunduhnya dari halaman rilis repositori ini, pilih **Info selengkapnya → Tetap jalankan** (*More info → Run anyway*). Jika Smart App Control memblokirnya, pilihan itu tidak ada: biarkan perlindungan tersebut aktif dan lihat [peringatan pemasangan](SETUP.md#quick-start).
 
 Penginstal tidak menyertakan adb, yang diperlukan untuk koneksi **USB**: jalankan `winget install Google.PlatformTools` di terminal, atau gunakan skrip pemasangan di bawah, yang menawarkan untuk memasangnya. **Wi-Fi** berfungsi tanpa adb.
+
+Penginstal juga tidak memasang aplikasi ponsel: setelah ponsel tersambung melalui USB, pilih **Umum → Pasang aplikasi telepon** di pengaturan.
 
 #### Skrip pemasangan
 

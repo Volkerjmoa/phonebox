@@ -83,11 +83,13 @@ Dành cho **Windows 10/11 x64**, không cần terminal:
 
 1. Mở [bản phát hành mới nhất](https://github.com/ersinkoc/phonebox/releases/latest) và tải `PhoneBox-<version>-win-x64-setup.exe` trong mục **Assets**.
 2. Chạy tệp đó. Không cần quyền quản trị viên. Ở bước cuối, giữ nguyên dấu chọn **Start PhoneBox now**.
-3. Mở trang cài đặt tại <http://127.0.0.1:8765>.
+3. Nhấp đúp vào biểu tượng PhoneBox cạnh đồng hồ để mở trang cài đặt (mặc định là <http://127.0.0.1:8765>).
 
 > **Windows có thể hiện cảnh báo:** trình cài đặt chưa được ký số nên SmartScreen có thể cảnh báo. Nếu bạn đã tải nó từ trang phát hành của kho mã này, hãy chọn **Thông tin thêm → Vẫn chạy** (*More info → Run anyway*). Nếu Smart App Control chặn nó thì không có lựa chọn này: hãy giữ tính năng bảo vệ đó bật và xem [cảnh báo khi cài đặt](SETUP.md#quick-start).
 
 Trình cài đặt không kèm adb, thành phần cần cho kết nối **USB**: chạy `winget install Google.PlatformTools` trong terminal, hoặc dùng script cài đặt bên dưới, script này sẽ đề nghị cài adb. **Wi-Fi** hoạt động mà không cần adb.
+
+Trình cài đặt cũng không cài ứng dụng trên điện thoại: khi đã kết nối điện thoại qua USB, hãy chọn **Chung → Cài ứng dụng điện thoại** trong trang cài đặt.
 
 #### Script cài đặt
 

@@ -66,11 +66,13 @@ Pro **Windows 10/11 x64**, bez terminálu:
 
 1. Otevřete [nejnovější vydání](https://github.com/ersinkoc/phonebox/releases/latest) a v části **Assets** stáhněte `PhoneBox-<version>-win-x64-setup.exe`.
 2. Spusťte ho. Práva správce nejsou potřeba. Na konci nechte zaškrtnuté **Start PhoneBox now**.
-3. Otevřete nastavení na adrese <http://127.0.0.1:8765>.
+3. Poklepáním na ikonu PhoneBox vedle hodin otevřete nastavení (výchozí adresa je <http://127.0.0.1:8765>).
 
 > **Windows může zobrazit varování:** instalátor zatím není podepsaný, takže SmartScreen může varovat. Pokud jste ho stáhli ze stránky vydání tohoto repozitáře, zvolte **Další informace → Přesto spustit** (*More info → Run anyway*). Pokud ho zablokuje Smart App Control, tato volba chybí: ochranu nechte zapnutou a přečtěte si [upozornění k instalaci](SETUP.md#quick-start).
 
 Instalátor neobsahuje adb, které je potřeba pro připojení přes **USB**: spusťte v terminálu `winget install Google.PlatformTools`, nebo použijte instalační skript níže, který nabídne jeho instalaci. **Wi-Fi** funguje bez adb.
+
+Instalátor neinstaluje ani aplikaci do telefonu: po připojení telefonu přes USB zvolte v nastavení **Obecné → Nainstalujte aplikaci telefonu**.
 
 #### Instalační skript
 

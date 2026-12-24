@@ -83,11 +83,13 @@ Model, zamanlama ve token ayrıntıları için bir yapay zekâ oturumuna dokunun
 
 1. [En son sürümü](https://github.com/ersinkoc/phonebox/releases/latest) açın ve **Assets** altından `PhoneBox-<version>-win-x64-setup.exe` dosyasını indirin.
 2. Dosyayı çalıştırın. Yönetici hakları gerekmez. Sonda **Start PhoneBox now** kutusunu işaretli bırakın.
-3. Ayarları <http://127.0.0.1:8765> adresinde açın.
+3. Ayarları açmak için saatin yanındaki PhoneBox simgesine çift tıklayın (varsayılan adres: <http://127.0.0.1:8765>).
 
 > **Windows bir uyarı gösterebilir:** yükleyici henüz imzalı değildir, bu yüzden SmartScreen uyarabilir. Dosyayı bu deponun sürümler sayfasından indirdiyseniz **Ek bilgi → Yine de çalıştır** (*More info → Run anyway*) seçeneğini kullanın. Smart App Control engellerse bu seçenek yoktur: korumayı açık tutun ve [kurulum uyarılarına](SETUP.md#quick-start) bakın.
 
 Yükleyici, **USB** bağlantısı için gereken adb'yi içermez: bir terminalde `winget install Google.PlatformTools` komutunu çalıştırın veya adb'yi kurmayı öneren aşağıdaki kurulum betiğini kullanın. **Wi-Fi** adb olmadan çalışır.
+
+Yükleyici telefon uygulamasını da yüklemez: telefon USB ile bağlıyken ayarlarda **Genel → Telefon uygulamasını yükle** seçeneğini kullanın.
 
 #### Kurulum betiği
 

@@ -66,11 +66,13 @@ Android 5.0 이상의 전화(Android 6 이상이 권장됨)와 지원되는 컴�
 
 1. [최신 릴리스](https://github.com/ersinkoc/phonebox/releases/latest)를 열고 **Assets**에서 `PhoneBox-<version>-win-x64-setup.exe` 파일을 다운로드합니다.
 2. 파일을 실행합니다. 관리자 권한은 필요 없습니다. 마지막 화면에서 **Start PhoneBox now**를 선택된 상태로 둡니다.
-3. <http://127.0.0.1:8765>에서 설정을 엽니다.
+3. 시계 옆의 PhoneBox 아이콘을 두 번 클릭해 설정을 엽니다(기본 주소: <http://127.0.0.1:8765>).
 
 > **Windows에서 경고가 표시될 수 있습니다.** 설치 프로그램에 아직 서명이 없어 SmartScreen이 경고할 수 있습니다. 이 저장소의 릴리스 페이지에서 다운로드했다면 **추가 정보 → 실행**(*More info → Run anyway*)을 선택하세요. Smart App Control이 차단하면 이 선택지가 없습니다. 보호 기능을 켜 둔 채 [설치 경고](SETUP.md#quick-start)를 확인하세요.
 
 설치 프로그램에는 **USB** 연결에 필요한 adb가 들어 있지 않습니다. 터미널에서 `winget install Google.PlatformTools` 명령을 실행하거나, adb 설치를 제안하는 아래 설치 스크립트를 사용하세요. **Wi-Fi**는 adb 없이 작동합니다.
+
+설치 프로그램은 휴대전화 앱도 설치하지 않습니다. 휴대전화를 USB로 연결한 상태에서 설정의 **일반 → 핸드폰 앱 설치** 버튼을 누르세요.
 
 #### 설치 스크립트
 

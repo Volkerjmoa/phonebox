@@ -78,11 +78,13 @@ Für **Windows 10/11 x64**, ohne Terminal:
 
 1. Öffnen Sie das [neueste Release](https://github.com/ersinkoc/phonebox/releases/latest) und laden Sie unter **Assets** `PhoneBox-<version>-win-x64-setup.exe` herunter.
 2. Starten Sie die Datei. Administratorrechte sind nicht nötig. Lassen Sie am Ende **Start PhoneBox now** angehakt.
-3. Öffnen Sie die Einstellungen unter <http://127.0.0.1:8765>.
+3. Doppelklicken Sie auf das PhoneBox-Symbol neben der Uhr, um die Einstellungen zu öffnen (standardmäßig <http://127.0.0.1:8765>).
 
 > **Windows zeigt möglicherweise eine Warnung:** Der Installer ist noch nicht signiert, daher kann SmartScreen warnen. Wenn Sie ihn von der Release-Seite dieses Repositorys heruntergeladen haben, wählen Sie **Weitere Informationen → Trotzdem ausführen** (*More info → Run anyway*). Blockiert ihn Smart App Control, gibt es diese Auswahl nicht: Lassen Sie den Schutz eingeschaltet und lesen Sie die [Installationshinweise](SETUP.md#quick-start).
 
 Der Installer enthält kein adb, das für die Verbindung über **USB** nötig ist: Führen Sie `winget install Google.PlatformTools` in einem Terminal aus oder verwenden Sie das Setup-Skript unten, das die Installation anbietet. **WLAN** funktioniert ohne adb.
+
+Auch die Telefon-App installiert der Installer nicht: Wählen Sie bei per USB angeschlossenem Telefon in den Einstellungen **Allgemein → Telefon-App installieren**.
 
 #### Setup-Skript
 
