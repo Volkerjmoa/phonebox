@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -1204,7 +1204,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
     return card;
   }
   card.appendChild(h('div', 'q-head', h('span', 'q-logo', st.logo), h('span', 'q-name', p.name), h('span', 'q-plan', p.id === 'ollama' ? quotaText(p.plan) : p.plan),
-    p.updatedAt ? h('span', 'q-upd', fmtDur(Date.now() - p.updatedAt) + ' ago') : null));
+    p.updatedAt ? h('span', 'q-upd', fmtDur(clockNow() - p.updatedAt) + ' ago') : null));
   const compact = limits.length >= 4;
   const rings = h('div', 'q-rings' + (compact ? ' q-rings-grid' : ''));
   rings.style.setProperty('--n', String(Math.max(1, limits.length)));
@@ -1304,7 +1304,7 @@ W.quotas = {
       card.style.setProperty('--q', '#f97316');
       card.style.flex = flexVal;
       const days = ov.windowDays || 30;
-      const age = ov.updatedAt ? Math.max(0, Date.now() - ov.updatedAt) : null;
+      const age = ov.updatedAt ? Math.max(0, clockNow() - ov.updatedAt) : null;
       const updStr = age != null ? `checked ${age < 60_000 ? 'just now' : fmtDur(age) + ' ago'}` : '';
       card.appendChild(h('div', 'q-head',
         h('span', 'q-logo', emo('📊')),
@@ -1692,7 +1692,7 @@ W.sessions = {
     const statusText = (s) => s.status === 'busy' ? t('sess.working') : s.status === 'waiting' ? t('sess.waiting') : s.status === 'shell' ? t('sess.shell') : s.status === 'completed' ? t('sess.completed') : s.status === 'failed' ? t('sess.failed') : s.status === 'stopped' ? t('sess.stopped') : s.status === 'unknown' ? tp('unknown') : s.outcome === 'completed' ? t('sess.completed') : s.outcome === 'failed' ? t('sess.failed') : s.outcome === 'aborted' ? t('sess.aborted') : t('sess.idle');
     // The tool each session comes from: one glyph in the list, a glyph and a name in the details panel.
     const toolIcon = (tool) => tool === 'copilot' ? '✦' : tool === 'claude' ? '✳' : tool === 'codex' ? '◎' : tool === 'cursor' ? '◆' : tool === 'opencode' ? '◈' : tool === 'antigravity' ? Q_STYLE.antigravity.logo : tool === 'grok' ? Q_STYLE.grok.logo : tool === 'workbuddy' ? '❖' : tool === 'pi' ? 'π' : tool === 'gentle-shell' ? '❯' : tool === 'vibe' ? '◇' : tool === 'zcode' ? '⬡' : tool === 'minimax-code' ? '✻' : tool === 'commandcode' ? '⌘' : tool === 'hermes' ? '☿' : tool === 'cline' ? '⌬' : tool === 'kiro' ? Q_STYLE.kiro.logo : tool === 'dsh' ? '✦' : '◎';
-    const ageText = (since) => Date.now() - since < 60_000 ? 'just now' : shortDur(Date.now() - since) + ' ago';
+    const ageText = (since) => clockNow() - since < 60_000 ? 'just now' : shortDur(clockNow() - since) + ' ago';
     // A session's title is the main label and the project folder goes under it: Claude Code sends it only while
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
     // titles" is on, Antigravity only while "Show Antigravity chat titles on the phone" is on, and Hermes only while
@@ -1707,7 +1707,7 @@ W.sessions = {
       panel.append(box);
       let data = null, expanded = false, gone = false, asked = 0, applied = 0;
       let labels = []; // the time label of each step on screen, so they can move on without drawing everything again
-      const stepAge = (st) => (st.running ? (st.at ? 'running ' + shortDur(Date.now() - st.at) : 'running') : st.at ? ageText(st.at) : '');
+      const stepAge = (st) => (st.running ? (st.at ? 'running ' + shortDur(clockNow() - st.at) : 'running') : st.at ? ageText(st.at) : '');
       const refreshLabels = () => { for (const [el, st] of labels) el.textContent = stepAge(st); };
       const toolName = (n) => n.startsWith('mcp__') ? n.slice(5).replace(/__/g, ' › ') : n;
       const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
@@ -1927,7 +1927,7 @@ W.sessions = {
         ['Status', statusText(s)],
         ['Started', s.startedAt ? ageText(s.startedAt) : null],
         ['Last activity', s.since ? ageText(s.since) : null],
-        ['Current turn', s.status === 'busy' && s.turnStartedAt ? shortDur(Date.now() - s.turnStartedAt) : null],
+        ['Current turn', s.status === 'busy' && s.turnStartedAt ? shortDur(clockNow() - s.turnStartedAt) : null],
         ['Model', s.model], ['Reasoning', s.effort],
         ['Session tokens', s.totalTokens != null ? tokens(s.totalTokens) : null],
         ['Input / output', s.inputTokens != null || s.outputTokens != null ? `${tokens(s.inputTokens)} / ${tokens(s.outputTokens)}` : null],
@@ -2166,7 +2166,7 @@ W.sessions = {
               prog ? tpv('{done}/{total} steps', { done: prog.done, total: prog.total })
                 + (prog.current && (detail !== 'full' || !prog.steps?.some((st) => st.status === 'in_progress')) ? ' · ' + prog.current : '') : '',
             ].filter(Boolean).join(' · ')), bar, list),
-            h('span', 'ds', shortDur(Date.now() - s.since)),
+            h('span', 'ds', shortDur(clockNow() - s.since)),
             stale ? h('span', 'stale-badge', tp('stale')) : null);
           // Each edition's chat wears its badge where the stale badge sits, in the
           // edition's own colour (Global blue, CN red): with both editions running,
@@ -2343,7 +2343,7 @@ W.github = {
       if (noteReason[n.reason]) row.appendChild(h('span', 'rv', t('w.gh.reason.' + noteReason[n.reason])));
       if (n.updated > 0) { // when it last changed; nothing without a valid time
         const at = new Date(n.updated);
-        const time = h('time', 'gh-ago', shortDur(Math.max(0, Date.now() - n.updated)));
+        const time = h('time', 'gh-ago', shortDur(Math.max(0, clockNow() - n.updated)));
         time.dateTime = at.toISOString();
         row.appendChild(time);
       }
@@ -2652,11 +2652,11 @@ W.worldclock = {
     return {
       update() {
         // once a minute, and at once after ticks were missed (the page was not visible, the night screen was on)
-        const minute = Math.floor(Date.now() / 60000);
+        const minute = Math.floor(clockNow() / 60000);
         if (minute === shown) return;
         shown = minute;
-        const now = new Date();
-        const localUtc = Date.UTC(now.getFullYear(), now.getMonth(), now.getDate(), now.getHours(), now.getMinutes());
+        const now = new Date(clockNow()), wall = wallNow();
+        const localUtc = Date.UTC(wall.getFullYear(), wall.getMonth(), wall.getDate(), wall.getHours(), wall.getMinutes());
         row.classList.toggle('vert', box.clientHeight > box.clientWidth * 1.1);
         row.classList.toggle('h12', hour12());
         for (const it of items) {
@@ -2692,7 +2692,7 @@ W.calendar = {
     };
     const self = {
       update() {
-        const now = new Date();
+        const now = wallNow();
         const firstDay = weekStartDay();
         const key = now.toDateString() + '/' + firstDay + '/' + offset;
         if (key === shown) return;
@@ -3084,7 +3084,7 @@ W.countdown = {
     sub.textContent = new Date(target).toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }) + ', ' + fmtHM(new Date(target));
     return {
       update() {
-        let d = target - Date.now();
+        let d = target - wallNow().getTime();
         const past = d < 0;
         d = Math.abs(d);
         const days = Math.floor(d / 86400000), hrs = Math.floor((d % 86400000) / 3600000), mins = Math.floor((d % 3600000) / 60000), secs = Math.floor((d % 60000) / 1000);

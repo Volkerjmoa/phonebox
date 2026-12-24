@@ -75,3 +75,61 @@ test('an older agent sends no offset: the phone\'s time zone stays', async ({ pa
   await run(page);
   await expect(time(page)).toContainText('12:30');
 });
+
+// ---- the widgets that show the time of day of something else
+
+const H = 3_600_000;
+async function calendarOf(page, events) {
+  await page.evaluate(async (events) => {
+    const { D, emit } = await import('/panel/main.js');
+    D.calendar = { updated: Date.now(), errors: [], events: events.map((e) => ({ calendar: 'c', color: '#fff', location: '', allDay: false, ...e })) };
+    emit('calendar');
+  }, events);
+}
+async function openCalendar(page, options) {
+  await page.addInitScript((next) => { window.__demoUtcOffsetNext = next; }, options.next || null);
+  await open(page, options);
+  await run(page);
+  await page.evaluate(async () => {
+    const { cfg, buildLayout } = await import('/panel/main.js');
+    cfg.pages = [{ id: 'p', title: 'P', enabled: true, widgets: [{ id: 'a', type: 'agenda', x: 0, y: 0, w: 6, h: 6, options: { days: 14 } }, { id: 'n', type: 'nextup', x: 6, y: 0, w: 6, h: 6 }] }];
+    buildLayout();
+  });
+  await expect(page.locator('.w')).toHaveCount(2);
+}
+
+test('Agenda and Next up show an event at the computer\'s time and on its day', async ({ page }) => {
+  await openCalendar(page, { zone: true, at: '2026-12-25T07:30:00Z' }); // Thursday 23:30 on the phone, Friday 00:30 on the computer
+  const start = Date.parse('2026-12-25T16:00:00Z');
+  await calendarOf(page, [{ title: 'Breakfast', start, end: start + H }]);
+  await expect(page.locator('.ag-time')).toHaveText('09:00'); // 08:00 on the phone
+  await expect(page.locator('.ag-day')).toHaveText(/today/i); // tomorrow on the phone
+  await expect(page.locator('.nu-meta')).toContainText('09:00–10:00');
+});
+
+test('an event after the computer\'s next clock change is shown with the new offset', async ({ page }) => {
+  const at = Date.parse('2026-12-27T09:00:00Z');
+  await openCalendar(page, { zone: true, next: { at, min: -360 } });
+  await calendarOf(page, [{ title: 'Before', start: at - H, end: at }, { title: 'After', start: at, end: at + H }]);
+  await expect(page.locator('.ag-time')).toHaveText(['01:00', '03:00']); // the clocks go from 02:00 to 03:00
+});
+
+test('with the switch off, an event keeps the phone\'s time zone', async ({ page }) => {
+  await openCalendar(page, {});
+  const start = Date.parse('2026-12-24T22:00:00Z');
+  await calendarOf(page, [{ title: 'Tea', start, end: start + H }]);
+  await expect(page.locator('.ag-time')).toHaveText('14:00');
+});
+
+test('ages, reset times and due cards count from the computer\'s clock', async ({ page }) => {
+  await open(page, { skew: 20 * 60_000, zone: true, at: '2026-12-25T06:30:00Z' }); // the computer: 23:50 on the 24th
+  await run(page);
+  const seen = await page.evaluate(async () => {
+    const m = await import('/panel/main.js'), { dueGroup } = await import('/panel/widgets/trello.js');
+    const now = m.clockNow(), min = 60_000;
+    return { ago: m.ago(now - 5 * min), reset: m.fmtReset(now + 65 * min), today: dueGroup({ due: now + 5 * min }), soon: dueGroup({ due: now + 15 * min }) };
+  });
+  expect(seen.ago).toMatch(/\b5\s?m/);
+  expect(seen.reset).toMatch(/00:5[45].*1 ?h/);
+  expect([seen.today, seen.soon]).toEqual(['today', 'soon']);
+});

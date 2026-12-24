@@ -1,4 +1,4 @@
-import { $, API, BROWSER, D, degText, pcDeg, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, frameSwipe, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText } from '../main.js';
+import { $, API, BROWSER, D, degText, pcDeg, curPage, pages, PANEL_HEADERS, PREVIEW, LOCALE, Q_STYLE, agentClock, ago, api, bridge, cfg, cfgVersion, configMark, configReadSince, localWriteStored, loadConfig, noteFrameTouch, frameSwipe, color, cssVar, rulesPaused, toggleRulesPause, fillIcon, fmtDur, fmtHM, fmtMem, fmtReset, gotoPageRef, gpuMem, gpusOf, h, en, haptic, icon, openSheet, paceInfo, pad, pairedPcs, quotaProviders, r1, shortDur, shortGpu, store, switchPc, t, tick, toast, transport, emo, labelled, rich, tp, tpv, quotaText, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { canKillAnywhere, dialEl, emptyHider, every } from './helpers.js';
 import { sameOriginFrame } from '../browser.js';
@@ -584,7 +584,7 @@ const dcFocus = {
     };
     const when = (ms) => {
       if (!ms) return '';
-      const d = new Date(ms), now = new Date();
+      const d = wallTime(ms), now = wallNow();
       const time = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
       return d.toDateString() === now.toDateString() ? time : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + ' ' + time;
     };
@@ -1582,7 +1582,7 @@ W.discord = {
     };
     const when = (ms) => {
       if (!ms) return '';
-      const d = new Date(ms), now = new Date();
+      const d = wallTime(ms), now = wallNow();
       const time = d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' });
       return d.toDateString() === now.toDateString() ? time : d.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) + ' ' + time;
     };
@@ -2067,11 +2067,11 @@ function steamPortrait(friend) {
 function refreshSteamTimes(box) {
   box.querySelectorAll('.st-sub[data-last-logoff]').forEach((label) => {
     const lastLogoff = Number(label.dataset.lastLogoff);
-    if (lastLogoff > 0) label.textContent = t('w.steam.lastSeen', { time: shortDur(Date.now() - lastLogoff * 1000) });
+    if (lastLogoff > 0) label.textContent = t('w.steam.lastSeen', { time: shortDur(clockNow() - lastLogoff * 1000) });
   });
   box.querySelectorAll('.st-time[data-at]').forEach((label) => {
     const at = Number(label.dataset.at);
-    const age = Math.max(0, Date.now() - at);
+    const age = Math.max(0, clockNow() - at);
     label.textContent = age < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(age) });
   });
 }
@@ -2470,6 +2470,9 @@ W.apps = {
   },
 };
 
+// A calendar's events in the time of day to show (wallTime), as `now` is there; an all-day event is a date already.
+const wallEvents = (cal) => (cal?.events || []).map((e) => (e.allDay ? e : { ...e, start: wallTime(e.start).getTime(), end: wallTime(e.end).getTime() }));
+
 // Upcoming events from the calendars set up in the agent (ICS feeds). Small: the current / next event; larger: a
 // list grouped by day, with the event that is happening now highlighted.
 W.agenda = {
@@ -2488,23 +2491,23 @@ W.agenda = {
       : `${tp('Now')} · ${hm(event.start)}`;
     const dayKey = (ms) => new Date(ms).toDateString();
     const dayName = (ms) => {
-      const d = new Date(ms), now = new Date();
+      const d = new Date(ms), now = wallNow();
       const diff = Math.round((new Date(d.toDateString()) - new Date(now.toDateString())) / 864e5);
       return diff === 0 ? t('time.today') : diff === 1 ? t('time.tomorrow') : d.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric', month: 'short' });
     };
     const inMin = (ms) => {
-      const m = Math.round((ms - Date.now()) / 60000);
-      return m < 1 ? t('time.now') : m < 60 ? t('time.inDur', { dur: t('time.min', { m }) }) : m < 24 * 60 ? t('time.inDur', { dur: fmtDur(ms - Date.now()) }) : '';
+      const left = ms - wallNow().getTime(), m = Math.round(left / 60000);
+      return m < 1 ? t('time.now') : m < 60 ? t('time.inDur', { dur: t('time.min', { m }) }) : m < 24 * 60 ? t('time.inDur', { dur: fmtDur(left) }) : '';
     };
     const render = () => {
       const cal = D.calendar;
-      const now = Date.now();
+      const now = wallNow().getTime();
       const today = new Date(now);
       // Whole days follow the local calendar even when the clocks change, also where a day starts at 01:00 because
       // its midnight is skipped (Santiago): the end is built from the date, not moved on from today's start.
       const wholeDays = Math.floor(days);
       const until = new Date(today.getFullYear(), today.getMonth(), today.getDate() + wholeDays).getTime() + (days - wholeDays) * 864e5;
-      const list = (cal?.events || []).filter((e) => e.end > now && e.start < until && (!only.length || only.includes(e.calendar.toLowerCase())));
+      const list = wallEvents(cal).filter((e) => e.end > now && e.start < until && (!only.length || only.includes(e.calendar.toLowerCase())));
       hideWhenEmpty(!!cal?.updated && !list.length);
       const small = box.clientHeight < 110;
       const key = JSON.stringify([list.map((e) => e.start + e.title), Math.floor(now / 30000), small, box.clientHeight]);
@@ -2973,7 +2976,7 @@ W.rules = {
       update() {
         const rules = (cfg.rules || []).filter((r) => r.enabled !== false);
         const active = D.state?.rules || [];
-        const paused = rulesPaused && rulesPaused > Date.now();
+        const paused = rulesPaused && rulesPaused > clockNow();
         const k = JSON.stringify([rules, active, paused]);
         if (k === key) return;
         key = k;
@@ -2982,7 +2985,7 @@ W.rules = {
         box.classList.toggle('paused', !!paused);
         if (!rules.length) { list.replaceChildren(h('div', 'empty', tp('Add rules in Settings › Rules'))); return; }
         const sorted = [...rules].sort((a, b) => active.includes(b.id) - active.includes(a.id));
-        list.replaceChildren(...(paused ? [h('div', 'ru-note', tpv('Paused until {time}', { time: fmtHM(new Date(rulesPaused)) }))] : []),
+        list.replaceChildren(...(paused ? [h('div', 'ru-note', tpv('Paused until {time}', { time: fmtHM(wallTime(rulesPaused)) }))] : []),
           ...sorted.map((r) => h('div', 'ru-row' + (active.includes(r.id) && !paused ? ' on' : ''),
             h('span', 'ru-ico', emo(RULE_WHEN[r.when] || '⚡')), h('span', 'ru-name', r.name || r.when), h('i', 'ru-dot'))));
       },
@@ -3036,8 +3039,8 @@ W.nextup = {
     const hm = (ms) => fmtHM(new Date(ms));
     return {
       update() {
-        const cal = D.calendar, now = Date.now();
-        const evs = (cal?.events || []).filter((e) => !e.allDay && e.end > now && (!only.length || only.includes(e.calendar.toLowerCase()))).sort((a, b) => a.start - b.start);
+        const cal = D.calendar, now = wallNow().getTime();
+        const evs = wallEvents(cal).filter((e) => !e.allDay && e.end > now && (!only.length || only.includes(e.calendar.toLowerCase()))).sort((a, b) => a.start - b.start);
         const cur = evs.find((e) => e.start <= now), next = evs.find((e) => e.start > now);
         const ev = cur || next;
         hideWhenEmpty(!ev && !!(cal?.updated || evs.length));
@@ -3053,7 +3056,7 @@ W.nextup = {
         }
         const left = Math.round(((cur ? ev.end : ev.start) - now) / 60000);
         const dur = left < 60 ? t('time.min', { m: Math.max(1, left) }) : fmtDur((cur ? ev.end : ev.start) - now);
-        const sameDay = new Date(ev.start).toDateString() === new Date().toDateString();
+        const sameDay = new Date(ev.start).toDateString() === new Date(now).toDateString();
         when.textContent = cur ? t('w.nowLeft', { dur }) : sameDay || left < 12 * 60 ? t('time.inDur', { dur }) : new Date(ev.start).toLocaleDateString(LOCALE, { weekday: 'long' });
         title.textContent = ev.title;
         meta.textContent = [`${hm(ev.start)}–${hm(ev.end)}`, ev.location,

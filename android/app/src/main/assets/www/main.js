@@ -193,7 +193,7 @@ export const agentClock = () => (stateTs && stateTsAt ? stateTs + (Date.now() - 
 // How far the computer's clock is from the phone's, kept steady: a state that arrives late looks like a slow clock, so
 // the largest difference is the right one, and a new one counts only when a second state agrees with it.
 let clockSkew = 0, clockSkewSeen = null;
-let clockZoneMin = 0;             // minutes the computer's UTC offset is ahead of the phone's
+let clockZone = null;              // the computer's UTC offset in minutes, and the next change of it: { min, next: { at, min } }
 function learnClock(s) {
   const now = Date.now(), seen = s.ts - now;
   if (Number.isFinite(seen)) {
@@ -201,21 +201,24 @@ function learnClock(s) {
     else if (clockSkewSeen !== null && Math.abs(seen - clockSkewSeen) <= 2000) clockSkew = Math.max(seen, clockSkewSeen);
     clockSkewSeen = seen;
   }
-  // kept as a difference, so a phone that is offline when the clocks change still changes with them
-  clockZoneMin = Number.isFinite(s.utcOffset) ? s.utcOffset + new Date(now).getTimezoneOffset() : 0;
+  clockZone = Number.isFinite(s.utcOffset) ? { min: s.utcOffset, next: s.utcOffsetNext || null } : null;
 }
 /** The current moment by the computer's clock when the phone's is more than a few seconds off, else by the phone's. */
 export const clockNow = () => Date.now() + (Math.abs(clockSkew) > 5000 ? clockSkew : 0);
 /**
- * The time of day to show: a Date for reading with the local getters (getHours, toLocaleDateString …) only. With "Use the
- * computer's time zone" on it reads as the computer's wall clock, so its getTime() is not the real moment (clockNow is).
+ * A moment as the time of day to show: a Date for reading with the local getters (getHours, toLocaleDateString …) only.
+ * With "Use the computer's time zone" on it reads as the computer's wall clock, so its getTime() is not the real moment;
+ * two of them can still be compared with each other.
  */
-export function wallNow() {
-  const now = clockNow();
-  if (!clockZoneMin || cfg.display?.computerTimeZone !== true) return new Date(now);
-  const d = new Date(now), w = new Date(now - d.getTimezoneOffset() * 60_000 + clockZoneMin * 60_000);
+export function wallTime(ms) {
+  const d = new Date(ms);
+  if (!clockZone || cfg.display?.computerTimeZone !== true) return d;
+  const { min, next } = clockZone, offset = next && ms >= next.at ? next.min : min;
+  if (offset === -d.getTimezoneOffset()) return d;
+  const w = new Date(ms + offset * 60_000);
   return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds(), w.getUTCMilliseconds());
 }
+export const wallNow = () => wallTime(clockNow());
 const evSeen = new Set();         // event seqs already handled in this agent run (the stream and a poll can repeat one)
 const evMark = (s) => { evSeen.add(s); if (evSeen.size > 400) evSeen.delete(evSeen.values().next().value); };
 let evQueue = [];                 // live events held while a replay is armed — the backlog must apply before them
@@ -750,7 +753,7 @@ export function shortDur(ms) {
   const hr = Math.floor(m / 60);
   return hr < 24 ? tpv('{h}h {m}m', { h: hr, m: m % 60 }) : tpv('{d}d', { d: Math.floor(hr / 24) });
 }
-export const ago = (ts) => { const d = Date.now() - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
+export const ago = (ts) => { const d = clockNow() - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
 export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
 // Swap is sent to 0.01 GB so a small one is not "No swap": below 1 GB it keeps those hundredths, or 8 MiB of 32 MiB would
 // read "0 / 0 GB".
@@ -873,7 +876,7 @@ function finishToastSeconds() {
 // an enlarged camera (the computer's desktop, its keyboard maybe in use) keeps the banner under it, as before
 const finishCard = () => cfg.display?.finishStyle === 'card' && !document.querySelector('.cam-big');
 function sessionCard(s, kind, state, detail, say, seconds = 2.6) {
-  const now = new Date();
+  const now = wallNow();
   showFinishCard({
     kind,
     pic: icon({ ok: 'check', wait: 'warn', err: 'err' }[kind]),
@@ -2286,20 +2289,20 @@ export const Q_STYLE = {
 
 export function fmtReset(ts, dateOnly = false) {
   if (!ts) return '';
-  const d = new Date(ts);
+  const d = wallTime(ts);
   const label = dateOnly
-    ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+    ? new Date(ts).toLocaleDateString(LOCALE, { month: 'short', day: 'numeric', timeZone: 'UTC' })
     : fmtHM(d);
-  const day = dateOnly || d.toDateString() === new Date().toDateString()
+  const day = dateOnly || d.toDateString() === wallNow().toDateString()
     ? label : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' + label;
-  return `${day} · ${t('time.inDur', { dur: fmtDur(ts - Date.now()) })}`;
+  return `${day} · ${t('time.inDur', { dur: fmtDur(ts - clockNow()) })}`;
 }
 
 /** Compares the share of the quota used with the share of the window elapsed. */
 export function paceInfo(l) {
   if (!l.resetsAt || !l.windowSec) return null;
   const win = l.windowSec * 1000;
-  const left = l.resetsAt - Date.now();
+  const left = l.resetsAt - clockNow();
   const elapsed = Math.min(1, Math.max(0, 1 - left / win));
   if (l.percent >= 100) return { elapsed, cls: 'over', text: t('pace.limitReached') };
   if (elapsed < 0.04 || l.percent < 1) return { elapsed, cls: 'calm', text: t('pace.plentyLeft') };
@@ -2667,7 +2670,7 @@ export function handleNotify(d) {
   toast(d.text || '', level, d.title || '', d.seconds || 5, null, notePic(picture, 'n-pic toast-pic'));
   if (d.vibrate !== false) buzz(level === 'err' ? '0,90,90,90,90,160' : '0,70,110,70');
   const isComputer = d.source === 'computer';
-  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: Date.now() };
+  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: clockNow() };
   if (isComputer) { note.transient = true; if (notePic(picture)) note.icon = picture; }
   D.notes.unshift(note);
   // up to 30 saved notes and, apart from them, up to 30 of the computer's session-only ones
@@ -4263,7 +4266,7 @@ function renderNav(req = null, why = '') {
 /** Overview: pause the agent's rules for an hour, or resume them. */
 export async function toggleRulesPause() {
   haptic();
-  const paused = rulesPaused && rulesPaused > Date.now();
+  const paused = rulesPaused && rulesPaused > clockNow();
   try {
     const r = await api(`/rules/pause?minutes=${paused ? 0 : 60}`, 'POST', 4000);
     rulesPaused = r.pausedUntil || null;
@@ -4275,10 +4278,10 @@ export async function toggleRulesPause() {
 export function renderRulesBtn() {
   const b = $('ovRules');
   if (!b) return;
-  const paused = rulesPaused && rulesPaused > Date.now();
+  const paused = rulesPaused && rulesPaused > clockNow();
   b.hidden = PREVIEW || !online;
   b.classList.toggle('on', !!paused);
-  b.replaceChildren(icon(paused ? 'play' : 'pause', 'm'), paused ? t('panel.rulesPausedUntil', { time: fmtHM(new Date(rulesPaused)) }) : t('panel.pauseRules1h'));
+  b.replaceChildren(icon(paused ? 'play' : 'pause', 'm'), paused ? t('panel.rulesPausedUntil', { time: fmtHM(wallTime(rulesPaused)) }) : t('panel.pauseRules1h'));
 }
 
 export let titleTimer = 0;

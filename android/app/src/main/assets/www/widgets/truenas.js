@@ -1,4 +1,4 @@
-import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp } from '../main.js';
+import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp, clockNow } from '../main.js';
 import { W } from '../registry.js';
 import { agentPictures, every } from './helpers.js';
 
@@ -709,7 +709,7 @@ W.truenas = {
     };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (view?.isConnected) fit(view); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } draw(); });
+    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = clockNow(); remember(); } draw(); });
     return { update: () => { tick(); draw(); }, destroy() { watch?.disconnect(); } };
   },
 };

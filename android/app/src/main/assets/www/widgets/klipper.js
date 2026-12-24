@@ -1,4 +1,4 @@
-import { LOCALE, agentClock, ago, api, fmtDur, fmtHM, h, t } from '../main.js';
+import { LOCALE, agentClock, ago, api, fmtDur, fmtHM, h, t, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -18,8 +18,8 @@ const temp = (v, target) => (v == null ? null : Math.round(v) + (target ? '/' + 
 
 /** The finish time: the clock time, with the weekday when it is not today. */
 function finishAt(ms) {
-  const d = new Date(Date.now() + ms);
-  const day = d.toDateString() === new Date().toDateString() ? '' : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ';
+  const d = wallTime(clockNow() + ms);
+  const day = d.toDateString() === wallNow().toDateString() ? '' : d.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ';
   return day + fmtHM(d);
 }
 
@@ -154,7 +154,7 @@ export const printerWidget = (path, kindOf = {}) => ({
     };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (list?.isConnected) fit(list); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) okAt = Date.now(); render(); });
+    const tick = every(5000, async () => { await load(); if (data && !failed) okAt = clockNow(); render(); });
     return { update: () => { tick(); render(); }, destroy() { watch?.disconnect(); } };
   },
 });

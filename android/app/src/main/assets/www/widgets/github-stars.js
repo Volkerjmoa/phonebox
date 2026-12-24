@@ -1,4 +1,4 @@
-import { LOCALE, api, fmtHM, h, t } from '../main.js';
+import { LOCALE, api, fmtHM, h, t, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every, lines } from './helpers.js';
 
@@ -84,7 +84,7 @@ W['github-stars'] = {
         : h('div', 'gs-row', h('div', 'gs-head', h('span', 'gs-name', x.text)), h('div', 'gs-err', t('w.ghstars.invalid')))));
       body.replaceChildren(list);
       const updated = Math.max(0, ...(data.repos || []).map((r) => r.updated || 0));
-      title.querySelector('.w-sub').textContent = updated ? fmtHM(new Date(updated)) : '';
+      title.querySelector('.w-sub').textContent = updated ? fmtHM(wallTime(updated)) : '';
       fit(list);
     };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (list?.isConnected) fit(list); }) : null;

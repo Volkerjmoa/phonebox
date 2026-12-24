@@ -945,13 +945,15 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
     var mediaNow = StateParts.Read("media", () => deck.EffectiveMedia(sp.GetRequiredService<MediaMonitor>().Peek()));
     var audioControl = sp.GetRequiredService<AudioControl>();
     var audioNow = StateParts.Read("audio", () => audioControl.Snapshot());
+    var zoneNow = LocalZone.Now();
     return new
     {
         // the parts that call into Windows, a sound server or another lock go through StateParts: one that never returns is
         // left out of later frames instead of stopping every stream (#2139)
         update = StateParts.Read("update", () => upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null),
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
-        utcOffset = LocalZone.OffsetMinutes(), // for the panel's clocks, when they follow this computer's time zone (#2272)
+        utcOffset = zoneNow.Minutes, // for the panel's times of day, when they follow this computer's time zone (#2272)
+        utcOffsetNext = zoneNow.Next, // and when the clocks change next, for an event after that
         host = Environment.MachineName,
         os = AppPaths.Os,
         gestures = KeySender.GesturesWork, // the Trackpad vibrates for a gesture only where one does something (#2286)
