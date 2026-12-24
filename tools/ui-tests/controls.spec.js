@@ -691,9 +691,30 @@ test('OBS mixer keeps its faders while only the stream time changes', async ({ p
   await expect.poll(() => page.evaluate(() => window.__obsReads), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
   expect(await page.evaluate(() => window.__fader.isConnected)).toBe(true);
   await page.mouse.up();
-  // the list also waits while a fader keeps the focus (as it did before); once it has let go, the change is drawn
-  await page.evaluate(() => document.activeElement.blur());
+  // let go, the change is drawn, though the fader keeps the focus; and the focus stays on the same fader
   await expect(page.getByRole('slider', { name: 'Mic/Aux volume', exact: true })).toHaveValue('55');
+  expect(await page.evaluate(() => window.__fader.isConnected)).toBe(false); // drawn again
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))).toBe('Desktop Audio volume');
+});
+
+test('a list of the computer\'s controls waits while text is typed in it', async ({ page }) => {
+  // no such list has a text field today: one is put in, as a list with a search box would have one
+  await show(page, 'obs-mixer', { control: true });
+  await expect(page.getByRole('slider', { name: 'Desktop Audio volume', exact: true })).toHaveValue('70');
+  await page.evaluate(() => {
+    const field = document.createElement('input');
+    field.type = 'text'; field.id = 'typing';
+    document.querySelector('.w .deck-list').append(field);
+    window.__obsReads = 0;
+    const fetch = window.fetch;
+    window.fetch = (url, init) => { if (String(url).endsWith('/controls/obs')) window.__obsReads++; return fetch(url, init); };
+  });
+  await page.locator('#typing').click();
+  await page.keyboard.type('Desk');
+  await page.evaluate(() => fetch('/agent/api/controls/obs/volume?id=Mic%2FAux&value=55', { method: 'POST' }));
+  await expect.poll(() => page.evaluate(() => window.__obsReads), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
+  await expect(page.locator('#typing')).toHaveValue('Desk'); // still there, with what was typed
+  await expect(page.locator('#typing')).toBeFocused();
 });
 
 test('OBS mixer draws its faders again after one failed read, though the answer is the same as before', async ({ page }) => {
