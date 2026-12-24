@@ -212,6 +212,29 @@ public sealed class FreeboxTests
     }
 
     [Fact]
+    public async Task Turning_the_nearby_names_off_during_a_read_keeps_them_here()
+    {
+        using var box = new Box(new { show = "wifi", near = true });
+        TaskCompletionSource reached = new(TaskCreationOptions.RunContinuationsAsynchronously), go = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        box.Before = async path => { if (path == "wifi/ap/0/neighbors/") { reached.TrySetResult(); await go.Task; } };
+        var reading = box.Ask("wifi");
+        await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        box.Write(new { show = "wifi" });
+        go.SetResult();
+        var (a, d, text) = await reading;
+        Assert.Equal(("ok", 2), (a.State, d.GetProperty("bands")[0].GetProperty("neighbors").GetInt32()));
+        Assert.DoesNotContain("Near", text);
+    }
+
+    [Fact]
+    public async Task A_box_without_wifi_says_so()
+    {
+        using var box = new Box(new { show = "wifi" });
+        foreach (var path in box.Answers.Keys.Where(k => k.StartsWith("wifi/")).ToList()) box.Answers.Remove(path);
+        Assert.Equal("missing", (await box.Ask("wifi")).Answer.ErrorKind);
+    }
+
+    [Fact]
     public async Task A_view_the_box_lacks_does_not_stop_the_others()
     {
         using var box = new Box(new { show = "history" });

@@ -395,9 +395,10 @@ public sealed partial class FreeboxMonitor : IDisposable
     {
         var enabled = Bool(await Get("wifi/config/", SlowMs, ct), "enabled");
         var bss = Items(await Get("wifi/bss/", ListMs, ct)).ToList();
-        var names = Showing(_config.Get(), "wifi").Any(w => w.Bool("near") == true); // other people's: only when a widget asks for them
-        var bands = new List<object>();
-        foreach (var (id, ap) in await Aps(ct))
+        var aps = await Aps(ct);
+        if (enabled is null && aps.Count == 0) throw new FreeboxException("missing"); // no Wi-Fi in this box
+        var bands = new List<Func<bool, object>>();
+        foreach (var (id, ap) in aps)
         {
             var status = Prop(ap, "status");
             var channel = Num(status, "primary_channel");
@@ -406,7 +407,7 @@ public sealed partial class FreeboxMonitor : IDisposable
             // what the box saw at its last scan: asking for a new one would cut the Wi-Fi, so this never does
             var near = Items(await Get($"wifi/ap/{id}/neighbors/", SlowMs, ct)).ToList();
             var mine = bss.Where(b => Num(b, "phy_id") == id || Str(b, "phy_id") == id.ToString()).ToList();
-            bands.Add(new
+            bands.Add(names => new
             {
                 band = Word(Str(Prop(ap, "config"), "band")) ?? Word(Str(ap, "name")),
                 state = Word(Str(status, "state")),
@@ -421,7 +422,9 @@ public sealed partial class FreeboxMonitor : IDisposable
                     .Select(n => new { name = Text(Str(n, "ssid"), 40), channel = Num(n, "channel"), signal = Num(n, "signal") }).ToList(),
             });
         }
-        return new { enabled, bands };
+        // other people's names, only when a widget asks for them: decided last, so an option turned off during the read counts
+        var asks = Showing(_config.Get(), "wifi").Any(w => w.Bool("near") == true);
+        return new { enabled, bands = bands.Select(b => b(asks)).ToList() };
     }
 
     private async Task<object> BoxSystem(CancellationToken ct)
