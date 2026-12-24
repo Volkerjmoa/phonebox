@@ -16,6 +16,9 @@ Existing layouts keep their original appearance. See the [appearance guide](APPE
 - Turn on pixel shift to move the panel every two minutes. **Pixel shift distance** defaults to **2 px** and moves the whole panel.
   Choose **4 px** or **8 px** to move the widgets farther while keeping the page navigation and approval buttons in place.
   The night clock keeps its usual drift at all three distances.
+- For an LCD screen, which can keep a faint picture of card edges: **For LCD screens: also swap the widgets' places left to right
+  every 10 minutes** (off by default). It moves the panel by the pixel shift distance as well. Nothing inside a widget is turned
+  round, opening another page starts the ten minutes again, and nothing moves for half a minute after a touch.
 - Dim the panel after a set time without a touch. The touch that brightens it again does not press anything.
 
 The AMOLED black theme and the night screen help too.
@@ -131,6 +134,11 @@ read well by day.
 
 ## Widgets
 
+The agent pings the host in **Settings › Widgets & data › Ping** (`1.1.1.1` unless you change it; empty turns it off)
+every 5 seconds, but only while something shows or uses the ping: a **Metric tile** or **Gauge** with the ping or the
+network, a **Chart** with the ping or the network in it, a **Custom HTML** widget, an enabled **ping high** rule or a
+plugin that reads `ping`. Add one, and the first value is there within a few seconds.
+
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
@@ -153,7 +161,7 @@ device, and a device battery that is low is still the one named when both are lo
 | **Computer** | **Rules** (which hold, pause) · **Battery care** · On air (microphone / camera / OBS) · OBS Studio (live, recording, scenes) · **Dictation** (speak on the phone, typed on the PC; the app asks for the microphone on first use. With **Show a text field and keys**, type with the phone's keyboard too, with Enter, Backspace, Esc, Tab, the arrows and Ctrl / Alt / Shift for the next key) · **App console** (Windows: keys and a dial for the app in front, set per app in Settings › General; use the focused app's process name from Task Manager's Details tab; packaged Store apps can all show up as `ApplicationFrameHost` and terminal tabs as `WindowsTerminal`, so a profile for those names covers all of them. Every combo is held for 40 ms, which a game polling the keyboard needs to see it; if a game still ignores the keys, turn on **Game mode: send hardware scan codes** there. A game running as administrator blocks input from a normal program (Windows UIPI), so PhoneBox has to run as administrator too for its keys to reach it) · **Numpad** (the 17 keys of a PC keypad for the app in front: spreadsheets, calculators, games with keypad bindings. Off until **Send keypad keys to the computer** is checked in the widget's settings; one tap is one press, nothing is held down or repeated. Alt codes (Alt held on the computer's keyboard, the digits tapped here) don't work: the held Alt key repeats between the taps, which ends the code. Windows, Linux with `xdotool` or `wtype` (ydotool has no keypad keys) and macOS, which has no Num Lock key) · **Steam library** (installed games with covers, most recently played first; starting a game only when the widget allows it) · **Computer time** (Windows: time per app today and over the last 7 days, off until you [turn it on](#computer-time)) · Device batteries (headphones, mice, keyboards) · Docker / Podman (containers, start / stop) · Metric tile (**Show the model and more sensors**, off by default: a CPU or GPU tile names the model in its label and shows temperature and power below it, the GPU tile also the fan, memory and clock; the **Disk used** metric shows one drive's used share and used / total GB, the system drive unless **Drive** picks another) · Gauge · Chart (both with Disk too) · GPU details · Memory & disks · Top processes · Processes (**Group by app**, off by default: one row per app with its processes summed, by the outermost `.app` on macOS and the product name or program folder on Windows, Linux unchanged; ending stays per process from the sheet. Known limit: the WebView2 hosts (`msedgewebview2.exe`) that many apps use to show web pages all fold into one "Microsoft Edge WebView2" row instead of the app that started them) · Now playing · Radio · Volume · **Spectrum bars** (Windows, and Linux with Show sound levels on Linux (PipeWire): a live spectrum of what the PC is playing, like the classic LED bar visualizers) · Shortcut grid · Big button (optionally filled with the shortcut's uploaded picture) · **Command** (PowerShell / bash / zsh output, refreshed every N seconds) · **Trackpad** (control PC cursor, tap to click, hold to drag, scroll) |
 | **AI & code** | AI quotas · Quota ring · AI sessions (Claude Code, Codex, Cursor, OpenCode, Antigravity, Pi, Gentle Shell, zcode, MiniMax Code, Command Code, Hermes, Cline, Kiro; side by side, or with its **Layout** option set to List, one per row with room for the whole title) · GitHub (with optional review-inbox counters and a Layout choice: Lists / Counters / Counters+lists; the Needs me counter's unanswered-threads part covers the 8 most recently updated open PRs with up to 10 review threads each, while the changes-requested part is an exact global search) · **GitHub stars** (the star counts of public repositories you list, with the change since yesterday and over a week; see [below](#github-stars)) · **Gitea** (the pull requests of your own Gitea server: the ones waiting for your review, your own with their CI state, and the unread notifications; read-only; see [below](#gitea) and [GITEA.md](GITEA.md)) · **llama-swap** (a local LLM router's live state: loaded models, the requests in flight, today's tokens) |
 | **Personal** | **Agenda** (Google / Outlook / iCloud calendars, or on macOS the Calendar app's own) · Note (edit it from the phone) · Checklist (resets daily; ✎ in its header adds, renames and removes items from the phone, for every phone) · Counter · Breathe · Quote · Title · Phone battery · **Apps (this device)** (the apps installed on the phone or tablet that runs the panel, with search, or only the ones named in **Apps to show**; tap one to open it, hold one for its App info; **Notification badges** adds a dot or the count of waiting notifications, once its switch on the phone is on; phone app only) · **Computers** (switch between paired computers) · **Photo frame** (a slideshow from a photo folder on the PC or an Immich album) |
-| **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **NAS** (a TrueNAS or Unraid server, read-only: its uptime and whether its pools are healthy, each pool's space, its alerts, or its disks' temperatures; for TrueNAS also its CPU, memory and network and each pool's last scrub, for Unraid its array, parity check and Docker containers; see [below](#truenas-and-unraid) and [TRUENAS.md](TRUENAS.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Internet box** (your internet provider's box, read-only: the connection, or the connected devices; for now the Freebox of Free, France; see [below](#internet-box-freebox) and [FREEBOX.md](FREEBOX.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
+| **Web & data** | **Custom HTML** (your own widget, sandboxed, or a web page by its address on Android 7 or later) · **Home Assistant** (entities with their own name and icon, tap to switch) · **Home Assistant dashboard** (a dashboard as it is, see [HOME-ASSISTANT.md](HOME-ASSISTANT.md)) · **Pushed value** · **Notifications** (both fed by [webhooks](#webhooks)) · **MQTT** (the connection's state, the values of your subscriptions and, if you allow it, buttons, toggles and sliders for your actions; see [MQTT.md](MQTT.md#the-widget)) · **Bambu Lab printer** (the print's progress, the time left and when it will be done, the layer, the temperatures and the printer's camera of your Bambu Lab printers; see [below](#bambu-lab-printers) and [BAMBU.md](BAMBU.md)) · **Klipper printer** (Klipper printers with Moonraker, such as the Snapmaker U1: the progress, the time left and when it will be done, the layer, each tool head's filament and the temperatures; see [below](#klipper-printers) and [KLIPPER.md](KLIPPER.md)) · **OctoPrint printer** (printers run by OctoPrint, such as OctoPi: the progress, the time left and when it will be done, the file and the temperatures; see [below](#octoprint-printers) and [OCTOPRINT.md](OCTOPRINT.md)) · **NAS** (a TrueNAS or Unraid server, read-only: its uptime and whether its pools are healthy, each pool's space, its alerts, or its disks' temperatures; for TrueNAS also its CPU, memory and network and each pool's last scrub, for Unraid its array, parity check and Docker containers; see [below](#truenas-and-unraid) and [TRUENAS.md](TRUENAS.md)) · **Website status** (whether your websites are up, from a plain HTTP check the computer makes; it can hide itself while every site is up; see [below](#website-status) and [WEBSITES.md](WEBSITES.md)) · **Internet box** (your internet provider's box, read-only: the connection, the connected devices, the Ethernet ports, the Wi-Fi, its temperatures or its history; for now the Freebox of Free, France; see [below](#internet-box-freebox) and [FREEBOX.md](FREEBOX.md)) · **Jellyfin** (what is playing on your Jellyfin server, what you can continue watching and what was added last, with posters; see [below](#jellyfin) and [JELLYFIN.md](JELLYFIN.md)) · **Mail** (unread counts of your IMAP accounts, counts only; see [below](#mail) and [MAIL.md](MAIL.md)) · **Task board** (your Trello cards by due date, read-only; see [below](#task-board-trello) and [TRELLO.md](TRELLO.md)) · **News feeds** (RSS and Atom feeds with categories, OPML/bulk import, and category filtering; with its "Open articles on the PC" option, a tap opens the article on the PC) · Hacker News · Exchange rates (ECB, with optional CBR rates for RUB, BCRA rates for ARS and Colombian TRM rates for COP) · Crypto prices · Image / webcam · **Camera** (a live picture from an IP camera over RTSP, pulled by ffmpeg on the PC) |
 
 Widgets scale to the size you give them. Weather, air quality, rates, crypto and Hacker News come straight from free
 public APIs ([Open-Meteo](https://open-meteo.com), [Frankfurter](https://frankfurter.dev), [CoinGecko](https://www.coingecko.com),
@@ -360,7 +368,7 @@ of the time, for example a reminder that should replace a CPU stat only while so
 shows a web page by address gets no `phonebox` object, so it cannot ask, and its settings do not offer the option.
 Outside a stack, the call does nothing.
 
-**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
+**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes, only while something reads the quotas: an AI quotas, CodexBar or Quota ring widget, a Clock with its status line, a pet that reacts to quotas or a Custom HTML widget on an enabled page, an enabled quota rule, or a request for `/api/quotas` (the settings page, a script) in the last 10 minutes. A script that asks now and then keeps it running; the first answer after a quiet time may be the last kept reading or empty, and the CLI runs at once (never sooner than 3 minutes after its last run, 1 after a failure). With nothing reading, its last reading is dropped. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
 The CodexBar template and quota widget can show every provider reported by the CLI, with configurable provider rotation.
 An optional cost overview shows the last 30 days of spend and tokens; it is off by default.
 Local Claude, Codex, Antigravity, Grok and Ollama sources keep refreshing when CodexBar is absent, fails, or reports stale data. General settings
@@ -492,7 +500,9 @@ that is out of date is visible.
 
 **Cline quotas** are off by default. They use the sign-in of the Cline CLI on this computer (`cline auth`), so sign in with the CLI first; PhoneBox reads the token from the CLI's own settings file (`~/.cline/data/settings/providers.json` by default; `CLINE_PROVIDER_SETTINGS_PATH` names the file itself, `CLINE_DATA_DIR` the data folder and `CLINE_DIR` its parent, `~/.cline`) without refreshing it. Tick **Cline** in **Settings › General › AI quotas & CodexBar** (or pick it in a widget) to ask `api.cline.bot` for the balance every 5 minutes, only while an enabled page shows Cline quotas. Cline has no limits, so it shows on no quota ring and on no clock's status line: only the card of an AI quotas or CodexBar widget shows it, with the dollars left and the name of the plan. The token is never written to the log or sent to the phone.
 
-**GitHub Copilot quotas** are off by default. Sign in to GitHub.com with `gh auth login`, then tick **Copilot** in **Settings › General › AI quotas & CodexBar**. Native polling runs at most every 5 minutes and only while an enabled page has an AI quotas, CodexBar, Quota ring or Clock status widget set to show Copilot. It shows the share of premium requests used, the reset date, and limits for chat and completions when the plan has them. If GitHub refuses the request or the undocumented endpoint stops returning usable data, the quota card shows an error. A fresh CodexBar reading still takes priority on macOS. Untick **Copilot** to stop native polling, even if a widget has Copilot selected.
+**GitHub Copilot quotas** are off by default. Sign in with `gh auth login`, then tick **Copilot** in **Settings › General › AI quotas & CodexBar**. Use `gh` 2.81.0 or later for multiple hosts, and check the hosts you want in **Settings › General › GitHub**. PhoneBox runs `gh api --hostname <host> copilot_internal/user` in parallel for the discovered, checked hosts matching `github.com` or `*.ghe.com`. GitHub Enterprise Server (GHES) hosts are ignored for quotas. `gh` chooses the API endpoint and supplies the token; PhoneBox never reads it.
+
+Native polling runs at most every 5 minutes per host and only while an enabled page has an AI quotas, CodexBar, Quota ring or Clock status widget set to show Copilot. The quota card shows the share of premium requests used, the reset date, and limits for chat and completions when the plan has them. A `404`, a `403` indicating no Copilot seat, or a `200` whose `access_type_sku` is `no_access` produces no card or error for that host. PhoneBox checks that host again after 24 hours or after the agent restarts. Other refusals, network failures and unusable responses show an error for the affected host. On macOS, a fresh CodexBar reading can still take priority for `github.com` only. Untick **Copilot** to stop native polling, even if a widget has Copilot selected.
 
 **Kiro quotas** are off by default. Tick **Kiro** in **Settings › General › AI quotas & CodexBar** (or pick it in an AI quotas, CodexBar or Quota ring widget, or a Clock's status line) to show the plan's credits: the share used of the month's limit, the credits used and the limit, the reset date and the plan's name. PhoneBox asks nothing of the network for it: while the Kiro IDE runs it checks the account's usage about once an hour and writes the answer to its own client log (`q-client.log` under `%APPDATA%\Kiro\logs` on Windows, `~/Library/Application Support/Kiro/logs` on macOS, `~/.config/Kiro/logs` on Linux), and the agent reads the last complete answer there once a minute, only while an enabled page shows Kiro quotas. Kiro's sign-in and tokens are never opened. The reading is as fresh as the IDE's last check, so with the IDE closed the card keeps the last one, and when the reset date passes the window starts over at zero.
 
@@ -698,6 +708,7 @@ until you turn it on in **Settings › General › Computer time** (Windows only
 app's time counts while its window is in front and the computer is in use: not while it is locked or asleep, and not
 after 5 minutes without the keyboard or the mouse. Playing with a game controller or watching a video looks like that
 too, so raise that time (up to 60 minutes) if you do a lot of it. Windows' own window for choosing a file is not counted.
+Minecraft runs inside Java and is listed as Minecraft; other Java programs appear under Java's own name.
 The times stay on the computer for 30 days. In Settings you can also choose apps to ignore and clear what was recorded.
 [PRIVACY.md](../PRIVACY.md) lists what is kept.
 
@@ -711,10 +722,10 @@ every minute by default. The phone never gets the addresses. A self-signed site 
 
 ### Internet box (Freebox)
 
-The **Internet box** widget shows your internet provider's box, read-only: an overview with the live rates, the connection
-in detail, or the connected devices and what each uses. For now it reads a Freebox (Free, France). Turn it on and connect it
-in **Settings › Connections › Internet box**; the box asks once, on its own front, to accept PhoneBox. More in
-[FREEBOX.md](FREEBOX.md).
+The **Internet box** widget shows your internet provider's box, read-only. **Show** picks one view: an overview with the live
+rates, the connection in detail, the connected devices and what each uses, the Ethernet ports, the Wi-Fi, the system or the
+history. For now it reads a Freebox (Free, France). Turn it on and connect it in **Settings › Connections › Internet box**;
+the box asks once, on its own front, to accept PhoneBox. More in [FREEBOX.md](FREEBOX.md).
 
 ### Jellyfin
 
@@ -733,6 +744,18 @@ printer in LAN mode. Press **Test** to pin the printer's certificate and again t
 agent connects to a printer only while a widget shows it. The widget's **Camera** option shows the printer's camera as
 well (on the X1, H2, P2S and X2D series, with LAN Mode Liveview on the printer and ffmpeg on the computer, and on the A1
 and P1 series without either): a picture now and then, or live pictures. More in [BAMBU.md](BAMBU.md).
+
+### GitHub tasks
+
+The **GitHub** widget shows your pull requests, review requests and unread notifications. With `gh` 2.81.0 or later,
+PhoneBox discovers signed-in hosts with `gh auth status --json hosts --no-refresh`, retrying without `--no-refresh`
+if `gh` rejects the flag. During discovery, `gh` may check authentication against any host it knows, including
+unchecked hosts. In **Settings › General › GitHub**, tick the discovered hosts you want to read. Task requests use
+`gh api --hostname` and go only to those checked hosts. Only `github.com` is selected by default, and older versions
+of `gh` only support `github.com` for this widget. PhoneBox does not read, store or send GitHub tokens for this widget.
+The widget combines results and labels rows by host when more than one is selected. Pull request links open on their
+own host. When no enabled page widget or rule uses GitHub, **Settings › General › GitHub** shows **Find hosts** to
+discover or refresh hosts on demand.
 
 ### GitHub stars
 
@@ -757,6 +780,11 @@ account, only while a Stocks widget is on an enabled page; it sends the feed the
 **Agenda** has a **Show end time for ongoing events** switch on each card, including in a Smart Stack.
 It is on by default and works independently of **Show time until next event**. Turn it off to hide the
 end time. A compact card shows **Now** and the start time, and the full card keeps the running event highlighted.
+
+**Notifications** counts what is new in its title and marks it with a dot. A notification counts as read once the widget has
+been on the open page for about three seconds, or after a tap on the list. With **Show unread warnings and errors on the page
+dots and the night screen** (off by default), notifications sent with the level `warn` or `error` also put a mark on that page's
+dot and a number under the night clock, never their text. All of it stays on the phone.
 
 **Synced lyrics**, **Notifications**, **Agenda**, **Next up** and **AI sessions** have a **Hide when ...** switch, worded
 for the widget (off by default). While it is on, the widget hides itself when it has nothing to show (a song without
@@ -1504,8 +1532,10 @@ the folder's name.
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**
 in an AI sessions widget on an enabled page. Save the settings, then click **Install hook** in the WorkBuddy
-section. The installer uses the saved timeout and writes a `PermissionRequest` hook to `~/.workbuddy/settings.json`
-and keeps the existing settings. Restart WorkBuddy after installation and use its default permission mode to see prompts.
+section. The installer uses the saved timeout and writes a `PermissionRequest` hook to each edition's
+settings file: the 中国版's `~/.workbuddy/settings.json`, and the 国际版's `~/.workbuddy-ai/settings.json`
+when that edition's folder is there — it keeps the existing settings either way. Restart WorkBuddy after
+installation and use its default permission mode to see prompts.
 To avoid duplicate prompts, remove any old PhoneBox entry you copied manually before installing this one.
 The event provides the session ID, working directory, tool name and tool input. The phone returns Allow or Deny.
 If the phone does not answer, WorkBuddy keeps its own approval flow.
@@ -1709,8 +1739,9 @@ flight (at most three as rows, more as `+N`, each with how long it has been runn
 newest finished request's speed and the time of the last request. Requests and tokens today are asked for the local
 day's range, so they are exact totals; a very busy day (more than 20 pages of 999 requests) still shows the
 request count, with `—` for the token totals it could not read completely. Point the **Server address** field at the
-router (e.g. `http://127.0.0.1:8080`); the agent polls it on a configurable interval (default: every minute), and only
-the counters, the version, the loaded model names, and the id, model and elapsed time of each in-flight request reach
+router (e.g. `http://127.0.0.1:8080`); the agent polls it on a configurable interval (default: every minute) while a
+page shows the widget (it asks for the widget's data every 30 seconds; two minutes without an ask stops the polling
+and the event stream, and drops what they kept), and only the counters, the version, the loaded model names, and the id, model and elapsed time of each in-flight request reach
 the phone. Prompts, requests, responses, request paths and response sizes never reach the phone: the agent keeps
 each in-flight request's path and response size in memory only, to build its list.
 
@@ -1807,6 +1838,8 @@ See [Voice channel rules](DISCORD.md#voice-channel-rules) for filters and exampl
 | music or video plays (optionally in some apps: `Spotify\|Music`) | show a notification (`{detail}` = what happened) |
 | an app is running (`zoom\|Teams\|obs64`) | push a value (e.g. `onair`, shown by a Pushed value widget) |
 | an app is in front (`Code\|obs64\|Safari` — needs Accessibility on macOS; on Linux `xdotool` under X11, and under Wayland KDE Plasma only (5.27 and 6), through a small KWin script loaded while a rule needs it: there the name is the app's id, such as `org.kde.konsole` or `firefox`) | |
+| the window in front has a title (`Tower\|Inbox`: part of the title is enough; Windows, macOS with Accessibility, Linux with `xdotool` under X11, not under Wayland) | |
+| a website is open in front (`192.168.1.50\|github.com/pulls`; Windows only, in Chrome, Edge, Brave, Firefox and Vivaldi, without an extension), see [below](#a-website-in-front) | |
 | the microphone / the camera is in use (Windows, Linux, macOS. On macOS 14.2 and later the microphone is named by its app; before that a rule sees only "microphone", for an input device with no output side (a USB or built-in microphone), so an app filter cannot match. The camera is named by the camera itself, as macOS does not say which app runs it, and **the camera has not been tried on real hardware yet**: macOS may report it as running only while the agent has a run loop, so on a Mac with a built-in camera check once, with Photo Booth or FaceTime on and then off, and tell us if it stays "in use". On a browser call the name is the process macOS lists, so a filter has to match what the list shows: `Google Chrome Helper`, `com.apple.WebKit.GPU` and the like, not just the app's name) | |
 | a calendar event is on (optionally by title) | |
 | a calendar event starts in N minutes (10 by default, 1–120; optionally by title): from N minutes before the start until the start. A `notify` rule fires once per event, also when windows overlap (10:00 and 10:05 with N = 10): when the first one starts, it acts again for the next. Events starting at the same time share one action that names them all. A cooldown still applies: an event whose window ends while the rule cools down gets no action. All-day events don't count | |
@@ -1828,6 +1861,12 @@ Every rule can also be limited to **some days** and **some hours**, act only whe
 **hold** for N seconds after its condition ends (it stays active, so a page or a pushed value stays too; without a hold a
 rule ends 4 s after its condition), **rest** for a while before acting again, and has a **priority** and its own
 **countdown** for page switches.
+
+<a id="a-website-in-front"></a>**A website in front.** Write the address as the browser shows it. `example.com` also covers its subdomains, one word such
+as `github` matches that part of the address's host, and `github.com/pulls` only the pages below it. Another port is another site:
+`192.168.1.50` is not `192.168.1.50:32400`; `192.168.1.50:*` covers every port. For a site whose tab keeps the same name,
+the window title works too; put both under **any of these is true** to accept either. Firefox and Vivaldi show their address
+only to accessibility tools, so a rule of this kind turns that support on in them, which can make them use a little more memory.
 
 **A sentence under each rule.** Under every rule, **Settings › Rules** writes in plain words what it does, from its own
 settings and in the language of the page, and keeps it up to date while you edit: *When the CPU load is 90% or higher
@@ -1906,7 +1945,7 @@ normal night schedule applies independently.
 **Battery care** (Settings › General) keeps the phone's battery between two levels, 50–80 % by default, so a panel
 that is always plugged in lasts longer. Phones cannot stop charging without root, so PhoneBox switches the power
 where it comes from: a smart plug in Home Assistant, or two shortcuts (for example `uhubctl` for a USB hub with
-switchable ports). The panel keeps running over Wi-Fi while the USB power is off.
+switchable ports). A shortcut that locks the computer or switches its screens or sound cannot be a power shortcut, nor one that reaches such a shortcut through a macro or a cycle: the pickers leave it out, the settings refuse to save it, and one already saved is refused instead of running. The panel keeps running over Wi-Fi while the USB power is off.
 
 If the phone limits charging itself (a Pixel's **Limit to 80%** in its battery settings), you don't need this: leave
 Battery care off. With the phone on adb, the settings menu then says **By Android** instead of Off.
@@ -2035,7 +2074,10 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   never refreshes it, so it can't interfere with Claude Code. This endpoint is undocumented and may change.
   It is rate limited per account and shared with Claude Code, so PhoneBox asks at most every 3 minutes, and waits
   longer after errors and as long as a `429` asks for, across restarts too. An expired or refused token is not sent:
-  PhoneBox waits until Claude Code renews it.
+  PhoneBox waits until Claude Code renews it. It is asked only while something reads Claude's quota: a widget that
+  shows Claude, a pet that reacts to quotas, a Custom HTML widget, a quota rule that can match Claude, or a request
+  for `/api/quotas` from the settings page or a script in the last 10 minutes (the panel's own requests count only for
+  what it shows). Coming back never asks sooner than the wait above allows.
 - **Codex quota and sessions** are read from local files in `~/.codex/sessions`. With the opt-in
   **Read live Codex quotas with the Codex CLI** setting (**Settings › General › AI quotas & CodexBar**, off by
   default), PhoneBox also queries `codex app-server` at the **Run these command-line tools every (minutes)** interval (3 to 60, default 3;

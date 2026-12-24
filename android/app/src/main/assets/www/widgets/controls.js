@@ -362,6 +362,7 @@ function outputIcon(button, value) {
   const show = picture => {
     button.classList.add('deck-output-icon');
     button.replaceChildren(picture, h('span', '', button.textContent));
+    button.closest('.deck-chooser')?.classList.add('deck-has-icons'); // a class, as :has() would check every button at each change of the page
   };
   if (/^[a-f0-9]{64}$/.test(value)) {
     loadPanelPicture(button, API + '/shortcuts/icon?output=true&id=' + value, img => {
@@ -433,6 +434,7 @@ function chooser(box, options, which) {
       mark(b, item.id === chosen);
       return b;
     }));
+    list.classList.toggle('deck-has-icons', !!list.querySelector('.deck-output-icon'));
   };
 }
 
@@ -1341,22 +1343,64 @@ function integrationWidget(type, title, endpoint, create, drawn = (data) => data
     box.classList.add('control-deck'); box.append(h('div', 'w-title', o.title || en(title)));
     const root = h('div', 'deck-list'); box.append(root);
     let alive = true, busy = false, signature = '', data = null;
+    // A redraw waits only while a control is in use: held down, a fader moved by the keyboard a moment ago, a list
+    // open, or text being typed. A control that merely keeps the focus after it was let go does not hold it (a tap
+    // focuses a fader on a phone, and the list would stay as it was until the next tap elsewhere).
+    let held = false, keyedAt = 0, listOpen = false;
+    const release = () => { held = false; };
+    root.addEventListener('pointerdown', () => { held = true; }, true);
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    root.addEventListener('keydown', (e) => {
+      if (e.target.matches?.('input[type=range]')) keyedAt = Date.now();
+      if (e.target.matches?.('select') && (e.key === ' ' || e.key === 'Enter' || e.key === 'F4' || (e.altKey && e.key === 'ArrowDown'))) listOpen = true;
+    }, true);
+    root.addEventListener('mousedown', (e) => { if (e.target.matches?.('select')) listOpen = true; }, true);
+    const closeList = (e) => { if (e.target.matches?.('select')) listOpen = false; };
+    root.addEventListener('change', closeList, true);
+    root.addEventListener('focusout', closeList, true);
+    const typing = (el) => el?.matches?.('textarea, input:not([type=range]):not([type=checkbox]):not([type=radio]):not([type=button]):not([type=submit])');
+    const inUse = () => held || listOpen || Date.now() - keyedAt < 1200 || (root.contains(document.activeElement) && typing(document.activeElement))
+      || root.matches(':active') || !!root.querySelector(':active');
+    // the control that has the focus, to give it back after a redraw: by its name, else by its place among the controls
+    const CONTROLS = 'input, button, select, textarea, a[href]';
+    const nameOf = (el) => el.getAttribute('aria-label') || el.textContent.trim();
+    const focusedPlace = () => {
+      const el = document.activeElement;
+      if (!el || !root.contains(el) || !el.matches(CONTROLS)) return null;
+      const all = [...root.querySelectorAll(CONTROLS)];
+      const same = all.filter((x) => x.tagName === el.tagName && nameOf(x) === nameOf(el));
+      return { tag: el.tagName, name: nameOf(el), nth: same.indexOf(el), at: all.indexOf(el) };
+    };
+    const refocus = (place) => {
+      if (!place) return;
+      const all = [...root.querySelectorAll(CONTROLS)];
+      const same = all.filter((x) => x.tagName === place.tag && nameOf(x) === place.name);
+      const el = same[place.nth] || same[0] || all[Math.min(place.at, all.length - 1)];
+      el?.focus({ preventScroll: true });
+    };
     return { async update() {
       if (!alive || busy) return; busy = true;
       try {
         data = await api('/controls/' + endpoint, 'GET', 20000); if (!alive) return;
-        if (root.contains(document.activeElement) && document.activeElement.matches('input,textarea,select') || root.matches(':active') || root.querySelector(':active')) return;
+        if (inUse()) return;
         const key = JSON.stringify(drawn(data)); if (key === signature) return; signature = key;
+        const place = focusedPlace();
         if (!data.connected) { empty(root, (endpoint.startsWith('plex/') ? plexText(data.error) : data.error) || tp('Connect this integration in desktop settings')); return; }
         root.replaceChildren();
         create(root, data, (action, args) => integrationCommand(endpoint === 'obs' ? 'obs/' + action : endpoint.startsWith('plex/') ? 'plex/action/' + action : 'spotify/action/' + action, args).finally(()=>{signature='';}), o);
+        refocus(place);
       } catch (error) {
         // the error replaces the list: the next answer is drawn again, even one the same as before the failure
         signature = '';
         if (alive) empty(root, error.message || tp('Integration is unavailable'));
       }
       finally { busy = false; }
-    }, destroy() { alive = false; } };
+    }, destroy() {
+      alive = false;
+      window.removeEventListener('pointerup', release, true);
+      window.removeEventListener('pointercancel', release, true);
+    } };
   } };
 }
 integrationWidget('obs-mixer', 'OBS mixer', 'obs', (root, data, send, o) => {

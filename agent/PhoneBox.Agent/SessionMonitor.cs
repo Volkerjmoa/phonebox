@@ -333,6 +333,9 @@ public sealed partial class SessionMonitor(ILogger<SessionMonitor> log, ConfigSt
             {
                 ClearDshCache();
             }
+            // Only the sessions switch gates the scan; the conversation switch gates the on-demand transcript reads.
+            // Turning it off drops those cached transcripts too, without clearing the session rows.
+            if (config?.Get().Dsh.ShareConversation != true) DshTranscript.Clear();
             // Claude Code and Cursor inside WSL (Windows only; each off until its "Also watch … in WSL" is on)
             var cfg = config?.Get();
             // One `wsl.exe --list --running` query per round at most, asked only when a WSL read is due, and shared by

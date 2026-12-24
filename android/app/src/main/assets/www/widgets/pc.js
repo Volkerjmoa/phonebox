@@ -2740,13 +2740,14 @@ W.quotaring = {
   needs: ['quotas', 'tick'],
   create(box, { o, at }) {
     const prov = o.provider || 'claude';
+    const baseProviderId = (id) => String(id || '').split('@')[0];
     const layoutOpt = ['single', 'dual', 'bars', 'auto'].includes(o.layout) ? o.layout : 'single';
     const idx1 = parseQuotaLimit(o.limit) ?? 0;
     // a layout uses only its own limits; the others stay saved for switching back
     const indices = layoutOpt === 'single'
       ? [idx1]
       : [idx1, parseQuotaLimit(o.limit2), layoutOpt === 'dual' ? null : parseQuotaLimit(o.limit3)].filter((v) => v != null);
-    const st = Q_STYLE[String(prov).split('@')[0]] || { color: '#94a3b8', logo: '●' };
+    const st = Q_STYLE[baseProviderId(prov)] || { color: '#94a3b8', logo: '●' };
     const paint = () => {
       const white = document.body.dataset.theme === 'white';
       const base = white ? st.light || 'var(--muted)' : st.color;
@@ -2767,8 +2768,8 @@ W.quotaring = {
     const showRemaining = o.showRemaining === true;
     const displayPct = (l) => showRemaining ? Math.max(0, Math.min(100, 100 - l.percent)) : l.percent;
     const displayElapsed = (pace) => pace?.elapsed != null ? (showRemaining ? 1 - pace.elapsed : pace.elapsed) : undefined;
-    const resetTextOf = (p, l) => fmtReset(l.resetsAt, p.id === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
-    const emptyMsg = (p) => tp(prov === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
+    const resetTextOf = (p, l) => fmtReset(l.resetsAt, baseProviderId(p?.id || prov) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || '';
+    const emptyMsg = (p) => tp(baseProviderId(p?.id || prov) === 'copilot' && p?.error ? p.error : D.quotas ? 'No data' : 'Waiting…');
 
     const renderSingle = (p, l) => {
       box.classList.remove('qr-bars-mode', 'qr-dual-mode');
@@ -2883,7 +2884,8 @@ W.quotaring = {
       })]);
 
     const render = () => {
-      const p = quotaProviders().find((x) => x.id === prov);
+      const providers = quotaProviders();
+      const p = providers.find((x) => x.id === prov) ?? providers.find((x) => baseProviderId(x.id) === prov);
       const limits = indices.map((i) => p?.limits?.[i]).filter(Boolean).slice(0, 3);
       resolvedCount = limits.length || indices.length;
       const mode = resolveMode(limits.length);
@@ -2920,7 +2922,7 @@ W.volume = {
   needs: ['state'],
   create(box) {
     const fill = h('i'), bar = h('div', 'vb', fill), pct = h('div', 'vb-v', '--');
-    const mute = labelled(h('button', 'pb', icon('volume-x')), t('w.a.mute')), down = h('button', 'pb', '−'), up = h('button', 'pb', '+');
+    const mute = labelled(h('button', 'pb', icon('volume-x')), t('w.a.mute')), down = labelled(h('button', 'pb', '−'), tp('Volume') + ' −'), up = labelled(h('button', 'pb', '+'), tp('Volume') + ' +');
     box.append(h('div', 'w-title', en('Volume')), h('div', 'vb-row', bar, pct), h('div', 'pomo-btns', mute, down, up));
     let dragging = false, timer = 0, dragEndTimer = 0, level = 0;
     const vertical = () => box.clientHeight > box.clientWidth * 1.15;
@@ -2962,7 +2964,7 @@ W.volume = {
 };
 
 // The agent's automation rules: which hold right now, and a button to pause them all for an hour.
-const RULE_WHEN = { 'session-waiting': '✳️', 'session-busy': '⚙️', 'media-playing': '🎵', 'process-running': '🪟', 'mic-in-use': '🎙️', 'camera-in-use': '📷',
+const RULE_WHEN = { 'session-waiting': '✳️', 'session-busy': '⚙️', 'media-playing': '🎵', 'process-running': '🪟', 'title-in-front': '🪟', 'url-in-front': '🌐', 'mic-in-use': '🎙️', 'camera-in-use': '📷',
   'obs-live': '🔴', 'calendar-event': '📆', 'calendar-soon': '⏰', 'cpu-above': '🔥', 'cpu-temp-above': '🌡️', 'phone-battery-temp-above': '🌡️', 'phone-battery-below': '🪫', 'phone-battery-above': '🔋', idle: '🌙', time: '🕙', push: '📡', 'quota-above': '🎯', 'quota-below': '🪫', 'quota-error': '⚠️', 'quota-stale': '⏳', 'review-requested': '👀',
   'ci-failed': '❌', 'battery-low': '🔋', 'ping-high': '📶', always: '📅' };
 W.rules = {

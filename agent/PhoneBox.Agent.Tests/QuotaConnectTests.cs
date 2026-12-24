@@ -109,7 +109,7 @@ public sealed class QuotaConnectTests
             started.SetResult();
             await Task.Delay(Timeout.Infinite, token);
         }, cts.Token).AsTask();
-        await started.Task;
+        await started.Task.WaitAsync(TimeSpan.FromSeconds(15)); // a connect that never starts fails, not stands still
         cts.Cancel();
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => connecting);

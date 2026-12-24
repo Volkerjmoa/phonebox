@@ -11,6 +11,9 @@ public sealed class AgentConfig
     internal const int DefaultLibreHardwareMonitorPort = 8085;
 
     public CodexBarConfig CodexBar { get; set; } = new();
+    [JsonPropertyName("github")]
+    [JsonConverter(typeof(LenientSectionJsonConverter<GitHubConfig>))]
+    public GitHubConfig GitHub { get; set; } = new();
     public ControlDeckConfig Controls { get; set; } = new();
     public string? DeviceSerial { get; set; }
     public string[] IgnoredDeviceSerials { get; set; } = [];
@@ -357,6 +360,26 @@ public sealed class AgentConfig
         .SelectMany(p => p.Widgets ?? []).SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w).Where(c => includeDisabledCards || c.Enabled)
             .Select(c => new WidgetConfig { Type = c.Type, Options = c.Options })));
 
+    /// <summary>
+    /// Whether anything reads the ping, so the agent pings at all: a metric tile or gauge showing the ping or the
+    /// network (whose line under it carries the ping), a chart with the ping or the network in it (its header shows
+    /// the ping), a Custom HTML widget (it can read the whole state), on an enabled page or an enabled Smart Stack
+    /// card; an enabled "ping high" rule; or an enabled plugin that reads the "ping" state field.
+    /// </summary>
+    public bool ShowsPing()
+    {
+        if (Rules.Any(r => r is not null && r.Enabled && r.Uses("ping-high"))) return true;
+        if (Plugins.Values.Any(a => a is not null && a.Enabled && a.Reads?.State?.Contains("ping") == true)) return true;
+        return Widgets(enabledPagesOnly: true).Any(w => w.Type switch
+        {
+            "stat" or "gauge" => w.Str("metric") is "ping" or "net",
+            "chart" => w.Opt("metrics") is { ValueKind: JsonValueKind.Array } m
+                && m.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() is "ping" or "down" or "up" or "net"),
+            "html" => true,
+            _ => false,
+        });
+    }
+
     /// <summary>Ending processes is allowed when an enabled page has a processes widget that allows it: on unless it
     /// says otherwise, and a hand-written value that isn't true or false counts as off.</summary>
     public bool AllowKill() => Widgets(enabledPagesOnly: true)
@@ -468,7 +491,8 @@ public sealed class AgentConfig
             {
                 "codexbar" or "quotas" => WidgetShowsCard(w, id, provider),
                 "clock" => w.Bool("status") != false && WidgetShowsCard(w, id, provider),
-                "quotaring" => (w.Str("provider") ?? "claude") is var ring && (ring == id || ring == provider),
+                // a ring with no provider, or an empty one, is Claude's, as the panel draws it (o.provider || 'claude')
+                "quotaring" => (string.IsNullOrEmpty(w.Str("provider")) ? "claude" : w.Str("provider")) is var ring && (ring == id || ring == provider),
                 _ => false,
             });
     }
@@ -488,6 +512,39 @@ public sealed class AgentConfig
     internal bool HidesQuota(string id) => !ShowsQuota(id)
         && Widgets(enabledPagesOnly: true).Any(w => (w.Type is "codexbar" or "quotas" || w.Type == "clock" && w.Bool("status") != false)
             && HiddenAccounts(w).Contains(id));
+
+    /// <summary>
+    /// Whether anything reads the quotas: a Quotas, CodexBar or Quota ring widget, a Clock with its status line, a pet
+    /// that reacts to quotas, or a Custom HTML widget (it can ask for them), on an enabled page or an enabled Smart Stack
+    /// card; or an enabled quota rule.
+    /// </summary>
+    internal bool ReadsQuotas() =>
+        Rules.Any(r => r is not null && r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error") || r.Uses("quota-stale")))
+        || Widgets(enabledPagesOnly: true).Any(w => w.Type switch
+        {
+            "quotas" or "codexbar" or "quotaring" or "html" => true,
+            "clock" => w.Bool("status") != false,
+            "pet" => w.Bool("reactQuota") != false,
+            _ => false,
+        });
+
+    /// <summary>
+    /// Whether anything reads Claude's quota (QuotaMonitor.ClaudeRead): a widget that shows Claude or one of its extra
+    /// accounts (<see cref="ShowsQuota"/>), a pet that reacts to quotas or a Custom HTML widget on an enabled page or
+    /// Smart Stack card, or an enabled quota rule that can match Claude (its names empty, or one of them in a Claude
+    /// card's id or name, as RuleEngine matches them).
+    /// </summary>
+    internal bool ReadsClaudeQuota()
+    {
+        List<(string Id, string Name)> cards = [("claude", "Claude")];
+        cards.AddRange((Claude?.ExtraCredentialDirs ?? []).Where(d => d is not null && !d.NoQuota).Select(d => ("claude@" + d.Label, "Claude · " + d.Label)));
+        if (cards.Any(c => ShowsQuota(c.Id))) return true;
+        if (Widgets(enabledPagesOnly: true).Any(w => w.Type == "html" || (w.Type == "pet" && w.Bool("reactQuota") != false))) return true;
+        return Rules.Any(r => r is not null && r.Enabled && r.Leaves().Any(l =>
+            l.When is "quota-above" or "quota-below" or "quota-error" or "quota-stale"
+            && RuleEngine.RuleNames(l.Match) is var names
+            && cards.Any(c => RuleEngine.QuotaNamesMatch(names, c.Id, c.Name))));
+    }
 
     /// <summary>Whether an enabled rule watches a quota's level or errors ("quota-stale" looks only at what a page shows).</summary>
     internal bool HasQuotaRule() => Rules.Any(r => r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error")));
@@ -521,7 +578,7 @@ public sealed class AgentConfig
     }
 
     /// <summary>Native Copilot polling also requires the desktop opt-in, even for a widget with its own provider choice.</summary>
-    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowsQuota("copilot");
+    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowProviderQuota("copilot");
 
     // A widget shows a provider when its Providers list names the provider or one of its accounts ("zai@work"):
     // the panel matches the same way (quotaWanted in main.js).
@@ -550,6 +607,13 @@ public sealed class AgentConfig
             "quotaring" => ProviderMatches(w.Str("provider"), id),
             _ => false,
         });
+}
+
+public sealed class GitHubConfig
+{
+    /// <summary>Null uses the default host when discovered; an empty list selects no hosts.</summary>
+    [JsonConverter(typeof(LenientNullableStringListJsonConverter))]
+    public List<string>? Hosts { get; set; }
 }
 
 public sealed class WeatherConfig
@@ -825,6 +889,9 @@ public sealed class DisplayConfig
     public bool ProximityWake { get; set; } = true;
     /// <summary>OLED burn-in protection: every 2 minutes the panel moves by a few pixels and the night clock drifts.</summary>
     public bool PixelShift { get; set; }
+    /// <summary>For LCD screens: the pixel shift, and the open page's widgets swap their places left to right every ten minutes.</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool LcdRetention { get; set; }
     /// <summary>Maximum offset of the widgets on either axis in CSS pixels: 2 (default), 4 or 8.</summary>
     [JsonConverter(typeof(PixelShiftDistanceJsonConverter))]
     public int PixelShiftDistance { get; set; } = 2;
@@ -1370,6 +1437,9 @@ public sealed class DshConfig
     /// <summary>Show the title DSH drew from the first prompt on the phone (off by default, only with Sessions on).</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShareSessionTitles { get; set; }
+    /// <summary>Let the phone read the recent messages and steps of a DSH session (off by default, only with Sessions on).</summary>
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShareConversation { get; set; }
     /// <summary>Where DSH keeps its home (its profiles and its <c>sessions</c> folder are read from there). Empty means DSH_HOME, else ~/.dsh.</summary>
     [JsonConverter(typeof(LenientStringJsonConverter))]
     public string? Home { get; set; }
@@ -1689,7 +1759,7 @@ public sealed class RuleConfig : RuleCondition
     [JsonIgnore]
     public string? LoadProblem { get; set; }
 
-    public static readonly string[] Triggers = ["session-waiting", "session-busy", "session-ended", "media-playing", "process-running", "app-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
+    public static readonly string[] Triggers = ["session-waiting", "session-busy", "session-ended", "media-playing", "process-running", "app-in-front", "title-in-front", "url-in-front", "mic-in-use", "camera-in-use", "obs-live", "calendar-event", "calendar-soon",
         "cpu-above", "cpu-temp-above", "phone-battery-temp-above", "phone-battery-below", "phone-battery-above", "idle", "time", "push", "quota-above", "quota-below", "quota-error", "quota-stale", "review-requested", "ci-failed", "battery-low", "ping-high", "website-down", "trello-due", "mail-unread", "always", "discord-joined", "discord-left"];
     public static readonly string[] Actions = ["goto", "notify", "push", "shortcut", "night"];
 }
@@ -2297,6 +2367,9 @@ public sealed partial class ConfigStore(string path)
     }
 
     private readonly Lock _lock = new();
+    // GitHub polling must check the selection and start or publish before a settings save can change it.
+    internal Lock GitHubSelectionLock => _lock;
+
     private readonly TimeSpan _statInterval;
     private readonly TimeProvider _timeProvider = TimeProvider.System;
     private AgentConfig _config = Normalize(new AgentConfig());
@@ -2593,7 +2666,8 @@ public sealed partial class ConfigStore(string path)
         // two rows whose labels differ only in case are the same account: Normalize would drop the later one and its key
         if (DuplicateQuotaLabel(cfg.QuotaAccounts) is { } duplicate)
             return $"The other accounts have two rows for {QuotaAccount.NameOf((duplicate.Provider ?? "").Trim())} labelled '{duplicate.Label}': give one of them another label";
-        var staleIds = Get(force: true).Shortcuts.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
+        var onDisk = Get(force: true);
+        var staleIds = onDisk.Shortcuts.Select(s => s.Id).ToHashSet(StringComparer.Ordinal);
         cfg = Normalize(cfg, staleIds);
         foreach (var s in cfg.Shortcuts)
         {
@@ -2602,6 +2676,22 @@ public sealed partial class ConfigStore(string path)
             // A toggle with separate off arguments can reuse its main command.
             var offCmd = s.OffCmd ?? (s.Toggle && s.OffArgs is not null ? s.Cmd : null);
             if (offCmd == "builtin:wake" && WakeOnLan.ParseArgs(s.OffArgs, out _, out _) is { } offWakeError) return $"Shortcut '{s.Label}' (off action): {offWakeError}";
+        }
+        // battery care switches the phone's charging: a key that acts on the computer (itself, or through a macro or a
+        // cycle) would act on it every time the guard switches, so a newly chosen one is refused here (#2289). A key
+        // already saved that way stays allowed: the guard refuses to run it, and refusing the save would block a note on
+        // the phone, a new key or an unrelated setting for that same user.
+        if (cfg.Charge.Enabled && cfg.Charge.Method == "shortcuts")
+        {
+            var savedShortcuts = onDisk.Charge.Enabled && onDisk.Charge.Method == "shortcuts";
+            foreach (var (id, action, savedId) in new[] { (cfg.Charge.OnShortcut, "power on", onDisk.Charge.OnShortcut), (cfg.Charge.OffShortcut, "power off", onDisk.Charge.OffShortcut) })
+                if (ChargeGuard.ActsOnComputer(cfg, id) is { } wrong && !(savedShortcuts && id == savedId && ChargeGuard.ActsOnComputer(onDisk, savedId) is not null))
+                {
+                    // a caller whose snapshot someone else replaced meanwhile (a repaired battery care, say) gets the
+                    // conflict, not a repair message for settings it never saw
+                    if (expectedVersion is { } expected && File.GetLastWriteTimeUtc(path).Ticks != expected) return Conflict;
+                    return $"Battery care's {action} shortcut '{wrong.Label}' acts on this computer and can't switch the phone's power; choose another shortcut";
+                }
         }
         if (cfg.Console.Profiles.Count > AppConsole.MaxProfiles) return $"The app console has more than {AppConsole.MaxProfiles} apps";
         foreach (var p in cfg.Console.Profiles)
@@ -2806,6 +2896,15 @@ public sealed partial class ConfigStore(string path)
         if (c.Ping.Host.Length > 253 || c.Ping.Host.Any(ch => ch <= ' ' || ch > '~')) c.Ping.Host = PingMonitor.DefaultHost;
         c.Claude ??= new();
         c.Copilot ??= new();
+        c.GitHub ??= new();
+        if (c.GitHub.Hosts is { } hosts)
+        {
+            var normalized = new List<string>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var raw in hosts)
+                if (GitHubHosts.TryNormalizeHost(raw, out var host) && seen.Add(host)) normalized.Add(host);
+            c.GitHub.Hosts = normalized;
+        }
         c.Claude.TimeoutSec = Math.Clamp(c.Claude.TimeoutSec, 10, 3600);
         // only absolute folders (or ~/…), each once however it is spelled, and never ~/.claude itself: it is read already
         var defaultClaude = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".claude"));
@@ -3804,7 +3903,10 @@ internal sealed class LenientSectionJsonConverter<T> : JsonConverter<T> where T 
         if (reader.TokenType == JsonTokenType.StartObject)
             return JsonSerializer.Deserialize<T>(ref reader, options) ?? new();
         reader.Skip();
-        return new();
+        var fallback = new T();
+        // A malformed GitHub section must not enable the implicit default host.
+        if (fallback is GitHubConfig github) github.Hosts = [];
+        return fallback;
     }
 
     public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) =>
@@ -3892,6 +3994,18 @@ internal sealed class FolderJsonConverter : JsonConverter<List<string>>
     }
 
     public override void Write(Utf8JsonWriter writer, List<string> value, JsonSerializerOptions options) => Ids.Write(writer, value, options);
+}
+
+/// <summary>Reads loose string lists like <see cref="LenientStringListJsonConverter"/>, with null handled by the serializer.</summary>
+internal sealed class LenientNullableStringListJsonConverter : JsonConverter<List<string>?>
+{
+    private static readonly LenientStringListJsonConverter Lists = new();
+
+    public override List<string>? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) =>
+        Lists.Read(ref reader, typeToConvert, options);
+
+    public override void Write(Utf8JsonWriter writer, List<string>? value, JsonSerializerOptions options) =>
+        Lists.Write(writer, value!, options);
 }
 
 internal sealed class ApprovalTextSizeJsonConverter : JsonConverter<int>

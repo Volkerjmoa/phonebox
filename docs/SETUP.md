@@ -421,6 +421,9 @@ uses.
 
 With several computers (each paired once over USB), the page overview on the phone lists them and switches between
 them over Wi-Fi. Hold one there to give it an icon and a colour; the phone keeps them with its paired computers.
+The phone also keeps each computer's last layout apart: switched to a computer that does not answer, it shows that
+computer's pages from the last time it answered (or the first-start page if it never has), never the pages of the
+computer it showed before.
 
 ## Updates
 

@@ -282,6 +282,35 @@ public sealed class BambuCameraTests : IDisposable
         Assert.Equal(4 * 1024 * 1024, BambuJpegStream.MaxPictureBytes);
     }
 
+    [Theory]
+    [InlineData("removed")]
+    [InlineData("code")]
+    [InlineData("off")]
+    public async Task ASaveThatRemovesThePrinterChangesItsCodeOrSwitchesBambuOffEndsTheStreamAtOnce(string change)
+    {
+        var store = Store();
+        var (camera, runs, _) = Make(store);
+        using var _ = camera;
+        camera.Frame(null, "p/w", "X2D");
+        await WaitForRuns(runs, 1);
+        var run = Assert.Single(runs).Run;
+        // a save that changes nothing for this printer keeps the stream
+        camera.SettingsSaved();
+        Assert.False(run.Disposed);
+        var text = File.ReadAllText(_path);
+        text = change switch
+        {
+            "removed" => text.Replace($$"""{"name":"X2D","host":"{{Host}}","serial":"{{Serial}}","accessCode":"{{Code}}"}""", ""),
+            "code" => text.Replace(Code, "87654321"),
+            _ => text.Replace("""{"enabled":true""", """{"enabled":false"""),
+        };
+        Assert.NotEqual(File.ReadAllText(_path), text);
+        File.WriteAllText(_path, text);
+        File.SetLastWriteTimeUtc(_path, DateTime.UtcNow.AddSeconds(5));
+        camera.SettingsSaved();
+        Assert.True(run.Disposed); // at once, not when the 30 s lease runs out
+    }
+
     [Fact]
     public async Task AStreamThatBringsNoPictureIsTriedAgain()
     {

@@ -27,6 +27,10 @@ with tempfile.TemporaryDirectory(prefix='phonebox-smoke-') as work:
     assert time.monotonic()<deadline,'API readiness deadline exceeded'
     time.sleep(.3)
    assert get('/api/info')['version']==args.version,'Artifact version differs'
+   # the panel marks its own quota requests (?panel=1); that, no mark and an odd value all answer with the quotas
+   for mark in ('','?panel=1','?panel=x'):
+    try:assert isinstance(get('/api/quotas'+mark).get('providers'),list),f'/api/quotas{mark} has no providers'
+    except urllib.error.HTTPError as e:raise AssertionError(f'/api/quotas{mark} answered {e.code}') from e
    catalog=get('/api/catalog');assert {'stack','codexbar'}<={w['type'] for w in catalog['widgets']}
    assert catalog['widgets']==widget_catalog.widgets(),'The agent and the Python tools put the widget catalog together differently'
    assert b'W.numpad' in urllib.request.urlopen(base+'/panel/widgets/numpad/widget.js',timeout=3).read(),'Widget folder missing from artifact'
@@ -83,6 +87,7 @@ with tempfile.TemporaryDirectory(prefix='phonebox-smoke-') as work:
    assert status(art)==(200,'image/svg+xml'),'Upload-only request did not serve the upload'
    assert status('/api/settings/shortcut-icon?id=smoke-art','DELETE')[0]==200,'Icon removal failed'
    assert status(art)[0]==404,'Upload-only request answered after the upload was removed'
+   for q in ('','?reload=1','?reload=true'):assert status('/api/refresh'+q,'POST')[0]==200,'Refresh refused '+q
    print(json.dumps({'version':args.version,'os':get('/api/info')['os'],'cpu':state['pc']['cpu'],'ramTotalGb':state['pc']['ramTotalGb'],'processGroups':len(procs['groups']),'widgets':len(catalog['widgets']),'foreignOrigin':403,'usbWithoutKey':401}))
   except BaseException:
    log.seek(0);print(log.read().decode(errors='replace'))

@@ -51,8 +51,42 @@ test('the devices show their own rates, and those that left only on demand', asy
   await expect(tile(page).locator('.ib-row.gone')).toHaveCount(2);
 });
 
+test('ports, Wi-Fi, system and history', async ({ page }) => {
+  await open(page, config({ show: 'ports' }));
+  await expect(tile(page).locator('.ib-row')).toHaveCount(4);
+  await expect(tile(page).locator('.ib-row').nth(1)).toContainText('1 Gbps · NAS · Errors: 3');
+  await expect(tile(page).locator('.ib-row').nth(3)).toContainText('Nothing connected');
+  await open(page, config({ show: 'wifi' }));
+  await expect(tile(page).locator('.ib-band').nth(1)).toContainText('Channel 44 · 160 MHz · 12% busy');
+  await expect(tile(page).locator('.ib-usage i.on')).toHaveCount(2);
+  await open(page, config({ show: 'system' }));
+  await expect(tile(page)).toContainText('Freebox Pop');
+  await expect(tile(page)).toContainText('1,620 rpm');
+  for (const [history, lines] of [['net', 2], ['ports', 4], ['temp', 2]]) {
+    await open(page, config({ show: 'history', history, period: 'week' }));
+    await expect(tile(page).locator('.ib-plot path')).toHaveCount(lines);
+  }
+});
+
+test('the names of nearby networks show only in the widget with the option', async ({ page }) => {
+  const cfg = config();
+  cfg.pages[0].widgets = [['with', { near: true }], ['without', {}]].map(([id, options], i) => (
+    { id, type: 'isp', x: i * 6, y: 0, w: 6, h: 6, options: { show: 'wifi', ...options } }));
+  await open(page, cfg);
+  await expect(tile(page).first()).toContainText('Neighbour');
+  await expect(tile(page).last()).toContainText('Networks nearby: 11');
+  await expect(tile(page).last()).not.toContainText('Neighbour');
+});
+
+test('the history names the real peak, not the highest mean of its line', async ({ page }) => {
+  await open(page, config({ show: 'history' }));
+  await expect(tile(page).locator('.ib-legend .down')).toContainText('max 75.1 MB/s');
+  await open(page, config({ show: 'history', history: 'constructor', period: 'constructor' }));
+  await expect(tile(page).locator('.ib-plot path')).toHaveCount(2);
+});
+
 test('an unknown view or provider falls back to what there is', async ({ page }) => {
-  await open(page, config({ show: 'wifi', provider: 'constructor' }));
+  await open(page, config({ show: 'constructor', provider: 'constructor' }));
   await expect(tile(page).locator('.ib-body')).toHaveClass(/ib-overview/);
 });
 
@@ -73,7 +107,7 @@ test('it says what is missing', async ({ page }) => {
 });
 
 test('nothing runs out of the smallest tile, also in a long language', async ({ page }) => {
-  for (const show of ['overview', 'connection', 'devices']) {
+  for (const show of ['overview', 'connection', 'devices', 'ports', 'wifi', 'system', 'history']) {
     await open(page, config({ show }, { language: 'de', size: { w: 2, h: 2 } }));
     await expect(tile(page).locator('.ib-body > :not(.empty)').first()).toBeVisible();
     const wide = await tile(page).evaluate((el) => { const r = el.getBoundingClientRect(); return [...el.querySelectorAll('.ib-body > *')].filter((x) => x.getBoundingClientRect().right > r.right + 1).map((x) => x.className); });
