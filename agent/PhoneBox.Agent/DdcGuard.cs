@@ -79,7 +79,7 @@ internal sealed class DdcGuard
         {
             if (!(_allowed ??= Check())) return off;
             if (_ending()) return off;
-            if (!_marked && !Write(_state, $"{Running} {_now().UtcTicks} {_bootId() ?? "-"}")) return off;
+            if (!_marked && !Write(_state, $"{Running} {_now().UtcTicks} {_bootId() ?? "-"} {_lastShutdown()?.UtcTicks.ToString() ?? "-"}")) return off;
             _marked = true;
             _calls++;
         }
@@ -90,7 +90,8 @@ internal sealed class DdcGuard
         }
     }
 
-    /// <summary>Windows is shutting down or signing out: a call under way that it cuts short is no crash.</summary>
+    /// <summary>Windows is shutting down or signing out: a call under way that it cuts short is no crash. Kept beside
+    /// <see cref="LastShutdown"/>, which is not known to change with every kind of shutdown (Fast Startup).</summary>
     internal void SessionEnds() { lock (_gate) Unmark(); }
 
     private void Unmark()
@@ -113,7 +114,7 @@ internal sealed class DdcGuard
             {
                 if (path == _state) continue;
                 var alive = Owner(Path.GetFileName(path)) is { } owner && _processStart(owner.Pid) == owner.Start;
-                (DateTimeOffset Started, string? Boot)? read;
+                (DateTimeOffset Started, string? Boot, long? Shutdown)? read;
                 // one file that cannot be read (its agent is just deleting it) says nothing about the others
                 try { read = Read(path); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.LogDebug(ex, "DDC/CI guard could not read {Path}", path); continue; }
@@ -121,8 +122,9 @@ internal sealed class DdcGuard
                 {
                     // the boot id when both sides have one; else the call against the time this boot began
                     var earlierBoot = boot is not null && call.Boot is not null ? call.Boot != boot : call.Started < bootTime;
-                    // a shutdown Windows completed after the call began ended it: only a crash leaves none
-                    if (earlierBoot && !(shutdown > call.Started)) { crashed.Add((path, call.Started)); continue; }
+                    // Windows completed a shutdown since the call began (told by the change, not by the clock): only a crash leaves none
+                    var shutDown = shutdown is { } last && call.Shutdown is { } before && last.UtcTicks != before;
+                    if (earlierBoot && !shutDown) { crashed.Add((path, call.Started)); continue; }
                     if (alive) continue; // another agent's call is running now
                 }
                 else if (alive) continue;
@@ -151,12 +153,18 @@ internal sealed class DdcGuard
     }
 
     /// <summary>The running call a state file names, or null for "idle" and anything unreadable.</summary>
-    private static (DateTimeOffset Started, string? Boot)? Read(string path)
+    private static (DateTimeOffset Started, string? Boot, long? Shutdown)? Read(string path)
     {
         var parts = File.ReadAllText(path).Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        if (parts.Length is < 2 or > 3 || parts[0] != Running
+        if (parts.Length is < 2 or > 4 || parts[0] != Running
             || !long.TryParse(parts[1], out var ticks) || ticks <= 0 || ticks > DateTimeOffset.MaxValue.UtcTicks) return null;
-        return (new DateTimeOffset(ticks, TimeSpan.Zero), parts.Length == 3 && parts[2] != "-" ? parts[2] : null);
+        long? shutdown = null;
+        if (parts.Length == 4 && parts[3] != "-")
+        {
+            if (!long.TryParse(parts[3], out var last)) return null;
+            shutdown = last;
+        }
+        return (new DateTimeOffset(ticks, TimeSpan.Zero), parts.Length >= 3 && parts[2] != "-" ? parts[2] : null, shutdown);
     }
 
     private static (int Pid, long Start)? Owner(string name)

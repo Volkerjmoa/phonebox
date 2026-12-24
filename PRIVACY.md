@@ -234,7 +234,7 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   itself), so a restart doesn't ask Anthropic again sooner than it should. Both files belong to the agent; other
   scripts shouldn't write files of their own under these names.
 - **DDC/CI guard** (Windows): one `ddc-state-<process id>-<start time>` file per running agent next to the log
-  (whether a monitor brightness or screen power call over DDC/CI is running, when it started and the system's boot id)
+  (whether a monitor brightness or screen power call over DDC/CI is running, when it started, the system's boot id and the time of its last shutdown)
   and, after the computer restarted during one, `ddc-off` (why DDC/CI is off and how to turn it back on). None names a
   monitor or holds anything else; an agent removes the files of agents that are no longer running.
 - **Log**: `agent.log` in `%LOCALAPPDATA%\PhoneBox` (Windows), `~/.local/share/PhoneBox` (Linux) or

@@ -52,7 +52,7 @@ public sealed class DdcGuardTests : IDisposable
         var guard = Agent();
         string? during = null;
         Assert.Equal(42, guard.Run(() => { during = State(guard); return 42; }, -1));
-        Assert.Equal("running " + Start.UtcTicks + " 217", during);
+        Assert.Equal($"running {Start.UtcTicks} 217 {Start.AddDays(-1).UtcTicks}", during);
         Assert.Equal("idle", State(guard));
         Assert.False(Off);
     }
@@ -88,6 +88,16 @@ public sealed class DdcGuardTests : IDisposable
         Assert.True(Agent().Allowed);
         Assert.False(Off);
         Assert.Empty(StateFiles);
+    }
+
+    [Fact]
+    public void AnOlderShutdownDoesNotHideACrashAfterTheClockWentBack()
+    {
+        _shutdown = Start.AddHours(1); // noted before the clock was set back
+        StopDuringCall(Agent());
+        RestartComputer();
+        Assert.False(Agent().Allowed);
+        Assert.True(Off);
     }
 
     [Fact]
