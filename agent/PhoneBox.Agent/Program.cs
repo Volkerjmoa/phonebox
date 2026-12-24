@@ -649,8 +649,10 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
 app.MapGet("/api/settings/file", (HttpRequest req, ConfigStore cfg) =>
 {
     if (!SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers)) return Results.NotFound();
+    var why = cfg.WhyUnreadable;
     return Results.Json(new
     {
+        unreadable = why is { } w ? new { setting = w.Setting, line = w.Line } : null,
         ignored = cfg.Ignored.Select(i => new { path = i.Path, line = i.Line, expected = i.Expected, entry = i.Entry }),
         kept = File.Exists(cfg.UnreadableCopy) ? Path.GetFileName(cfg.UnreadableCopy) : null,
     });

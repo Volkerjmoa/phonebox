@@ -41,13 +41,19 @@ public sealed class ConfigLoadTests : IDisposable
     // the settings whose wrong value makes the file unreadable, as config.json names them
     private static readonly string[] StrictPaths =
         ["trustedUsbSerials", "ignoredDeviceSerials", "blockedPhoneIds", "lan", "plugins", "deviceSerial", "phones", "updates",
-         "claude.phoneApprovals", "claude.onlyWhenAway", "workBuddy.onlyWhenAway", "dsh.onlyWhenAway", "opencode.onlyWhenAway",
-         "mqtt.tls", "photos.subfolders", "computerNotifications.titleOnly", "computerTime.ignore", "phoneMic.startMuted",
-         "display.followComputerLock", "display.lockPhoneWithShortcut"];
+         "computerTime.ignore"];
 
-    // the sections that hold a strict setting: they must be objects, or their strict settings would be the defaults
-    private static readonly string[] GuardedSections =
-        ["claude", "workBuddy", "dsh", "opencode", "mqtt", "photos", "computerNotifications", "computerTime", "phoneMic", "display"];
+    // the sections that must be objects: left out, they would bring back a careful switch's less careful default
+    private static readonly string[] GuardedSections = ["claude", "opencode", "display"];
+
+    // the switches a value that isn't true or false sets to their careful side, as config.json names them
+    private static readonly Dictionary<string, bool> CarefulPaths = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["claude.phoneApprovals"] = false, ["claude.onlyWhenAway"] = true, ["workBuddy.onlyWhenAway"] = true,
+        ["dsh.onlyWhenAway"] = true, ["opencode.onlyWhenAway"] = true, ["mqtt.tls"] = true, ["photos.subfolders"] = false,
+        ["computerNotifications.titleOnly"] = true, ["phoneMic.startMuted"] = true, ["display.followComputerLock"] = true,
+        ["display.lockPhoneWithShortcut"] = true,
+    };
 
     private static bool IsStrict(string path) => GuardedSections.Contains(path, StringComparer.OrdinalIgnoreCase) || StrictPaths.Any(s =>
         path.Equals(s, StringComparison.OrdinalIgnoreCase) || path.StartsWith(s + ".", StringComparison.OrdinalIgnoreCase)
@@ -126,7 +132,9 @@ public sealed class ConfigLoadTests : IDisposable
             if (original is null) continue; // [[7]] in place of a null is a list with a bad entry of its own: loaded, reported
             checkedValues++;
             var entry = EntryOf(path);
-            Assert.Equal(Loaded(Without(defaults, entry ?? path)), Loaded(bad)); // nothing else changed
+            // nothing else changed: a careful switch is its careful value, anything else as if it were not there
+            Assert.Equal(Loaded(CarefulPaths.TryGetValue(path, out var careful) ? With(defaults, path, JsonValue.Create(careful))
+                : Without(defaults, entry ?? path)), Loaded(bad));
             var report = Assert.Single(ignored);
             Assert.Equal(entry ?? path, report.Entry ?? report.Path, StringComparer.OrdinalIgnoreCase);
             Assert.NotNull(report.Line);
@@ -140,30 +148,115 @@ public sealed class ConfigLoadTests : IDisposable
     [InlineData("""{"blockedPhoneIds":{"id":"phone-a"}}""")]
     [InlineData("""{"trustedUsbSerials":"R58A"}""")]
     [InlineData("""{"ignoredDeviceSerials":["R58A",7]}""")]
+    [InlineData("""{"ignoredDeviceSerials":null}""")]
     [InlineData("""{"deviceSerial":7}""")]
     [InlineData("""{"lan":{"extraHosts":"192.168.1.5"}}""")]
     [InlineData("""{"lan":{"browserPanel":"yes"}}""")]
     [InlineData("""{"phones":[{"id":"p1","pages":"home"}]}""")]
+    [InlineData("""{"phones":null}""")]
     [InlineData("""{"updates":{"auto":"no"}}""")]
-    [InlineData("""{"claude":{"phoneApprovals":"false"}}""")]
-    [InlineData("""{"mqtt":{"tls":"true"}}""")]
-    [InlineData("""{"photos":{"subfolders":"no"}}""")]
-    [InlineData("""{"claude":{"onlyWhenAway":"yes"}}""")]
-    [InlineData("""{"dsh":{"onlyWhenAway":1}}""")]
-    [InlineData("""{"computerNotifications":{"titleOnly":"true"}}""")]
-    [InlineData("""{"computerNotifications":false}""")]
+    [InlineData("""{"updates":null}""")]
     [InlineData("""{"computerTime":{"ignore":"chrome"}}""")]
     [InlineData("""{"computerTime":{"ignore":["chrome",7]}}""")]
-    [InlineData("""{"phoneMic":{"startMuted":"yes"}}""")]
-    [InlineData("""{"display":{"followComputerLock":"on"}}""")]
+    [InlineData("""{"computerTime":{"ignore":null}}""")]
     [InlineData("""{"claude":"off"}""")]
     [InlineData("""{"claude":null}""")]
+    [InlineData("""{"opencode":[]}""")]
     [InlineData("""{"display":7}""")]
     public void ASettingThatDecidesWhoMayConnectStaysStrict(string json)
     {
         Assert.ThrowsAny<JsonException>(() => ConfigLoad.Read(json));
         File.WriteAllText(FilePath, json);
         Assert.True(new ConfigStore(FilePath).Unreadable);
+    }
+
+    [Theory]
+    [InlineData("""{"trustedUsbSerials":null}""")] // a file from before the list
+    [InlineData("""{"lan":null}""")] // its defaults are all off
+    [InlineData("""{"computerNotifications":false}""")] // off, as its own converter has always read it
+    [InlineData("""{"phoneMic":"x"}""")] // its defaults are off
+    public void ASectionOrListWhoseDefaultsAreTheCarefulSideStillLoads(string json) => ConfigLoad.Read(json);
+
+    [Theory]
+    [InlineData("claude", "phoneApprovals", false)]
+    [InlineData("claude", "onlyWhenAway", true)]
+    [InlineData("dsh", "onlyWhenAway", true)]
+    [InlineData("opencode", "onlyWhenAway", true)]
+    [InlineData("workBuddy", "onlyWhenAway", true)]
+    [InlineData("mqtt", "tls", true)]
+    [InlineData("photos", "subfolders", false)]
+    [InlineData("computerNotifications", "titleOnly", true)]
+    [InlineData("phoneMic", "startMuted", true)]
+    [InlineData("display", "followComputerLock", true)]
+    [InlineData("display", "lockPhoneWithShortcut", true)]
+    public void ASwitchWhoseOnOrOffIsTheCarefulSideReadsAValueThatIsNoBoolAsThatSide(string section, string name, bool careful)
+    {
+        foreach (var value in new[] { "\"yes\"", "\"false\"", "1", "null", "{}", "[]" })
+        {
+            var (config, ignored) = ConfigLoad.Read($"{{\"{section}\":{{\"{name}\":{value}}}}}");
+            var node = JsonSerializer.SerializeToNode(config, ConfigStore.WriteOpts)!;
+            Assert.Equal(careful, node[section]![name]!.GetValue<bool>());
+            var report = Assert.Single(ignored);
+            Assert.Equal($"{section}.{name}", report.Path);
+            Assert.Equal(careful ? "bool-on" : "bool-off", report.Expected);
+        }
+        // true and false as written, and a missing one keeps its normal default
+        var (written, none) = ConfigLoad.Read($"{{\"{section}\":{{\"{name}\":{(careful ? "false" : "true")}}}}}");
+        Assert.Equal(!careful, JsonSerializer.SerializeToNode(written, ConfigStore.WriteOpts)![section]![name]!.GetValue<bool>());
+        Assert.Empty(none);
+    }
+
+    [Fact]
+    public void AnUnreadableFileIsReportedByTheSettingThatStoppedItAndItsLineNeverItsValue()
+    {
+        const string marker = "SECRET-7f3a9c";
+        File.WriteAllText(FilePath, $$"""
+            {
+              "weather": { "city": "Izmir" },
+              "lan": { "extraHosts": "{{marker}}" }
+            }
+            """);
+        var log = new StringWriter();
+        var before = Console.Error;
+        Console.SetError(log);
+        try
+        {
+            var store = new ConfigStore(FilePath);
+            Assert.Equal(("lan", (int?)3), store.WhyUnreadable); // the strict setting, not what is inside it
+            Assert.Empty(store.Ignored);
+        }
+        finally { Console.SetError(before); }
+        Assert.Contains("lan has a value", log.ToString());
+        Assert.DoesNotContain(marker, log.ToString());
+
+        var other = Path.Combine(_dir, "broken.json");
+        File.WriteAllText(other, "{\n  \"weather\": {\n    \"city\": \"Izmir\",,\n  }\n}");
+        var broken = new ConfigStore(other).WhyUnreadable;
+        Assert.NotNull(broken);
+        Assert.Null(broken.Value.Setting);
+        Assert.Equal(3, broken.Value.Line);
+        Assert.Null(new ConfigStore(Path.Combine(_dir, "missing.json")).WhyUnreadable);
+    }
+
+    [Fact]
+    public void EveryNameOnTheListsIsARealSetting()
+    {
+        var real = new HashSet<string>(StringComparer.Ordinal);
+        void Walk(Type type, HashSet<Type> seen)
+        {
+            if (!seen.Add(type)) return;
+            foreach (var p in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            {
+                real.Add($"{type.Name}.{p.Name}");
+                var t = Nullable.GetUnderlyingType(p.PropertyType) ?? p.PropertyType;
+                var inner = t.IsArray ? t.GetElementType()! : t.IsGenericType ? t.GetGenericArguments()[^1] : t;
+                if (inner.Assembly == typeof(AgentConfig).Assembly && inner.IsClass) Walk(inner, seen);
+            }
+        }
+        Walk(typeof(AgentConfig), []);
+        foreach (var name in ConfigLoad.Strict.Concat(ConfigLoad.NoNull).Concat(ConfigLoad.Careful.Keys).Concat(ConfigLoad.Guarded).Concat(ConfigLoad.IndependentEntries))
+            Assert.Contains(name, real);
+        Assert.Subset(ConfigLoad.Strict, ConfigLoad.NoNull);
     }
 
     [Fact]
@@ -247,6 +340,25 @@ public sealed class ConfigLoadTests : IDisposable
             """);
         Assert.Equal(["s2"], config.Shortcuts.Select(s => s.Id));
         Assert.Equal("shortcuts[0]", Assert.Single(ignored).Entry);
+    }
+
+    [Fact]
+    public void AnEntryGoesWholeForAWrongValueDeepInsideIt()
+    {
+        var (config, ignored) = ConfigLoad.Read("""
+            {
+              "controls": { "profiles": [
+                { "id": "p1", "label": "Work", "levels": [ { "kind": "device", "id": "spk", "volume": "loud", "muted": false } ] },
+                { "id": "p2", "label": "Play" } ] },
+              "mqtt": { "actions": [ { "id": "a1", "name": "Lamp", "topic": "home/lamp", "qos": "high" }, { "id": "a2", "name": "Fan", "topic": "home/fan" } ] },
+              "console": { "profiles": [ { "id": "c1", "label": "Game", "keys": [ { "label": 7, "keys": "w" } ] }, { "id": "c2", "label": "Edit" } ] }
+            }
+            """);
+        Assert.Equal(["p2"], config.Controls.Profiles.Select(p => p.Id)); // a record read through its constructor
+        Assert.Equal(["a2"], config.Mqtt.Actions.Select(a => a.Id));
+        Assert.Equal(["c2"], config.Console.Profiles.Select(p => p.Id)); // a list inside an entry
+        Assert.Equal(["controls.profiles[0]", "mqtt.actions[0]", "console.profiles[0]"], ignored.Select(i => i.Entry));
+        Assert.All(ignored, i => Assert.NotNull(i.Line));
     }
 
     [Fact]
@@ -353,28 +465,28 @@ public sealed class ConfigLoadTests : IDisposable
 
     // Every switch that is on by default, every list whose absence (null) means "all" or "every", and by its name every
     // switch whose on is the careful side and every list of what to leave out or block: each is decided
-    // here, strict when its default allows more, or sends something less protected, than the user's value could have
-    // (ConfigLoad.Strict). A new one fails this test until it is decided.
+    // here, strict (ConfigLoad.Strict) or careful (ConfigLoad.Careful) when its default allows more, or sends something
+    // less protected, than the user's value could have. A new one fails this test until it is decided.
     private static readonly Dictionary<string, string> Decided = new()
     {
         ["AgentConfig.TrustedUsbSerials"] = "strict",
-        ["ClaudeConfig.OnlyWhenAway"] = "strict",
-        ["WorkBuddyConfig.OnlyWhenAway"] = "strict",
-        ["DshConfig.OnlyWhenAway"] = "strict",
-        ["OpenCodeConfig.OnlyWhenAway"] = "strict",
-        ["ComputerNotificationsConfig.TitleOnly"] = "strict",
+        ["ClaudeConfig.OnlyWhenAway"] = "careful",
+        ["WorkBuddyConfig.OnlyWhenAway"] = "careful",
+        ["DshConfig.OnlyWhenAway"] = "careful",
+        ["OpenCodeConfig.OnlyWhenAway"] = "careful",
+        ["ComputerNotificationsConfig.TitleOnly"] = "careful",
         ["ComputerTimeConfig.Ignore"] = "strict",
-        ["PhoneMicConfig.StartMuted"] = "strict",
-        ["DisplayConfig.FollowComputerLock"] = "strict",
-        ["DisplayConfig.LockPhoneWithShortcut"] = "strict",
+        ["PhoneMicConfig.StartMuted"] = "careful",
+        ["DisplayConfig.FollowComputerLock"] = "careful",
+        ["DisplayConfig.LockPhoneWithShortcut"] = "careful",
         ["AgentConfig.IgnoredDeviceSerials"] = "strict",
         ["AgentConfig.BlockedPhoneIds"] = "strict",
         ["ControlDeckConfig.HiddenOutputs"] = "which outputs the deck lists: nothing about who may connect",
         ["WidgetConfig.LandscapeHidden"] = "a widget is a list entry: left out whole",
         ["DeckLevel.Muted"] = "a list entry: left out whole",
-        ["ClaudeConfig.PhoneApprovals"] = "strict",
+        ["ClaudeConfig.PhoneApprovals"] = "careful",
         ["UpdateConfig.Auto"] = "strict (AgentConfig.Updates)",
-        ["PhotoFrameConfig.Subfolders"] = "strict",
+        ["PhotoFrameConfig.Subfolders"] = "careful",
         ["PhoneConfig.Pages"] = "strict (AgentConfig.Phones)",
         ["DeckAction.Enabled"] = "a list entry: left out whole",
         ["MqttAction.AskFirst"] = "a list entry: left out whole",
@@ -439,8 +551,10 @@ public sealed class ConfigLoadTests : IDisposable
         Walk(typeof(AgentConfig), []);
         Assert.Empty(found.Except(Decided.Keys)); // new: decide them above
         Assert.Empty(Decided.Keys.Except(found)); // gone: take them out
-        // what is decided strict really is
+        // what is decided is what the load does
         foreach (var (member, decision) in Decided.Where(d => d.Value == "strict"))
             Assert.Contains(member, ConfigLoad.Strict);
+        foreach (var (member, decision) in Decided.Where(d => d.Value == "careful"))
+            Assert.Contains(member, ConfigLoad.Careful.Keys);
     }
 }

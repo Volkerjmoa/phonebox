@@ -781,7 +781,6 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .usb-banner:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
   border: 1px solid var(--warn); border-radius: 10px; font-size: 14px; }
 .usb-banner span { flex: 1 1 260px; overflow-wrap: anywhere; }
-.settings-file { display: block; }
 .settings-file:not([hidden]) { display: block; }
 .settings-file p { margin: 0; }
 .settings-file ul { margin: 6px 0; padding-inline-start: 20px; }
@@ -9422,11 +9421,20 @@ function drawSettingsFile() {
   const box = $('settingsFileBanner');
   const ignored = Array.isArray(info?.ignored) ? info.ignored.filter((i) => i && typeof i.path === 'string') : [];
   const kept = typeof info?.kept === 'string' ? info.kept : '';
-  box.hidden = !ignored.length && !kept;
+  const bad = info?.unreadable && typeof info.unreadable === 'object' ? info.unreadable : null;
+  box.hidden = !ignored.length && !kept && !bad;
   if (box.hidden) { box.replaceChildren(); return; }
-  const kinds = ['bool', 'number', 'text', 'list', 'object', 'entry', 'value'];
+  const line = (n) => (Number.isInteger(n) && n > 0 ? t('s.file.line', { line: n }) : '');
+  if (bad) {
+    const where = typeof bad.setting === 'string' ? [bad.setting, line(bad.line) && `(${line(bad.line)})`].filter(Boolean).join(' ') : line(bad.line);
+    box.replaceChildren(h('p', {}, typeof bad.setting === 'string'
+      ? t('s.file.unreadable', { where, file: 'config.json.unreadable' })
+      : t('s.file.unreadableJson', { where: where || '?', file: 'config.json.unreadable' })));
+    return;
+  }
+  const kinds = ['bool', 'bool-on', 'bool-off', 'number', 'text', 'list', 'object', 'entry', 'value'];
   const item = (i) => {
-    const where = [i.line ? t('s.file.line', { line: i.line }) : null,
+    const where = [line(i.line) || null,
       kinds.includes(i.expected) ? t('s.file.kind.' + i.expected) : null].filter(Boolean).join(', ');
     const entry = typeof i.entry === 'string' && i.entry !== i.path ? ' ' + t('s.file.entry', { entry: i.entry }) : '';
     return h('li', {}, h('code', {}, i.path), where ? ` (${where})` : '', entry);

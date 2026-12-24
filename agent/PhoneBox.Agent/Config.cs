@@ -2302,6 +2302,7 @@ public sealed partial class ConfigStore(string path)
     // the values of the wrong type the last load left out (ConfigLoad), and whether a write has kept that file yet
     private IReadOnlyList<IgnoredValue> _ignored = [];
     private bool _ignoredKept;
+    private (string? Setting, int? Line) _unreadable; // why the file could not be read, the last time it could not
     private CacheSnapshot? _snapshot;
 
     private sealed record CacheSnapshot(AgentConfig Config, long Version, long CheckedAtTimestamp);
@@ -2409,6 +2410,7 @@ public sealed partial class ConfigStore(string path)
         catch (Exception ex)
         {
             Volatile.Write(ref _snapshot, null);
+            _unreadable = ex is ConfigUnreadableException u ? (u.Setting, u.Line) : (null, null);
             Console.Error.WriteLine($"could not read config ({path}): {ex.Message}");
         }
     }
@@ -2439,6 +2441,9 @@ public sealed partial class ConfigStore(string path)
 
     /// <summary>The values of the wrong type the settings file has now, left out when it was read; empty for most files.</summary>
     internal IReadOnlyList<IgnoredValue> Ignored { get { lock (_lock) { RefreshLocked(); return UnreadableLocked() ? [] : _ignored; } } }
+
+    /// <summary>Null when the settings file can be read; otherwise the setting that stopped it, if it was one, and its line.</summary>
+    internal (string? Setting, int? Line)? WhyUnreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked() ? _unreadable : null; } } }
 
     /// <summary>
     /// Under the lock, before a write: a file that was read without some of its values is copied to
@@ -3851,8 +3856,8 @@ internal sealed class LenientStringListJsonConverter : JsonConverter<List<string
 
 /// <summary>
 /// <see cref="AgentConfig.BlockedPhoneIds"/>: an entry that is not text is left out, as it names no phone; a value that is
-/// not a list, null too, makes the settings unreadable. Read as no list it would let every blocked phone in again
-/// (see <see cref="ConfigLoad"/>: settings that decide who may connect stay strict).
+/// not a list, null too, makes the settings unreadable (see <see cref="ConfigLoad"/>: settings that decide who may connect
+/// stay strict).
 /// </summary>
 internal sealed class BlockedPhoneIdsJsonConverter : JsonConverter<List<string>>
 {

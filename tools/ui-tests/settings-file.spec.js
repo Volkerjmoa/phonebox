@@ -46,3 +46,18 @@ test('with nothing to say, or an answer of the wrong shape, there is no card', a
   await page.reload();
   await expect(page.locator('#settingsFileBanner')).toBeHidden();
 });
+
+test('a file that could not be read is named by its setting and line, never its value', async ({ page }) => {
+  await open(page, { unreadable: { setting: 'lan', line: 7 }, ignored: [], kept: null });
+  const card = page.locator('#settingsFileBanner');
+  await expect(card).toContainText('config.json could not be read because of lan (line 7)');
+  await expect(card).toContainText('saving here first keeps the file as config.json.unreadable');
+  await page.addInitScript(() => { window.__demoSettingsFile = { unreadable: { setting: null, line: 3 }, ignored: [], kept: null }; });
+  await page.reload();
+  await expect(card).toContainText('config.json is not valid JSON (line 3)');
+});
+
+test('a switch with a value that is not true or false says which side it took', async ({ page }) => {
+  await open(page, { ignored: [{ path: 'claude.phoneApprovals', line: 9, expected: 'bool-off', entry: null }], kept: null });
+  await expect(page.locator('#settingsFileBanner')).toContainText('needs true or false, so it is off');
+});
