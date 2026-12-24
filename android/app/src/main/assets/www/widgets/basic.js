@@ -3549,7 +3549,7 @@ W.inbox = {
     const seenTicks = new WeakMap();
     let lastSeen = -Infinity; // a page or a card that comes into view gets a tick of its own, which is no second in sight
     const readInSight = () => {
-      const seen = !PREVIEW && !idle() && !nightOn && !dimmed && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
+      const seen = !PREVIEW && !idle() && !nightOn && !dimmed && $('overview').hidden && $('approval').hidden && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
       if (!seen || performance.now() - lastSeen < 700) return;
       lastSeen = performance.now();
       const fresh = D.notes.filter((n) => n.isNew);

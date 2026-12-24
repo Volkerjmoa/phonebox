@@ -46,6 +46,11 @@ test('new notifications are counted and marked until the widget has shown them f
   await go(page, 1);
   await page.evaluate(async () => { const m = await import('/panel/main.js'); for (let i = 0; i < 6; i++) m.emit('tick'); });
   await expect(box.locator('.ib-wrap.ib-new')).toHaveCount(2); // a glance in passing is not enough
+  // behind the overview of all pages it is not in sight
+  await page.evaluate(async () => (await import('/panel/main.js')).openOverview());
+  await page.waitForTimeout(4500);
+  await expect(box.locator('.ib-n')).toHaveText('2');
+  await page.evaluate(async () => (await import('/panel/main.js')).closeOverview());
   await expect(box.locator('.ib-n')).toHaveText('', { timeout: 8000 });
   await expect(box.locator('.ib-wrap')).toHaveCount(2);
   await expect(box.locator('.ib-wrap.ib-new')).toHaveCount(0);
