@@ -1500,9 +1500,9 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <span data-i18n-html="s.battery.leadTail">where it comes from: a <b>smart plug in Home Assistant</b> (the phone on its own charger), or two <b>shortcuts</b>, for example
           <code>uhubctl</code> for a USB hub with switchable ports. Without USB power the panel keeps running over Wi-Fi.</span></p>
         <p id="chargeAndroid" role="status" hidden style="margin:0 0 12px;font-size:13px"></p>
-        <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="charge.enabled"><span></span></label> <span data-i18n="s.battery.keepBetween">Keep the battery between</span>
-          <input type="number" min="5" max="95" data-bind="charge.min" data-type="int" style="width:70px"> % <span id="chargeRangeAnd">and</span>
-          <input type="number" min="10" max="100" data-bind="charge.max" data-type="int" style="width:70px"> %</div>
+        <div class="row" style="margin-bottom:12px"><label class="switch"><input type="checkbox" data-bind="charge.enabled"><span></span></label> <span id="chargeRangeFrom" data-i18n="s.battery.keepBetween">Keep the battery between</span>
+          <input type="number" min="5" max="95" data-bind="charge.min" data-type="int" aria-labelledby="chargeRangeFrom" style="width:70px"> % <span id="chargeRangeAnd">and</span>
+          <input type="number" min="10" max="100" data-bind="charge.max" data-type="int" aria-labelledby="chargeRangeFrom chargeRangeAnd" style="width:70px"> %</div>
         <div class="grid2">
           <div class="field"><label data-i18n="s.battery.method">Switch the power with</label><select data-bind="charge.method"><option value="ha" data-i18n="s.battery.methodHa">a Home Assistant switch (smart plug)</option><option value="shortcuts" data-i18n="s.battery.methodShortcuts">two shortcuts (power on / power off)</option></select></div>
           <div class="field" id="chargeHa"><label data-i18n="s.battery.entity">Switch entity</label><input type="text" data-bind="charge.entity" placeholder="switch.phone_charger" spellcheck="false"></div>
@@ -2029,7 +2029,7 @@ codex</pre>
         <dl id="info"></dl>
       </div>
       <div class="card">
-        <textarea class="json" id="json" spellcheck="false"></textarea>
+        <textarea class="json" id="json" spellcheck="false" aria-label="JSON"></textarea>
         <div class="row" style="margin-top:10px"><button class="btn" id="applyJson" data-i18n="s.adv.applyJson">Apply JSON</button>
           <button class="btn" id="downloadJson" data-i18n="s.adv.download">Download settings</button><button class="btn" id="uploadJson" data-i18n="s.adv.upload">Load a settings file…</button>
           <span class="hint" id="jsonErr" style="color:var(--danger)"></span></div>
@@ -2226,8 +2226,37 @@ const h = (tag, attrs = {}, ...kids) => {
     else if (v !== false && v != null) e.setAttribute(k, v);
   }
   for (const k of kids.flat()) if (k != null) e.append(k.nodeType ? k : document.createTextNode(k));
+  nameControls(e);
   return e;
 };
+
+// The names a screen reader says. The text that belongs to a control mostly stands beside it, which only the eye can
+// tell: a field's label takes its control (a click on it then focuses the control, too), a switch the text after it,
+// and a control in a line of a rule the words before it. A control that has a name keeps it.
+let namedControls = 0;
+const idOf = (el) => el.id || (el.id = 'named-' + ++namedControls);
+const hasName = (el) => el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') || !!el.closest('label')?.textContent.trim()
+  || !!(el.id && el.getRootNode().querySelector?.(`label[for="${CSS.escape(el.id)}"]`));
+function nameControls(box) {
+  if (!box.matches('.field, .row, .line')) return;
+  const kids = [...box.children];
+  if (box.matches('.field')) {
+    const label = kids.find((k) => k.matches('label:not([for])') && !k.querySelector('input, select, textarea'));
+    const control = label && [...box.querySelectorAll('input, select, textarea')].find((c) => !c.hidden && !['file', 'hidden'].includes(c.type) && !hasName(c));
+    if (control) label.htmlFor = idOf(control);
+    return;
+  }
+  for (const [i, kid] of kids.entries()) {
+    const toggle = kid.matches('label.switch') && kid.querySelector('input');
+    const text = kids[i + 1];
+    if (toggle && !hasName(toggle) && text?.matches('span') && text.textContent.trim()) toggle.setAttribute('aria-labelledby', idOf(text));
+    if (!box.matches('.line') || !kid.matches('input:not([type=checkbox]), select') || kid.placeholder && kid.type === 'text' && kid.matches('.grow') || hasName(kid)) continue;
+    const before = kids.slice(0, i).reverse();
+    const said = [before.find((k) => k.matches('b')), before.find((k) => k.matches('span.hint') && k.textContent.trim())].filter(Boolean);
+    if (said.length) kid.setAttribute('aria-labelledby', said.map(idOf).join(' '));
+  }
+}
+document.querySelectorAll('.field, .row').forEach(nameControls);
 
 // Interface chrome uses Lucide icons (https://lucide.dev, ISC license) inlined below, so the page
 // works offline and needs no icon font on old WebViews. ISC license text:
@@ -7628,8 +7657,8 @@ function ruleCard(r, i) {
   const sentence = h('p', { class: 'rsentence' }, ruleSentence(r));
   const card = h('div', { class: 'card rule' + (r.enabled === false ? ' off' : '') },
     h('div', { class: 'line' },
-      h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
-      h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
+      h('label', { class: 'switch', title: t('s.r.enabled') }, h('input', { type: 'checkbox', 'aria-label': t('s.r.enabled'), checked: r.enabled !== false, onchange: (e) => set('enabled', e.target.checked, true) }), h('span')),
+      h('input', { type: 'text', class: 'grow', value: r.name || '', placeholder: t('s.r.namePlaceholder'), 'aria-label': t('s.r.namePlaceholder'), oninput: (e) => set('name', e.target.value) }),
       live ? h('span', { class: 'live' }, '● ' + t('s.r.activeNow')) : null,
       // a Discord push write is a preview the agent declines, not the value itself; a
       // session-ended push write is a real value, so its rule keeps the Test button

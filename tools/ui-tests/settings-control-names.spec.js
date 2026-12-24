@@ -1,0 +1,44 @@
+// Every control of the settings page has a name a screen reader can say. Most texts stand beside their control, so the
+// page ties them together (nameControls in settings.html); a new field gets its name the same way.
+const { test, expect } = require('@playwright/test');
+
+const loaded = (page) => expect.poll(() => page.evaluate(() => typeof settingsLoaded !== 'undefined' && settingsLoaded === true), { timeout: 15_000 }).toBe(true);
+
+test('every control that can be reached has a name', async ({ page }) => {
+  await page.goto('/settings/#general');
+  await loaded(page);
+  const nameless = await page.evaluate(() => {
+    const said = (e) => e.getAttribute('aria-label')
+      || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
+      || [...(e.labels || [])].map((l) => l.textContent).join(' ').trim()
+      || (e.tagName === 'BUTTON' ? e.textContent.trim() : '') || e.title || e.placeholder;
+    return [...document.querySelectorAll('input, select, textarea')]
+      // the file inputs are hidden: a button with a name opens each
+      .filter((e) => !['hidden', 'file'].includes(e.type) && !said(e))
+      .map((e) => `${e.closest('.card')?.querySelector('h3')?.textContent || ''} / ${e.dataset.bind || e.id || e.outerHTML.slice(0, 120)}`);
+  });
+  // the list of examples beside a key's command field, which has the name itself
+  expect(nameless.filter((n) => !n.startsWith('Edit shortcut / <select'))).toEqual([]);
+});
+
+test('a name follows the language, and a click on a field\'s label goes to its control', async ({ page }) => {
+  await page.goto('/settings/#s/connections/wifi');
+  await loaded(page);
+  await expect(page.getByRole('checkbox', { name: 'Let the phone connect without the USB cable', includeHidden: true })).toHaveCount(1);
+  await expect(page.getByLabel('Latitude', { exact: true })).toHaveAttribute('data-bind', 'weather.lat');
+  const ids = await page.evaluate(() => {
+    const all = [...document.querySelectorAll('[id]')].map((e) => e.id);
+    return all.filter((id, i) => all.indexOf(id) !== i);
+  });
+  expect(ids).toEqual([]);
+  await page.evaluate(() => { cfg.display.language = 'de'; renderSettings(); });
+  const name = await page.evaluate(() => {
+    const e = document.querySelector('[data-bind="lan.enabled"]');
+    return document.getElementById(e.getAttribute('aria-labelledby')).textContent;
+  });
+  expect(name).not.toBe('Let the phone connect without the USB cable');
+  await page.goto('/settings/#general');
+  await loaded(page);
+  await page.evaluate(() => { document.querySelector('[data-bind="weather.lat"]').closest('.field').querySelector('label').click(); });
+  expect(await page.evaluate(() => document.activeElement?.dataset.bind)).toBe('weather.lat');
+});
