@@ -83,6 +83,20 @@ public sealed class PingMonitorTests
         Assert.Equal(reads, store.Get().ShowsPing()));
 
     [Fact]
+    public void ReaderRemovedAndBackBeforeTheLoopLooksStillDropsTheOldSamples() =>
+        WithConfig("{\"ping\":{\"host\":\"h.example\"},\"pages\":[" + StatPing + "]}", store =>
+        {
+            var monitor = new PingMonitor(store);
+            monitor.Sample(12, "h.example");
+            Assert.Equal(12, monitor.Snapshot()?.AvgMs);
+            Assert.Null(store.Save("{\"ping\":{\"host\":\"h.example\"},\"pages\":[{\"id\":\"c\",\"title\":\"C\",\"widgets\":[{\"id\":\"k\",\"type\":\"clock\",\"x\":0,\"y\":0,\"w\":4,\"h\":3}]}]}"));
+            Assert.Null(monitor.Snapshot()); // the panel asks: nothing reads it, and the samples go
+            Assert.Null(store.Save("{\"ping\":{\"host\":\"h.example\"},\"pages\":[" + StatPing + "]}"));
+            monitor.Sample(20, "h.example");
+            Assert.Equal(20, monitor.Snapshot()?.AvgMs); // not 16: the sample from before the gap is gone
+        });
+
+    [Fact]
     public void APluginThatReadsThePingIsAReaderWhileItIsOn()
     {
         var cfg = new AgentConfig();
