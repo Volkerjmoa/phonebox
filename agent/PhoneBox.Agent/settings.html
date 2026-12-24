@@ -4125,8 +4125,10 @@ function optionField(w, o, onValChange, stack) {
         // A Home Assistant widget without the key switches nothing (the agent and the phone read it as off), so show it unchecked;
         // its rows that follow this box are drawn again when it changes.
         const haFlag = w.type === 'ha' && o.key === 'control';
+        // ending processes: on when the key is missing (v is the default then), and only true otherwise, as the agent reads it
+        const killFlag = w.type === 'processes' && o.key === 'allowKill';
         const drives = haFlag || d?.options?.some((x) => x.showWhen?.key === o.key || x.labelWhen?.key === o.key);
-        return h('label', { class: 'check', style: { marginBottom: '10px' } }, h('input', { type: 'checkbox', checked: haFlag ? w.options?.control === true : v !== false,
+        return h('label', { class: 'check', style: { marginBottom: '10px' } }, h('input', { type: 'checkbox', checked: haFlag ? w.options?.control === true : killFlag ? v === true : v !== false,
           onchange: (e) => { set(o.key, e.target.checked); if (drives) renderInspector(); } }), label);
       }
     case 'select': {
@@ -4677,7 +4679,7 @@ function haItemsEditor(w, o, set) {
       if (icon) item.icon = icon;
       if (r.showName === false) item.showName = false;
       if (r.showIcon === false) item.showIcon = false;
-      item.control = typeof r.control === 'boolean' ? r.control : widgetOn();
+      item.control = r.control !== undefined ? r.control === true : widgetOn(); // written but not true or false: off, as the agent reads it
       r.control = item.control;
       out.push(item);
     }
@@ -4702,7 +4704,7 @@ function haItemsEditor(w, o, set) {
         picking === i ? h('div', { class: 'emojis' }, h('button', { title: t('s.ha.defaultIconTitle'), style: { width: 'auto', padding: '0 8px', fontSize: '12px' }, onclick: () => pick('') }, t('s.ha.defaultIcon')),
           ...HA_EMOJIS.map((em) => h('button', { 'data-emoji': em, title: em, 'aria-label': em, onclick: () => pick(em) }, rich(em)))) : null,
         h('div', { class: 'row', style: { gap: '4px', marginTop: '4px' } }, check('showIcon', t('s.ha.showIcon'), r.showIcon !== false), check('showName', t('s.ha.showName'), r.showName !== false),
-          check('control', t('s.ha.allowSwitch'), typeof r.control === 'boolean' ? r.control : widgetOn())));
+          check('control', t('s.ha.allowSwitch'), r.control !== undefined ? r.control === true : widgetOn())));
     }), ...(rows.length ? [] : [h('div', { class: 'hint' }, t('s.ha.none'))]));
   };
   render();

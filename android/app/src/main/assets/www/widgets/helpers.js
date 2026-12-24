@@ -191,6 +191,15 @@ export function dialEl() {
   return dial;
 }
 
+// Ending processes is allowed by a Processes widget, or an enabled Smart Stack card, of an enabled page: on when it says
+// nothing, and only true otherwise (a hand-written value that isn't true or false is off), as the agent reads it.
 export function canKillAnywhere() {
-  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'processes' && (w.options?.allowKill === undefined || w.options.allowKill === true)));
+  const allows = (w) => w && w.type === 'processes' && (w.options?.allowKill === undefined || w.options.allowKill === true);
+  const cards = (w) => {
+    if (!w || w.type !== 'stack') return [];
+    let raw = w.options?.widgets;
+    if (typeof raw === 'string') { try { raw = JSON.parse(raw); } catch (e) { return []; } }
+    return Array.isArray(raw) ? raw.filter((c) => c && typeof c === 'object' && c.enabled !== false && c.active !== false) : [];
+  };
+  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => allows(w) || cards(w).some(allows)));
 }
