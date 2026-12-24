@@ -620,7 +620,8 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   looks every 5 seconds at which program's window is in front and adds up the time, unless the computer is idle,
   locked or was asleep. It keeps each program's process name, its display name and its seconds per day in
   `computer-time.json` next to `config.json`, on this computer only. It never reads or keeps window titles, addresses
-  or documents, keeps no file paths, and writes none of this to the log. Only the last 30 days are kept; older ones
+  or documents, keeps no file paths, and writes none of this to the log. For a program that runs inside Java it looks
+  at Java's command line, only to tell whether it is Minecraft, and keeps nothing of it. Only the last 30 days are kept; older ones
   are deleted while the agent runs, also with recording off. An app on the **ignore** list is not recorded, and what
   was recorded of it is deleted within seconds of saving the list. A phone whose own pages show a **Computer time**
   widget gets, over the same USB / paired Wi-Fi link as other panel data, today's and the last 7 days' totals, the

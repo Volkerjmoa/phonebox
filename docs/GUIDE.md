@@ -702,6 +702,7 @@ until you turn it on in **Settings › General › Computer time** (Windows only
 app's time counts while its window is in front and the computer is in use: not while it is locked or asleep, and not
 after 5 minutes without the keyboard or the mouse. Playing with a game controller or watching a video looks like that
 too, so raise that time (up to 60 minutes) if you do a lot of it. Windows' own window for choosing a file is not counted.
+Minecraft runs inside Java and is listed as Minecraft; other Java programs appear under Java's own name.
 The times stay on the computer for 30 days. In Settings you can also choose apps to ignore and clear what was recorded.
 [PRIVACY.md](../PRIVACY.md) lists what is kept.
 
