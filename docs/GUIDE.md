@@ -120,7 +120,8 @@ kept on the phone and survives a reload of the panel.
 time. When the phone's clock is more than five seconds off, for example on an old phone without a network, they show the
 computer's instead, once the phone has connected. When the hour is wrong because the phone doesn't know the current time
 zone rules, turn on **Settings › Display › Use the computer's time zone for the clocks**; the night hours follow it too.
-The other widgets still go by the phone's clock.
+So do calendars, due dates, reset and finish times and the ages of messages. What starts again every day (the checklist,
+the counter, water) and the phone's own alarm go by the phone's clock.
 
 **Night screen text.** Settings › Night mode › **Night screen text** sets the colour of the night screen and AOD:
 **Warm and dim** (the default, for a bedroom), **White** or the theme's **Accent colour**, for a desk clock that must
