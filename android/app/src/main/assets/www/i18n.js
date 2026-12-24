@@ -16225,7 +16225,7 @@
   };
   const HA_VOICE_KEYS = ['w.haVoice.tap', 'w.haVoice.noReply', 'w.haVoice.tooLong', 'w.haVoice.update', 'w.haVoice.widgetDisabled', 'w.haVoice.nothingRecognized', 'w.haVoice.setupRequired', 'w.haVoice.responseTooLarge', 'w.haVoice.timeout', 'w.haVoice.unreadable', 'w.haVoice.didNotAnswer', 'w.haVoice.controlOff'];
   for (const [lang, values] of Object.entries(HA_VOICE_STRINGS)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), ...Object.fromEntries(HA_VOICE_KEYS.map((key, index) => [key, values[index]])) };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, Object.fromEntries(HA_VOICE_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CONTROL_OFF = {
@@ -16255,7 +16255,7 @@
     'zh-Hant': '請在此小工具的設定中開啟「允許透過手機向 Home Assistant 發送語音請求」',
   };
   for (const [lang, text] of Object.entries(HA_VOICE_CONTROL_OFF)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), 'w.haVoice.controlOff': text };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, { 'w.haVoice.controlOff': text });
   }
 
   const HA_SETTINGS_STRINGS = {
@@ -16286,7 +16286,7 @@
   };
   const HA_SETTINGS_KEYS = ['s.ha.assistantHint', 's.ha.assistantGuide', 's.ha.checking', 's.ha.checkFailed', 's.ha.tokenHint'];
   for (const [lang, values] of Object.entries(HA_SETTINGS_STRINGS)) {
-    STRINGS[lang] = { ...(STRINGS[lang] || {}), ...Object.fromEntries(HA_SETTINGS_KEYS.map((key, index) => [key, values[index]])) };
+    STRINGS[lang] = Object.assign(STRINGS[lang] || {}, Object.fromEntries(HA_SETTINGS_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CATALOG = {
@@ -16317,7 +16317,7 @@
   };
   const HA_VOICE_CATALOG_KEYS = ['Home Assistant voice', 'Tap to speak freely to this user\'s Home Assistant and show its spoken reply.', 'Title', 'Language (e.g. en-US; blank = the phone\'s)', 'Recognize on the phone only (Android 12+, with its offline language)', 'Speak the Home Assistant response on the phone'];
   for (const [lang, values] of Object.entries(HA_VOICE_CATALOG)) {
-    CATALOG[lang] = { ...(CATALOG[lang] || {}), ...Object.fromEntries(HA_VOICE_CATALOG_KEYS.map((key, index) => [key, values[index]])) };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, Object.fromEntries(HA_VOICE_CATALOG_KEYS.map((key, index) => [key, values[index]])));
   }
 
   const HA_VOICE_CONTROL_CATALOG = {
@@ -16347,7 +16347,7 @@
     'zh-Hant': '允許透過手機向 Home Assistant 發送語音請求',
   };
   for (const [lang, text] of Object.entries(HA_VOICE_CONTROL_CATALOG)) {
-    CATALOG[lang] = { ...(CATALOG[lang] || {}), 'Allow voice requests to Home Assistant from the phone': text };
+    CATALOG[lang] = Object.assign(CATALOG[lang] || {}, { 'Allow voice requests to Home Assistant from the phone': text });
   }
 
   const STOCK_CATALOG = {

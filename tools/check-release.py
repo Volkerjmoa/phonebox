@@ -89,7 +89,7 @@ def check_languages():
 
     # Machine-translated packs once carried English left-overs and raw bytes (#358): "ясне" + "weather condition",
     # "冰<0xE9><0x9B><0xB9>", "синій" + "color", and empty values where English has text.
-    assert not re.search(r'(\w+)\[lang\] = \{ \.\.\.\1\[lang\]', source), 'i18n.js: add to the dictionary with Object.assign, do not copy it'
+    assert not re.search(r'(\w+)\[lang\] = \{ \.\.\.\(?\1\[lang\]', source), 'i18n.js: add to the dictionary with Object.assign, do not copy it'
     english = {}
     for m in re.finditer(r"^\s*'([\w.\-]+)':\s*'((?:[^'\\]|\\.)*)',?\s*$", source, re.M):
         english.setdefault(m.group(1), m.group(2))
