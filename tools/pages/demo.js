@@ -1911,6 +1911,8 @@
     if (path === '/api/catalog') return json(await loadCatalog());
     // Settings › Plugins: the demo installs nothing, so the list is empty (an install answers a plain failure)
     if (path === '/api/plugins' || path === '/api/plugins/rescan') return json({ plugins: [], limits: { maxPlugins: 30, maxZipBytes: 4 * 1024 * 1024 }, version: String(cfgVersion()), before: null });
+    // what the agent could not use in config.json: the demo has no such file (a test may give an answer of its own)
+    if (path === '/api/settings/file') return json(window.__demoSettingsFile || { ignored: [], kept: null });
     if (path === '/api/settings') {
       if (method === 'PUT') {
         const old = (await config()).jellyfin || {}; // read first: nothing is waited for between the version check and the save

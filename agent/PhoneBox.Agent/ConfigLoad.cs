@@ -32,13 +32,37 @@ public sealed record IgnoredValue(string Path, int? Line, string Expected, strin
 /// </summary>
 public static class ConfigLoad
 {
-    /// <summary>The strict settings, as Type.Property; everything inside them is strict too.</summary>
+    /// <summary>The strict settings, as Type.Property; everything inside them is strict too, and a section that holds one
+    /// must be an object (a section left at its defaults would bring their defaults back).</summary>
     internal static readonly HashSet<string> Strict = new(StringComparer.Ordinal)
     {
+        // who may connect, and which phones the agent sets up
         "AgentConfig.TrustedUsbSerials", "AgentConfig.IgnoredDeviceSerials", "AgentConfig.BlockedPhoneIds",
-        "AgentConfig.Lan", "AgentConfig.Plugins", "AgentConfig.DeviceSerial", "AgentConfig.Phones", "AgentConfig.Updates",
-        "ClaudeConfig.PhoneApprovals", "MqttConfig.Tls", "PhotoFrameConfig.Subfolders",
+        "AgentConfig.Lan", "AgentConfig.Plugins", "AgentConfig.DeviceSerial", "AgentConfig.Phones",
+        // what the phone may approve, and when
+        "ClaudeConfig.PhoneApprovals", "ClaudeConfig.OnlyWhenAway", "WorkBuddyConfig.OnlyWhenAway", "DshConfig.OnlyWhenAway",
+        "OpenCodeConfig.OnlyWhenAway",
+        // what is sent, recorded or heard, and how protected
+        "MqttConfig.Tls", "PhotoFrameConfig.Subfolders", "ComputerNotificationsConfig.TitleOnly", "ComputerTimeConfig.Ignore",
+        "PhoneMicConfig.StartMuted", "DisplayConfig.FollowComputerLock", "DisplayConfig.LockPhoneWithShortcut",
+        // what is installed
+        "AgentConfig.Updates",
     };
+
+    /// <summary>Whether <paramref name="type"/> holds a strict setting, directly or in a section of its own.</summary>
+    private static bool HoldsStrict(Type type) => holdsStrict.GetOrAdd(type, t => HoldsStrict(t, []));
+
+    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, bool> holdsStrict = new();
+
+    private static bool HoldsStrict(Type type, HashSet<Type> seen)
+    {
+        type = Nullable.GetUnderlyingType(type) ?? type;
+        if (type.Assembly != typeof(AgentConfig).Assembly || !type.IsClass || !seen.Add(type)) return false;
+        foreach (var p in type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance))
+            if (Strict.Contains($"{type.Name}.{p.Name}") || ElementType(p.PropertyType, out _) is null && HoldsStrict(p.PropertyType, seen))
+                return true;
+        return false;
+    }
 
     /// <summary>Lists inside a list entry whose own entries are independent: one is left out alone, not its parent.</summary>
     internal static readonly HashSet<string> IndependentEntries = new(StringComparer.Ordinal) { "PageConfig.Widgets" };
@@ -91,23 +115,26 @@ public static class ConfigLoad
             var name = p.Name.Length > 0 && char.IsUpper(p.Name[0]) ? JsonNamingPolicy.CamelCase.ConvertName(p.Name) : p.Name;
             if (Strict.Contains(member))
             {
-                if (p.CustomConverter is null)
+                // OptInBool reads anything but true as off: right for a switch that shares or allows, wrong for one whose
+                // on is the careful side (only when away, muted, titles only)
+                if (p.CustomConverter is null or OptInBoolJsonConverter)
                     p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(StrictConverter<>).MakeGenericType(p.PropertyType))!;
                 continue;
             }
+            var guarded = ElementType(p.PropertyType, out _) is null && HoldsStrict(p.PropertyType);
             // a converter of its own already decides what a wrong value means (OptInBool, the lenient sections, ...): it
             // only gets the setting's name, for the reports of what is read inside it
             if (p.CustomConverter is { } own)
             {
                 if (own is not JsonConverterFactory && own.Type == p.PropertyType)
-                    p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(NamedConverter<>).MakeGenericType(p.PropertyType), name, own)!;
+                    p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(NamedConverter<>).MakeGenericType(p.PropertyType), name, own, guarded)!;
                 continue;
             }
             // a constructor parameter (a positional record) is not set through Set: its failure goes on to its entry
             if (p.Set is null || p.AssociatedParameter is not null) continue;
             var element = ElementType(p.PropertyType, out var dictionary);
             p.CustomConverter = element is null
-                ? (JsonConverter)Activator.CreateInstance(typeof(ValueConverter<>).MakeGenericType(p.PropertyType), name)!
+                ? (JsonConverter)Activator.CreateInstance(typeof(ValueConverter<>).MakeGenericType(p.PropertyType), name, guarded)!
                 : (JsonConverter)Activator.CreateInstance(typeof(EntriesConverter<,>).MakeGenericType(p.PropertyType, element), name, dictionary, IndependentEntries.Contains(member))!;
             var set = p.Set;
             p.Set = (target, value) =>
@@ -148,19 +175,29 @@ public static class ConfigLoad
     }
 
     /// <summary>A setting with a converter of its own: read by it, under the setting's name.</summary>
-    private sealed class NamedConverter<T>(string name, JsonConverter<T> own) : JsonConverter<T>
+    private sealed class NamedConverter<T>(string name, JsonConverter<T> own, bool guarded) : JsonConverter<T>
     {
-        public override bool HandleNull => own.HandleNull;
+        public override bool HandleNull => guarded || own.HandleNull;
 
         public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             var c = current;
+            if (guarded) Guard(c, ref reader);
             c?.Push(name, name);
             try { return own.Read(ref reader, typeToConvert, options); }
             finally { c?.Pop(); }
         }
 
         public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => own.Write(writer, value, options);
+    }
+
+    /// <summary>A section that holds a strict setting must be an object: a section left out, or null, would bring back the
+    /// defaults of the strict settings in it.</summary>
+    private static void Guard(Collector? c, ref Utf8JsonReader reader)
+    {
+        if (reader.TokenType == JsonTokenType.StartObject) return;
+        if (c is not null) c.StrictFailed = true;
+        throw new JsonException("a section with settings that must stay as written is not an object");
     }
 
     /// <summary>A value whose failure is the whole file's, as before: the strict settings and everything inside them.</summary>
@@ -182,7 +219,7 @@ public static class ConfigLoad
 
     /// <summary>A setting in a section: a value of the wrong type is left out and the setting keeps its default. Inside a
     /// list entry, or a strict setting, the failure goes on to the entry, or to the file, as it did before.</summary>
-    private sealed class ValueConverter<T>(string name) : JsonConverter<T>
+    private sealed class ValueConverter<T>(string name, bool guarded) : JsonConverter<T>
     {
         public override bool HandleNull => true;
 
@@ -190,6 +227,7 @@ public static class ConfigLoad
         {
             var c = current;
             if (c is null) return JsonSerializer.Deserialize<T>(ref reader, options);
+            if (guarded) Guard(c, ref reader);
             c.Push(name, name);
             try
             {

@@ -41,9 +41,15 @@ public sealed class ConfigLoadTests : IDisposable
     // the settings whose wrong value makes the file unreadable, as config.json names them
     private static readonly string[] StrictPaths =
         ["trustedUsbSerials", "ignoredDeviceSerials", "blockedPhoneIds", "lan", "plugins", "deviceSerial", "phones", "updates",
-         "claude.phoneApprovals", "mqtt.tls", "photos.subfolders"];
+         "claude.phoneApprovals", "claude.onlyWhenAway", "workBuddy.onlyWhenAway", "dsh.onlyWhenAway", "opencode.onlyWhenAway",
+         "mqtt.tls", "photos.subfolders", "computerNotifications.titleOnly", "computerTime.ignore", "phoneMic.startMuted",
+         "display.followComputerLock", "display.lockPhoneWithShortcut"];
 
-    private static bool IsStrict(string path) => StrictPaths.Any(s =>
+    // the sections that hold a strict setting: they must be objects, or their strict settings would be the defaults
+    private static readonly string[] GuardedSections =
+        ["claude", "workBuddy", "dsh", "opencode", "mqtt", "photos", "computerNotifications", "computerTime", "phoneMic", "display"];
+
+    private static bool IsStrict(string path) => GuardedSections.Contains(path, StringComparer.OrdinalIgnoreCase) || StrictPaths.Any(s =>
         path.Equals(s, StringComparison.OrdinalIgnoreCase) || path.StartsWith(s + ".", StringComparison.OrdinalIgnoreCase)
         || path.StartsWith(s + "[", StringComparison.OrdinalIgnoreCase));
 
@@ -142,6 +148,17 @@ public sealed class ConfigLoadTests : IDisposable
     [InlineData("""{"claude":{"phoneApprovals":"false"}}""")]
     [InlineData("""{"mqtt":{"tls":"true"}}""")]
     [InlineData("""{"photos":{"subfolders":"no"}}""")]
+    [InlineData("""{"claude":{"onlyWhenAway":"yes"}}""")]
+    [InlineData("""{"dsh":{"onlyWhenAway":1}}""")]
+    [InlineData("""{"computerNotifications":{"titleOnly":"true"}}""")]
+    [InlineData("""{"computerNotifications":false}""")]
+    [InlineData("""{"computerTime":{"ignore":"chrome"}}""")]
+    [InlineData("""{"computerTime":{"ignore":["chrome",7]}}""")]
+    [InlineData("""{"phoneMic":{"startMuted":"yes"}}""")]
+    [InlineData("""{"display":{"followComputerLock":"on"}}""")]
+    [InlineData("""{"claude":"off"}""")]
+    [InlineData("""{"claude":null}""")]
+    [InlineData("""{"display":7}""")]
     public void ASettingThatDecidesWhoMayConnectStaysStrict(string json)
     {
         Assert.ThrowsAny<JsonException>(() => ConfigLoad.Read(json));
@@ -334,12 +351,27 @@ public sealed class ConfigLoadTests : IDisposable
         Assert.StartsWith("Invalid JSON", store.Save("""{"display":{"rotationSec":"15"}}"""));
     }
 
-    // Every switch that is on by default and every list whose absence (null) means "all" or "every": each is decided
+    // Every switch that is on by default, every list whose absence (null) means "all" or "every", and by its name every
+    // switch whose on is the careful side and every list of what to leave out or block: each is decided
     // here, strict when its default allows more, or sends something less protected, than the user's value could have
     // (ConfigLoad.Strict). A new one fails this test until it is decided.
     private static readonly Dictionary<string, string> Decided = new()
     {
         ["AgentConfig.TrustedUsbSerials"] = "strict",
+        ["ClaudeConfig.OnlyWhenAway"] = "strict",
+        ["WorkBuddyConfig.OnlyWhenAway"] = "strict",
+        ["DshConfig.OnlyWhenAway"] = "strict",
+        ["OpenCodeConfig.OnlyWhenAway"] = "strict",
+        ["ComputerNotificationsConfig.TitleOnly"] = "strict",
+        ["ComputerTimeConfig.Ignore"] = "strict",
+        ["PhoneMicConfig.StartMuted"] = "strict",
+        ["DisplayConfig.FollowComputerLock"] = "strict",
+        ["DisplayConfig.LockPhoneWithShortcut"] = "strict",
+        ["AgentConfig.IgnoredDeviceSerials"] = "strict",
+        ["AgentConfig.BlockedPhoneIds"] = "strict",
+        ["ControlDeckConfig.HiddenOutputs"] = "which outputs the deck lists: nothing about who may connect",
+        ["WidgetConfig.LandscapeHidden"] = "a widget is a list entry: left out whole",
+        ["DeckLevel.Muted"] = "a list entry: left out whole",
         ["ClaudeConfig.PhoneApprovals"] = "strict",
         ["UpdateConfig.Auto"] = "strict (AgentConfig.Updates)",
         ["PhotoFrameConfig.Subfolders"] = "strict",
@@ -375,6 +407,11 @@ public sealed class ConfigLoadTests : IDisposable
         ["NightConfig.Enabled"] = "the panel's look",
     };
 
+    private static readonly System.Text.RegularExpressions.Regex CarefulOn =
+        new("Only|Mute|Hide|Hidden|Private|Redact|Mask|Require|Confirm|Lock|Block|Deny|Away|Silent|Protect", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+    private static readonly System.Text.RegularExpressions.Regex LeaveOut =
+        new("Ignore|Block|Hidden|Hide|Exclude|Deny|Skip|Mute|Private", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
     [Fact]
     public void EverySwitchThatIsOnByDefaultAndEveryListWhoseAbsenceMeansAllIsDecided()
     {
@@ -392,13 +429,16 @@ public sealed class ConfigLoadTests : IDisposable
                 var collection = t != typeof(string) && (t.IsArray || t.IsGenericType && t.GetGenericTypeDefinition() is var g
                     && (g == typeof(List<>) || g == typeof(Dictionary<,>) || g == typeof(HashSet<>)));
                 if (t == typeof(bool) && instance is not null && p.GetValue(instance) is true) found.Add($"{type.Name}.{p.Name}");
+                if ((t == typeof(bool) || t == typeof(bool?)) && CarefulOn.IsMatch(p.Name)) found.Add($"{type.Name}.{p.Name}");
+                if (collection && LeaveOut.IsMatch(p.Name)) found.Add($"{type.Name}.{p.Name}");
                 if (collection && nullability.Create(p).WriteState == NullabilityState.Nullable) found.Add($"{type.Name}.{p.Name}");
                 var inner = collection ? (t.IsArray ? t.GetElementType()! : t.GetGenericArguments()[^1]) : Nullable.GetUnderlyingType(t) ?? t;
                 if (inner.Assembly == typeof(AgentConfig).Assembly && inner.IsClass) Walk(inner, seen);
             }
         }
         Walk(typeof(AgentConfig), []);
-        Assert.Equal(Decided.Keys.Order(StringComparer.Ordinal), found);
+        Assert.Empty(found.Except(Decided.Keys)); // new: decide them above
+        Assert.Empty(Decided.Keys.Except(found)); // gone: take them out
         // what is decided strict really is
         foreach (var (member, decision) in Decided.Where(d => d.Value == "strict"))
             Assert.Contains(member, ConfigLoad.Strict);
