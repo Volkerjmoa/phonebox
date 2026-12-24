@@ -1,4 +1,4 @@
-import { LOCALE, api, fmtHM, h, t, wallTime } from '../main.js';
+import { LOCALE, api, fmtHM, h, t, wallTime, wallShift } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -49,7 +49,7 @@ W.mail = {
     box.append(title, body);
     const load = () => api('/mail', 'GET', 8000).then((r) => { data = r; failed = false; }, () => { failed = true; return false; });
     const render = () => {
-      const key = JSON.stringify([data, failed]);
+      const key = JSON.stringify([data, failed, wallShift()]);
       if (key === lastKey) return;
       lastKey = key;
       const sub = title.querySelector('.w-sub');

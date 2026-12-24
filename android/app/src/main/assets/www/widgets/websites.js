@@ -1,4 +1,4 @@
-import { LOCALE, PREVIEW, api, fmtHM, h, t, wallTime } from '../main.js';
+import { LOCALE, PREVIEW, api, fmtHM, h, t, wallTime, wallShift } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -69,7 +69,7 @@ W.websites = {
       // the agent unreachable or the section off is never "all up": the widget shows why. Before the first answer it stays
       // as it is (hidden from the start)
       if (canHide && (data || failed)) hide(!failed && !!data?.enabled && allUp(shown));
-      const key = JSON.stringify([data, failed, o.times]);
+      const key = JSON.stringify([data, failed, o.times, wallShift()]);
       if (key === lastKey) return;
       lastKey = key;
       const empty = (text) => {

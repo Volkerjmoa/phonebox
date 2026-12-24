@@ -127,9 +127,22 @@ test('ages, reset times and due cards count from the computer\'s clock', async (
   const seen = await page.evaluate(async () => {
     const m = await import('/panel/main.js'), { dueGroup } = await import('/panel/widgets/trello.js');
     const now = m.clockNow(), min = 60_000;
-    return { ago: m.ago(now - 5 * min), reset: m.fmtReset(now + 65 * min), today: dueGroup({ due: now + 5 * min }), soon: dueGroup({ due: now + 15 * min }) };
+    return { ago: m.ago(now - 5 * min), own: m.ago(Date.now(), Date.now()), reset: m.fmtReset(now + 65 * min), today: dueGroup({ due: now + 5 * min }), soon: dueGroup({ due: now + 15 * min }) };
   });
   expect(seen.ago).toMatch(/\b5\s?m/);
+  expect(seen.own).toMatch(/just now/i); // noted on the phone itself
   expect(seen.reset).toMatch(/00:5[45].*1 ?h/);
   expect([seen.today, seen.soon]).toEqual(['today', 'soon']);
+});
+
+test('World clock names the day as the computer has it', async ({ page }) => {
+  await open(page, { zone: true, at: '2026-12-25T07:30:00Z' }); // the 24th on the phone, the 25th on the computer
+  await run(page);
+  await page.evaluate(async () => {
+    const { cfg, buildLayout } = await import('/panel/main.js');
+    cfg.pages = [{ id: 'p', title: 'P', enabled: true, widgets: [{ id: 'z', type: 'worldclock', x: 0, y: 0, w: 6, h: 3, options: { zones: ['Denver=America/Denver'] } }] }];
+    buildLayout();
+  });
+  await expect(page.locator('.wc-t')).toHaveText('00:30');
+  await expect(page.locator('.wc-s')).toHaveText(/^today$/i);
 });

@@ -2121,7 +2121,7 @@ W.steam = {
       else body.push(h('div', 'st-list', ...friends.map((f) => steamFriendRow(f,
         f.game ? t('w.steam.playing', { game: f.game })
           : f.state > 0 ? stateLabel(f.state)
-            : f.lastLogoff ? t('w.steam.lastSeen', { time: shortDur(Date.now() - f.lastLogoff * 1000) })
+            : f.lastLogoff ? t('w.steam.lastSeen', { time: shortDur(clockNow() - f.lastLogoff * 1000) })
               : Number.isInteger(f.state) ? stateLabel(f.state) : '?'))));
       box.replaceChildren(h('div', 'st-head', h('div', 'w-title', t('w.steam.title')),
         h('span', 'st-count', t('w.steam.onlineCount', { online: s.onlineCount || 0, total: s.totalFriends || 0 }))), ...body);
@@ -2155,7 +2155,7 @@ W['steam-activity'] = {
       const rows = events.map((e) => {
         const label = e.kind === 'playing' ? t('w.steam.activity.playing', { game: e.game || '' })
           : e.kind === 'offline' ? t('w.steam.activity.offline') : t('w.steam.activity.online');
-        const age = e.at ? Date.now() - e.at : 0;
+        const age = e.at ? clockNow() - e.at : 0;
         const time = h('small', 'st-time', age < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(age) }));
         if (e.at) time.dataset.at = String(e.at);
         return h('div', 'st-event', steamPortrait(e),

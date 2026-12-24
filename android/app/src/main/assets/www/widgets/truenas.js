@@ -1,4 +1,4 @@
-import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp, clockNow } from '../main.js';
+import { LOCALE, agentClock, ago, api, curPage, degUnit, fmtDur, fmtRate, h, icon, pages, pcDeg, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { agentPictures, every } from './helpers.js';
 
@@ -696,7 +696,7 @@ W.truenas = {
         : s.type === 'synology' && o.show === 'alerts' ? overview(s, past.get(s.name))
         : { pools, alerts, disks }[o.show]?.(s) || overview(s, past.get(s.name));
       // a request that failed keeps the last answer on screen, and says how old it is
-      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, view].filter(Boolean));
+      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt, Date.now()) })) : null, view].filter(Boolean));
       fit(view);
     };
     // ticks also reach the neighbouring pages and the Smart Stack cards that aren't showing: the servers' state is kept ready
@@ -709,7 +709,7 @@ W.truenas = {
     };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (view?.isConnected) fit(view); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = clockNow(); remember(); } draw(); });
+    const tick = every(5000, async () => { await load(); if (data && !failed) { okAt = Date.now(); remember(); } draw(); });
     return { update: () => { tick(); draw(); }, destroy() { watch?.disconnect(); } };
   },
 };

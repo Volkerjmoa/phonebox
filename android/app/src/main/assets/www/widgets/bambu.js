@@ -204,10 +204,10 @@ W.bambu = {
       // the camera of a printer keeps its picture while the card is drawn again, so it does not go blank
       const list = h('div', 'bb-list', ...printers.map((p) => card(p, o, on ? camOf(p.name).el : null)));
       // a request that failed keeps the last answer on screen, and says how old it is
-      box.replaceChildren(...[failed && data.at ? h('div', 'st-error', t('w.bambu.stale', { age: ago(data.at) })) : null, list].filter(Boolean));
+      box.replaceChildren(...[failed && data.at ? h('div', 'st-error', t('w.bambu.stale', { age: ago(data.at, Date.now()) })) : null, list].filter(Boolean));
       if (on) loop();
     };
-    const tick = every(10000, async () => { await load(); if (data && !failed) data.at = clockNow(); render(); });
+    const tick = every(10000, async () => { await load(); if (data && !failed) data.at = Date.now(); render(); });
     return {
       // back on screen (a page switch, the night screen's end, the app resumed): the camera is pulled again at once,
       // not only when the printer's data next changes

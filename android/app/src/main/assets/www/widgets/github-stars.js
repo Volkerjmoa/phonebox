@@ -1,4 +1,4 @@
-import { LOCALE, api, fmtHM, h, t, wallTime } from '../main.js';
+import { LOCALE, api, fmtHM, h, t, wallTime, wallShift } from '../main.js';
 import { W } from '../registry.js';
 import { every, lines } from './helpers.js';
 
@@ -73,7 +73,7 @@ W['github-stars'] = {
     box.append(body);
     const load = () => api('/github-stars', 'GET', 8000).then((r) => { data = r; failed = false; }, () => { failed = true; return false; });
     const render = () => {
-      const key = JSON.stringify([data?.repos, failed, o.changes]);
+      const key = JSON.stringify([data?.repos, failed, o.changes, wallShift()]);
       if (key === lastKey) return;
       lastKey = key;
       if (!wanted.length) { body.replaceChildren(h('div', 'empty', t('w.ghstars.none'))); return; }

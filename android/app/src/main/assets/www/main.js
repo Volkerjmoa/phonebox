@@ -219,6 +219,8 @@ export function wallTime(ms) {
   return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds(), w.getUTCMilliseconds());
 }
 export const wallNow = () => wallTime(clockNow());
+/** Minutes the times shown differ from the phone's: a widget that draws only on a change has it in its key. */
+export const wallShift = () => Math.round((wallNow() - clockNow()) / 60_000);
 const evSeen = new Set();         // event seqs already handled in this agent run (the stream and a poll can repeat one)
 const evMark = (s) => { evSeen.add(s); if (evSeen.size > 400) evSeen.delete(evSeen.values().next().value); };
 let evQueue = [];                 // live events held while a replay is armed — the backlog must apply before them
@@ -753,7 +755,8 @@ export function shortDur(ms) {
   const hr = Math.floor(m / 60);
   return hr < 24 ? tpv('{h}h {m}m', { h: hr, m: m % 60 }) : tpv('{d}d', { d: Math.floor(hr / 24) });
 }
-export const ago = (ts) => { const d = clockNow() - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
+/** How long ago the computer says something was; a moment noted on the phone itself is measured against Date.now(). */
+export const ago = (ts, now = clockNow()) => { const d = now - ts; return d < 60_000 ? t('time.justNow') : t('time.ago', { dur: shortDur(d) }); };
 export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString());
 // Swap is sent to 0.01 GB so a small one is not "No swap": below 1 GB it keeps those hundredths, or 8 MiB of 32 MiB would
 // read "0 / 0 GB".

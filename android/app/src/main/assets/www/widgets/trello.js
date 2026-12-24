@@ -27,7 +27,8 @@ export function dueGroup(card, now = clockNow()) {
   const due = wallTime(card.due).getTime(), end = wallTime(now); end.setHours(24, 0, 0, 0);
   if (card.due < now && !card.done) return 'overdue';
   if (due < end.getTime()) return 'today';
-  return due < end.getTime() + 6 * 86_400_000 ? 'soon' : 'later';
+  end.setDate(end.getDate() + 6); // days, not hours: the clocks may change in between
+  return due < end.getTime() ? 'soon' : 'later';
 }
 
 /** The cards a widget shows, in the agent's order (soonest first): its boards, done ones and undated ones only if asked. */

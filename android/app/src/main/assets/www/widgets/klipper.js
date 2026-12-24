@@ -149,12 +149,12 @@ export const printerWidget = (path, kindOf = {}) => ({
       if (!printers.length) { box.replaceChildren(h('div', 'empty', t(want ? 'w.klipper.notFound' : 'w.klipper.none'))); return; }
       list = h('div', 'kp-list', ...printers.map((p) => card(p, o, kindOf)));
       // a request that failed keeps the last answer on screen, and says how old it is
-      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt) })) : null, list].filter(Boolean));
+      box.replaceChildren(...[failed && okAt ? h('div', 'st-error', t('w.klipper.stale', { age: ago(okAt, Date.now()) })) : null, list].filter(Boolean));
       fit(list);
     };
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => { if (list?.isConnected) fit(list); }) : null;
     watch?.observe(box);
-    const tick = every(5000, async () => { await load(); if (data && !failed) okAt = clockNow(); render(); });
+    const tick = every(5000, async () => { await load(); if (data && !failed) okAt = Date.now(); render(); });
     return { update: () => { tick(); render(); }, destroy() { watch?.disconnect(); } };
   },
 });
