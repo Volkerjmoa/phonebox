@@ -309,9 +309,9 @@ test('stack editor changes child options, enabled state and ordering', async ({ 
 
 test('two counters in a stack keep separate values after reload', async ({ page }) => {
   await layout(page, [widget('stack', { widgets: [{ type: 'counter' }, { type: 'counter' }] })]);
-  await page.locator('.stack-item.active').getByRole('button', { name: '+', exact: true }).click();
+  await page.locator('.stack-item.active').getByRole('button', { name: 'Counter +1', exact: true }).click();
   await page.locator('.stack-dot').nth(1).click();
-  await page.locator('.stack-item.active').getByRole('button', { name: '+', exact: true }).click({ clickCount: 2 });
+  await page.locator('.stack-item.active').getByRole('button', { name: 'Counter +1', exact: true }).click({ clickCount: 2 });
   await page.reload();
   await expect(page.locator('.stack-item.active .ct-n')).toHaveText('1');
   await page.locator('.stack-dot').nth(1).click();
