@@ -36,7 +36,8 @@ Windows, Linux e macOS. Nessun root, nessun account PhoneBox e nessun servizio c
 
 <p align="center">
   <a href="https://ersinkoc.github.io/phonebox/"><b>Prova la demo live</b></a> ·
-  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><b>Scarica</b></a> ·
+  <a href="#windows-installer"><b>Scarica per Windows</b></a> ·
+  <a href="https://github.com/ersinkoc/phonebox/releases/latest"><b>Tutti i download</b></a> ·
   <a href="#avvio-rapido"><b>Avvio rapido</b></a>
 </p>
 
@@ -66,6 +67,22 @@ PhoneBox abbina un'**app Android** a schermo intero a un piccolo **agente deskto
 ## Avvio rapido
 
 ### 1. Installa l'agente desktop
+
+<a id="windows-installer"></a>
+
+#### Programma di installazione per Windows
+
+Per **Windows 10/11 x64**, senza terminale:
+
+1. Apri l'[ultima versione](https://github.com/ersinkoc/phonebox/releases/latest) e, sotto **Assets**, scarica `PhoneBox-<version>-win-x64-setup.exe`.
+2. Avvialo. Non servono diritti di amministratore. Alla fine lascia selezionato **Start PhoneBox now**.
+3. Apri le impostazioni su <http://127.0.0.1:8765>.
+
+> **Windows può mostrare un avviso:** il programma di installazione non è ancora firmato, quindi SmartScreen può avvisarti. Se lo hai scaricato dalla pagina delle versioni di questo repository, scegli **Ulteriori informazioni → Esegui comunque** (*More info → Run anyway*). Se lo blocca Smart App Control, questa scelta non c'è: lascia attiva la protezione e leggi gli [avvisi di installazione](SETUP.md#quick-start).
+
+Il programma di installazione non include adb, necessario per la connessione **USB**: esegui `winget install Google.PlatformTools` in un terminale, oppure usa lo script di installazione qui sotto, che propone di installarlo. Il **Wi-Fi** funziona senza adb.
+
+#### Script di installazione
 
 **Windows 10/11 x64** (PowerShell):
 
