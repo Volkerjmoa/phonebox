@@ -2415,7 +2415,7 @@ public sealed partial class ConfigStore(string path)
 
     /// <summary>
     /// Whether the settings file is there but could not be read. What the agent writes on its own then waits until it can be;
-    /// only a save someone asked for replaces it (see <see cref="UnreadableCopy"/>).
+    /// only a save of the whole settings page replaces it (see <see cref="UnreadableCopy"/>).
     /// </summary>
     internal bool Unreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked(); } } }
 
@@ -2528,8 +2528,13 @@ public sealed partial class ConfigStore(string path)
         public void Dispose() { if (ReferenceEquals(owner._pluginScope.Value, this)) owner._pluginScope.Value = null; }
     }
 
-    /// <summary>Same as <see cref="Save(string, long?)"/>, and reports the version it wrote while it still holds the lock.</summary>
-    public string? Save(string json, long? expectedVersion, out long savedVersion)
+    /// <summary>
+    /// Same as <see cref="Save(string, long?)"/>, and reports the version it wrote while it still holds the lock. With
+    /// <paramref name="replaceUnreadable"/> (the settings page only) a file that could not be read is kept as
+    /// <see cref="UnreadableCopy"/> and replaced. Every other save, such as a note edited on a phone, is refused then: it
+    /// would turn the older settings or the defaults in memory into the saved ones.
+    /// </summary>
+    public string? Save(string json, long? expectedVersion, out long savedVersion, bool replaceUnreadable = false)
     {
         savedVersion = 0;
         AgentConfig cfg;
@@ -2576,6 +2581,9 @@ public sealed partial class ConfigStore(string path)
             RefreshLocked();
             if (UnreadableLocked())
             {
+                if (!replaceUnreadable) return "The settings file could not be read, so the change was not saved. Open the settings on the computer.";
+                // a file without this list counts as one from before it existed, and its known phones would be trusted at the next start
+                cfg.TrustedUsbSerials ??= [];
                 // the settings page must be able to save again after a hand edit broke the file, but not at the price of what is in it
                 try { AppPaths.CopyPrivate(path, UnreadableCopy); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

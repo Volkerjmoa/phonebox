@@ -99,7 +99,7 @@ internal static class SettingsSave
             var prepared = Prepare(rawBody, current, steamId);
             if (prepared.Error is { } error) return (error, 0, null);
             beforeWrite?.Invoke();
-            var err = cfg.Save(prepared.Body, expected ?? liveVersion, out var savedVersion);
+            var err = cfg.Save(prepared.Body, expected ?? liveVersion, out var savedVersion, replaceUnreadable: true);
             if (err == ConfigStore.Conflict && expected is null && attempt < Attempts) continue;
             return (err, savedVersion, prepared.Proposed);
         }

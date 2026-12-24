@@ -33,8 +33,8 @@ public sealed class UnreadableSettingsTests : IDisposable
     {
         File.WriteAllText(FilePath, Broken);
         var store = new ConfigStore(FilePath);
-        Assert.Null(store.Save("""{"weather":{"city":"Tallinn"}}""", store.Version));
-        Assert.Null(store.Save("""{"weather":{"city":"Riga"}}""", store.Version)); // config.json.bak is the first save's now
+        Assert.Null(Page(store, "Tallinn"));
+        Assert.Null(Page(store, "Riga")); // config.json.bak is the first save's now
         Assert.Equal("Riga", store.Get().Weather.City);
         Assert.Equal(Broken, File.ReadAllText(store.UnreadableCopy));
         if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.UnreadableCopy)); // it holds keys
@@ -46,7 +46,7 @@ public sealed class UnreadableSettingsTests : IDisposable
         File.WriteAllText(FilePath, Broken);
         var store = new ConfigStore(FilePath);
         Directory.CreateDirectory(store.UnreadableCopy); // in the way of the copy
-        Assert.Contains("nothing was saved", store.Save("""{"weather":{"city":"Tallinn"}}"""));
+        Assert.Contains("nothing was saved", Page(store, "Tallinn"));
         Assert.Equal(Broken, File.ReadAllText(FilePath));
     }
 
@@ -60,7 +60,31 @@ public sealed class UnreadableSettingsTests : IDisposable
         File.WriteAllText(FilePath, Broken);
         File.SetLastWriteTimeUtc(FilePath, DateTime.UtcNow.AddSeconds(5));
         Assert.Equal("Riga", store.Get().Weather.City); // what was read last stays in use
-        Assert.Null(store.Save("""{"weather":{"city":"Tallinn"}}"""));
+        Assert.Null(Page(store, "Tallinn"));
         Assert.Equal(Broken, File.ReadAllText(store.UnreadableCopy));
     }
+
+    [Fact]
+    public void OnlyTheSettingsPageReplacesIt()
+    {
+        File.WriteAllText(FilePath, Broken);
+        var store = new ConfigStore(FilePath);
+        // a phone's edit, a script's, the tray's: all go through the plain save
+        Assert.Contains("was not saved", store.Save("""{"weather":{"city":"Tallinn"}}""", store.Version));
+        Assert.Equal(Broken, File.ReadAllText(FilePath));
+        Assert.False(File.Exists(store.UnreadableCopy));
+    }
+
+    [Fact]
+    public void TheFileThatReplacesItIsNotTakenForOneFromBeforeTheTrustList()
+    {
+        File.WriteAllText(FilePath, Broken);
+        Assert.Null(Page(new ConfigStore(FilePath), "Tallinn"));
+        var next = new ConfigStore(FilePath); // the next start
+        Assert.False(UsbTrust.Migrate(next, fileExistedBefore: true, ranBefore: true, ["R58BAD", "R58NEW"], _ => false, NullLogger.Instance));
+        Assert.Empty(next.Get().TrustedUsbSerials!);
+    }
+
+    private static string? Page(ConfigStore store, string city) =>
+        SettingsSave.Commit(store, "{\"weather\":{\"city\":\"" + city + "\"}}", store.Version).Error;
 }
