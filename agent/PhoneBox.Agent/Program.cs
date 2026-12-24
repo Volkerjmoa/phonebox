@@ -2241,7 +2241,12 @@ app.MapPost("/api/volume", (int? level, string? op, AudioControl audio) =>
     return ok ? Results.Json(audio.Current()) : Results.BadRequest();
 });
 
-app.MapGet("/api/quotas", (QuotaMonitor q) => Results.Json(new { providers = q.Snapshot(), overview = q.Overview() }));
+app.MapGet("/api/quotas", (QuotaMonitor q) =>
+{
+    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request
+    q.Asked();
+    return Results.Json(new { providers = q.Snapshot(), overview = q.Overview() });
+});
 app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>
 {
     // the snapshot is taken on the refresh timer, but the in-flight list and its elapsed times come straight from

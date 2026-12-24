@@ -289,7 +289,37 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     private long _claudeNextAt;           // wall-clock ms of the next Claude request
     private int _claudeFailures;          // consecutive failed requests, for the back-off
     private long _nextCodexBar;
+    private long _quotasAskedAt = -1;     // Environment.TickCount64 of the last GET /api/quotas, -1 before the first
+    private volatile TaskCompletionSource _askedWake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _nextAntigravity;
+
+    /// <summary>How long a GET /api/quotas keeps the CodexBar CLI running without a widget or rule: the settings page,
+    /// a script.</summary>
+    internal const long AskedKeepsMs = 10 * 60_000;
+    /// <summary>For tests: the CodexBar CLI, its reading and the clock (Environment.TickCount64) in place of the real ones.</summary>
+    internal Func<string?>? FindCodexBar { get; init; }
+    internal Func<string, CancellationToken, Task<IReadOnlyList<QuotaProvider>>>? ReadCodexBar { get; init; }
+    internal Func<long>? Ticks { get; init; }
+    private long TicksNow => Ticks?.Invoke() ?? Environment.TickCount64;
+
+    /// <summary>
+    /// Whether anything reads the quotas, so the CodexBar CLI runs at all (it asks the providers' usage endpoints,
+    /// Claude's rate-limited one among them): a widget or a rule (<see cref="AgentConfig.ReadsQuotas"/>), or a
+    /// GET /api/quotas in the last <see cref="AskedKeepsMs"/>. Unit tests without a config read them.
+    /// </summary>
+    internal bool QuotasRead()
+    {
+        var asked = Interlocked.Read(ref _quotasAskedAt);
+        return config is null || config.Get().ReadsQuotas() || (asked >= 0 && TicksNow - asked < AskedKeepsMs);
+    }
+
+    /// <summary>GET /api/quotas was asked: the quotas are read from now on for a while, and at once if they were not.</summary>
+    public void Asked()
+    {
+        var was = QuotasRead();
+        Interlocked.Exchange(ref _quotasAskedAt, TicksNow);
+        if (!was) _askedWake.TrySetResult();
+    }
     private volatile IReadOnlyList<QuotaProvider> _external = [];
     private volatile QuotaOverview? _overview;
 
@@ -423,7 +453,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// <summary>Antigravity is polled only while an enabled page shows Antigravity quotas. Unit tests without a config poll it.</summary>
     internal bool IsAntigravityEnabled() => config is null || config.Get().ShowAntigravityQuota();
 
-    /// <summary>Returns true when live Codex CLI polling is opted in and an enabled page shows Codex quotas.</summary>
+    /// <summary>Returns true when live Codex CLI polling is opted in and Codex is among the CodexBar providers; on purpose
+    /// not only while a page shows Codex quotas: it also serves custom widgets that read the quota API (PRIVACY.md).</summary>
     internal bool IsCodexLiveEnabled() => config is null
         || (config.Get().CodexBar is { CodexLiveQuota: true } settings && settings.Providers.Contains("codex"));
 
@@ -590,30 +621,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 _nextCodexBar = 0;
                 OnAntigravityManualRefresh(Environment.TickCount64);
             }
-            if (Environment.TickCount64 >= _nextCodexBar)
-            {
-                var path = CodexBar.FindCli();
-                try
-                {
-                    if (path is null)
-                        _external = _external.Select(p => p with { Error = "CodexBar is not installed" }).ToList();
-                    else
-                    {
-                        var latest = await CodexBar.ReadAsync(path, ct);
-                        _external = CodexBar.Merge(_external, latest, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
-                    }
-                    // Keep the usual 3-minute interval even when Cursor fails persistently under launchd (avoids hammering Claude's rate-limited usage endpoint).
-                    _nextCodexBar = Environment.TickCount64 + 180_000;
-                }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
-                catch (Exception ex)
-                {
-                    log.LogDebug("CodexBar: {Message}", ex.Message);
-                    // Do not wipe last-good limits — only mark an error when there is nothing to show.
-                    _external = _external.Select(p => p.Limits.Count > 0 ? p : p with { Error = "CodexBar refresh failed" }).ToList();
-                    _nextCodexBar = Environment.TickCount64 + 60_000;
-                }
-            }
+            try { await CodexBarTickAsync(ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             CodexTick();
             ExtraCodexTick(config?.Get().CodexBar.ExtraCodexHomes ?? []);
 
@@ -688,9 +697,48 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("vibe quota: {Msg}", ex.Message); }
             // Zero when the CodexBar deadline has already passed (do not sleep another 30 s); otherwise min(30 s, remaining).
-            var untilCodex = Math.Max(0L, _nextCodexBar - Environment.TickCount64);
+            // Nothing reads the quotas: no CodexBar deadline to wake for, but a first GET /api/quotas wakes the loop.
+            var untilCodex = QuotasRead() ? Math.Max(0L, _nextCodexBar - TicksNow) : 30_000L;
             var wait = TimeSpan.FromMilliseconds(Math.Min(30_000L, untilCodex));
-            await Wake.Delay(wait, ct, wake);
+            var asked = _askedWake;
+            await Task.WhenAny(Wake.Delay(wait, ct, wake), asked.Task);
+            if (asked.Task.IsCompleted) Interlocked.CompareExchange(ref _askedWake, new(TaskCreationOptions.RunContinuationsAsynchronously), asked);
+        }
+    }
+
+    /// <summary>
+    /// One CodexBar step of the usage loop: the CLI runs when it is due and something reads the quotas. When nothing
+    /// does, what it read is dropped; the schedule is kept, so reading again never starts sooner than the CLI's own
+    /// 3 minutes (1 after a failure) since its last run: toggling a page or reopening Settings does not start it each time.
+    /// </summary>
+    internal async Task CodexBarTickAsync(CancellationToken ct)
+    {
+        if (!QuotasRead())
+        {
+            if (_external.Count > 0) _external = [];
+            return;
+        }
+        if (TicksNow < _nextCodexBar) return;
+        var path = (FindCodexBar ?? CodexBar.FindCli)();
+        try
+        {
+            if (path is null)
+                _external = _external.Select(p => p with { Error = "CodexBar is not installed" }).ToList();
+            else
+            {
+                var latest = await (ReadCodexBar ?? CodexBar.ReadAsync)(path, ct);
+                _external = CodexBar.Merge(_external, latest, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+            }
+            // Keep the usual 3-minute interval even when Cursor fails persistently under launchd (avoids hammering Claude's rate-limited usage endpoint).
+            _nextCodexBar = TicksNow + 180_000;
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception ex)
+        {
+            log.LogDebug("CodexBar: {Message}", ex.Message);
+            // Do not wipe last-good limits — only mark an error when there is nothing to show.
+            _external = _external.Select(p => p.Limits.Count > 0 ? p : p with { Error = "CodexBar refresh failed" }).ToList();
+            _nextCodexBar = TicksNow + 60_000;
         }
     }
 

@@ -489,6 +489,21 @@ public sealed class AgentConfig
         && Widgets(enabledPagesOnly: true).Any(w => (w.Type is "codexbar" or "quotas" || w.Type == "clock" && w.Bool("status") != false)
             && HiddenAccounts(w).Contains(id));
 
+    /// <summary>
+    /// Whether anything reads the quotas: a Quotas, CodexBar or Quota ring widget, a Clock with its status line, a pet
+    /// that reacts to quotas, or a Custom HTML widget (it can ask for them), on an enabled page or an enabled Smart Stack
+    /// card; or an enabled quota rule.
+    /// </summary>
+    internal bool ReadsQuotas() =>
+        Rules.Any(r => r is not null && r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error") || r.Uses("quota-stale")))
+        || Widgets(enabledPagesOnly: true).Any(w => w.Type switch
+        {
+            "quotas" or "codexbar" or "quotaring" or "html" => true,
+            "clock" => w.Bool("status") != false,
+            "pet" => w.Bool("reactQuota") != false,
+            _ => false,
+        });
+
     /// <summary>Whether an enabled rule watches a quota's level or errors ("quota-stale" looks only at what a page shows).</summary>
     internal bool HasQuotaRule() => Rules.Any(r => r.Enabled && (r.Uses("quota-above") || r.Uses("quota-below") || r.Uses("quota-error")));
 
