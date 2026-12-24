@@ -2266,7 +2266,7 @@ function nameControls(box) {
     const toggle = kid.matches('label.switch') && kid.querySelector('input');
     const text = kids[i + 1];
     if (toggle && !hasName(toggle) && text?.matches('span') && text.textContent.trim()) toggle.setAttribute('aria-labelledby', idOf(text));
-    if (!box.matches('.line') || !kid.matches('input:not([type=checkbox]), select') || kid.placeholder || hasName(kid)) continue; // the example text in a field says more than the row's "When"
+    if (!box.matches('.line') || !kid.matches('input:not([type=checkbox]), select') || /\p{L}/u.test(kid.placeholder || '') || hasName(kid)) continue; // an example text in words says more than the row's "When"
     const before = kids.slice(0, i).reverse();
     const said = [before.find((k) => k.matches('b')), before.find((k) => k.matches('span.hint') && k.textContent.trim())].filter(Boolean);
     if (said.length) kid.setAttribute('aria-labelledby', said.map(idOf).join(' '));

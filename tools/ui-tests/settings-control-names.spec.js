@@ -17,9 +17,12 @@ test('every control that can be reached has a name', async ({ page }) => {
   const numbers = await page.evaluate(() => [...document.querySelectorAll('.rgroup input[type=number]')].map((e) => e.getAttribute('aria-label')));
   expect(numbers.length).toBe(3);
   for (const name of numbers) expect(name).toMatch(/(CPU|quota).*%|no update for seconds/i);
-  // a field with an example text keeps it as its name instead of taking the row's "When"
-  expect(await page.evaluate(() => [...document.querySelectorAll('.line input[placeholder]:not([placeholder=""])')]
-    .filter((e) => e.getAttribute('aria-labelledby')).map((e) => e.placeholder))).toEqual([]);
+  // a field with an example in words keeps it as its name instead of the row's "When"; one that only shows 0 takes the row's
+  const fields = await page.evaluate(() => [...document.querySelectorAll('.line input[placeholder]:not([placeholder=""])')]
+    .map((e) => [e.placeholder, (e.getAttribute('aria-labelledby') || '').split(' ').map((id) => document.getElementById(id)?.textContent || '').join(' ').trim() || e.getAttribute('aria-label') || '']));
+  expect(fields.filter(([example]) => example === '0').length).toBeGreaterThan(0);
+  for (const [example, name] of fields) if (!/\p{L}/u.test(example)) expect(name, example).toMatch(/\p{L}/u);
+  expect(fields.filter(([example, name]) => /\p{L}/u.test(example) && /^(When|Then)$/.test(name))).toEqual([]);
   const nameless = await page.evaluate(() => {
     const said = (e) => e.getAttribute('aria-label')
       || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
@@ -51,7 +54,7 @@ test('a name follows the language, and a click on a field\'s label goes to its c
     const e = document.querySelector('[data-bind="lan.enabled"]');
     return document.getElementById(e.getAttribute('aria-labelledby')).textContent;
   });
-  expect(name).not.toBe('Let the phone connect without the USB cable');
+  expect(name).toBe('Verbindung ohne USB-Kabel erlauben');
   await page.goto('/settings/#general');
   await loaded(page);
   await page.evaluate(() => { document.querySelector('[data-bind="weather.lat"]').closest('.field').querySelector('label').click(); });
