@@ -234,7 +234,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             lock (_hosts.DiscoveryLock)
             {
                 token.ThrowIfCancellationRequested();
-                if (!_states.TryGetValue(host, out var state) || !Selected().Contains(state.Host))
+                if (!Selected().Any(selected => selected.Host == host))
                     throw new HostDeselectedException();
                 // The runner starts the process synchronously; its completion is awaited outside this lock.
                 return GhRunner is { } runner ? runner(["api", .. apiArgs], token) : RunHostApi(host, apiArgs, token);
@@ -265,6 +265,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 var selected = Selected();
                 if (selected.Contains(state.Host))
                 {
+                    _states.TryAdd(state.Host.Host, state);
                     if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
                     ct.ThrowIfCancellationRequested();
                     state.Teams = pending.Teams;

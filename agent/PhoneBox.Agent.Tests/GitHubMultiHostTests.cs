@@ -387,6 +387,39 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Empty(snap.NotificationItems);
     }
 
+    [Fact]
+    public async Task ReselectingHostDuringPollRestoresItsResult()
+    {
+        var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var pause = false;
+        var (monitor, config) = Create(BothHosts, withNotes: true, run: async (args, ct) =>
+        {
+            if (pause && args is ["api", "--hostname", "example.ghe.com", "graphql", ..])
+            {
+                started.TrySetResult();
+                await resume.Task.WaitAsync(ct);
+            }
+            return Run(args);
+        });
+        pause = true;
+        var poll = monitor.PollAsync(default);
+        try
+        {
+            await started.Task.WaitAsync(TestTimeout);
+            Assert.Null(config.Save(ConfigJson("[\"github.com\"]", true)));
+            Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
+            Assert.Null(config.Save(ConfigJson(BothHosts, true)));
+            Assert.Single(monitor.Snapshot()!.Hosts);
+        }
+        finally { resume.SetResult(); }
+        await poll.WaitAsync(TestTimeout);
+
+        var snap = monitor.Snapshot()!;
+        Assert.Equal(2, snap.Hosts.Count);
+        Assert.Contains(snap.MyPrs, pr => pr.Host == "example.ghe.com");
+    }
+
     [Theory]
     [InlineData("graphql", false, 1)]
     [InlineData("graphql", true, 1)]
