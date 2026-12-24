@@ -7529,7 +7529,7 @@ function ruleCard(r, i) {
     const field = (key, placeholder, cls = '') => h('input', { type: 'text', class: key === 'match' ? cls + ' technical-input' : cls, value: c[key] ?? '', placeholder, oninput: (e) => put(key, e.target.value || null) });
     const trig = TRIGGERS[c.when] || TRIGGERS['session-waiting'];
     const cond = [];
-    const valueBox = () => trig.value ? [h('input', { type: 'number', min: 0, style: 'width:90px', value: c.value ?? trig.def, oninput: (e) => put('value', e.target.value === '' ? null : +e.target.value) }), h('span', { class: 'hint' }, tl(trig.value))] : [];
+    const valueBox = () => trig.value ? [h('input', { type: 'number', min: 0, style: 'width:90px', 'aria-label': (trig.labelKey ? t(trig.labelKey) : tl(trig.label)) + ' ' + tl(trig.value), value: c.value ?? trig.def, oninput: (e) => put('value', e.target.value === '' ? null : +e.target.value) }), h('span', { class: 'hint' }, tl(trig.value))] : [];
     // "starts in [10] minutes [title]": the number reads as part of the sentence, so it comes before the filter
     if (trig.valueFirst) cond.push(...valueBox());
     // the trigger table keeps English as its key, so the example value inside the box is translated too

@@ -13,6 +13,10 @@ test('every control that can be reached has a name', async ({ page }) => {
       { when: 'cpu-above', value: 80 }, { when: 'any', conditions: [{ when: 'session-waiting' }, { when: 'quota-above', value: 80 }] }] });
     renderRules();
   });
+  // a condition's number is named after what it limits, not "When" like the list before it
+  const numbers = await page.evaluate(() => [...document.querySelectorAll('.rgroup input[type=number]')].map((e) => e.getAttribute('aria-label')));
+  expect(numbers.length).toBeGreaterThan(1);
+  for (const name of numbers) expect(name).toMatch(/(CPU|quota).*%/i);
   const nameless = await page.evaluate(() => {
     const said = (e) => e.getAttribute('aria-label')
       || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
