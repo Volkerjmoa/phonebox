@@ -1334,7 +1334,9 @@ async function integrationCommand(path, values = {}) {
   if (!result.ok) throw new Error((path.startsWith('plex/') ? plexText(result.error) : result.error) || tp('Integration refused this control'));
   return result;
 }
-function integrationWidget(type, title, endpoint, create) {
+// drawn: what of the answer the widget shows; it is drawn again only when that changes (OBS's answer carries the
+// stream and recording times, which change every second, and a mixer redrawn each second would drop a fader in use)
+function integrationWidget(type, title, endpoint, create, drawn = (data) => data) {
   W[type] = { needs: ['tick'], create(box, {o}) {
     box.classList.add('control-deck'); box.append(h('div', 'w-title', o.title || en(title)));
     const root = h('div', 'deck-list'); box.append(root);
@@ -1344,7 +1346,7 @@ function integrationWidget(type, title, endpoint, create) {
       try {
         data = await api('/controls/' + endpoint, 'GET', 20000); if (!alive) return;
         if (root.contains(document.activeElement) && document.activeElement.matches('input,textarea,select') || root.matches(':active') || root.querySelector(':active')) return;
-        const key = JSON.stringify(data); if (key === signature) return; signature = key;
+        const key = JSON.stringify(drawn(data)); if (key === signature) return; signature = key;
         if (!data.connected) { empty(root, (endpoint.startsWith('plex/') ? plexText(data.error) : data.error) || tp('Connect this integration in desktop settings')); return; }
         root.replaceChildren();
         create(root, data, (action, args) => integrationCommand(endpoint === 'obs' ? 'obs/' + action : endpoint.startsWith('plex/') ? 'plex/action/' + action : 'spotify/action/' + action, args).finally(()=>{signature='';}), o);
@@ -1364,14 +1366,14 @@ integrationWidget('obs-mixer', 'OBS mixer', 'obs', (root, data, send, o) => {
     mute.disabled = input.muted == null;
     root.append(h('div','deck-channel',h('div','deck-channel-name',input.name),s.input,h('div','deck-channel-foot',s.number,mute)));
   }
-});
+}, (d) => [d.connected, d.error, d.inputs]);
 integrationWidget('obs-scenes', 'OBS scenes', 'obs', (root, data, send) => {
   for (const name of data.scenes || []) { const b=button(name,()=>send('scene',{id:name}));b.classList.toggle('selected',name===data.scene);root.append(b); }
-});
+}, (d) => [d.connected, d.error, d.scenes, d.scene]);
 integrationWidget('obs-sources', 'OBS sources', 'obs', (root, data, send) => {
   if (!data.sources?.length) empty(root,'No sources in the current scene');
   for(const source of data.sources || []) { const b=button((source.enabled?'● ':'○ ')+source.name,()=>send('source',{id:source.id,enabled:!source.enabled}));b.setAttribute('aria-pressed',String(source.enabled));root.append(b); }
-});
+}, (d) => [d.connected, d.error, d.sources]);
 integrationWidget('obs-recording', 'OBS recording and stream', 'obs', (root,data,send)=>{
   root.append(h('div','deck-track',tp('Recording ')+fmtTime(data.recordMs)),h('div','deck-caption',tp('Stream ')+fmtTime(data.streamMs)),
     button(data.recording?tp('Stop recording'):tp('Start recording'),()=>send('record')),
@@ -1381,14 +1383,14 @@ integrationWidget('obs-recording', 'OBS recording and stream', 'obs', (root,data
 integrationWidget('obs-replay', 'OBS replay buffer', 'obs', (root,data,send)=>{
   const toggle=button(data.replayActive?tp('Stop replay buffer'):tp('Start replay buffer'),()=>send('replay'));toggle.disabled=!data.replayAvailable;
   const save=button(tp('Save replay'),()=>send('save-replay'));save.disabled=!data.replayActive;root.append(toggle,save);
-});
+}, (d) => [d.connected, d.error, d.replayAvailable, d.replayActive]);
 integrationWidget('obs-transition', 'OBS transition', 'obs', (root,data,send)=>{
   for(const t of data.transitions || []) {const b=button(t.transitionName,()=>send('transition',{id:t.transitionName}));b.classList.toggle('selected',data.transition===t.transitionName);root.append(b);}
   const s=slider(tp('Transition duration'),value=>send('duration',{value}),10000);s.input.min=50;s.input.step=50;s.set(data.duration || 300);s.input.disabled=data.duration==null;root.append(s.input,s.number);
-});
+}, (d) => [d.connected, d.error, d.transitions, d.transition, d.duration]);
 integrationWidget('obs-camera', 'OBS virtual camera', 'obs', (root,data,send)=>{
   const b=button(data.cameraActive?tp('Stop virtual camera'):tp('Start virtual camera'),()=>send('camera'));b.disabled=!data.cameraAvailable;root.append(b);
-});
+}, (d) => [d.connected, d.error, d.cameraAvailable, d.cameraActive]);
 // Spotify's image server only (the agent passes nothing else); the phone loads covers itself while the option is on.
 const SPOTIFY_COVER = /^https:\/\/i\.scdn\.co\/image\/[A-Za-z0-9]+$/;
 function spotifyCover(url, o) {
