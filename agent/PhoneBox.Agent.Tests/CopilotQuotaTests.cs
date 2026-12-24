@@ -310,7 +310,7 @@ public sealed class CopilotQuotaTests : IDisposable
         var first = Assert.Single(monitor.Snapshot(NowMs));
         Assert.Equal("copilot", first.Id);
         Assert.Equal("GitHub Copilot · github.com", first.Name);
-        if (!timeout) blocked.SetResult(new(1, "", "gh: HTTP 500"));
+        if (!timeout) blocked.SetResult(new(1, "", "gh: error (HTTP 500)"));
         await tick.WaitAsync(TimeSpan.FromSeconds(3));
         var cards = monitor.Snapshot(NowMs);
         Assert.Equal(first, cards[0]);
@@ -413,58 +413,6 @@ public sealed class CopilotQuotaTests : IDisposable
         await monitor.CopilotTickAsync(default);
         Assert.Equal("github.com", Assert.Single(gh.Calls));
         Assert.Equal("copilot", Assert.Single(monitor.Snapshot()).Id);
-    }
-
-    [Fact]
-    public async Task DiscoveryRemovalWhileProductionLauncherIsQueuedPreventsApiStart()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        var store = Store();
-        Configure(store, hosts: "[]");
-        var present = Path.Combine(_dir, "present");
-        var launched = Path.Combine(_dir, "launched");
-        File.WriteAllText(present, "");
-        await CopilotGhTests.WithFakeGhAsync($$$"""
-            case "$1" in
-              --version) echo 'gh version 2.107.0' ;;
-              auth) if test -f '{{{present}}}'; then
-                      echo '{"hosts":{"example.ghe.com":[{"state":"success","active":true}]}}'
-                    else echo '{"hosts":{}}'; fi ;;
-              api) echo "$@" > '{{{launched}}}' ;;
-            esac
-            """, async () =>
-        {
-            var hosts = new GitHubHosts();
-            using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance, hosts);
-            await monitor.CopilotTickAsync(default); // Warm discovery so only the API worker is queued.
-            Assert.Single(hosts.Latest!.Hosts);
-            Configure(store, hosts: """["example.ghe.com"]""");
-            var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var release = new ManualResetEventSlim();
-            // Pause the worker when Task.Run restores its execution context, before process creation.
-            var pause = new AsyncLocal<bool>(change =>
-            {
-                if (change.ThreadContextChanged && change.CurrentValue && queued.TrySetResult())
-                    release.Wait(TimeSpan.FromSeconds(5));
-            });
-            pause.Value = true;
-            var tick = monitor.CopilotTickAsync(default);
-            pause.Value = false;
-            try
-            {
-                await queued.Task.WaitAsync(TimeSpan.FromSeconds(3));
-                File.Delete(present);
-                Assert.Empty((await hosts.RefreshAsync(default)).Hosts);
-            }
-            finally { release.Set(); }
-            await tick.WaitAsync(TimeSpan.FromSeconds(3));
-            Assert.False(File.Exists(launched));
-            Assert.Empty(monitor.Snapshot());
-            File.WriteAllText(present, "");
-            await hosts.RefreshAsync(default);
-            await monitor.CopilotTickAsync(default);
-            Assert.Equal("api --hostname example.ghe.com copilot_internal/user", File.ReadAllText(launched).Trim());
-        });
     }
 
     [Fact]
@@ -611,11 +559,133 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Equal(external, Assert.Single(monitor.Snapshot(NowMs)));
     }
 
+    [Theory]
+    [InlineData("quotas", """{"providers":["copilot@example.ghe.com"]}""")]
+    [InlineData("quotaring", """{"provider":"copilot@example.ghe.com"}""")]
+    public async Task HostSpecificWidgetReadsOnlyThatHost(string type, string options)
+    {
+        var store = Store();
+        Configure(store, options: options, type: type, hosts: Both);
+        Assert.True(store.Get().ShowCopilotQuota());
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["example.ghe.com"], gh.Calls);
+        var card = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal(Enterprise, card.Id);
+        Assert.Equal("GitHub Copilot", card.Name);
+    }
+
+    [Fact]
+    public async Task HostHiddenInWidgetIsNotRead()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"],"hiddenAccounts":["copilot@example.ghe.com"]}""",
+            type: "quotas", hosts: Both);
+        Assert.True(store.Get().ShowCopilotQuota());
+        var gh = new Gh();
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["github.com"], gh.Calls);
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot(NowMs)).Id);
+    }
+
+    [Fact]
+    public async Task HidingHostDuringProbeCancelsItAndRemovesItsCard()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: Both);
+        var started = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var blocked = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gh = new Gh
+        {
+            Reply = (host, token) =>
+            {
+                if (host == "github.com") return Result(200, Paid);
+                started.SetResult(token);
+                return blocked.Task;
+            }
+        };
+        using var monitor = gh.Monitor(store);
+        var tick = monitor.CopilotTickAsync(default);
+        var request = await started.Task.WaitAsync(TimeSpan.FromSeconds(3));
+        Configure(store, options: """{"providers":["copilot"],"hiddenAccounts":["copilot@example.ghe.com"]}""",
+            type: "quotas", hosts: Both);
+        await tick.WaitAsync(TimeSpan.FromSeconds(3));
+        Assert.True(request.IsCancellationRequested);
+        var card = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal("copilot", card.Id);
+        Assert.Equal("GitHub Copilot", card.Name);
+    }
+
+    [Fact]
+    public async Task FailedFirstDiscoveryShowsErrorForRequestedHosts()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: Both);
+        var gh = new Gh { DiscoveryFails = true };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var cards = monitor.Snapshot(NowMs);
+        Assert.Equal(["copilot", Enterprise], cards.Select(c => c.Id));
+        Assert.Equal("GitHub Copilot · github.com", cards[0].Name);
+        Assert.Equal("GitHub Copilot · example.ghe.com", cards[1].Name);
+        Assert.All(cards, card => Assert.Equal(Auth, card.Error));
+        Assert.Empty(gh.Calls);
+    }
+
+    [Fact]
+    public async Task FailedFirstDiscoveryWithEmptySelectionStaysSilent()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: "[]");
+        var gh = new Gh { DiscoveryFails = true };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot(NowMs));
+    }
+
+    [Fact]
+    public async Task ChangingAccountDropsPreviousCardAndReadsNewAccount()
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh { Login = "first" };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Single(gh.Calls);
+        Assert.Single(monitor.Snapshot(NowMs));
+        gh.Login = "second";
+        gh.Reply = (_, _) => Result(200, Free);
+        await gh.Hosts.RefreshAsync(default);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, gh.Calls.Count);
+        Assert.Equal(["Chat", "Completions"], Assert.Single(monitor.Snapshot(NowMs)).Limits.Select(limit => limit.Label));
+    }
+
+    [Fact]
+    public async Task ChangingAccountDropsUnsupportedCooldown()
+    {
+        var store = Store();
+        Configure(store);
+        var gh = new Gh { Login = "first", Reply = (_, _) => Result(404, "") };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Empty(monitor.Snapshot(NowMs));
+        Assert.Single(gh.Calls);
+        gh.Login = "second";
+        gh.Reply = (_, _) => Result(200, Paid);
+        await gh.Hosts.RefreshAsync(default);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, gh.Calls.Count);
+        Assert.Single(monitor.Snapshot(NowMs));
+    }
+
     private static Task<GhRun> Result(int status, string body) => Task.FromResult(status switch
     {
         200 => new GhRun(0, body, ""),
         0 => new GhRun(1, "", body),
-        _ => new GhRun(1, body, $"gh: HTTP {status}")
+        _ => new GhRun(1, body, $"gh: error (HTTP {status})")
     });
 
     private sealed class Gh
@@ -623,6 +693,8 @@ public sealed class CopilotQuotaTests : IDisposable
         public Gh() => Hosts = new GitHubHosts { Run = Run };
         public GitHubHosts Hosts { get; }
         public bool EnterprisePresent { get; set; } = true;
+        public bool DiscoveryFails { get; set; }
+        public string? Login { get; set; }
         public Clock Clock { get; } = new();
         public int Commands;
         public List<string> Calls { get; } = [];
@@ -640,12 +712,13 @@ public sealed class CopilotQuotaTests : IDisposable
             if (args is ["auth", "status", "--json", "hosts", "--no-refresh"])
             {
                 OnDiscovery?.Invoke();
-                if (!EnterprisePresent) return Result(200, """{"hosts":{"github.com":[{"state":"success","active":true}]}}""");
-                return Result(200, """
-                    {"hosts":{"github.com":[{"state":"success","active":true}],
-                    "example.ghe.com":[{"state":"success","active":true}],
-                    "github.example.com":[{"state":"success","active":true}]}}
-                    """);
+                if (DiscoveryFails) return Result(500, "");
+                var account = Login is null
+                    ? "{\"state\":\"success\",\"active\":true}"
+                    : $"{{\"state\":\"success\",\"active\":true,\"login\":\"{Login}\"}}";
+                if (!EnterprisePresent)
+                    return Result(200, "{\"hosts\":{\"github.com\":[" + account + "]}}");
+                return Result(200, "{\"hosts\":{\"github.com\":[" + account + "],\"example.ghe.com\":[" + account + "],\"github.example.com\":[" + account + "]}}");
             }
             Assert.Equal(["api", "--hostname", args[2], "copilot_internal/user"], args);
             Calls.Add(args[2]);

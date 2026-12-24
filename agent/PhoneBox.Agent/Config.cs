@@ -559,7 +559,7 @@ public sealed class AgentConfig
     }
 
     /// <summary>Native Copilot polling also requires the desktop opt-in, even for a widget with its own provider choice.</summary>
-    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowsQuota("copilot");
+    internal bool ShowCopilotQuota() => CodexBar.Providers.Contains("copilot") && ShowProviderQuota("copilot");
 
     // A widget shows a provider when its Providers list names the provider or one of its accounts ("zai@work"):
     // the panel matches the same way (quotaWanted in main.js).

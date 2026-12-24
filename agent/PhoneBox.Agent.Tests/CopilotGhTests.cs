@@ -10,79 +10,10 @@ public sealed class CopilotGhTests
         {"copilot_plan":"business","quota_snapshots":{"premium_interactions":{"percent_remaining":59.9}}}
         """;
 
-    [Fact]
-    public async Task DefaultApiTimesOutBeforeTheNormalGhDeadline()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        await WithFakeGhAsync("exec sleep 30", async () =>
-        {
-            var elapsed = Stopwatch.StartNew();
-            await Assert.ThrowsAsync<TimeoutException>(() => GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default));
-            Assert.InRange(elapsed.Elapsed, TimeSpan.FromSeconds(14), TimeSpan.FromSeconds(17));
-        });
-    }
 
-    [Fact]
-    public async Task LargeStderrDoesNotDiscardSuccessfulStdout()
-    {
-        if (OperatingSystem.IsWindows()) return;
-        await WithFakeGhAsync($"head -c 262144 /dev/zero >&2; printf '%s' '{Paid}'", async () =>
-        {
-            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
-            Assert.Equal(200, response.StatusCode);
-            Assert.Equal(Paid, response.Body);
-        });
-    }
 
-    [Theory]
-    [InlineData("gh: Not Found (HTTP 404)")]
-    [InlineData("gh: HTTP 404")]
-    [InlineData("404")]
-    public async Task LargeStderrPreservesTheFinalHttpStatus(string diagnostic)
-    {
-        if (OperatingSystem.IsWindows()) return;
-        await WithFakeGhAsync($"head -c 262144 /dev/zero >&2; printf '\\n%s\\n' '{diagnostic}' >&2; exit 1", async () =>
-        {
-            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
-            Assert.Equal(404, response.StatusCode);
-            Assert.Null(response.Body);
-        });
-    }
 
-    [Theory]
-    [InlineData("gh: Forbidden (HTTP 403)", "404 retries")]
-    [InlineData("404 retries", "gh: HTTP 403\n404 retries")]
-    public async Task LargeStderrPrefersExplicitStatusOverBareNumericLines(string prefix, string tail)
-    {
-        if (OperatingSystem.IsWindows()) return;
-        await WithFakeGhAsync($"printf '%s\\n' '{prefix}' >&2; head -c 262144 /dev/zero >&2; printf '\\n%s\\n' '{tail}' >&2; exit 1", async () =>
-        {
-            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
-            Assert.Equal(403, response.StatusCode);
-            Assert.Null(response.Body);
-        });
-    }
 
-    [Theory]
-    [InlineData("debug: previous response (HTTP 404)", " was cached", 403, 403)]
-    [InlineData("gh: Not Found (HTTP 404)", "", 403, 404)]
-    [InlineData("gh: Not Found (HTTP 404)", "\r", 403, 404)]
-    [InlineData("gh: HTTP 403", ": Forbidden", 404, 403)]
-    [InlineData("gh: HTTP 403", " Forbidden", 404, 403)]
-    [InlineData("gh: HTTP 403", "\tForbidden", 404, 403)]
-    [InlineData("gh: HTTP 403", "0", 404, 404)]
-    public async Task LargeStderrChecksTheLineEndingAtThePrefixLimit(string line, string continuation, int tail, int expected)
-    {
-        if (OperatingSystem.IsWindows()) return;
-        int padding = 64 * 1024 - line.Length - 1;
-        await WithFakeGhAsync($"head -c {padding} /dev/zero >&2; printf '\\n%s\\n' '{line}{continuation}' >&2; " +
-            $"head -c 8192 /dev/zero >&2; printf '\\n{tail}\\n' >&2; exit 1", async () =>
-        {
-            var response = await GitHubCli.ApiAsync("example.ghe.com", "copilot_internal/user", default);
-            Assert.Equal(expected, response.StatusCode);
-            Assert.Null(response.Body);
-        });
-    }
 
     [Fact]
     public async Task DefaultApiPreservesCallerCancellation()
@@ -139,17 +70,6 @@ public sealed class CopilotGhTests
         Assert.Null(oversized.Body);
     }
 
-    [Theory]
-    [InlineData("gh: Not Found (HTTP 404)", "Not Found")]
-    [InlineData("gh: HTTP 404: Not Found", "Not Found")]
-    [InlineData("gh: HTTP 404", null)]
-    [InlineData("404", null)]
-    public void ReadsHttpStatusAndCleansTheFirstErrorLine(string error, string? message)
-    {
-        var response = GitHubCli.ParseApi(new GhRun(1, "", error + "\r\nmore details"));
-        Assert.Equal(404, response.StatusCode);
-        Assert.Equal(message, response.Message);
-    }
 
     [Fact]
     public void ForbiddenRetainsTheRecordedNoSeatMessage()
@@ -159,7 +79,7 @@ public sealed class CopilotGhTests
         var fixtureMessage = json.RootElement.GetProperty("message").GetString();
         Assert.Equal("unauthorized: not licensed to use Copilot", fixtureMessage);
 
-        var response = GitHubCli.ParseApi(new GhRun(1, fixtureBody, "gh: HTTP 403: " + fixtureMessage));
+        var response = GitHubCli.ParseApi(new GhRun(1, fixtureBody, "gh: " + fixtureMessage + " (HTTP 403)"));
         Assert.Equal(403, response.StatusCode);
         Assert.Contains(fixtureBody, response.Body);
         Assert.Equal(fixtureMessage, response.Message);

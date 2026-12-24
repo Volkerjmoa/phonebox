@@ -14,7 +14,7 @@ public sealed partial class QuotaMonitor
     private static readonly (string Key, string Label)[] CopilotWindows =
         [("premium_interactions", "Premium requests"), ("chat", "Chat"), ("completions", "Completions")];
 
-    private sealed record CopilotState(QuotaProvider? Provider, long LastPoll, long? UnsupportedUntil)
+    private sealed record CopilotState(QuotaProvider? Provider, long LastPoll, long? UnsupportedUntil, string? User = null)
     {
         public bool Unsupported => UnsupportedUntil.HasValue;
     }
@@ -68,8 +68,17 @@ public sealed partial class QuotaMonitor
         catch (JsonException) { return false; }
     }
 
+    private static bool CopilotVisible(string host, AgentConfig? cfg) =>
+        IsCopilotHost(host) && (cfg is null || cfg.ShowsQuota(CopilotIdFor(host)));
+
+    private static GitHubHost[] CopilotHosts(GitHubHostsSnapshot snapshot, AgentConfig? cfg) =>
+        GitHubHosts.Select(snapshot, cfg).Where(entry => CopilotVisible(entry.Host, cfg)).ToArray();
+
     private static string[] CopilotSelection(GitHubHostsSnapshot snapshot, AgentConfig? cfg) =>
-        GitHubHosts.Select(snapshot, cfg).Select(h => h.Host).Where(IsCopilotHost).ToArray();
+        CopilotHosts(snapshot, cfg).Select(entry => entry.Host).ToArray();
+
+    private static string[] CopilotRequested(AgentConfig? cfg) =>
+        GitHubHosts.SelectedHostNames(cfg).Where(host => CopilotVisible(host, cfg)).ToArray();
 
     private bool CopilotDue(string host, long now) => !_copilotStates.TryGetValue(host, out var state)
         || (state.Unsupported ? now >= state.UnsupportedUntil : CopilotClock.GetElapsedTime(state.LastPoll, now) >= CopilotInterval);
@@ -93,7 +102,7 @@ public sealed partial class QuotaMonitor
                 {
                     cfg = next;
                     if (previous is null) return;
-                    var selected = CopilotSelection(snapshot!, next);
+                    var selected = snapshot is { Hosts.Count: > 0 } ? CopilotSelection(snapshot, next) : CopilotRequested(next);
                     foreach (var host in probes.Keys.Except(selected)) _ = probes[host].CancelAsync();
                     foreach (var host in _copilotStates.Keys.Except(selected).ToArray())
                     {
@@ -106,7 +115,6 @@ public sealed partial class QuotaMonitor
                 if (previous is not null) _copilotStates = previous;
             }
         }
-
         if (config is not null) config.Replaced += OnReplaced;
         try
         {
@@ -123,10 +131,36 @@ public sealed partial class QuotaMonitor
             lock (_copilotGate)
             {
                 if (consent.IsCancellationRequested) return;
-                active = CopilotSelection(snapshot, cfg);
+                var noHosts = snapshot.Hosts.Count == 0;
+                Dictionary<string, string?>? users = null;
+                if (noHosts) active = CopilotRequested(cfg);
+                else
+                {
+                    var selectedHosts = CopilotHosts(snapshot, cfg);
+                    active = selectedHosts.Select(entry => entry.Host).ToArray();
+                    users = selectedHosts.ToDictionary(entry => entry.Host, entry => entry.User, StringComparer.Ordinal);
+                }
                 // Unsupported states have no card to clear. Keep their cooldown if the host is reselected.
                 foreach (var host in _copilotStates.Keys.Except(active).ToArray())
                     if (_copilotStates[host].UnsupportedUntil is not { } until || now >= until) _copilotStates.Remove(host);
+                if (users is not null)
+                    foreach (var host in active)
+                        if (users.TryGetValue(host, out var user)
+                            && _copilotStates.TryGetValue(host, out var state)
+                            && !string.Equals(state.User, user, StringComparison.OrdinalIgnoreCase))
+                            _copilotStates.Remove(host);
+                if (noHosts)
+                {
+                    if (active.Length > 0)
+                    {
+                        var message = snapshot.Error is null || snapshot.Supported ? CopilotAuth : CopilotNetwork;
+                        foreach (var host in active)
+                            _copilotStates[host] = new(
+                                new QuotaProvider(CopilotIdFor(host), CopilotNameFor(host, active.Length), "", [], null, null, message),
+                                now, null);
+                    }
+                    return;
+                }
                 foreach (var host in active.Where(host => CopilotDue(host, now)))
                     probes[host] = CancellationTokenSource.CreateLinkedTokenSource(consent.Token);
                 if (probes.Count == 0) return;
@@ -136,44 +170,34 @@ public sealed partial class QuotaMonitor
             // Caller holds the selection gate and excludes discovery replacement.
             bool StillSelected(string host)
             {
-                if (_copilotHosts.Latest is { } latest && GitHubHosts.Select(latest, cfg)
-                    .Any(entry => entry.Host == host && snapshot.Hosts.Contains(entry))) return true;
+                if (_copilotHosts.Latest is { } latest && GitHubHosts.Select(latest, cfg).Any(entry =>
+                    entry.Host == host && snapshot.Hosts.Contains(entry) && CopilotVisible(host, cfg))) return true;
                 _copilotStates.Remove(host);
-                previous.Remove(host);
+                previous?.Remove(host);
                 return false;
             }
 
             async Task PublishAsync(string host)
             {
                 var token = probes[host].Token;
-                void CheckSelection()
-                {
-                    lock (_copilotGate)
-                    {
-                        if (done || consent.IsCancellationRequested) throw new OperationCanceledException(token);
-                        if (!StillSelected(host)) _ = probes[host].CancelAsync();
-                        token.ThrowIfCancellationRequested();
-                    }
-                }
-
-                Task<QuotaProvider?> probe;
                 lock (_copilotHosts.DiscoveryLock)
                 lock (_copilotGate)
                 {
                     if (consent.IsCancellationRequested || token.IsCancellationRequested || !StillSelected(host)) return;
-                    probe = ProbeCopilotAsync(host, active.Length, token,
-                        (start, deadline) => _copilotHosts.StartSelected(start, deadline, CheckSelection));
                 }
                 QuotaProvider? provider;
-                try { provider = await probe; }
+                try { provider = await ProbeCopilotAsync(host, active.Length, token); }
                 catch (OperationCanceledException) when (token.IsCancellationRequested && !ct.IsCancellationRequested) { return; }
                 var completed = CopilotClock.GetTimestamp();
                 lock (_copilotHosts.DiscoveryLock)
                 lock (_copilotGate)
                 {
                     if (token.IsCancellationRequested || consent.IsCancellationRequested || !StillSelected(host)) return;
+                    var user = _copilotHosts.Latest is { } latest
+                        ? GitHubHosts.Select(latest, cfg).FirstOrDefault(entry => entry.Host == host)?.User
+                        : null;
                     _copilotStates[host] = new(provider, completed,
-                        provider is null ? completed + 86400L * CopilotClock.TimestampFrequency : null);
+                        provider is null ? completed + 86400L * CopilotClock.TimestampFrequency : null, user);
                 }
             }
             await Task.WhenAll(probes.Keys.Select(PublishAsync));
@@ -197,7 +221,7 @@ public sealed partial class QuotaMonitor
         }
     }
 
-    private async Task<QuotaProvider?> ProbeCopilotAsync(string host, int count, CancellationToken ct, ToolProcess.Launcher launch)
+    private async Task<QuotaProvider?> ProbeCopilotAsync(string host, int count, CancellationToken ct)
     {
         var id = CopilotIdFor(host);
         var name = CopilotNameFor(host, count);
@@ -206,7 +230,7 @@ public sealed partial class QuotaMonitor
         budget.CancelAfter(CopilotTimeout);
         try
         {
-            var response = await GitHubCli.ApiAsync(host, "copilot_internal/user", budget.Token, _copilotHosts.Run, launch)
+            var response = await GitHubCli.ApiAsync(host, "copilot_internal/user", budget.Token, _copilotHosts.Run)
                 .WaitAsync(budget.Token);
             return response.StatusCode switch
             {
@@ -233,7 +257,9 @@ public sealed partial class QuotaMonitor
         var cfg = config?.Get();
         GitHubHostsSnapshot? snapshot;
         lock (_copilotHosts.DiscoveryLock) snapshot = _copilotHosts.Latest;
-        var active = snapshot is not null && (cfg is null || cfg.ShowCopilotQuota()) ? CopilotSelection(snapshot, cfg) : [];
+        var active = (cfg is null || cfg.ShowCopilotQuota())
+            ? (snapshot is { Hosts.Count: > 0 } ? CopilotSelection(snapshot, cfg) : CopilotRequested(cfg))
+            : [];
         List<QuotaProvider> cards = [];
         lock (_copilotGate)
         {

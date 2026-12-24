@@ -4,65 +4,54 @@ using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
 
+/// <summary>The exit code and captured streams of a gh command.</summary>
 internal sealed record GhRun(int ExitCode, string Output, string Error);
+
+/// <summary>The status, bounded response body and first generic diagnostic of one gh api call.</summary>
 internal sealed record GhApiResponse(int? StatusCode, string? Body, string? Message);
 
+/// <summary>Runs gh without a shell and turns its output into a structured API response.</summary>
 internal static class GitHubCli
 {
     private const int MaxApiBodyBytes = 64 * 1024;
     private static readonly UTF8Encoding GhEncoding = new(encoderShouldEmitUTF8Identifier: false);
-    private static readonly Regex HttpStatus = new(
-        @"\((?<http>HTTP)[ \t]+(?<status>[1-5][0-9]{2})\)[ \t\r]*$|^[ \t]*(?:gh:[ \t]*)?(?:(?<http>HTTP)[ \t]+)?(?<status>[1-5][0-9]{2})(?=[: \t\r]|$):?",
-        RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    // gh api ends its error message with the HTTP status, for example "gh: Not Found (HTTP 404)".
+    private static readonly Regex HttpStatus = new(@"\(HTTP (?<status>[1-5][0-9]{2})\)",
+        RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static async Task<GhApiResponse> ApiAsync(string host, string path, CancellationToken ct,
-        Func<string[], CancellationToken, Task<GhRun>>? run = null, ToolProcess.Launcher? launch = null)
+        Func<string[], CancellationToken, Task<GhRun>>? run = null)
     {
         string[] args = ["api", "--hostname", host, path];
-        // GitHubHosts also supplies RunAsync as its default delegate.
-        if (run is not null && run != RunAsync)
-            return ParseApi(await run(args, ct));
-
-        var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes, launch);
-        // Preserve the leading status delimiter, then block synthetic end-of-line matches.
-        var error = result.ErrorContinuationByte is byte next ? result.Error + (char)next + "\0" : result.Error;
-        return ParseApi(new GhRun(result.ExitCode, result.Output, error), result.StdoutTruncated, result.ErrorTail);
+        return ParseApi(await (run ?? RunAsync)(args, ct));
     }
 
-    internal static GhApiResponse ParseApi(GhRun run) => ParseApi(run, stdoutTruncated: false, errorTail: null);
-
-    private static GhApiResponse ParseApi(GhRun run, bool stdoutTruncated, string? errorTail)
+    internal static GhApiResponse ParseApi(GhRun run)
     {
-        var outputBytes = GhEncoding.GetByteCount(run.Output);
-        if (run.ExitCode == 0)
-            return new GhApiResponse(200, !stdoutTruncated && outputBytes <= MaxApiBodyBytes ? run.Output : null, null);
+        var outputFits = GhEncoding.GetByteCount(run.Output) <= MaxApiBodyBytes;
+        if (run.ExitCode == 0) return new(200, outputFits ? run.Output : null, null);
 
-        static bool ExplicitStatus(Match match) => match.Groups["http"].Success;
-        var prefixMatches = HttpStatus.Matches(run.Error);
-        var tailMatches = errorTail is null ? null : HttpStatus.Matches(errorTail);
-        var match = tailMatches?.LastOrDefault(ExplicitStatus) ?? prefixMatches.FirstOrDefault(ExplicitStatus)
-            ?? tailMatches?.LastOrDefault() ?? prefixMatches.FirstOrDefault();
-        int? status = match is null ? null : int.Parse(match.Groups["status"].Value);
+        var match = HttpStatus.Match(run.Error);
+        int? status = match.Success ? int.Parse(match.Groups["status"].Value) : null;
         var separator = run.Output.Length > 0 && run.Error.Length > 0 ? "\n" : "";
-        var body = !stdoutTruncated && errorTail is null &&
-            GhEncoding.GetByteCount(run.Error) <= MaxApiBodyBytes - outputBytes - separator.Length
-            ? run.Output + separator + run.Error
-            : null;
+        var combined = run.Output + separator + run.Error;
+        var body = GhEncoding.GetByteCount(combined) <= MaxApiBodyBytes ? combined : null;
 
-        using var reader = new StringReader(run.Error);
-        var firstLine = HttpStatus.Replace(reader.ReadLine() ?? "", "").Trim();
-        if (firstLine.StartsWith("gh:", StringComparison.OrdinalIgnoreCase))
-            firstLine = firstLine[3..].TrimStart();
-
-        // Only known diagnostics may leave the raw body; stderr can contain secrets.
-        var message = firstLine switch
+        var line = HttpStatus.Replace(run.Error.Split('\n')[0], "").Trim();
+        if (line.StartsWith("gh:", StringComparison.OrdinalIgnoreCase)) line = line[3..].TrimStart();
+        var message = line switch
         {
-            "unauthorized: not licensed to use Copilot" or "Resource not accessible by integration" or
-            "Bad credentials" or "Not Found" or "Forbidden" or "Unauthorized" or "Too Many Requests" or
-            "Internal Server Error" => firstLine,
+            "unauthorized: not licensed to use Copilot"
+                or "Resource not accessible by integration"
+                or "Bad credentials"
+                or "Not Found"
+                or "Forbidden"
+                or "Unauthorized"
+                or "Too Many Requests"
+                or "Internal Server Error" => line,
             _ => null
         };
-        return new GhApiResponse(status, body, message);
+        return new(status, body, message);
     }
 
     internal static async Task<GhRun> RunAsync(string[] args, CancellationToken ct)
@@ -73,12 +62,16 @@ internal static class GitHubCli
 
     private static ProcessStartInfo StartInfo(string[] args)
     {
-        var start = new ProcessStartInfo("gh")
+        var psi = new ProcessStartInfo("gh")
         {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
             StandardOutputEncoding = GhEncoding,
-            StandardErrorEncoding = GhEncoding
+            StandardErrorEncoding = GhEncoding,
+            UseShellExecute = false,
+            CreateNoWindow = true,
         };
-        foreach (var arg in args) start.ArgumentList.Add(arg);
-        return start;
+        foreach (var arg in args) psi.ArgumentList.Add(arg);
+        return psi;
     }
 }

@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
 using System.Text.RegularExpressions;
@@ -33,8 +32,6 @@ public sealed class GitHubHosts
     // Each successful discovery replaces the immutable snapshot. Hold this lock through
     // launch/publication so a Settings refresh cannot overtake the selection check.
     internal Lock DiscoveryLock { get; } = new();
-    // Concurrent starts exclude discovery replacement without blocking snapshots or timeout publication.
-    private readonly ReaderWriterLockSlim _launchLock = new();
     internal GitHubHostsSnapshot? Latest { get; private set; }
 
     internal Func<string[], CancellationToken, Task<GhRun>> Run { get; init; } = GitHubCli.RunAsync;
@@ -76,22 +73,7 @@ public sealed class GitHubHosts
 
     private GitHubHostsSnapshot Publish(GitHubHostsSnapshot snapshot)
     {
-        _launchLock.EnterWriteLock();
-        try { lock (DiscoveryLock) return Latest = snapshot; }
-        finally { _launchLock.ExitWriteLock(); }
-    }
-
-    internal Process? StartSelected(ProcessStartInfo start, CancellationToken deadline, Action checkSelection)
-    {
-        _launchLock.EnterReadLock();
-        try
-        {
-            deadline.ThrowIfCancellationRequested();
-            checkSelection();
-            deadline.ThrowIfCancellationRequested();
-            return Process.Start(start);
-        }
-        finally { _launchLock.ExitReadLock(); }
+        lock (DiscoveryLock) return Latest = snapshot;
     }
 
     private GitHubHostsSnapshot DiscoveryFailure() =>
