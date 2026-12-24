@@ -210,6 +210,48 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task UnsupportedHostRetainsCooldownWhenDeselected(bool duringPeerPoll)
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var gh = new Gh { Reply = (host, _) => host == "github.com" ? Result(200, Paid) : Result(404, "") };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["github.com", "example.ghe.com"], gh.Calls);
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot()).Id);
+
+        gh.Clock.Elapsed = TimeSpan.FromMinutes(5);
+        if (!duringPeerPoll) Configure(store, hosts: """["github.com"]""");
+        gh.Reply = (host, _) =>
+        {
+            if (duringPeerPoll && host == "github.com") Configure(store, hosts: """["github.com"]""");
+            return Result(200, Paid);
+        };
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["github.com", "example.ghe.com", "github.com"], gh.Calls);
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot()).Id);
+        gh.Reply = (_, _) => Result(200, Paid);
+
+        Configure(store, hosts: Both);
+        gh.Clock.Elapsed = TimeSpan.FromHours(24) - TimeSpan.FromMinutes(5);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["github.com", "example.ghe.com", "github.com", "github.com"], gh.Calls);
+        Assert.Equal("copilot", Assert.Single(monitor.Snapshot()).Id);
+
+        using var restarted = gh.Monitor(store);
+        await restarted.CopilotTickAsync(default);
+        Assert.Equal(["github.com", "example.ghe.com"], gh.Calls.Skip(4));
+        Assert.Equal(["copilot", Enterprise], restarted.Snapshot().Select(card => card.Id));
+
+        gh.Clock.Elapsed = TimeSpan.FromHours(24);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(["github.com", "example.ghe.com"], gh.Calls.Skip(6));
+        Assert.Equal(["copilot", Enterprise], monitor.Snapshot().Select(card => card.Id));
+    }
+
+    [Theory]
     [InlineData(true)]
     [InlineData(false)]
     public async Task SlowHostCannotDelayOrClearOtherCard(bool timeout)

@@ -84,8 +84,8 @@ public sealed partial class QuotaMonitor
                     foreach (var host in probes.Keys.Except(selected)) _ = probes[host].CancelAsync();
                     foreach (var host in _copilotStates.Keys.Except(selected).ToArray())
                     {
-                        _copilotStates.Remove(host);
-                        previous.Remove(host);
+                        if (!_copilotStates[host].Unsupported) _copilotStates.Remove(host);
+                        if (previous.GetValueOrDefault(host) is { Unsupported: false }) previous.Remove(host);
                     }
                     return;
                 }
@@ -111,7 +111,9 @@ public sealed partial class QuotaMonitor
             {
                 if (consent.IsCancellationRequested) return;
                 active = CopilotSelection(snapshot, cfg);
-                foreach (var host in _copilotStates.Keys.Except(active).ToArray()) _copilotStates.Remove(host);
+                // Unsupported states have no card to clear. Keep their cooldown if the host is reselected.
+                foreach (var host in _copilotStates.Keys.Except(active).ToArray())
+                    if (_copilotStates[host].UnsupportedUntil is not { } until || now >= until) _copilotStates.Remove(host);
                 foreach (var host in active.Where(host => CopilotDue(host, now)))
                     probes[host] = CancellationTokenSource.CreateLinkedTokenSource(consent.Token);
                 if (probes.Count == 0) return;
