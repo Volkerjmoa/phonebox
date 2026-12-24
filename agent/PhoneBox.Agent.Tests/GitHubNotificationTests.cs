@@ -54,7 +54,13 @@ public sealed class GitHubNotificationTests
         File.WriteAllText(path, without);
         var store = new ConfigStore(path);
         var asked = 0;
-        using var gh = new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, store)
+        var hosts = new GitHubHosts
+        {
+            Run = (args, _) => Task.FromResult(args is ["--version"]
+                ? new GhRun(0, "gh version 2.81.0 (2025-01-01)", "")
+                : new GhRun(0, """{"hosts":{"github.com":[{"state":"success","active":true,"login":"me"}]}}""", "")),
+        };
+        using var gh = new GitHubMonitor(NullLogger<GitHubMonitor>.Instance, store, hosts)
         {
             StartDelay = TimeSpan.Zero, DemandCheck = TimeSpan.FromMilliseconds(20),
             GhRunner = (_, _) => { Interlocked.Increment(ref asked); throw new InvalidOperationException("offline"); },

@@ -224,7 +224,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 if (!_states.TryGetValue(host, out var state) || !Selected().Contains(state.Host))
                     throw new HostDeselectedException();
                 // The runner starts the process synchronously; its completion is awaited outside this lock.
-                return RunHostApi(host, apiArgs, token);
+                return GhRunner is { } runner ? runner(["api", .. apiArgs], token) : RunHostApi(host, apiArgs, token);
             }
         }
 
