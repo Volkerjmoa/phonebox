@@ -109,15 +109,52 @@ public sealed class CodexBarGateTests : IDisposable
         Assert.Equal(1, _runs);
         Pages(store, Clock);
         _now += 30_000;
-        m.CodexBarRefreshAsked(); // /api/refresh while nothing reads them
+        m.RefreshRequested(); // /api/refresh while nothing reads them
         Pages(store, QuotasPage);
+        m.CodexBarRefreshAsked(); // the loop takes it after the widget came back
         await m.CodexBarTickAsync(default);
-        Assert.Equal(1, _runs); // the widget came back within the 3 minutes: no run
+        Assert.Equal(1, _runs); // within the 3 minutes: no run
+
+        // the same with a GET /api/quotas between the refresh and the loop
+        Pages(store, Clock);
+        m.RefreshRequested();
+        m.Asked();
+        m.CodexBarRefreshAsked();
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(1, _runs);
 
         // a refresh while a widget shows them runs it at once, as before
+        Pages(store, QuotasPage);
+        m.RefreshRequested();
         m.CodexBarRefreshAsked();
         await m.CodexBarTickAsync(default);
         Assert.Equal(2, _runs);
+    }
+
+    [Fact]
+    public async Task AReadingThatEndsAfterTheLastReaderWentIsNotKept()
+    {
+        var store = Store(QuotasPage);
+        var m = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance)
+        {
+            Ticks = () => _now,
+            FindCodexBar = () => "codexbar",
+            ReadCodexBar = (_, _) =>
+            {
+                _runs++;
+                Pages(store, Clock); // the widget goes while the CLI runs
+                IReadOnlyList<QuotaProvider> read = [new("cursor", "Cursor", "", [new QuotaLimit("Month", 40, null, null, "ok")], null, 1, null, Source: "codexbar")];
+                return Task.FromResult(read);
+            },
+        };
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(1, _runs);
+        Assert.False(HasCursor(m));
+        // and its schedule stands: back within the 3 minutes, no run
+        _now += 60_000;
+        Pages(store, QuotasPage);
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(1, _runs);
     }
 
     [Fact]

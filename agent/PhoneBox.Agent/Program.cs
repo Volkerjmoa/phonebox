@@ -944,8 +944,9 @@ app.MapPost("/api/goto/{page}", (string page, int? countdown, HttpRequest req, P
 app.MapPost("/api/goto/next", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "next" }))));
 app.MapPost("/api/goto/prev", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "prev" }))));
 
-app.MapPost("/api/refresh", (bool? reload, PushStore push) =>
+app.MapPost("/api/refresh", (bool? reload, PushStore push, QuotaMonitor quotas) =>
 {
+    quotas.RefreshRequested(); // whether something reads the quotas now, before the loop wakes
     Wake.Now();
     return Results.Json(push.Emit(reload == true ? "reload" : "refresh"));
 });

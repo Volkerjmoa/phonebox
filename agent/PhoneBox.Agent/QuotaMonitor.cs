@@ -706,20 +706,32 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         }
     }
 
+    private int _refreshWhileRead;  // 1: an /api/refresh came while something read the quotas, not yet taken by the loop
+
+    /// <summary>
+    /// /api/refresh, when it comes: whether something reads the quotas is noted now. The loop takes it later, and by
+    /// then a GET /api/quotas may have started reading: a refresh made while nothing read them must not count as one.
+    /// </summary>
+    public void RefreshRequested()
+    {
+        if (QuotasRead()) Interlocked.Exchange(ref _refreshWhileRead, 1);
+    }
+
+    /// <summary>
+    /// The loop takes an /api/refresh: CodexBar runs at once, but only for a refresh made while something read the
+    /// quotas, and that still does. A refresh while nothing did must not become a run the moment a widget is added
+    /// within the CLI's own 3 minutes.
+    /// </summary>
+    internal void CodexBarRefreshAsked()
+    {
+        if (Interlocked.Exchange(ref _refreshWhileRead, 0) == 1 && QuotasRead()) _nextCodexBar = 0;
+    }
+
     /// <summary>
     /// One CodexBar step of the usage loop: the CLI runs when it is due and something reads the quotas. When nothing
     /// does, what it read is dropped; the schedule is kept, so reading again never starts sooner than the CLI's own
     /// 3 minutes (1 after a failure) since its last run: toggling a page or reopening Settings does not start it each time.
     /// </summary>
-    /// <summary>
-    /// /api/refresh: CodexBar runs at once, but only while something reads the quotas. A refresh while nothing does
-    /// must not become a run the moment a widget is added within the CLI's own 3 minutes.
-    /// </summary>
-    internal void CodexBarRefreshAsked()
-    {
-        if (QuotasRead()) _nextCodexBar = 0;
-    }
-
     internal async Task CodexBarTickAsync(CancellationToken ct)
     {
         if (!QuotasRead())
@@ -736,7 +748,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             else
             {
                 var latest = await (ReadCodexBar ?? CodexBar.ReadAsync)(path, ct);
-                _external = CodexBar.Merge(_external, latest, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+                // the CLI takes a while: the last reader may have gone meanwhile, and then nothing is kept
+                _external = QuotasRead() ? CodexBar.Merge(_external, latest, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds()) : [];
             }
             // Keep the usual 3-minute interval even when Cursor fails persistently under launchd (avoids hammering Claude's rate-limited usage endpoint).
             _nextCodexBar = TicksNow + 180_000;
@@ -745,8 +758,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         catch (Exception ex)
         {
             log.LogDebug("CodexBar: {Message}", ex.Message);
-            // Do not wipe last-good limits — only mark an error when there is nothing to show.
-            _external = _external.Select(p => p.Limits.Count > 0 ? p : p with { Error = "CodexBar refresh failed" }).ToList();
+            // Do not wipe last-good limits — only mark an error when there is nothing to show (and keep nothing when
+            // the last reader went while the CLI ran).
+            _external = QuotasRead() ? _external.Select(p => p.Limits.Count > 0 ? p : p with { Error = "CodexBar refresh failed" }).ToList() : [];
             _nextCodexBar = TicksNow + 60_000;
         }
     }
