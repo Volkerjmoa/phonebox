@@ -229,7 +229,7 @@ public sealed class FreeboxTests
         box.PairStatus = "granted";
         Assert.Equal(new FreeboxPairing(true, "granted", null), await box.Monitor.Pairing(default));
         Assert.Contains("granted-token", File.ReadAllText(box.Monitor.TokenPath));
-        await box.Monitor.Disconnect(default);
+        await box.Monitor.Disconnect();
         Assert.False(File.Exists(box.Monitor.TokenPath));
         Assert.Equal("setup", (await box.Ask()).Answer.State);
     }
@@ -263,7 +263,7 @@ public sealed class FreeboxTests
         box.Before = async path => { if (path == held) { reached.TrySetResult(); await go.Task; } };
         var older = held == "login/authorize/" ? box.Monitor.Pair(default) : box.Monitor.Pairing(default);
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        await box.Monitor.Disconnect(default);
+        await box.Monitor.Disconnect();
         go.SetResult();
         Assert.Equal(new FreeboxPairing(false, "none", null), await older);
         Assert.Equal(new FreeboxPairing(false, "none", null), await box.Monitor.Pairing(default)); // nothing left to be granted
@@ -278,10 +278,12 @@ public sealed class FreeboxTests
         box.Before = async path => { if (path == "connection/") { reached.TrySetResult(); await go.Task; } };
         var reading = box.Ask(); // a widget's read under way, which Forget waits for
         await reached.Task.WaitAsync(TimeSpan.FromSeconds(5));
-        var forget = box.Monitor.Disconnect(default);
+        var forget = box.Monitor.Disconnect();
+        Assert.False(File.Exists(box.Monitor.TokenPath)); // at once, whatever is being read
         var connect = box.Monitor.Pair(default);
         go.SetResult();
-        await Task.WhenAll(reading, forget);
+        await forget;
+        Assert.Equal("setup", (await reading).Answer.State);
         Assert.Equal(new FreeboxPairing(false, "pending", null), await connect);
         Assert.Equal(new FreeboxPairing(true, "granted", null), await box.Monitor.Pairing(default));
         Assert.Contains("granted-token", File.ReadAllText(box.Monitor.TokenPath));
@@ -292,8 +294,29 @@ public sealed class FreeboxTests
     {
         using var box = new Box();
         File.WriteAllText(box.Monitor.TokenPath + ".tmp", AppToken);
-        await box.Monitor.Disconnect(default);
+        await box.Monitor.Disconnect();
         Assert.False(File.Exists(box.Monitor.TokenPath) || File.Exists(box.Monitor.TokenPath + ".tmp"));
+    }
+
+    [Fact]
+    public async Task A_leftover_that_cannot_be_deleted_does_not_stop_Forget()
+    {
+        using var box = new Box();
+        Assert.Equal("ok", (await box.Ask()).Answer.State);
+        Directory.CreateDirectory(box.Monitor.TokenPath + ".tmp"); // as a file another program holds
+        await box.Monitor.Disconnect();
+        Assert.False(File.Exists(box.Monitor.TokenPath));
+        Assert.Equal("setup", (await box.Ask()).Answer.State);
+    }
+
+    [Fact]
+    public async Task A_save_that_fails_half_way_leaves_no_second_file()
+    {
+        using var box = new Box(token: false) { PairStatus = "granted" };
+        Directory.CreateDirectory(box.Monitor.TokenPath); // the new file is written, but cannot take its place
+        await box.Monitor.Pair(default);
+        Assert.Equal(new FreeboxPairing(false, "error", "storage"), await box.Monitor.Pairing(default));
+        Assert.False(File.Exists(box.Monitor.TokenPath + ".tmp"));
     }
 
     [Fact]

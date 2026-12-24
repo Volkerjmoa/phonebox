@@ -6445,7 +6445,7 @@ let freeboxAsked = 0, freeboxBusy = 0; // the newest Connect or Forget, and the 
 const freeboxError = (kind) => t('w.freebox.err.' + (['refused', 'timeout', 'network', 'notLocal'].includes(kind) ? 'network' : ['rate', 'appsDenied'].includes(kind) ? kind : 'other'));
 function showFreeboxPairing(r) {
   clearTimeout(freeboxTimer);
-  $('freeboxDisconnect').hidden = !r?.paired;
+  if (r) $('freeboxDisconnect').hidden = !r.paired; // no answer says nothing about it: Forget can be tried again
   $('freeboxConnect').disabled = r?.state === 'pending';
   $('freeboxState').textContent = !r ? t('w.unavailable') : r.state === 'pending' ? t('s.freebox.accept') : r.state === 'denied' ? t('s.freebox.denied')
     : r.state === 'timeout' ? t('s.freebox.expired') : r.state === 'error' ? freeboxError(r.errorKind) : r.paired ? t('s.cd.connected') : '';

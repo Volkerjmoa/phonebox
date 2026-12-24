@@ -56,8 +56,10 @@ public sealed partial class FreeboxMonitor : IDisposable
     private volatile string? _token, _session;
     private volatile bool _tokenRead;
     private volatile Pending? _pending;
-    private readonly Lock _asking = new();
-    private int _api, _asked; // _asked: the newest Connect or Forget; an older one still waiting for the box changes nothing
+    // the access as a whole, held for each change and never while waiting for the box: the token in memory and on the disk,
+    // the request under way, and the number of the newest Connect or Forget (an older one changes nothing any more)
+    private readonly Lock _access = new();
+    private int _api, _asked;
     private string? _model;
 
     public FreeboxMonitor(ConfigStore config, ILogger<FreeboxMonitor> log) : this(config, log, NewHandler()) { }
@@ -132,32 +134,51 @@ public sealed partial class FreeboxMonitor : IDisposable
     private string? Token()
     {
         if (_tokenRead) return _token;
-        try { _token = JsonSerializer.Deserialize<Saved>(File.ReadAllText(TokenPath))?.AppToken is { Length: > 0 and <= 512 } t ? t : null; }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { _token = null; }
-        _tokenRead = true;
-        return _token;
+        lock (_access) // else a first read could bring back what Forget deletes meanwhile
+        {
+            if (_tokenRead) return _token;
+            try { _token = JsonSerializer.Deserialize<Saved>(File.ReadAllText(TokenPath))?.AppToken is { Length: > 0 and <= 512 } t ? t : null; }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { _token = null; }
+            _tokenRead = true;
+            return _token;
+        }
     }
 
-    /// <summary>Saves or deletes the token; only under <see cref="_gate"/>. The one before stays until the new one is whole on the disk.</summary>
+    /// <summary>Saves or deletes the token; only under <see cref="_access"/>. The one before stays until the new one is whole on the disk.</summary>
     private void Keep(string? token)
     {
         var temp = TokenPath + ".tmp";
         Directory.CreateDirectory(Path.GetDirectoryName(TokenPath)!);
-        File.Delete(temp); // an interrupted save's, which holds a token too
-        if (token is null) File.Delete(TokenPath);
+        if (token is null)
+        {
+            File.Delete(TokenPath); // first: nothing about the other file may stop it
+            Discard(temp);
+        }
         else
         {
-            // owner-only on Windows too, where a settings folder of the user's choice may let others read
-            using (var file = AppPaths.CreateNewPrivate(temp))
+            File.Delete(temp); // an interrupted save's
+            try
             {
-                file.Write(JsonSerializer.SerializeToUtf8Bytes(new Saved(token)));
-                file.Flush(flushToDisk: true);
+                // owner-only on Windows too, where a settings folder of the user's choice may let others read
+                using (var file = AppPaths.CreateNewPrivate(temp))
+                {
+                    file.Write(JsonSerializer.SerializeToUtf8Bytes(new Saved(token)));
+                    file.Flush(flushToDisk: true);
+                }
+                File.Move(temp, TokenPath, overwrite: true);
             }
-            File.Move(temp, TokenPath, overwrite: true);
+            catch { Discard(temp); throw; }
         }
         _token = token;
         _tokenRead = true;
         Forget();
+    }
+
+    /// <summary>Deletes what an interrupted save left, which holds a token too, as far as it can.</summary>
+    private void Discard(string temp)
+    {
+        try { File.Delete(temp); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _log.LogWarning("freebox: could not delete a leftover file: {Kind}", e.GetType().Name); }
     }
 
     /// <summary>Drops everything read with a token, and the session opened with it.</summary>
@@ -192,6 +213,7 @@ public sealed partial class FreeboxMonitor : IDisposable
             catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
             catch (Exception e)
             {
+                if (Refused(view) is { } gone) return gone; // forgotten or turned off during the read
                 var kind = KindOf(e, limit.Token);
                 if (kind == "missing") return Answer("error", kind); // this box lacks this one view: the others go on
                 if (_failure?.Kind != kind) _log.LogInformation("freebox: error {Kind}", kind);
@@ -352,16 +374,6 @@ public sealed partial class FreeboxMonitor : IDisposable
 
     // ---------------------------------------------------------------- Settings › Connect
 
-    /// <summary>A Connect or a Forget begins: its number, and no request before it goes on. Both at once, or an older one could drop a newer one's request.</summary>
-    private int Ask()
-    {
-        lock (_asking)
-        {
-            _pending = null;
-            return ++_asked;
-        }
-    }
-
     /// <summary>Asks the box for access. The box shows the request on its own front, and only someone standing there can accept it.</summary>
     internal async Task<FreeboxPairing> Pair(CancellationToken ct)
     {
@@ -369,18 +381,17 @@ public sealed partial class FreeboxMonitor : IDisposable
         limit.CancelAfter(_limit);
         try
         {
-            var asked = Ask();
+            int asked;
+            lock (_access) { asked = ++_asked; _pending = null; }
             _api = 0;
             var r = await Send("login/authorize/", null, new { app_id = AppId, app_name = "PhoneBox", app_version = AppPaths.Version, device_name = Environment.MachineName }, limit.Token);
             if (Str(r, "app_token") is not { Length: > 0 and <= 512 } token || Num(r, "track_id") is not { } track) throw new FreeboxException("notFreebox");
-            await _gate.WaitAsync(limit.Token);
-            try
+            lock (_access)
             {
                 if (_asked != asked) return new(Token() is not null, "none", null); // forgotten, or asked again, meanwhile
                 _pending = new(token, (long)track);
                 return new(Token() is not null, "pending", null);
             }
-            finally { _gate.Release(); }
         }
         catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
         catch (Exception e) { return new(Token() is not null, "error", KindOf(e, limit.Token)); }
@@ -396,23 +407,26 @@ public sealed partial class FreeboxMonitor : IDisposable
         {
             var state = Str(await Send($"login/authorize/{p.TrackId}", null, null, limit.Token), "status");
             if (state == "pending") return new(Token() is not null, "pending", null);
-            await _gate.WaitAsync(limit.Token); // so that Forget comes wholly before or after
+            await _gate.WaitAsync(limit.Token); // a read under way still uses the access before
             try
             {
-                if (!ReferenceEquals(_pending, p)) return new(Token() is not null, "none", null); // answered elsewhere, forgotten, or asked again
-                if (state == "granted")
+                lock (_access)
                 {
-                    // the request stays until its token is saved: after a full disk the next look at Settings tries again
-                    try { Keep(p.AppToken); }
-                    catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                    if (!ReferenceEquals(_pending, p)) return new(Token() is not null, "none", null); // answered elsewhere, forgotten, or asked again
+                    if (state == "granted")
                     {
-                        _log.LogWarning("freebox: could not save the access: {Kind}", e.GetType().Name);
-                        return new(Token() is not null, "error", "storage");
+                        // the request stays until its token is saved: after a full disk the next look at Settings tries again
+                        try { Keep(p.AppToken); }
+                        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+                        {
+                            _log.LogWarning("freebox: could not save the access: {Kind}", e.GetType().Name);
+                            return new(Token() is not null, "error", "storage");
+                        }
                     }
+                    _pending = null;
+                    return state == "granted" ? new(true, "granted", null)
+                        : new(Token() is not null, state is "denied" or "timeout" ? state : "error", state is "denied" or "timeout" ? null : "auth");
                 }
-                _pending = null;
-                return state == "granted" ? new(true, "granted", null)
-                    : new(Token() is not null, state is "denied" or "timeout" ? state : "error", state is "denied" or "timeout" ? null : "auth");
             }
             finally { _gate.Release(); }
         }
@@ -425,11 +439,16 @@ public sealed partial class FreeboxMonitor : IDisposable
     }
 
     /// <summary>Forgets the token on this computer. The box keeps listing the application until it is removed in Freebox OS.</summary>
-    internal async Task Disconnect(CancellationToken ct)
+    internal async Task Disconnect()
     {
-        Ask(); // before the wait: a Connect pressed meanwhile is the newer one, and stays
-        await _gate.WaitAsync(ct);
-        try { Keep(null); }
+        lock (_access) // at once, so a Connect pressed from now on is the newer one, and stays
+        {
+            _asked++;
+            _pending = null;
+            Keep(null);
+        }
+        await _gate.WaitAsync(); // even if the page is gone: a read under way may have kept something of the old access since
+        try { Forget(); }
         finally { _gate.Release(); }
     }
 

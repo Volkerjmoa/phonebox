@@ -113,3 +113,22 @@ test('a state read before Forget never brings Connected back', async ({ page }) 
   await expect(card.locator('#freeboxDisconnect')).toBeHidden();
   await expect(card.locator('#freeboxState')).toHaveText('');
 });
+
+test('a Forget that fails can be tried again', async ({ page }) => {
+  await open(page, config(), '/settings/#s/connections/isp');
+  const card = page.locator('#ispCard');
+  await expect(card.locator('#freeboxState')).toHaveText('Connected');
+  await page.evaluate(() => {
+    const real = window.fetch;
+    window.fetch = async (url, init) => {
+      if (init?.method !== 'DELETE') return real(url, init);
+      window.fetch = real;
+      return new Response('', { status: 500 });
+    };
+  });
+  await card.locator('#freeboxDisconnect').click();
+  await expect(card.locator('#freeboxState')).not.toHaveText('Connected');
+  await expect(card.locator('#freeboxDisconnect')).toBeVisible();
+  await card.locator('#freeboxDisconnect').click();
+  await expect(card.locator('#freeboxDisconnect')).toBeHidden();
+});

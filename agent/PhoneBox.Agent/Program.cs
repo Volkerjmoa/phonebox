@@ -1250,7 +1250,7 @@ app.MapGet("/api/isp", async (string? provider, string? show, FreeboxMonitor fre
 });
 app.MapGet("/api/isp/freebox/pair", async (FreeboxMonitor freebox, CancellationToken ct) => Results.Json(await freebox.Pairing(ct)));
 app.MapPost("/api/isp/freebox/pair", async (FreeboxMonitor freebox, CancellationToken ct) => Results.Json(await freebox.Pair(ct)));
-app.MapDelete("/api/isp/freebox/pair", async (FreeboxMonitor freebox, CancellationToken ct) => { await freebox.Disconnect(ct); return Results.Ok(); });
+app.MapDelete("/api/isp/freebox/pair", async (FreeboxMonitor freebox) => { await freebox.Disconnect(); return Results.Ok(); });
 // Computer time: the totals and top apps one widget shows. The whole list of recorded apps and Clear are for Settings and stay local.
 app.MapGet("/api/computer-time", (string? widget, HttpRequest req, ComputerTime time) =>
 {
