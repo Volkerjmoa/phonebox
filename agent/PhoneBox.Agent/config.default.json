@@ -103,7 +103,7 @@
   // credit, plus the busiest models, read from one task's own transcript (numbers and model names only). Off by
   // default: spending is yours alone. Task-usage transcript reads need both this and "sessions" on; while
   // either is off those reads stop, but session discovery may still read transcript tails while "sessions" is on.
-  "workBuddy": { "sessions": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off", "quickReplies": [] },
+  "workBuddy": { "sessions": false, "showToday": false, "showProgress": false, "shareSessionTitles": false, "showUsage": false, "phoneApprovals": false, "answerElicitations": false, "onlyWhenAway": false, "timeoutSec": 90, "alwaysAllow": false, "alwaysCountdownSec": 10, "progressDetail": "off", "quickReplies": [] },
   // DeepSeek Harness approval prompts on the phone via the DSH phone-bridge plugin (off by default); "sessions"
   // lists its own sessions, "shareSessionTitles" their titles (DSH draws them from the first prompt), and "home"
   // names the DSH home whose profiles and sessions are read (empty = DSH_HOME, else ~/.dsh)

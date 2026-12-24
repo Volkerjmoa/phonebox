@@ -23,7 +23,7 @@ const setToday = (page, today) => page.evaluate(async (card) => {
   emit('work');
 }, today);
 
-const DAY = { tasksDone: 18, files: 101, additions: 11334, deletions: 882, live: 2 };
+const DAY = { tasksDone: 18, files: 21, additions: 11334, deletions: 882, live: 2 };
 
 test('the today card shows the day\'s figures and the live count', async ({ page }) => {
   await load(page);
@@ -39,7 +39,7 @@ test('the today card shows the day\'s figures and the live count', async ({ page
   // tasks and files are plain counts
   await expect(items.nth(0)).toContainText('18');
   await expect(items.nth(0)).toContainText('Tasks');
-  await expect(items.nth(1)).toContainText('101');
+  await expect(items.nth(1)).toContainText('21');
   await expect(items.nth(1)).toContainText('Files');
   // the line counts are the long ones and take the compact form: 11334 must not be spelled out in a widget
   await expect(items.nth(2)).toContainText('+11.3k');

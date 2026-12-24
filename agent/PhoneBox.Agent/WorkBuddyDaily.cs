@@ -8,8 +8,8 @@ namespace PhoneBox.Agent;
 /// this computer. There is no failure figure either: a task file carries only pending | in_progress | completed,
 /// so a "failed" count would be a number nothing on disk supports.
 /// </summary>
-/// <param name="TasksDone">Tasks that reached "completed" today.</param>
-/// <param name="Files">Files a turn changed today.</param>
+/// <param name="TasksDone">Tasks that reached "completed" today, capped at <see cref="WorkBuddyDaily.MaxShown"/>.</param>
+/// <param name="Files">Files a turn changed today, capped at <see cref="WorkBuddyDaily.MaxShown"/>.</param>
 /// <param name="Additions">Lines added today.</param>
 /// <param name="Deletions">Lines removed today.</param>
 public readonly record struct WorkBuddyToday(int TasksDone, int Files, long Additions, long Deletions);
@@ -30,7 +30,19 @@ public static class WorkBuddyDaily
     private static readonly TimeSpan Rescan = TimeSpan.FromSeconds(30);
     private static readonly Dictionary<string, Reading> Cache = new(StringComparer.OrdinalIgnoreCase);
 
+    // Per-file parse cache, the same stamp WorkBuddyChanges keeps: a task or change file whose write time and
+    // length have not moved since the last read is not parsed again. A home holds one file per chat it ever ran;
+    // a thousand chat folders is not one machine's history, it is a runaway, so the oldest entry is dropped.
+    private static readonly Dictionary<string, FileCached> FileCache = new(StringComparer.Ordinal);
+    private static readonly Queue<(string Path, long Ticks)> Order = new();
+    private const long MaxRecordBytes = 4 * 1024 * 1024;
+    private const int MaxCachedFiles = 512;
+
+    /// <summary>The cap the card shows as "40+": a day with more files than this is not worth counting exactly.</summary>
+    public const int MaxShown = 40;
+
     private sealed record Reading(DateTime Day, string Stamp, long ReadAt, WorkBuddyToday Value);
+    private sealed record FileCached(DateTime Day, long Ticks, long Length, int Tasks, int Files, long Additions, long Deletions);
 
     /// <summary>The totals for the day <paramref name="now"/> falls on, read from this machine's own clock.
     /// Reads both the CN edition (~/.workbuddy) and the Global edition (~/.workbuddy-ai) and merges their
@@ -70,13 +82,14 @@ public static class WorkBuddyDaily
         long totalDeletions = 0;
         foreach (var (tasks, changes) in editions)
         {
-            totalTasks += TasksDoneBetween(tasks, start, end);
-            var (files, additions, deletions) = ChangesBetween(changes, start, end);
+            totalTasks += TasksDoneBetween(tasks, start, end, day);
+            var (files, additions, deletions) = ChangesBetween(changes, start, end, day);
             totalFiles += files;
             totalAdditions += additions;
             totalDeletions += deletions;
         }
-        return new WorkBuddyToday(totalTasks, totalFiles, totalAdditions, totalDeletions);
+        // a day with more files than this is not worth counting exactly: the card says 40+
+        return new WorkBuddyToday(Math.Min(totalTasks, MaxShown), Math.Min(totalFiles, MaxShown), totalAdditions, totalDeletions);
     }
 
     /// <summary>
@@ -88,7 +101,7 @@ public static class WorkBuddyDaily
     private static long Midnight(DateTime local) =>
         new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local)).ToUnixTimeMilliseconds();
 
-    private static int TasksDoneBetween(string root, long start, long end)
+    private static int TasksDoneBetween(string root, long start, long end, DateTime day)
     {
         string[] chats;
         // no tasks folder at all means WorkBuddy never ran here: a definite zero, not a failure to report upwards
@@ -104,25 +117,60 @@ public static class WorkBuddyDaily
             catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { continue; }
             foreach (var file in files)
             {
-                // one task caught mid-write must not zero the whole day
-                JsonDocument doc;
-                try { doc = JsonDocument.Parse(File.ReadAllBytes(file)); }
-                catch { continue; }
-                using (doc)
+                FileInfo info;
+                try
                 {
-                    if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
-                    // "completed" alone is not enough: a task finished last week still says completed, and only the
-                    // last write tells today's apart from it
-                    if (Str(doc.RootElement, "status") != "completed") continue;
-                    var at = Num(doc.RootElement, "updatedAt");
-                    if (at >= start && at < end) done++;
+                    info = new FileInfo(file);
+                    // a task file last written before midnight cannot hold today's completion: one stat skips it
+                    if (info.LastWriteTimeUtc < day) continue;
+                    // above the cap the counts are not worth the walk, the same rule WorkBuddyChanges reads by
+                    if (info.Length > MaxRecordBytes) continue;
                 }
+                catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+                var ticks = info.LastWriteTimeUtc.Ticks;
+                var length = info.Length;
+                lock (Gate)
+                {
+                    // the length rides along with the time: a filesystem with coarse timestamps can land two writes
+                    // in the same tick, and an edited record of the same length is rare but a rewritten one is not
+                    if (FileCache.TryGetValue(file, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
+                    {
+                        done += hit.Tasks;
+                        continue;
+                    }
+                }
+                var tasks = CountTaskFile(file, start, end);
+                lock (Gate)
+                {
+                    if (!FileCache.ContainsKey(file)) Evict();
+                    FileCache[file] = new FileCached(day, ticks, length, tasks, 0, 0, 0);
+                    Order.Enqueue((file, ticks));
+                    if (Order.Count > MaxCachedFiles * 4) Prune();
+                }
+                done += tasks;
             }
         }
         return done;
     }
 
-    private static (int Files, long Additions, long Deletions) ChangesBetween(string root, long start, long end)
+    private static int CountTaskFile(string file, long start, long end)
+    {
+        // one task caught mid-write must not zero the whole day
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(File.ReadAllBytes(file)); }
+        catch { return 0; }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return 0;
+            // "completed" alone is not enough: a task finished last week still says completed, and only the
+            // last write tells today's apart from it
+            if (Str(doc.RootElement, "status") != "completed") return 0;
+            var at = Num(doc.RootElement, "updatedAt");
+            return at >= start && at < end ? 1 : 0;
+        }
+    }
+
+    private static (int Files, long Additions, long Deletions) ChangesBetween(string root, long start, long end, DateTime day)
     {
         string[] records;
         try { records = Directory.GetFiles(root, "*.json"); }
@@ -132,39 +180,79 @@ public static class WorkBuddyDaily
         long deletions = 0;
         foreach (var record in records)
         {
-            // one record being rewritten must not cost the rest of the day its totals
-            JsonDocument doc;
-            try { doc = JsonDocument.Parse(File.ReadAllBytes(record)); }
-            catch { continue; }
-            using (doc)
+            FileInfo info;
+            try
             {
-                if (doc.RootElement.ValueKind != JsonValueKind.Object) continue;
-                if (!doc.RootElement.TryGetProperty("changes", out var entries) || entries.ValueKind != JsonValueKind.Array) continue;
-                foreach (var entry in entries.EnumerateArray())
+                info = new FileInfo(record);
+                // a record last written before midnight cannot hold today's changes: one stat skips it
+                if (info.LastWriteTimeUtc < day) continue;
+                if (info.Length > MaxRecordBytes) continue;
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
+            var ticks = info.LastWriteTimeUtc.Ticks;
+            var length = info.Length;
+            lock (Gate)
+            {
+                if (FileCache.TryGetValue(record, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
                 {
-                    if (entry.ValueKind != JsonValueKind.Object) continue;
-                    var at = Num(entry, "createdAt");
-                    if (at < start || at >= end) continue;
-                    var count = (int)Math.Min(int.MaxValue, Num(entry, "fileCount"));
-                    var add = Num(entry, "additions");
-                    var del = Num(entry, "deletions");
-                    // the totals the tool wrote win, but zero is not a total: an entry that predates the fields, or
-                    // one whose sums did not survive, still contributes what its own file list says (the same rule
-                    // WorkBuddyChanges reads a single turn by)
-                    if (count <= 0 || add <= 0 || del <= 0)
-                    {
-                        var (listed, listedAdd, listedDel) = SumFiles(entry);
-                        if (count <= 0) count = listed;
-                        if (add <= 0) add = listedAdd;
-                        if (del <= 0) del = listedDel;
-                    }
-                    files += count;
-                    additions += add;
-                    deletions += del;
+                    files += hit.Files;
+                    additions += hit.Additions;
+                    deletions += hit.Deletions;
+                    continue;
                 }
             }
+            var (f, a, d) = CountChangeFile(record, start, end);
+            lock (Gate)
+            {
+                if (!FileCache.ContainsKey(record)) Evict();
+                FileCache[record] = new FileCached(day, ticks, length, 0, f, a, d);
+                Order.Enqueue((record, ticks));
+                if (Order.Count > MaxCachedFiles * 4) Prune();
+            }
+            files += f;
+            additions += a;
+            deletions += d;
         }
         return (files, additions, deletions);
+    }
+
+    private static (int Files, long Additions, long Deletions) CountChangeFile(string record, long start, long end)
+    {
+        // one record being rewritten must not cost the rest of the day its totals
+        JsonDocument doc;
+        try { doc = JsonDocument.Parse(File.ReadAllBytes(record)); }
+        catch { return (0, 0, 0); }
+        using (doc)
+        {
+            if (doc.RootElement.ValueKind != JsonValueKind.Object) return (0, 0, 0);
+            if (!doc.RootElement.TryGetProperty("changes", out var entries) || entries.ValueKind != JsonValueKind.Array) return (0, 0, 0);
+            var files = 0;
+            long additions = 0;
+            long deletions = 0;
+            foreach (var entry in entries.EnumerateArray())
+            {
+                if (entry.ValueKind != JsonValueKind.Object) continue;
+                var at = Num(entry, "createdAt");
+                if (at < start || at >= end) continue;
+                var count = (int)Math.Min(int.MaxValue, Num(entry, "fileCount"));
+                var add = Num(entry, "additions");
+                var del = Num(entry, "deletions");
+                // the totals the tool wrote win, but zero is not a total: an entry that predates the fields, or
+                // one whose sums did not survive, still contributes what its own file list says (the same rule
+                // WorkBuddyChanges reads a single turn by)
+                if (count <= 0 || add <= 0 || del <= 0)
+                {
+                    var (listed, listedAdd, listedDel) = SumFiles(entry);
+                    if (count <= 0) count = listed;
+                    if (add <= 0) add = listedAdd;
+                    if (del <= 0) del = listedDel;
+                }
+                files += count;
+                additions += add;
+                deletions += del;
+            }
+            return (files, additions, deletions);
+        }
     }
 
     private static (int Count, long Additions, long Deletions) SumFiles(JsonElement entry)
@@ -181,6 +269,26 @@ public static class WorkBuddyDaily
             deletions += Num(file, "deletions");
         }
         return (count, additions, deletions);
+    }
+
+    /// <summary>Drops the oldest entry until there is room for one more. Called under <see cref="Gate"/>.</summary>
+    private static void Evict()
+    {
+        while (FileCache.Count >= MaxCachedFiles && Order.TryDequeue(out var old))
+        {
+            // an entry re-read since it was queued carries a newer stamp, and its own queue slot is still behind this
+            // one: dropping it here would lose a fresh parse, so only the stale stamp is removed
+            if (FileCache.TryGetValue(old.Path, out var hit) && hit.Ticks == old.Ticks) FileCache.Remove(old.Path);
+        }
+    }
+
+    /// <summary>Rebuilds <see cref="Order"/> from the live entries, newest last, so it cannot grow past what the
+    /// cache holds. Called under <see cref="Gate"/> when it has drifted.</summary>
+    private static void Prune()
+    {
+        var live = Order.Where(o => FileCache.TryGetValue(o.Path, out var hit) && hit.Ticks == o.Ticks).ToList();
+        Order.Clear();
+        foreach (var slot in live) Order.Enqueue(slot);
     }
 
     /// <summary>

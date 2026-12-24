@@ -16776,6 +16776,39 @@
     if (strings['s.workbuddy.sessions'] && !strings['s.workbuddy.showProgress'])
       strings['s.workbuddy.showProgress'] = WORKBUDDY_PROGRESS_LABEL[lang] || WORKBUDDY_PROGRESS_LABEL.en;
   }
+  // The today-card switch: the whole-machine totals line above the session list. Written out per language
+  // because it names four figures at once, and no existing label splits that way.
+  const WORKBUDDY_TODAY_LABEL = {
+    en: "Show today's totals (tasks done, files changed, lines added and removed since midnight)",
+    tr: 'Bugünün toplamlarını göster (yapılan görevler, değiştirilen dosyalar, gece yarısından beri eklenen ve kaldırılan satırlar)',
+    de: 'Die Tageswerte zeigen (erledigte Aufgaben, geänderte Dateien, seit Mitternacht hinzugefügte und entfernte Zeilen)',
+    fr: "Afficher les totaux du jour (tâches terminées, fichiers modifiés, lignes ajoutées et supprimées depuis minuit)",
+    es: 'Mostrar los totales de hoy (tareas hechas, archivos cambiados, líneas añadidas y eliminadas desde medianoche)',
+    it: "Mostra i totali di oggi (attività svolte, file modificati, righe aggiunte e rimosse da mezzanotte)",
+    pt: 'Mostrar os totais de hoje (tarefas feitas, ficheiros alterados, linhas adicionadas e removidas desde a meia-noite)',
+    'pt-BR': 'Mostrar os totais de hoje (tarefas feitas, arquivos alterados, linhas adicionadas e removidas desde a meia-noite)',
+    ro: 'Arată totalurile de azi (sarcini finalizate, fișiere modificate, linii adăugate și eliminate de la miezul nopții)',
+    nl: 'De totalen van vandaag tonen (voltooide taken, gewijzigde bestanden, sinds middernacht toegevoegde en verwijderde regels)',
+    pl: 'Pokaż dzisiejsze sumy (ukończone zadania, zmienione pliki, linie dodane i usunięte od północy)',
+    ru: 'Показывать итоги дня (выполненные задачи, изменённые файлы, добавленные и удалённые строки с полуночи)',
+    el: 'Εμφάνιση των σημερινών συνόλων (ολοκληρωμένες εργασίες, αλλαγμένα αρχεία, γραμμές που προστέθηκαν και αφαιρέθηκαν από τα μεσάνυχτα)',
+    vi: 'Hiện tổng số hôm nay (nhiệm vụ đã xong, tệp đã đổi, dòng thêm và xóa kể từ nửa đêm)',
+    zh: '显示今日汇总（完成任务、改动文件、午夜以来的增删行数）',
+    ja: '今日の合計を表示（完了したタスク、変更したファイル、深夜からの追加・削除行）',
+    ko: '오늘의 합계 표시 (완료한 작업, 변경한 파일, 자정 이후 추가·제거된 줄)',
+    id: 'Tampilkan total hari ini (tugas selesai, berkas diubah, baris ditambah dan dihapus sejak tengah malam)',
+    th: 'แสดงยอดรวมวันนี้ (งานที่เสร็จ ไฟล์ที่เปลี่ยน บรรทัดที่เพิ่มและลบตั้งแต่เที่ยงคืน)',
+    uk: 'Показувати підсумки дня (виконані завдання, змінені файли, додані та видалені рядки з півночі)',
+    hi: 'आज का योग दिखाएँ (पूरे किए गए कार्य, बदली गई फ़ाइलें, आधी रात से जोड़ी और हटाई गई पंक्तियाँ)',
+    cs: 'Zobrazit dnešní součty (dokončené úkoly, změněné soubory, řádky přidané a odebrané od půlnoci)',
+    ar: 'إظهار إجماليات اليوم (المهام المنجزة، الملفات المعدلة، الأسطر المضافة والمحذوفة منذ منتصف الليل)',
+    fa: 'نمایش مجموع امروز (وظایف انجام‌شده، فایل‌های تغییرکرده، خطوط افزوده و حذف‌شده از نیمه‌شب)',
+    'zh-Hant': '顯示今日彙總（完成任務、改動檔案、午夜以來的增刪行數）',
+  };
+  for (const [lang, strings] of Object.entries(STRINGS)) {
+    if (strings['s.workbuddy.sessions'] && !strings['s.workbuddy.showToday'])
+      strings['s.workbuddy.showToday'] = WORKBUDDY_TODAY_LABEL[lang] || WORKBUDDY_TODAY_LABEL.en;
+  }
   // The row-detail picker and its three words: where a chat's own step list shows up. Written out
   // per language beside the two switches above, since the picker names the same three states.
   const WORKBUDDY_ROW_DETAIL = {
@@ -17123,6 +17156,39 @@
     if (lang === 'en') continue;
     if (!PANEL[lang]) PANEL[lang] = {};
     Object.assign(PANEL[lang], { 'Today': today, 'Tasks': tasks, 'Files': files, 'Added': added, 'Removed': removed });
+  }
+  // The today card's aria-label (Step 3, #2372): every language gets its own so screen readers announce it
+  // in the phone's UI language. The English text is the literal the card uses as the tp() key.
+  const WORKBUDDY_TODAY_ARIA = {
+    tr: 'Bugünkü WorkBuddy etkinliği',
+    de: 'WorkBuddy-Aktivität heute',
+    fr: "Activité WorkBuddy aujourd'hui",
+    es: 'Actividad de WorkBuddy hoy',
+    it: 'Attività WorkBuddy di oggi',
+    pt: 'Atividade do WorkBuddy hoje',
+    'pt-BR': 'Atividade do WorkBuddy hoje',
+    ro: 'Activitatea WorkBuddy de azi',
+    nl: 'WorkBuddy-activiteit vandaag',
+    pl: 'Dzisiejsza aktywność WorkBuddy',
+    ru: 'Активность WorkBuddy сегодня',
+    el: 'Σημερινή δραστηριότητα WorkBuddy',
+    vi: 'Hoạt động WorkBuddy hôm nay',
+    zh: 'WorkBuddy 今日活动',
+    ja: '今日のWorkBuddyアクティビティ',
+    ko: '오늘의 WorkBuddy 활동',
+    id: 'Aktivitas WorkBuddy hari ini',
+    th: 'กิจกรรม WorkBuddy วันนี้',
+    uk: 'Активність WorkBuddy сьогодні',
+    hi: 'आज की WorkBuddy गतिविधि',
+    cs: 'Dnešní aktivita WorkBuddy',
+    ar: 'نشاط WorkBuddy اليوم',
+    fa: 'فعالیت امروز WorkBuddy',
+    'zh-Hant': 'WorkBuddy 今日活動',
+  };
+  for (const [lang, label] of Object.entries(WORKBUDDY_TODAY_ARIA)) {
+    if (lang === 'en') continue;
+    if (!PANEL[lang]) PANEL[lang] = {};
+    PANEL[lang]['WorkBuddy activity today'] = label;
   }
   const GUBA_CATALOG = {
     "en": {
