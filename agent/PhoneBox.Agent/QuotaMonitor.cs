@@ -649,8 +649,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
 
             try
             {
-                await ClaudeTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
-                await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [], DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
+                await ClaudeReadTickAsync(DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(), ct);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
             catch (Exception ex) { log.LogWarning("claude quota: {Msg}", ex.Message); } // never end the loop for Codex, Antigravity, Grok and Ollama
@@ -804,6 +803,31 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
 
     internal const string KeychainNoSignIn = "Claude Code's Keychain item has no claude.ai sign-in; run claude to sign in";
     internal const string NoCliSignIn = "No Claude Code sign-in here; Claude Desktop doesn't share its own. Run claude to sign in";
+
+    /// <summary>
+    /// Whether anything reads Claude's quota, so it is asked for at all (the request carries the user's Claude token):
+    /// a widget that shows Claude or one of its extra accounts, a pet or Custom HTML widget, an enabled quota rule that
+    /// can match Claude (<see cref="AgentConfig.ReadsClaudeQuota"/>), or a GET /api/quotas in the last
+    /// <see cref="AskedKeepsMs"/>. Unit tests without a config read it.
+    /// </summary>
+    internal bool ClaudeRead()
+    {
+        if (config is null) return true;
+        var asked = Interlocked.Read(ref _quotasAskedAt);
+        return (asked >= 0 && TicksNow - asked < AskedKeepsMs) || config.Get().ReadsClaudeQuota();
+    }
+
+    /// <summary>
+    /// The Claude step of the usage loop: the main sign-in and the extra accounts, only while something reads them.
+    /// While nothing does, neither the sign-in nor the server is asked, and the schedule, the back-off and a refusal
+    /// wait as they are: reading again never asks before the time they set.
+    /// </summary>
+    internal async Task ClaudeReadTickAsync(long nowMs, CancellationToken ct)
+    {
+        if (!ClaudeRead()) return;
+        await ClaudeTickAsync(nowMs, ct);
+        await ExtraClaudeTickAsync(config?.Get().Claude.ExtraCredentialDirs ?? [], nowMs, ct);
+    }
 
     /// <summary>One pass of the usage loop for Claude, at wall-clock time <paramref name="nowMs"/>.</summary>
     internal async Task ClaudeTickAsync(long nowMs, CancellationToken ct)

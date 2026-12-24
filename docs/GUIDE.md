@@ -2037,7 +2037,9 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   never refreshes it, so it can't interfere with Claude Code. This endpoint is undocumented and may change.
   It is rate limited per account and shared with Claude Code, so PhoneBox asks at most every 3 minutes, and waits
   longer after errors and as long as a `429` asks for, across restarts too. An expired or refused token is not sent:
-  PhoneBox waits until Claude Code renews it.
+  PhoneBox waits until Claude Code renews it. It is asked only while something reads Claude's quota: a widget that
+  shows Claude, a pet that reacts to quotas, a Custom HTML widget, a quota rule that can match Claude, or a request
+  for `/api/quotas` in the last 10 minutes. Coming back never asks sooner than the wait above allows.
 - **Codex quota and sessions** are read from local files in `~/.codex/sessions`. With the opt-in
   **Read live Codex quotas with the Codex CLI** setting (**Settings › General › AI quotas & CodexBar**, off by
   default), PhoneBox also queries `codex app-server` about every 3 minutes (backing off on failures) while Codex is
