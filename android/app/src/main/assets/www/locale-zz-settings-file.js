@@ -5,7 +5,7 @@
 window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData || {}, {
   "en": {
     "strings": {
-      "s.file.ignored": "Some values in config.json have the wrong type. They are left out, and their settings keep the default:",
+      "s.file.ignored": "Some values in config.json have the wrong type. They were left out or replaced by a safe value:",
       "s.file.line": "line {line}",
       "s.file.kind.bool": "needs true or false",
       "s.file.kind.number": "needs a number",
@@ -21,12 +21,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "needs true or false, so it is on",
       "s.file.kind.bool-off": "needs true or false, so it is off",
       "s.file.unreadable": "config.json could not be read because of {where}, which must be exactly right. The agent keeps the settings it had; saving here first keeps the file as {file}.",
-      "s.file.unreadableJson": "config.json is not valid JSON ({where}). The agent keeps the settings it had; saving here first keeps the file as {file}."
+      "s.file.unreadableJson": "config.json is not valid JSON ({where}). The agent keeps the settings it had; saving here first keeps the file as {file}.",
+      "s.file.keptNext": "{file} already holds an earlier settings file; the next save replaces it."
     }
   },
   "tr": {
     "strings": {
-      "s.file.ignored": "config.json içindeki bazı değerlerin türü yanlış. Bunlar atlandı ve ayarları varsayılanda kaldı:",
+      "s.file.ignored": "config.json'daki bazı değerlerin türü yanlış. Bunlar atlandı ya da güvenli bir değerle değiştirildi:",
       "s.file.line": "satır {line}",
       "s.file.kind.bool": "true veya false olmalı",
       "s.file.kind.number": "sayı olmalı",
@@ -42,12 +43,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "true veya false olmalı, bu yüzden açık",
       "s.file.kind.bool-off": "true veya false olmalı, bu yüzden kapalı",
       "s.file.unreadable": "config.json, tam doğru olması gereken {where} yüzünden okunamadı. Ajan önceki ayarlarını kullanıyor; burada kaydetmek önce dosyayı {file} olarak saklar.",
-      "s.file.unreadableJson": "config.json geçerli bir JSON değil ({where}). Ajan önceki ayarlarını kullanıyor; burada kaydetmek önce dosyayı {file} olarak saklar."
+      "s.file.unreadableJson": "config.json geçerli bir JSON değil ({where}). Ajan önceki ayarlarını kullanıyor; burada kaydetmek önce dosyayı {file} olarak saklar.",
+      "s.file.keptNext": "{file} zaten önceki bir ayar dosyasını tutuyor; bir sonraki kayıt onun yerine geçer."
     }
   },
   "de": {
     "strings": {
-      "s.file.ignored": "Einige Werte in config.json haben den falschen Typ. Sie werden ausgelassen, und ihre Einstellungen behalten den Standard:",
+      "s.file.ignored": "Einige Werte in config.json haben den falschen Typ. Sie wurden ausgelassen oder durch einen sicheren Wert ersetzt:",
       "s.file.line": "Zeile {line}",
       "s.file.kind.bool": "erwartet true oder false",
       "s.file.kind.number": "erwartet eine Zahl",
@@ -63,12 +65,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "erwartet true oder false, daher an",
       "s.file.kind.bool-off": "erwartet true oder false, daher aus",
       "s.file.unreadable": "config.json konnte wegen {where} nicht gelesen werden; das muss genau stimmen. Der Agent behält seine bisherigen Einstellungen; Speichern hier bewahrt die Datei zuerst als {file} auf.",
-      "s.file.unreadableJson": "config.json ist kein gültiges JSON ({where}). Der Agent behält seine bisherigen Einstellungen; Speichern hier bewahrt die Datei zuerst als {file} auf."
+      "s.file.unreadableJson": "config.json ist kein gültiges JSON ({where}). Der Agent behält seine bisherigen Einstellungen; Speichern hier bewahrt die Datei zuerst als {file} auf.",
+      "s.file.keptNext": "{file} enthält bereits eine frühere Einstellungsdatei; das nächste Speichern ersetzt sie."
     }
   },
   "fr": {
     "strings": {
-      "s.file.ignored": "Certaines valeurs de config.json ont le mauvais type. Elles sont ignorées et leurs réglages gardent la valeur par défaut :",
+      "s.file.ignored": "Certaines valeurs de config.json ont le mauvais type. Elles ont été ignorées ou remplacées par une valeur sûre :",
       "s.file.line": "ligne {line}",
       "s.file.kind.bool": "attend true ou false",
       "s.file.kind.number": "attend un nombre",
@@ -84,12 +87,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "attend true ou false, donc activé",
       "s.file.kind.bool-off": "attend true ou false, donc désactivé",
       "s.file.unreadable": "config.json n'a pas pu être lu à cause de {where}, qui doit être exact. L'agent garde ses réglages précédents ; enregistrer ici conserve d'abord le fichier sous le nom {file}.",
-      "s.file.unreadableJson": "config.json n'est pas un JSON valide ({where}). L'agent garde ses réglages précédents ; enregistrer ici conserve d'abord le fichier sous le nom {file}."
+      "s.file.unreadableJson": "config.json n'est pas un JSON valide ({where}). L'agent garde ses réglages précédents ; enregistrer ici conserve d'abord le fichier sous le nom {file}.",
+      "s.file.keptNext": "{file} contient déjà un ancien fichier de réglages ; le prochain enregistrement le remplace."
     }
   },
   "es": {
     "strings": {
-      "s.file.ignored": "Algunos valores de config.json tienen el tipo incorrecto. Se omiten y sus ajustes conservan el valor predeterminado:",
+      "s.file.ignored": "Algunos valores de config.json tienen el tipo incorrecto. Se omitieron o se sustituyeron por un valor seguro:",
       "s.file.line": "línea {line}",
       "s.file.kind.bool": "espera true o false",
       "s.file.kind.number": "espera un número",
@@ -105,12 +109,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "espera true o false, así que está activado",
       "s.file.kind.bool-off": "espera true o false, así que está desactivado",
       "s.file.unreadable": "No se pudo leer config.json por {where}, que debe ser exacto. El agente mantiene los ajustes que tenía; al guardar aquí, primero se conserva el archivo como {file}.",
-      "s.file.unreadableJson": "config.json no es un JSON válido ({where}). El agente mantiene los ajustes que tenía; al guardar aquí, primero se conserva el archivo como {file}."
+      "s.file.unreadableJson": "config.json no es un JSON válido ({where}). El agente mantiene los ajustes que tenía; al guardar aquí, primero se conserva el archivo como {file}.",
+      "s.file.keptNext": "{file} ya contiene un archivo de ajustes anterior; el próximo guardado lo sustituye."
     }
   },
   "it": {
     "strings": {
-      "s.file.ignored": "Alcuni valori in config.json hanno il tipo sbagliato. Vengono ignorati e le loro impostazioni restano predefinite:",
+      "s.file.ignored": "Alcuni valori in config.json hanno il tipo sbagliato. Sono stati tralasciati o sostituiti da un valore sicuro:",
       "s.file.line": "riga {line}",
       "s.file.kind.bool": "richiede true o false",
       "s.file.kind.number": "richiede un numero",
@@ -126,12 +131,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "richiede true o false, quindi è attivo",
       "s.file.kind.bool-off": "richiede true o false, quindi è disattivo",
       "s.file.unreadable": "Impossibile leggere config.json a causa di {where}, che deve essere esatto. L'agente mantiene le impostazioni che aveva; salvando qui il file viene prima conservato come {file}.",
-      "s.file.unreadableJson": "config.json non è un JSON valido ({where}). L'agente mantiene le impostazioni che aveva; salvando qui il file viene prima conservato come {file}."
+      "s.file.unreadableJson": "config.json non è un JSON valido ({where}). L'agente mantiene le impostazioni che aveva; salvando qui il file viene prima conservato come {file}.",
+      "s.file.keptNext": "{file} contiene già un file di impostazioni precedente; il prossimo salvataggio lo sostituisce."
     }
   },
   "pt": {
     "strings": {
-      "s.file.ignored": "Alguns valores em config.json têm o tipo errado. São ignorados e as respetivas definições mantêm o valor predefinido:",
+      "s.file.ignored": "Alguns valores em config.json têm o tipo errado. Foram ignorados ou substituídos por um valor seguro:",
       "s.file.line": "linha {line}",
       "s.file.kind.bool": "espera true ou false",
       "s.file.kind.number": "espera um número",
@@ -147,12 +153,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "espera true ou false, por isso está ligado",
       "s.file.kind.bool-off": "espera true ou false, por isso está desligado",
       "s.file.unreadable": "Não foi possível ler config.json por causa de {where}, que tem de estar exato. O agente mantém as definições que tinha; gravar aqui guarda primeiro o ficheiro como {file}.",
-      "s.file.unreadableJson": "config.json não é um JSON válido ({where}). O agente mantém as definições que tinha; gravar aqui guarda primeiro o ficheiro como {file}."
+      "s.file.unreadableJson": "config.json não é um JSON válido ({where}). O agente mantém as definições que tinha; gravar aqui guarda primeiro o ficheiro como {file}.",
+      "s.file.keptNext": "{file} já guarda um ficheiro de definições anterior; a próxima gravação substitui-o."
     }
   },
   "pt-BR": {
     "strings": {
-      "s.file.ignored": "Alguns valores em config.json têm o tipo errado. Eles são ignorados e suas configurações mantêm o padrão:",
+      "s.file.ignored": "Alguns valores em config.json têm o tipo errado. Eles foram ignorados ou substituídos por um valor seguro:",
       "s.file.line": "linha {line}",
       "s.file.kind.bool": "espera true ou false",
       "s.file.kind.number": "espera um número",
@@ -168,12 +175,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "espera true ou false, então está ligado",
       "s.file.kind.bool-off": "espera true ou false, então está desligado",
       "s.file.unreadable": "Não foi possível ler config.json por causa de {where}, que precisa estar exato. O agente mantém as configurações que tinha; salvar aqui guarda primeiro o arquivo como {file}.",
-      "s.file.unreadableJson": "config.json não é um JSON válido ({where}). O agente mantém as configurações que tinha; salvar aqui guarda primeiro o arquivo como {file}."
+      "s.file.unreadableJson": "config.json não é um JSON válido ({where}). O agente mantém as configurações que tinha; salvar aqui guarda primeiro o arquivo como {file}.",
+      "s.file.keptNext": "{file} já guarda um arquivo de configurações anterior; o próximo salvamento o substitui."
     }
   },
   "ro": {
     "strings": {
-      "s.file.ignored": "Unele valori din config.json au tipul greșit. Sunt omise, iar setările lor păstrează valoarea implicită:",
+      "s.file.ignored": "Unele valori din config.json au tipul greșit. Au fost omise sau înlocuite cu o valoare sigură:",
       "s.file.line": "linia {line}",
       "s.file.kind.bool": "așteaptă true sau false",
       "s.file.kind.number": "așteaptă un număr",
@@ -189,12 +197,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "așteaptă true sau false, deci este pornit",
       "s.file.kind.bool-off": "așteaptă true sau false, deci este oprit",
       "s.file.unreadable": "config.json nu a putut fi citit din cauza {where}, care trebuie să fie exact. Agentul păstrează setările pe care le avea; salvarea aici păstrează mai întâi fișierul ca {file}.",
-      "s.file.unreadableJson": "config.json nu este un JSON valid ({where}). Agentul păstrează setările pe care le avea; salvarea aici păstrează mai întâi fișierul ca {file}."
+      "s.file.unreadableJson": "config.json nu este un JSON valid ({where}). Agentul păstrează setările pe care le avea; salvarea aici păstrează mai întâi fișierul ca {file}.",
+      "s.file.keptNext": "{file} păstrează deja un fișier de setări anterior; următoarea salvare îl înlocuiește."
     }
   },
   "nl": {
     "strings": {
-      "s.file.ignored": "Sommige waarden in config.json hebben het verkeerde type. Ze worden overgeslagen en hun instellingen houden de standaardwaarde:",
+      "s.file.ignored": "Sommige waarden in config.json hebben het verkeerde type. Ze zijn weggelaten of vervangen door een veilige waarde:",
       "s.file.line": "regel {line}",
       "s.file.kind.bool": "verwacht true of false",
       "s.file.kind.number": "verwacht een getal",
@@ -210,12 +219,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "verwacht true of false, dus aan",
       "s.file.kind.bool-off": "verwacht true of false, dus uit",
       "s.file.unreadable": "config.json kon niet gelezen worden door {where}, dat precies moet kloppen. De agent houdt de instellingen die hij had; opslaan hier bewaart het bestand eerst als {file}.",
-      "s.file.unreadableJson": "config.json is geen geldige JSON ({where}). De agent houdt de instellingen die hij had; opslaan hier bewaart het bestand eerst als {file}."
+      "s.file.unreadableJson": "config.json is geen geldige JSON ({where}). De agent houdt de instellingen die hij had; opslaan hier bewaart het bestand eerst als {file}.",
+      "s.file.keptNext": "{file} bevat al een eerder instellingenbestand; de volgende keer opslaan vervangt het."
     }
   },
   "pl": {
     "strings": {
-      "s.file.ignored": "Niektóre wartości w config.json mają zły typ. Są pomijane, a ich ustawienia zachowują wartość domyślną:",
+      "s.file.ignored": "Niektóre wartości w config.json mają zły typ. Zostały pominięte lub zastąpione bezpieczną wartością:",
       "s.file.line": "wiersz {line}",
       "s.file.kind.bool": "oczekuje true lub false",
       "s.file.kind.number": "oczekuje liczby",
@@ -231,12 +241,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "oczekuje true lub false, więc jest włączone",
       "s.file.kind.bool-off": "oczekuje true lub false, więc jest wyłączone",
       "s.file.unreadable": "Nie udało się odczytać config.json z powodu {where}, co musi być dokładnie poprawne. Agent zachowuje dotychczasowe ustawienia; zapis tutaj najpierw zachowa plik jako {file}.",
-      "s.file.unreadableJson": "config.json nie jest poprawnym JSON ({where}). Agent zachowuje dotychczasowe ustawienia; zapis tutaj najpierw zachowa plik jako {file}."
+      "s.file.unreadableJson": "config.json nie jest poprawnym JSON ({where}). Agent zachowuje dotychczasowe ustawienia; zapis tutaj najpierw zachowa plik jako {file}.",
+      "s.file.keptNext": "{file} zawiera już wcześniejszy plik ustawień; następny zapis go zastąpi."
     }
   },
   "ru": {
     "strings": {
-      "s.file.ignored": "У некоторых значений в config.json неверный тип. Они пропущены, а их настройки остаются по умолчанию:",
+      "s.file.ignored": "Некоторые значения в config.json имеют неверный тип. Они пропущены или заменены безопасным значением:",
       "s.file.line": "строка {line}",
       "s.file.kind.bool": "нужно true или false",
       "s.file.kind.number": "нужно число",
@@ -252,12 +263,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "нужно true или false, поэтому включено",
       "s.file.kind.bool-off": "нужно true или false, поэтому выключено",
       "s.file.unreadable": "Не удалось прочитать config.json из-за {where}: это значение должно быть точным. Агент сохраняет прежние настройки; сохранение здесь сначала оставит файл как {file}.",
-      "s.file.unreadableJson": "config.json — некорректный JSON ({where}). Агент сохраняет прежние настройки; сохранение здесь сначала оставит файл как {file}."
+      "s.file.unreadableJson": "config.json — некорректный JSON ({where}). Агент сохраняет прежние настройки; сохранение здесь сначала оставит файл как {file}.",
+      "s.file.keptNext": "В {file} уже лежит прежний файл настроек; следующее сохранение заменит его."
     }
   },
   "el": {
     "strings": {
-      "s.file.ignored": "Ορισμένες τιμές στο config.json έχουν λάθος τύπο. Παραλείπονται και οι ρυθμίσεις τους κρατούν την προεπιλογή:",
+      "s.file.ignored": "Ορισμένες τιμές στο config.json έχουν λάθος τύπο. Παραλείφθηκαν ή αντικαταστάθηκαν από ασφαλή τιμή:",
       "s.file.line": "γραμμή {line}",
       "s.file.kind.bool": "θέλει true ή false",
       "s.file.kind.number": "θέλει αριθμό",
@@ -273,12 +285,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "θέλει true ή false, άρα είναι ενεργό",
       "s.file.kind.bool-off": "θέλει true ή false, άρα είναι ανενεργό",
       "s.file.unreadable": "Το config.json δεν διαβάστηκε εξαιτίας του {where}, που πρέπει να είναι ακριβές. Ο agent κρατά τις ρυθμίσεις που είχε· η αποθήκευση εδώ κρατά πρώτα το αρχείο ως {file}.",
-      "s.file.unreadableJson": "Το config.json δεν είναι έγκυρο JSON ({where}). Ο agent κρατά τις ρυθμίσεις που είχε· η αποθήκευση εδώ κρατά πρώτα το αρχείο ως {file}."
+      "s.file.unreadableJson": "Το config.json δεν είναι έγκυρο JSON ({where}). Ο agent κρατά τις ρυθμίσεις που είχε· η αποθήκευση εδώ κρατά πρώτα το αρχείο ως {file}.",
+      "s.file.keptNext": "Το {file} περιέχει ήδη ένα παλαιότερο αρχείο ρυθμίσεων· η επόμενη αποθήκευση το αντικαθιστά."
     }
   },
   "vi": {
     "strings": {
-      "s.file.ignored": "Một số giá trị trong config.json sai kiểu. Chúng bị bỏ qua và các thiết lập của chúng giữ mặc định:",
+      "s.file.ignored": "Một số giá trị trong config.json có kiểu sai. Chúng đã bị bỏ qua hoặc được thay bằng một giá trị an toàn:",
       "s.file.line": "dòng {line}",
       "s.file.kind.bool": "cần true hoặc false",
       "s.file.kind.number": "cần một số",
@@ -294,12 +307,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "cần true hoặc false, nên đang bật",
       "s.file.kind.bool-off": "cần true hoặc false, nên đang tắt",
       "s.file.unreadable": "Không đọc được config.json vì {where}, giá trị này phải chính xác. Agent giữ các thiết lập đã có; lưu ở đây sẽ giữ tệp thành {file} trước.",
-      "s.file.unreadableJson": "config.json không phải JSON hợp lệ ({where}). Agent giữ các thiết lập đã có; lưu ở đây sẽ giữ tệp thành {file} trước."
+      "s.file.unreadableJson": "config.json không phải JSON hợp lệ ({where}). Agent giữ các thiết lập đã có; lưu ở đây sẽ giữ tệp thành {file} trước.",
+      "s.file.keptNext": "{file} đã chứa một tệp thiết lập trước đó; lần lưu tiếp theo sẽ thay thế nó."
     }
   },
   "zh": {
     "strings": {
-      "s.file.ignored": "config.json 中有些值的类型不对。它们被略过，相应设置保持默认值：",
+      "s.file.ignored": "config.json 中有些值的类型不对。它们已被忽略，或被替换为安全的值：",
       "s.file.line": "第 {line} 行",
       "s.file.kind.bool": "需要 true 或 false",
       "s.file.kind.number": "需要数字",
@@ -315,12 +329,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "需要 true 或 false，因此为开启",
       "s.file.kind.bool-off": "需要 true 或 false，因此为关闭",
       "s.file.unreadable": "由于 {where} 必须完全正确，config.json 无法读取。代理继续使用原有设置；在此保存时会先把文件保存为 {file}。",
-      "s.file.unreadableJson": "config.json 不是有效的 JSON（{where}）。代理继续使用原有设置；在此保存时会先把文件保存为 {file}。"
+      "s.file.unreadableJson": "config.json 不是有效的 JSON（{where}）。代理继续使用原有设置；在此保存时会先把文件保存为 {file}。",
+      "s.file.keptNext": "{file} 中已保存了一个较早的设置文件；下次保存会将其替换。"
     }
   },
   "ja": {
     "strings": {
-      "s.file.ignored": "config.json の一部の値の型が正しくありません。それらは無視され、その設定は既定値のままです：",
+      "s.file.ignored": "config.json の一部の値の型が正しくありません。それらは無視されたか、安全な値に置き換えられました：",
       "s.file.line": "{line} 行目",
       "s.file.kind.bool": "true か false が必要",
       "s.file.kind.number": "数値が必要",
@@ -336,12 +351,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "true か false が必要なので、オンです",
       "s.file.kind.bool-off": "true か false が必要なので、オフです",
       "s.file.unreadable": "正確である必要がある {where} のため、config.json を読み込めませんでした。エージェントは以前の設定を使い続けます。ここで保存すると、まずファイルを {file} として残します。",
-      "s.file.unreadableJson": "config.json は有効な JSON ではありません（{where}）。エージェントは以前の設定を使い続けます。ここで保存すると、まずファイルを {file} として残します。"
+      "s.file.unreadableJson": "config.json は有効な JSON ではありません（{where}）。エージェントは以前の設定を使い続けます。ここで保存すると、まずファイルを {file} として残します。",
+      "s.file.keptNext": "{file} には以前の設定ファイルがすでにあります。次に保存すると置き換えられます。"
     }
   },
   "ko": {
     "strings": {
-      "s.file.ignored": "config.json의 일부 값은 형식이 잘못되었습니다. 이 값들은 건너뛰고 해당 설정은 기본값을 유지합니다:",
+      "s.file.ignored": "config.json의 일부 값의 형식이 잘못되었습니다. 해당 값은 제외되었거나 안전한 값으로 바뀌었습니다:",
       "s.file.line": "{line}행",
       "s.file.kind.bool": "true 또는 false 필요",
       "s.file.kind.number": "숫자 필요",
@@ -357,12 +373,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "true 또는 false가 필요하므로 켜짐",
       "s.file.kind.bool-off": "true 또는 false가 필요하므로 꺼짐",
       "s.file.unreadable": "정확해야 하는 {where} 때문에 config.json을 읽을 수 없습니다. 에이전트는 기존 설정을 유지합니다. 여기서 저장하면 먼저 파일을 {file}(으)로 보관합니다.",
-      "s.file.unreadableJson": "config.json이 올바른 JSON이 아닙니다({where}). 에이전트는 기존 설정을 유지합니다. 여기서 저장하면 먼저 파일을 {file}(으)로 보관합니다."
+      "s.file.unreadableJson": "config.json이 올바른 JSON이 아닙니다({where}). 에이전트는 기존 설정을 유지합니다. 여기서 저장하면 먼저 파일을 {file}(으)로 보관합니다.",
+      "s.file.keptNext": "{file}에 이미 이전 설정 파일이 있습니다. 다음에 저장하면 대체됩니다."
     }
   },
   "id": {
     "strings": {
-      "s.file.ignored": "Beberapa nilai di config.json bertipe salah. Nilai itu dilewati, dan pengaturannya tetap default:",
+      "s.file.ignored": "Beberapa nilai di config.json memiliki tipe yang salah. Nilai itu dilewati atau diganti dengan nilai yang aman:",
       "s.file.line": "baris {line}",
       "s.file.kind.bool": "perlu true atau false",
       "s.file.kind.number": "perlu angka",
@@ -378,12 +395,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "perlu true atau false, jadi aktif",
       "s.file.kind.bool-off": "perlu true atau false, jadi nonaktif",
       "s.file.unreadable": "config.json tidak dapat dibaca karena {where}, yang harus tepat. Agen tetap memakai pengaturan sebelumnya; menyimpan di sini lebih dulu menyimpan berkas sebagai {file}.",
-      "s.file.unreadableJson": "config.json bukan JSON yang valid ({where}). Agen tetap memakai pengaturan sebelumnya; menyimpan di sini lebih dulu menyimpan berkas sebagai {file}."
+      "s.file.unreadableJson": "config.json bukan JSON yang valid ({where}). Agen tetap memakai pengaturan sebelumnya; menyimpan di sini lebih dulu menyimpan berkas sebagai {file}.",
+      "s.file.keptNext": "{file} sudah berisi berkas pengaturan sebelumnya; penyimpanan berikutnya akan menggantinya."
     }
   },
   "th": {
     "strings": {
-      "s.file.ignored": "บางค่าใน config.json มีชนิดไม่ถูกต้อง ค่าเหล่านั้นถูกข้ามไป และการตั้งค่าของค่านั้นใช้ค่าเริ่มต้น:",
+      "s.file.ignored": "ค่าบางค่าใน config.json มีชนิดไม่ถูกต้อง ค่าเหล่านั้นถูกข้ามไปหรือถูกแทนด้วยค่าที่ปลอดภัย:",
       "s.file.line": "บรรทัด {line}",
       "s.file.kind.bool": "ต้องเป็น true หรือ false",
       "s.file.kind.number": "ต้องเป็นตัวเลข",
@@ -399,12 +417,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "ต้องเป็น true หรือ false จึงเปิดอยู่",
       "s.file.kind.bool-off": "ต้องเป็น true หรือ false จึงปิดอยู่",
       "s.file.unreadable": "อ่าน config.json ไม่ได้เพราะ {where} ซึ่งต้องถูกต้องทุกประการ เอเจนต์ใช้การตั้งค่าเดิมต่อไป การบันทึกที่นี่จะเก็บไฟล์เป็น {file} ก่อน",
-      "s.file.unreadableJson": "config.json ไม่ใช่ JSON ที่ถูกต้อง ({where}) เอเจนต์ใช้การตั้งค่าเดิมต่อไป การบันทึกที่นี่จะเก็บไฟล์เป็น {file} ก่อน"
+      "s.file.unreadableJson": "config.json ไม่ใช่ JSON ที่ถูกต้อง ({where}) เอเจนต์ใช้การตั้งค่าเดิมต่อไป การบันทึกที่นี่จะเก็บไฟล์เป็น {file} ก่อน",
+      "s.file.keptNext": "{file} มีไฟล์การตั้งค่าก่อนหน้าอยู่แล้ว การบันทึกครั้งถัดไปจะแทนที่ไฟล์นั้น"
     }
   },
   "uk": {
     "strings": {
-      "s.file.ignored": "Деякі значення в config.json мають неправильний тип. Їх пропущено, а їхні налаштування мають типове значення:",
+      "s.file.ignored": "Деякі значення в config.json мають неправильний тип. Їх пропущено або замінено безпечним значенням:",
       "s.file.line": "рядок {line}",
       "s.file.kind.bool": "потрібно true або false",
       "s.file.kind.number": "потрібне число",
@@ -420,12 +439,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "потрібно true або false, тому увімкнено",
       "s.file.kind.bool-off": "потрібно true або false, тому вимкнено",
       "s.file.unreadable": "Не вдалося прочитати config.json через {where}: це значення має бути точним. Агент зберігає попередні налаштування; збереження тут спершу залишить файл як {file}.",
-      "s.file.unreadableJson": "config.json — некоректний JSON ({where}). Агент зберігає попередні налаштування; збереження тут спершу залишить файл як {file}."
+      "s.file.unreadableJson": "config.json — некоректний JSON ({where}). Агент зберігає попередні налаштування; збереження тут спершу залишить файл як {file}.",
+      "s.file.keptNext": "У {file} уже є попередній файл налаштувань; наступне збереження замінить його."
     }
   },
   "hi": {
     "strings": {
-      "s.file.ignored": "config.json में कुछ मानों का प्रकार गलत है। उन्हें छोड़ दिया गया है और उनकी सेटिंग डिफ़ॉल्ट पर रहती है:",
+      "s.file.ignored": "config.json में कुछ मानों का प्रकार गलत है। उन्हें छोड़ दिया गया या किसी सुरक्षित मान से बदल दिया गया:",
       "s.file.line": "पंक्ति {line}",
       "s.file.kind.bool": "true या false चाहिए",
       "s.file.kind.number": "संख्या चाहिए",
@@ -441,12 +461,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "true या false चाहिए, इसलिए चालू है",
       "s.file.kind.bool-off": "true या false चाहिए, इसलिए बंद है",
       "s.file.unreadable": "config.json नहीं पढ़ी जा सकी क्योंकि {where} बिल्कुल सही होना चाहिए। एजेंट पहले वाली सेटिंग रखता है; यहाँ सहेजने पर पहले फ़ाइल {file} के रूप में रखी जाएगी।",
-      "s.file.unreadableJson": "config.json मान्य JSON नहीं है ({where})। एजेंट पहले वाली सेटिंग रखता है; यहाँ सहेजने पर पहले फ़ाइल {file} के रूप में रखी जाएगी।"
+      "s.file.unreadableJson": "config.json मान्य JSON नहीं है ({where})। एजेंट पहले वाली सेटिंग रखता है; यहाँ सहेजने पर पहले फ़ाइल {file} के रूप में रखी जाएगी।",
+      "s.file.keptNext": "{file} में पहले से एक पुरानी सेटिंग फ़ाइल है; अगली बार सहेजने पर वह बदल जाएगी।"
     }
   },
   "cs": {
     "strings": {
-      "s.file.ignored": "Některé hodnoty v config.json mají špatný typ. Jsou vynechány a jejich nastavení zůstává výchozí:",
+      "s.file.ignored": "Některé hodnoty v config.json mají špatný typ. Byly vynechány nebo nahrazeny bezpečnou hodnotou:",
       "s.file.line": "řádek {line}",
       "s.file.kind.bool": "čeká true nebo false",
       "s.file.kind.number": "čeká číslo",
@@ -462,12 +483,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "čeká true nebo false, proto zapnuto",
       "s.file.kind.bool-off": "čeká true nebo false, proto vypnuto",
       "s.file.unreadable": "config.json nešlo přečíst kvůli {where}, které musí být přesně správně. Agent ponechává dosavadní nastavení; uložení zde nejprve ponechá soubor jako {file}.",
-      "s.file.unreadableJson": "config.json není platný JSON ({where}). Agent ponechává dosavadní nastavení; uložení zde nejprve ponechá soubor jako {file}."
+      "s.file.unreadableJson": "config.json není platný JSON ({where}). Agent ponechává dosavadní nastavení; uložení zde nejprve ponechá soubor jako {file}.",
+      "s.file.keptNext": "{file} už obsahuje dřívější soubor nastavení; další uložení jej nahradí."
     }
   },
   "ar": {
     "strings": {
-      "s.file.ignored": "بعض القيم في config.json من النوع الخطأ. تم تجاوزها، وتبقى إعداداتها على القيمة الافتراضية:",
+      "s.file.ignored": "بعض القيم في config.json من نوع خاطئ. تم تخطيها أو استبدالها بقيمة آمنة:",
       "s.file.line": "السطر {line}",
       "s.file.kind.bool": "يحتاج true أو false",
       "s.file.kind.number": "يحتاج رقمًا",
@@ -483,12 +505,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "يحتاج true أو false، لذا هو مُفعّل",
       "s.file.kind.bool-off": "يحتاج true أو false، لذا هو مُعطّل",
       "s.file.unreadable": "تعذّرت قراءة config.json بسبب {where}، ويجب أن يكون صحيحًا تمامًا. يحتفظ الوكيل بإعداداته السابقة؛ الحفظ هنا يحتفظ بالملف أولًا باسم {file}.",
-      "s.file.unreadableJson": "config.json ليس JSON صالحًا ({where}). يحتفظ الوكيل بإعداداته السابقة؛ الحفظ هنا يحتفظ بالملف أولًا باسم {file}."
+      "s.file.unreadableJson": "config.json ليس JSON صالحًا ({where}). يحتفظ الوكيل بإعداداته السابقة؛ الحفظ هنا يحتفظ بالملف أولًا باسم {file}.",
+      "s.file.keptNext": "يحتوي {file} بالفعل على ملف إعدادات سابق؛ الحفظ التالي يستبدله."
     }
   },
   "zh-Hant": {
     "strings": {
-      "s.file.ignored": "config.json 中有些值的類型不對。它們被略過，相應設定保持預設值：",
+      "s.file.ignored": "config.json 中有些值的類型不對。它們已被略過，或被替換為安全的值：",
       "s.file.line": "第 {line} 行",
       "s.file.kind.bool": "需要 true 或 false",
       "s.file.kind.number": "需要數字",
@@ -504,12 +527,13 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "需要 true 或 false，因此為開啟",
       "s.file.kind.bool-off": "需要 true 或 false，因此為關閉",
       "s.file.unreadable": "由於 {where} 必須完全正確，config.json 無法讀取。代理程式繼續使用原有設定；在此儲存時會先把檔案保存為 {file}。",
-      "s.file.unreadableJson": "config.json 不是有效的 JSON（{where}）。代理程式繼續使用原有設定；在此儲存時會先把檔案保存為 {file}。"
+      "s.file.unreadableJson": "config.json 不是有效的 JSON（{where}）。代理程式繼續使用原有設定；在此儲存時會先把檔案保存為 {file}。",
+      "s.file.keptNext": "{file} 中已保存了一個較早的設定檔；下次儲存會將其取代。"
     }
   },
   "fa": {
     "strings": {
-      "s.file.ignored": "برخی مقدارها در config.json نوع نادرست دارند. از آن‌ها صرف‌نظر شد و تنظیم‌هایشان پیش‌فرض می‌ماند:",
+      "s.file.ignored": "برخی مقدارها در config.json نوع نادرستی دارند. از آن‌ها صرف‌نظر شد یا با مقداری امن جایگزین شدند:",
       "s.file.line": "خط {line}",
       "s.file.kind.bool": "باید true یا false باشد",
       "s.file.kind.number": "باید عدد باشد",
@@ -525,7 +549,8 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "s.file.kind.bool-on": "باید true یا false باشد، پس روشن است",
       "s.file.kind.bool-off": "باید true یا false باشد، پس خاموش است",
       "s.file.unreadable": "config.json به‌خاطر {where} که باید دقیقاً درست باشد خوانده نشد. عامل تنظیم‌های قبلی را نگه می‌دارد؛ ذخیره در اینجا ابتدا فایل را با نام {file} نگه می‌دارد.",
-      "s.file.unreadableJson": "config.json یک JSON معتبر نیست ({where}). عامل تنظیم‌های قبلی را نگه می‌دارد؛ ذخیره در اینجا ابتدا فایل را با نام {file} نگه می‌دارد."
+      "s.file.unreadableJson": "config.json یک JSON معتبر نیست ({where}). عامل تنظیم‌های قبلی را نگه می‌دارد؛ ذخیره در اینجا ابتدا فایل را با نام {file} نگه می‌دارد.",
+      "s.file.keptNext": "{file} از قبل یک فایل تنظیمات قدیمی‌تر را نگه می‌دارد؛ ذخیرهٔ بعدی جای آن را می‌گیرد."
     }
   }
 }));

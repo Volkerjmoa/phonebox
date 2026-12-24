@@ -9425,11 +9425,13 @@ function drawSettingsFile() {
   box.hidden = !ignored.length && !kept && !bad;
   if (box.hidden) { box.replaceChildren(); return; }
   const line = (n) => (Number.isInteger(n) && n > 0 ? t('s.file.line', { line: n }) : '');
+  // the next save replaces an earlier copy: say so while it is there
+  const keptNext = kept ? h('p', {}, t('s.file.keptNext', { file: kept })) : '';
   if (bad) {
     const where = typeof bad.setting === 'string' ? [bad.setting, line(bad.line) && `(${line(bad.line)})`].filter(Boolean).join(' ') : line(bad.line);
     box.replaceChildren(h('p', {}, typeof bad.setting === 'string'
       ? t('s.file.unreadable', { where, file: 'config.json.unreadable' })
-      : t('s.file.unreadableJson', { where: where || '?', file: 'config.json.unreadable' })));
+      : t('s.file.unreadableJson', { where: where || '?', file: 'config.json.unreadable' })), keptNext);
     return;
   }
   const kinds = ['bool', 'bool-on', 'bool-off', 'number', 'text', 'list', 'object', 'entry', 'value'];
@@ -9442,7 +9444,7 @@ function drawSettingsFile() {
   box.replaceChildren(
     ...(ignored.length ? [h('p', {}, t('s.file.ignored')), h('ul', {}, ...ignored.slice(0, 20).map(item)),
       ignored.length > 20 ? h('p', {}, t('s.file.more', { n: ignored.length - 20 })) : '',
-      h('p', {}, t('s.file.keepNext', { file: 'config.json.unreadable' }))] : []),
+      h('p', {}, t('s.file.keepNext', { file: 'config.json.unreadable' })), keptNext] : []),
     kept && !ignored.length ? h('p', {}, t('s.file.kept', { file: kept })) : '');
 }
 

@@ -511,8 +511,42 @@ public sealed class ConfigLoadTests : IDisposable
         Directory.CreateDirectory(store.UnreadableCopy); // in the way of the copy
         Assert.Contains("nothing was saved", store.Save("""{"weather":{"city":"Riga"}}""", store.Version));
         Assert.NotNull(store.UpdatePlugins(_ => new Dictionary<string, PluginApproval>()));
+        Assert.Null(store.UpdatePlugins(_ => null)); // nothing to write: nothing to keep either
+        Assert.Contains("nothing was saved", InstallerPort.Save(FilePath, 18765));
         Assert.Equal(hand, File.ReadAllText(FilePath));
         Assert.False(File.Exists(store.UnreadableCopy + ".tmp"));
+    }
+
+    [Fact]
+    public void SetupSavesThePortInAFileWithAValueOfTheWrongTypeAndKeepsTheFileFirst()
+    {
+        const string hand = """{"weather":{"city":"Izmir","lat":"north"},"trustedUsbSerials":[]}""";
+        File.WriteAllText(FilePath, hand);
+        Assert.Null(InstallerPort.Save(FilePath, 18765));
+        Assert.Equal(18765, AgentEndpoint.SavedPort(FilePath));
+        var store = new ConfigStore(FilePath);
+        Assert.Equal("Izmir", store.Get().Weather.City);
+        Assert.Equal(hand, File.ReadAllText(store.UnreadableCopy));
+    }
+
+    [Fact]
+    public void ADictionaryInsideAnEntryReportsTheEntryAndItsLineAndKeysDifferingInCaseFindTheirOwnLine()
+    {
+        var (config, ignored) = ConfigLoad.Read("""
+            {
+              "translations": {
+                "fr": { "s.foo": { "text": 7, "source": "Foo" } },
+                "de": { "s.foo": { "text": "Foo", "source": "Foo" } }
+              },
+              "display": { "rotationPageSec": {
+                "home": 20,
+                "HOME": "bad"
+              } }
+            }
+            """);
+        Assert.Equal(["de"], config.Translations.Keys);
+        Assert.Equal([("translations[fr]", (int?)3, "entry"), ("display.rotationPageSec[HOME]", (int?)8, "entry")],
+            ignored.Select(i => (i.Path, i.Line, i.Expected)));
     }
 
     [Fact]

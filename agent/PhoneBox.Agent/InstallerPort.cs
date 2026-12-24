@@ -106,8 +106,11 @@ internal static class InstallerPort
             return $"Could not read the settings ({configPath}): {ex.Message}";
         }
         if (port == current.Lan.Port) return $"Port {port} is the Wi-Fi port (Settings › Wi-Fi): choose another one";
-        settings["port"] = port;
-        return new ConfigStore(configPath).Save(settings.ToJsonString());
+        // the settings as the agent read them, not the file's text: a hand-written value of the wrong type that the
+        // agent leaves out would fail the save's own check, and the save keeps the file as written first
+        // (config.json.unreadable) when it left something out
+        current.Port = port;
+        return new ConfigStore(configPath).Save(JsonSerializer.Serialize(current, ConfigStore.WriteOpts));
     }
 
     private static bool TryPort(string text, out int port) =>

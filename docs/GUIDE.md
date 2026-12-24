@@ -938,8 +938,9 @@ A value of the wrong type in a hand edit (text where a number belongs, a single 
 the rest of the file from loading: that setting keeps its default, and an entry of a list with such a value anywhere in
 it (a shortcut, a rule, a widget) is left out whole, so it never runs with half of what you wrote. A switch that
 decides what is shared or approved (phone approvals, "only when away", titles only, start muted, TLS) takes its careful
-side instead. Settings that decide who may connect stay strict: a wrong value there makes the whole file unreadable,
-and the agent keeps running on the settings it had. Either way the settings page names what it could not use, by its
+side instead. Settings that decide who may connect stay strict, and the `claude`, `opencode` and `display` sections
+must be objects, `null` included: a wrong value there makes the whole file unreadable, and the agent keeps running on
+the settings it had. Either way the settings page names what it could not use, by its
 place and line in the file (never its value), and the next save first keeps the file as you left it as
 `config.json.unreadable` next to it (owner-only, like `config.json.bak`); only the next such file replaces that copy.
 That copy holds your settings as they were, keys included: delete it when nothing in it is needed any more.

@@ -2519,9 +2519,9 @@ public sealed partial class ConfigStore(string path)
             var before = _seen.Ticks;
             // a newer file that could not be read is never overwritten with the settings read before it
             if (UnreadableLocked()) { _pluginScope.Value?.Fail(); return "The settings file could not be read; the plugin change was not saved."; }
-            if (KeepIgnoredLocked() is { } notKept) { _pluginScope.Value?.Fail(); return notKept; }
             var copy = _config.Plugins.ToDictionary(x => x.Key, x => x.Value.Clone(), StringComparer.Ordinal);
             if (change(copy) is not { } next) { _pluginScope.Value?.Note(before, before); return null; }
+            if (KeepIgnoredLocked() is { } notKept) { _pluginScope.Value?.Fail(); return notKept; }
             // only the approvals change: the rest is written back as it was read, without the settings page's checks,
             // so a setting those checks would refuse (a hand-edited shortcut) cannot block switching a plugin off
             var cfg = JsonSerializer.Deserialize<AgentConfig>(JsonSerializer.Serialize(_config, WriteOpts), ReadOpts)!;

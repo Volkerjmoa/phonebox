@@ -103,7 +103,7 @@ public static class ConfigLoad
         catch (JsonException ex) when (ex is not ConfigUnreadableException)
         {
             if (collector.StrictAt is { } at)
-                throw new ConfigUnreadableException(Join(at.Path), LinesOf(json).TryGetValue(Key(at.Raw), out var line) ? line : null, ex);
+                throw new ConfigUnreadableException(Join(at.Path), LineOf(LinesOf(json), at.Raw), ex);
             throw new ConfigUnreadableException(null, ex.LineNumber is { } n ? (int)n + 1 : null, ex);
         }
         finally { current = previous; }
@@ -427,9 +427,20 @@ public static class ConfigLoad
     private static List<IgnoredValue> WithLines(string json, List<(List<string> Path, List<string> Raw, string Expected, List<string>? Entry)> ignored)
     {
         var lines = LinesOf(json);
-        return ignored.Select(i => new IgnoredValue(
-            Join(i.Path), lines.TryGetValue(Key(i.Raw), out var line) ? line : null, i.Expected, i.Entry is null ? null : Join(i.Entry))).ToList();
+        return ignored.Select(i =>
+        {
+            if (LineOf(lines, i.Raw) is { } line) return new IgnoredValue(Join(i.Path), line, i.Expected, i.Entry is null ? null : Join(i.Entry));
+            // a place this reader does not name (a key of a dictionary inside an entry): the entry it is in, and its line
+            if (i.Entry is { } entry)
+                return new IgnoredValue(Join(entry), LineOf(lines, i.Raw.Take(entry.Count).ToList()), "entry", Join(entry));
+            return new IgnoredValue(Join(i.Path), null, i.Expected, null);
+        }).ToList();
     }
+
+    /// <summary>The line of a place: as written first, so two keys of a dictionary that differ only in case each find
+    /// their own, then in any case, as the load matches a setting's name.</summary>
+    private static int? LineOf(Dictionary<string, int> lines, List<string> raw) =>
+        lines.TryGetValue("\u0002" + string.Join("\u0001", raw), out var exact) ? exact : lines.TryGetValue(Key(raw), out var any) ? any : null;
 
     private static string Join(List<string> path)
     {
@@ -475,6 +486,7 @@ public static class ConfigLoad
                     path.Add(array ? $"[{next}]" : property ?? "");
                     if (array) frames[^1] = (true, next + 1);
                     result.TryAdd(Key(path), LineAt(reader.TokenStartIndex));
+                    result.TryAdd("\u0002" + string.Join("\u0001", path), LineAt(reader.TokenStartIndex));
                 }
                 if (token is JsonTokenType.StartObject or JsonTokenType.StartArray) frames.Add((token == JsonTokenType.StartArray, 0));
                 else if (named) path.RemoveAt(path.Count - 1);
