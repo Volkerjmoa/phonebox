@@ -2220,7 +2220,7 @@ W.ha = {
       if (seenIds.size >= HA_MAX_ITEMS) break; // the cap counts usable rows, like the agent's
       seenIds.add(id);
       items.push({ id, name: String(it.name || '').trim(), icon: String(it.icon || '').trim(), showName: it.showName !== false, showIcon: it.showIcon !== false,
-        control: typeof it.control === 'boolean' ? it.control : o.control === true });
+        control: 'control' in it ? it.control === true : o.control === true }); // like the agent: not true or false is off
     }
     // like the agent: a non-empty "items" list is final, even when none of its rows is usable
     if (!listed.length) for (const id of String(o.entities || '').split(/[\s,;]+/).filter((x) => x.includes('.')).slice(0, HA_MAX_ITEMS)) items.push({ id, name: '', icon: '', showName: true, showIcon: true, control: o.control === true });

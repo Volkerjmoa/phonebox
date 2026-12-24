@@ -1137,6 +1137,21 @@ public class ConfigTests
         Assert.Equal(12, p.Widgets!.Single(w => w.Type == "clock").W); // no media: the clock takes the row
     }
 
+    [Theory]
+    [InlineData(null, true)] // on unless it says otherwise
+    [InlineData("true", true)]
+    [InlineData("false", false)]
+    [InlineData("\"false\"", false)] // a hand-written value that isn't true or false counts as off
+    [InlineData("\"yes\"", false)]
+    [InlineData("0", false)]
+    [InlineData("null", false)]
+    public void EndingProcessesIsAllowedByTrueOrByNothingWrittenOnly(string? value, bool allowed)
+    {
+        var option = value is null ? "" : ", \"allowKill\": " + value;
+        var c = Load("{\"pages\":[{\"id\":\"p\",\"widgets\":[{\"id\":\"w\",\"type\":\"processes\",\"x\":0,\"y\":0,\"w\":6,\"h\":3,\"options\":{\"top\":5" + option + "}}]}]}");
+        Assert.Equal(allowed, c.AllowKill());
+    }
+
     [Fact]
     public void LegacyProcessPageKeepsTheKillSetting()
     {

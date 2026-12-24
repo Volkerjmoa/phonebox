@@ -192,5 +192,5 @@ export function dialEl() {
 }
 
 export function canKillAnywhere() {
-  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'processes' && w.options?.allowKill !== false));
+  return (cfg.pages || []).some((p) => p.enabled !== false && (p.widgets || []).some((w) => w.type === 'processes' && (w.options?.allowKill === undefined || w.options.allowKill === true)));
 }

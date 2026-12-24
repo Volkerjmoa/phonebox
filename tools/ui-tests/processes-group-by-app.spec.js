@@ -72,6 +72,14 @@ test('Group by app keeps ending processes off when the widget does not allow it'
   await expect(page.locator('#psList .pi .ps-btn:enabled')).toHaveCount(0);
 });
 
+test('a kill switch written by hand that is not true or false keeps ending processes off', async ({ page }) => {
+  // like the agent: only true, or no value at all, allows it
+  await show(page, { allowKill: 'false' });
+  await row(page, 'Slack').click();
+  await expect(page.locator('#psList .pi .ps-btn:enabled')).toHaveCount(0);
+  await expect(page.locator('#psAll')).toBeDisabled();
+});
+
 test('Group by app also works for a Processes card inside a Smart Stack', async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 1300 });
   await page.goto('/panel/style.css');

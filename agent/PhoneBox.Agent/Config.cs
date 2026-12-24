@@ -355,9 +355,10 @@ public sealed class AgentConfig
         .SelectMany(p => p.Widgets ?? []).SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w).Where(c => includeDisabledCards || c.Enabled)
             .Select(c => new WidgetConfig { Type = c.Type, Options = c.Options })));
 
-    /// <summary>Ending processes is allowed when an enabled page has a processes widget that allows it.</summary>
+    /// <summary>Ending processes is allowed when an enabled page has a processes widget that allows it: on unless it
+    /// says otherwise, and a hand-written value that isn't true or false counts as off.</summary>
     public bool AllowKill() => Widgets(enabledPagesOnly: true)
-        .Any(w => w.Type == "processes" && w.Bool("allowKill") != false);
+        .Any(w => w.Type == "processes" && (w.Opt("allowKill") is null || w.Bool("allowKill") == true));
 
     /// <summary>True when an enabled page (including enabled Smart Stack children) shows the quota cost overview card.</summary>
     public bool ShowQuotaOverview() => Widgets(enabledPagesOnly: true)

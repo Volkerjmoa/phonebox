@@ -46,6 +46,15 @@ test('a widget\'s switching flag is the default for entities that do not set the
   await expect(page.locator('.ha-tile').nth(1)).toHaveClass(/can/);
 });
 
+test('an entity whose switching flag is written but is not true or false cannot be switched', async ({ page }) => {
+  // like the agent: such a value counts as off, not as the widget's
+  await open(page, '/panel/', { control: true, items: [{ id: 'light.desk', control: 'false' }, { id: 'light.ceiling', control: 1 }, { id: 'switch.coffee' }] });
+  await expect(page.locator('.ha-tile')).toHaveCount(3);
+  await expect(page.locator('.ha-tile').nth(0)).not.toHaveClass(/can/);
+  await expect(page.locator('.ha-tile').nth(1)).not.toHaveClass(/can/);
+  await expect(page.locator('.ha-tile').nth(2)).toHaveClass(/can/);
+});
+
 test('the settings editor lists, edits, reorders and removes entities', async ({ page }) => {
   const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
   await page.setViewportSize({ width: 1280, height: 860 });
