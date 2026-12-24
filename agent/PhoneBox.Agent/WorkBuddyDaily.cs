@@ -190,10 +190,12 @@ public static class WorkBuddyDaily
     /// </summary>
     private static string Moved(string dir)
     {
-        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) must not throw: the stamp
-        // just becomes empty and the cache falls back to Rescan, exactly like a folder that never moved
+        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) must not produce a stamp that
+        // collides with a real folder: DirectoryInfo.LastWriteTimeUtc for a nonexistent path returns 1601-01-01
+        // (the FILETIME epoch) rather than throwing, so the only reliable guard is an explicit existence check.
+        if (!Directory.Exists(dir)) return "";
         try { return new DirectoryInfo(dir).LastWriteTimeUtc.Ticks.ToString(); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { return ""; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
     private static string? Str(JsonElement e, string name) =>
