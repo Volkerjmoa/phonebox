@@ -575,6 +575,11 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
                 var hit = front is not null && names.Any(n => front.Contains(n, StringComparison.OrdinalIgnoreCase));
                 return hit ? (true, front!) : (false, "");
             }
+            // the title and the address stay out of the detail: it goes to the phone and into the log
+            case "title-in-front":
+                return (FrontTitle() is { } title && names.Any(n => title.Contains(n, StringComparison.OrdinalIgnoreCase)), "");
+            case "url-in-front":
+                return (FrontUrl() is { } url && names.Any(n => SiteAddress.Matches(url, n)), "");
             case "mic-in-use":
             case "camera-in-use":
             {
@@ -861,7 +866,39 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         return _front;
     }
 
+    /// <summary>For tests: a fake window title and browser address instead of the OS probes.</summary>
+    internal Func<string?>? TitleProbe, UrlProbe;
+
+    private string? _title, _url;
+    private long _titleAt, _urlAt;
+
+    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
+    private string? FrontTitle()
+    {
+        if (TitleProbe is not null) return TitleProbe();
+        if (_titleAt != 0 && Environment.TickCount64 - _titleAt < 1500) return _title;
+        _title = FrontTitleOs();
+        _titleAt = Environment.TickCount64;
+        return _title;
+    }
+
+    /// <summary>The address in the browser in front (Windows only), or null.</summary>
+    private string? FrontUrl()
+    {
+        if (UrlProbe is not null) return UrlProbe();
 #if WINDOWS
+        if (_urlAt != 0 && Environment.TickCount64 - _urlAt < 1500) return _url;
+        _url = _browser.Current();
+        _urlAt = Environment.TickCount64;
+#endif
+        return _url;
+    }
+
+#if WINDOWS
+    private readonly FrontBrowser _browser = new();
+
+    private static string? FrontTitleOs() => FrontWindow.Current() is { } front ? FrontWindow.Title(front.Window) : null;
+
     private static string? FrontAppOs() => FrontWindow.Current()?.Process;
 #else
     /// <summary>KDE Plasma under Wayland: KWin reports the window in front. Made on an ask; while this isn't (yet) such a
@@ -877,6 +914,14 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             _kwin = KWinFrontWindow.TryCreate();
         }
         return _kwin;
+    }
+
+    private static string? FrontTitleOs()
+    {
+        // the same ways as the app in front, but not under Wayland: KWin's script leaves titles alone
+        if (OperatingSystem.IsMacOS())
+            return Sh.Run("osascript", "-e", "tell application \"System Events\" to get name of front window of (first process whose frontmost is true)")?.Trim();
+        return Environment.GetEnvironmentVariable("WAYLAND_DISPLAY") is null ? Sh.Run("xdotool", "getactivewindow", "getwindowname")?.Trim() : null;
     }
 
     private string? FrontAppOs()

@@ -7435,6 +7435,8 @@ const TRIGGERS = {
   'media-playing': { label: 'music or video plays', match: 'any app (or: Spotify|Music)' },
   'process-running': { label: 'an app is running', match: 'zoom|Teams|obs64' },
   'app-in-front': { label: 'an app is in front', match: 'Code|obs64|Safari' },
+  'title-in-front': { labelKey: 's.r.sn.c.title-in-front', matchKey: 's.r.titleMatch' },
+  'url-in-front': { labelKey: 's.r.sn.c.url-in-front', matchKey: 's.r.urlMatch', os: 'windows' },
   'mic-in-use': { label: 'the microphone is in use', match: 'any app (or: Zoom|Teams)' },
   'camera-in-use': { label: 'the camera is in use', match: 'any app (or: Zoom|Teams)' },
   'calendar-event': { label: 'a calendar event is on', match: 'any event (or: meeting|call)' },
@@ -7585,7 +7587,9 @@ function ruleCard(r, i) {
   // a turn's end cannot be negated: the agent refuses the rule, so the editor hides the box
   const notBox = (c) => hasDiscordEvent(c) || ruleUses(c, 'session-ended') ? null : h('label', { class: 'check rnot', title: t('s.r.notHint') },
     h('input', { type: 'checkbox', checked: c.not === true, onchange: (e) => { if (e.target.checked) c.not = true; else delete c.not; changed(); } }), t('s.r.not'));
-  const trigSel = (c) => sel(c.when, TRIGGERS, (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
+  // a condition this system cannot read is offered only where a rule already has it
+  const triggersFor = (c) => Object.fromEntries(Object.entries(TRIGGERS).filter(([k, v]) => !v.os || v.os === osName || k === c.when));
+  const trigSel = (c) => sel(c.when, triggersFor(c), (v) => { c.match = null; c.value = null; c.releaseArg = null; c.when = v;
     if (v === 'session-ended') {
     r.forSec = 0;
     r.whileActive = false;   // a turn's end acts once: no held value or switch to release

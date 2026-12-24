@@ -621,6 +621,11 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   on the computer's clipboard, and also pastes it into the window in front (Ctrl+V) only when that widget's own
   **paste** option is on, also off by default. Turning the option off, or removing or disabling the widget or its page,
   stops recording and clears the list; **Clear** on the widget clears it at once.
+- **Window title and website rules** (only while you have such a rule on, in **Settings › Rules**): about once a second
+  the agent reads the title of the window in front, or, on Windows, the address in the address bar of the browser in
+  front, private windows included, and compares it with the rule on this computer. The title and the address are kept in
+  memory only until the next look, never written to a file or the log and never sent to the phone, which only learns
+  that the rule holds.
 - **Computer time** (Windows only, off by default; **Settings › General › Computer time**): while it is on, the agent
   looks every 5 seconds at which program's window is in front and adds up the time, unless the computer is idle,
   locked or was asleep. It keeps each program's process name, its display name and its seconds per day in
