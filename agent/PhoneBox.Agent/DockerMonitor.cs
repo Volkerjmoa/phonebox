@@ -240,6 +240,8 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     {
         if (!ControlAllowed()) return "starting and stopping containers is turned off in the widget's settings";
         if (action is not ("start" or "stop" or "restart")) return "unknown action";
+        // an action counts as a request: the idle drop cannot empty the list between the read below and its check
+        Interlocked.Exchange(ref _lastRequest, Environment.TickCount64);
         // A cold action needs the container list only; metrics come with the next poll, so a slow stats call
         // cannot hold the action back.
         if (_snap.Updated == 0) await RefreshColdCacheAsync(withStats: false);
