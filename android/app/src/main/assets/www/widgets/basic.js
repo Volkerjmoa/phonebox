@@ -1200,12 +1200,25 @@ function visibleQuotaLimits(p, hidden) {
   return { ...p, limits, allLimitsHidden: !limits.length };
 }
 
+// A 2×2 card has room for one short name under each ring: 5h, 7d, or the model a window belongs to.
+function shortQuotaLabel(label) {
+  const s = String(label || '');
+  const scoped = /^(.*?) · (.+)$/.exec(s) || /^(.*) \((.+)\)$/.exec(s);
+  if (scoped && /hour|day|weekly|session/i.test(scoped[1])) return scoped[2];
+  const hours = /^(\d+(?:\.\d+)?)[- ]hour(?: session)?$/i.exec(s);
+  if (hours) return hours[1] + 'h';
+  if (/^weekly$/i.test(s)) return '7d';
+  const days = /^(\d+(?:\.\d+)?)-day$/i.exec(s);
+  if (days) return days[1] + 'd';
+  return quotaText(s);
+}
+
 // The card of one provider, shared by the quotas and CodexBar widgets in both layouts: the layout only changes how the
 // cards are placed, not what a card looks like.
-function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
+function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels = false }) {
   const limits = Array.isArray(p.limits) ? p.limits : [];
   const st = Q_STYLE[baseProviderId(p.id)] || { color: '#94a3b8', logo: '●' };
-  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : ''));
+  const card = h('div', 'q-card' + (limits.length >= 4 ? ' q-card-compact' : '') + (shortLabels ? ' q-short' : ''));
   card.style.setProperty('--q', document.body.dataset.theme === 'white' ? st.light || 'var(--muted)' : st.color);
   if (flex) card.style.flex = flex;
   if (p.allLimitsHidden) {
@@ -1228,7 +1241,10 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
     else if (l.percent >= 80 || l.severity === 'warning') dial.style.setProperty('--qc', 'var(--warn)');
     dial.innerHTML = ringSvg(shownPct, pacePos); // numbers only
     dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
-    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', h('div', 'q-label', quotaText(l.label)), p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, baseProviderId(p.id) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
+    const fullLabel = quotaText(l.label);
+    const label = h('div', 'q-label', shortLabels ? shortQuotaLabel(l.label) : fullLabel);
+    if (shortLabels) label.setAttribute('aria-label', fullLabel);
+    rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', label, p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, baseProviderId(p.id) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
   if (!limits.length) rings.appendChild(h('div', 'q-reset', tp('No data')));
@@ -1396,7 +1412,12 @@ W.quotas = {
           grid.appendChild(renderOverviewCard(p.overview, needsPaging && ps === 2 ? '1 1 0' : '1.5'));
           continue;
         }
-        grid.appendChild(quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining() }));
+        const card = quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(), shortLabels: compactTile() });
+        if (needsPaging) {
+          card.classList.add('q-paged');
+          card.style.setProperty('--q-dots', String(list.length));
+        }
+        grid.appendChild(card);
       }
 
       if (needsPaging) {

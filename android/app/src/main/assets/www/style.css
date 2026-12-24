@@ -934,6 +934,9 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
   container-type: size;
 }
 .q-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: none; font-size: 15px; font-size: clamp(14px, calc(9px + 2cqmin), 21px); }
+/* Page dots sit on the card header. Leave them that room so the provider name ends before the first dot. */
+.q-card.q-paged .q-head { gap: 4px; padding-inline-end: calc(var(--q-dots, 3) * 11px - 2px); }
+.q-card.q-short .q-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
 .q-logo { font-size: 1.13em; color: var(--q); line-height: 1; align-self: center; }
 .q-name { font-size: 1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .q-plan { font-size: .73em; color: var(--q); background: color-mix(in srgb, var(--q) 15%, transparent); padding: 2px 8px; border-radius: 7px; font-weight: 600; white-space: nowrap; flex: none; max-width: 55%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
@@ -997,6 +1000,11 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 @container (max-height: 175px) { .q-card-error:not(.q-overview-card) .q-foot { display: flex; } }
 @container (max-height: 120px) { .q-plan, .q-upd, .q-left, .q-reset, .q-pace { display: none; } .q-head { font-size: 13px; } .q-rings { column-gap: 4px; } .q-meta { padding-top: 0; overflow: hidden; } .q-label { font-size: 9px; overflow: hidden; overflow-wrap: normal; word-break: normal; } }
 @container (max-height: 72px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
+/* A 2×2 card keeps its one-line short names even when the card is shorter than 72px. */
+.q-card.q-short .q-meta { display: flex; }
+@container (min-aspect-ratio: 3 / 4) {
+  .q-card.q-short .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)) auto; }
+}
 @container (max-aspect-ratio: 3 / 4) {
   .q-rings:not(.q-rings-grid) { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 100cqw) auto; }
   .q-rings:not(.q-rings-grid) .q-meta { padding-bottom: 6px; }
@@ -1004,6 +1012,7 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 /* short and narrow: the window name stays under its dial, until the card is too short for both */
 @container (max-height: 120px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw) auto; } }
 @container (max-height: 72px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw); } }
+@container (max-aspect-ratio: 3 / 4) { .q-card.q-short .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw) auto; } }
 @container (max-width: 420px) { .q-grid { flex-direction: column; } }
 
 /* ---------- sessions & GitHub ---------- */
