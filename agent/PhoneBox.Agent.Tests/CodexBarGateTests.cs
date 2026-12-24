@@ -101,6 +101,26 @@ public sealed class CodexBarGateTests : IDisposable
     }
 
     [Fact]
+    public async Task ARefreshWhileNothingReadsThemDoesNotRunTheCliWhenAWidgetComesBack()
+    {
+        var store = Store(QuotasPage);
+        var m = Monitor(store);
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(1, _runs);
+        Pages(store, Clock);
+        _now += 30_000;
+        m.CodexBarRefreshAsked(); // /api/refresh while nothing reads them
+        Pages(store, QuotasPage);
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(1, _runs); // the widget came back within the 3 minutes: no run
+
+        // a refresh while a widget shows them runs it at once, as before
+        m.CodexBarRefreshAsked();
+        await m.CodexBarTickAsync(default);
+        Assert.Equal(2, _runs);
+    }
+
+    [Fact]
     public async Task ARequestForTheQuotasKeepsThemReadForTenMinutes()
     {
         var m = Monitor(Store(Clock));

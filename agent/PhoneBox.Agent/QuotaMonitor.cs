@@ -618,7 +618,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             if (Wake.Count != wakes)
             {
                 wakes = Wake.Count;
-                _nextCodexBar = 0;
+                CodexBarRefreshAsked();
                 OnAntigravityManualRefresh(Environment.TickCount64);
             }
             try { await CodexBarTickAsync(ct); }
@@ -711,6 +711,15 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// does, what it read is dropped; the schedule is kept, so reading again never starts sooner than the CLI's own
     /// 3 minutes (1 after a failure) since its last run: toggling a page or reopening Settings does not start it each time.
     /// </summary>
+    /// <summary>
+    /// /api/refresh: CodexBar runs at once, but only while something reads the quotas. A refresh while nothing does
+    /// must not become a run the moment a widget is added within the CLI's own 3 minutes.
+    /// </summary>
+    internal void CodexBarRefreshAsked()
+    {
+        if (QuotasRead()) _nextCodexBar = 0;
+    }
+
     internal async Task CodexBarTickAsync(CancellationToken ct)
     {
         if (!QuotasRead())
