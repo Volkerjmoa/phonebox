@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace PhoneBox.Agent;
 
@@ -30,7 +31,7 @@ public static partial class DshTranscript
     private static readonly object Gate = new();
     private static long _generation;
 
-    public static object ForPhone(bool enabled, IReadOnlyList<AgentSession> running, string id, string? logPath)
+    public static object ForPhone(bool enabled, IReadOnlyList<AgentSession> running, string id, string? logPath, long? asOf = null)
     {
         if (!enabled)
         {
@@ -46,14 +47,14 @@ public static partial class DshTranscript
             if (logPath is not null) ForgetPath(logPath);
             return new { enabled = true, messages = Empty.Messages, steps = Empty.Steps };
         }
-        var view = Read(logPath);
+        var view = Read(logPath, asOf);
         return new { enabled = true, messages = view.Messages, steps = view.Steps };
     }
 
-    public static ConversationView Read(string path)
+    /// <param name="asOf">The <see cref="Generation"/> read before the switches were, so a clear between the two counts too.</param>
+    public static ConversationView Read(string path, long? asOf = null)
     {
-        long generation;
-        lock (Gate) generation = _generation;
+        var generation = asOf ?? Generation();
         try
         {
             var info = new FileInfo(path);
@@ -111,6 +112,8 @@ public static partial class DshTranscript
             return LastGood.TryGetValue(path, out var last) ? last.View : Empty;
         }
     }
+
+    internal static long Generation() { lock (Gate) return _generation; }
 
     /// <summary>Forget one session's cached conversation, for when that session is no longer shown.</summary>
     internal static void ForgetPath(string path)
@@ -242,8 +245,9 @@ public static partial class DshTranscript
     /// </summary>
     public static object ForEndpoint(ConfigStore cfg, SessionMonitor sessions, string id)
     {
+        var asOf = Generation(); // before the switches: one turned off from here on also stops this answer's cache
         var dsh = cfg.Get().Dsh;
-        return ForPhone(dsh.Sessions && dsh.ShareConversation, sessions.Snapshot(), id, sessions.DshLogPath(id));
+        return ForPhone(dsh.Sessions && dsh.ShareConversation, sessions.Snapshot(), id, sessions.DshLogPath(id), asOf);
     }
 
     /// <summary>
@@ -274,11 +278,15 @@ public static partial class DshTranscript
         if (JStr(input, "url") is { Length: > 0 } url)
             return Uri.TryCreate(url, UriKind.Absolute, out var uri) ? uri.Host : null;
         if (JStr(input, "command") is { Length: > 0 } command)
-            return ClaudeTranscript.Program(command,
-                tool is not null && (tool.Equals("pwsh", StringComparison.OrdinalIgnoreCase)
-                    || tool.Equals("powershell", StringComparison.OrdinalIgnoreCase)));
+            return tool is not null && (tool.Equals("pwsh", StringComparison.OrdinalIgnoreCase) || tool.Equals("powershell", StringComparison.OrdinalIgnoreCase))
+                ? PowerShellProgram().Match(command) is { Success: true } first ? first.Groups[1].Value : null
+                : ClaudeTranscript.Program(command);
         return null;
     }
+
+    // PowerShell's assignments, blocks and expressions are not a shell's: only a command that starts with a plain name is
+    // named, and anything else ("$x=1; ...", "& {...}", "FOO=1 secret") names nothing rather than an argument.
+    [GeneratedRegex(@"\A\s*([A-Za-z][A-Za-z0-9_.-]{0,63})(?=[\s;|]|\z)")] private static partial Regex PowerShellProgram();
 
     private static string? JStr(JsonElement e, string name) =>
         e.ValueKind == JsonValueKind.Object && e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String

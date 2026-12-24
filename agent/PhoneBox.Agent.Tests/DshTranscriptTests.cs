@@ -77,15 +77,16 @@ public sealed class DshTranscriptTests : IDisposable
     }
 
     [Theory]
-    [InlineData("pwsh", "$out='C:\\temp\\out.txt'; dotnet test", "dotnet")]
-    [InlineData("pwsh", "$env:CI='1'; git status", "git")]
-    [InlineData("pwsh", "$x=1; git status", "git")]
-    [InlineData("pwsh", "foreach ($x in Get-ChildItem) { Remove-Item $x }", null)]
-    [InlineData("pwsh", "try { git status } catch { }", null)]
-    [InlineData("powershell", "switch ($x) { 1 { git status } }", null)]
-    [InlineData("pwsh", "& {$x=1}SECRET_TOKEN", null)]
-    [InlineData("bash", "$x=1 sk-live-123", null)] // shell variables stay opaque: do not name the next word as a program
-    public void PowerShellAssignmentsDoNotHideTheProgramOrExposeArguments(string tool, string command, string? expected)
+    [InlineData("pwsh", "git status", "git")]
+    [InlineData("powershell", "  dotnet.exe test; $x=1", "dotnet.exe")]
+    [InlineData("pwsh", "Get-ChildItem", "Get-ChildItem")]
+    [InlineData("pwsh", "$out='C:\\temp\\out.txt'; dotnet test", null)]
+    [InlineData("pwsh", "$x=1 sk-live-123", null)]
+    [InlineData("pwsh", "FOO=1 PRIVATE_TOKEN", null)]
+    [InlineData("pwsh", "& {$x=1;} PRIVATE_TOKEN", null)]
+    [InlineData("pwsh", "C:\\tools\\run.exe secret", null)]
+    [InlineData("bash", "$x=1 sk-live-123", null)] // a shell variable is not a program, and neither is what follows it
+    public void PowerShellNamesOnlyACommandThatStartsWithAPlainName(string tool, string command, string? expected)
     {
         var arguments = JsonSerializer.Serialize(new { command });
         var line = Event("tool/call", 1, 1_700_000_001_000,

@@ -215,50 +215,10 @@ public static partial class ClaudeTranscript
     }
 
     // NAME=value, where the name and the '=' were written as they are (a quoted "NAME=value" is a command's name)
-    private static bool IsAssignment(string word, int plainPrefix, bool powerShell)
+    private static bool IsAssignment(string word, int plainPrefix)
     {
         var eq = word.IndexOf('=');
-        if (eq <= 0 || eq >= plainPrefix) return false;
-        var name = word[..eq];
-        if (name.StartsWith('$'))
-        {
-            if (!powerShell) return false;
-            name = name[1..]; // PowerShell assignment, e.g. $out='…'
-        }
-        if (name.StartsWith("env:", StringComparison.OrdinalIgnoreCase))
-        {
-            if (!powerShell) return false;
-            name = name[4..];
-        }
-        return name.Length > 0 && !char.IsDigit(name[0])
-            && name.All(c => char.IsLetterOrDigit(c) || c == '_');
-    }
-
-    private static bool IsPowerShellAssignmentStart(string command, int dollar)
-    {
-        var i = dollar + 1;
-        if (i >= command.Length || (!char.IsLetter(command[i]) && command[i] != '_')) return false;
-        i++;
-        while (i < command.Length && (char.IsLetterOrDigit(command[i]) || command[i] is '_' or ':')) i++;
-        if (i >= command.Length || command[i] != '=') return false;
-        // It must be a whole assignment statement, not an expression followed by another word: "$x=1 sk-live" in
-        // PowerShell is not a program invocation, and naming that argument would be wrong.
-        var quote = '\0';
-        for (i++; i < command.Length; i++)
-        {
-            var c = command[i];
-            if (quote != '\0')
-            {
-                if (c == quote) quote = '\0';
-                else if (c == '`' && i + 1 < command.Length) i++;
-                continue;
-            }
-            if (c is '\'' or '"') { quote = c; continue; }
-            if (c is '(' or ')' or '{' or '}') return false; // a script block or expression is not a plain assignment statement
-            if (c is ';' or '|' or '&' or '\n' or '\r') return true;
-            if (c is ' ' or '\t') return false;
-        }
-        return true;
+        return eq > 0 && eq < plainPrefix && !char.IsDigit(word[0]) && word[..eq].All(c => char.IsLetterOrDigit(c) || c == '_');
     }
 
     // words that start a command line without saying what it runs
@@ -267,15 +227,13 @@ public static partial class ClaudeTranscript
     // words after which the rest of the segment is an argument list or a loop header, never the program
     private static readonly HashSet<string> SkipSegment = new(StringComparer.Ordinal)
         { "cd", "export", "set", "unset", "source", "for", "if", "while" };
-    private static readonly HashSet<string> PowerShellSkipped = new(StringComparer.Ordinal)
-        { "foreach", "try", "catch", "finally", "switch" };
 
     /// <summary>
     /// The program a command line starts, past a leading cd, subshell, assignment or wrapper; never its arguments. The
     /// line is read with quotes in mind, so a quoted ';' or '&amp;' does not start a new command and nothing inside quotes
     /// can come out. When it cannot tell (an unclosed quote, a $( ) or backtick, an escape) the answer is null.
     /// </summary>
-    internal static string? Program(string? command, bool powerShell = false)
+    internal static string? Program(string? command)
     {
         if (string.IsNullOrWhiteSpace(command)) return null;
         var segments = new List<List<(string Text, bool Plain, int Prefix)>> { new() };
@@ -308,11 +266,7 @@ public static partial class ClaudeTranscript
                 case '\\': Taint(); inWord = true; if (i + 1 < command.Length) text.Append(command[++i]); break;
                 case '`': return null; // command substitution: what it holds cannot be told apart from a program
                 case '$' when i + 1 < command.Length && command[i + 1] is '(' or '{': return null; // $( ) and ${ }, also $(( ))
-                case '$':
-                    // PowerShell assignments such as $out='…' or $env:CI='1' precede the program like VAR=value does.
-                    // Only such an assignment keeps its $ plain; a shell variable or quoted "$x=1" still can't be named.
-                    if (!powerShell || !IsPowerShellAssignmentStart(command, i)) Taint();
-                    inWord = true; text.Append(c); break;
+                case '$': Taint(); inWord = true; text.Append(c); break;
                 case '(' when inWord && text.Length > 0 && text[^1] == '=': return null; // an array assignment, NAME=(a b): its values are not programs
                 case ' ' or '\t' or '(' or ')' or '{' or '}': EndWord(); break;
                 case ';' or '&' or '|' or '\n': EndWord(); if (segments[^1].Count > 0) segments.Add([]); break;
@@ -324,9 +278,8 @@ public static partial class ClaudeTranscript
         foreach (var segment in segments)
             foreach (var (word, isPlain, plainPrefix) in segment)
             {
-                if (IsAssignment(word, plainPrefix, powerShell)) continue; // VAR=value before the command
-                var skipped = Skipped.Contains(word) || (powerShell && PowerShellSkipped.Contains(word));
-                if (skipped) { if (SkipSegment.Contains(word) || (powerShell && PowerShellSkipped.Contains(word))) break; continue; }
+                if (IsAssignment(word, plainPrefix)) continue; // VAR=value before the command
+                if (Skipped.Contains(word)) { if (SkipSegment.Contains(word)) break; continue; }
                 if (word.StartsWith('-')) return null; // an option of a wrapper (time -f.., sudo -u ..): not something to name
                 if (!isPlain || word.Length is 0 or > 40 || !word.All(ch => char.IsLetterOrDigit(ch) || ch is '-' or '_' or '.' or '/')) return null;
                 return Path.GetFileName(word) is { Length: > 0 } f ? f : word;
