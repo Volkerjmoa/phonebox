@@ -226,7 +226,7 @@ W.counter = {
     const key = `ct:${page.id}/${w.id}`;
     let st = store.get(key, null) || { n: 0, day: new Date().toDateString() };
     const step = Number(o.step) || 1;
-    const num = h('div', 'ct-n'), minus = h('button', 'pb', '−'), plus = h('button', 'pb main', '+'), reset = h('button', 'mini-btn', tp('Reset'));
+    const num = h('div', 'ct-n'), minus = labelled(h('button', 'pb', '−'), `${o.label || tp('Counter')} −${step}`), plus = labelled(h('button', 'pb main', '+'), `${o.label || tp('Counter')} +${step}`), reset = h('button', 'mini-btn', tp('Reset'));
     box.style.setProperty('--q', o.color || 'var(--gpuclock)');
     box.append(h('div', 'timer-layout', h('div', 'w-title', o.label || en('Counter'), reset), num, h('div', 'pomo-btns', minus, plus)));
     // "Start from zero every day" also when the panel stays open over midnight (it is never rebuilt then)
