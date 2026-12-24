@@ -1974,7 +1974,7 @@ public static class WorkFeed
             progress = Progress(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir,
                 steps: workbuddy is { ProgressDetail: not WorkBuddyProgressDetail.Off }),
             changes = Changes(rows, workbuddy?.ShowProgress == true, workbuddy?.ShareSessionTitles == true, homeDir),
-            today = Today(rows, workbuddy?.ShowToday == true, homeDir),
+            today = Today(rows, workbuddy?.Sessions == true && workbuddy?.ShowToday == true, homeDir),
         };
     }
 

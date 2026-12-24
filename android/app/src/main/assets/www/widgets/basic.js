@@ -2110,6 +2110,7 @@ W.sessions = {
             light.setAttribute('role', 'img');
             light.setAttribute('aria-label', tp(verdict === 'red' ? 'Needs attention' : verdict === 'amber' ? 'Work in progress' : 'All clear'));
           }
+        }
         // The day's totals, or nothing at all: null is the agent saying the feature is off, so the card is not drawn
         // rather than drawn with zeroes (see SessionMonitor.Today). Four figures and the live count, never a fifth for
         // failures — a WorkBuddy task file has only pending | in_progress | completed, so a failure count would be a
@@ -2129,9 +2130,8 @@ W.sessions = {
               todayStat(tp('Files'), String(files)),
               // added and removed are their own cells, not one "Lines" cell holding two figures: side by side each
               // keeps its own label and neither can be clipped away to make room for the other on a narrow card
-              todayStat(tp('Added'), h('b', 'add', '+' + shortNum(today.additions | 0))),
-              todayStat(tp('Removed'), h('b', 'del', '−' + shortNum(today.deletions | 0)))));
-        }
+              todayStat(tp('Added'), h('b', 'add', '+' + shortNum(today.additions))),
+              todayStat(tp('Removed'), h('b', 'del', '−' + shortNum(today.deletions)))));
         }
         const counts = { waiting: 0, busy: 0, shell: 0, idle: 0 };
         sessions.forEach((s) => (counts[s.status] = (counts[s.status] || 0) + 1));

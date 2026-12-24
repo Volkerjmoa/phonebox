@@ -32,34 +32,51 @@ public static class WorkBuddyDaily
 
     private sealed record Reading(DateTime Day, string Stamp, long ReadAt, WorkBuddyToday Value);
 
-    /// <summary>The totals for the day <paramref name="now"/> falls on, read from this machine's own clock.</summary>
+    /// <summary>The totals for the day <paramref name="now"/> falls on, read from this machine's own clock.
+    /// Reads both the CN edition (~/.workbuddy) and the Global edition (~/.workbuddy-ai) and merges their
+    /// counts, so a user running both editions sees one combined today card.</summary>
     public static WorkBuddyToday Read(string? homeDir = null, DateTime? now = null)
     {
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return default;
         var day = (now ?? DateTime.Now).Date;
-        var tasks = Path.Combine(home, ".workbuddy", "tasks");
-        var changes = Path.Combine(home, ".workbuddy", "changes-index");
-        // two stats, cheap enough to do on every frame: this is what lets the first task of a chat that just
+        // Both editions: CN (~/.workbuddy) and Global (~/.workbuddy-ai). A user running both sees one
+        // combined card; a single-edition user reads only their own folder (the missing one returns zero).
+        var editions = new[] {
+            (Tasks: Path.Combine(home, ".workbuddy", "tasks"), Changes: Path.Combine(home, ".workbuddy", "changes-index")),
+            (Tasks: Path.Combine(home, ".workbuddy-ai", "tasks"), Changes: Path.Combine(home, ".workbuddy-ai", "changes-index")),
+        };
+        // two stats per edition, cheap enough to do on every frame: this is what lets the first task of a chat that just
         // started show up before Rescan is out
-        var stamp = Moved(tasks) + "|" + Moved(changes);
+        var stamp = string.Join("|", editions.Select(e => Moved(e.Tasks) + "|" + Moved(e.Changes)));
         var at = DateTime.UtcNow.Ticks;
         lock (Gate)
         {
             if (Cache.TryGetValue(home, out var hit) && hit.Day == day && hit.Stamp == stamp
                 && at - hit.ReadAt < Rescan.Ticks) return hit.Value;
-            var value = Count(tasks, changes, day);
+            var value = Count(editions, day);
             Cache[home] = new Reading(day, stamp, at, value);
             return value;
         }
     }
 
-    private static WorkBuddyToday Count(string tasks, string changes, DateTime day)
+    private static WorkBuddyToday Count((string Tasks, string Changes)[] editions, DateTime day)
     {
         var start = Midnight(day);
         var end = Midnight(day.AddDays(1));
-        var (files, additions, deletions) = ChangesBetween(changes, start, end);
-        return new WorkBuddyToday(TasksDoneBetween(tasks, start, end), files, additions, deletions);
+        var totalTasks = 0;
+        var totalFiles = 0;
+        long totalAdditions = 0;
+        long totalDeletions = 0;
+        foreach (var (tasks, changes) in editions)
+        {
+            totalTasks += TasksDoneBetween(tasks, start, end);
+            var (files, additions, deletions) = ChangesBetween(changes, start, end);
+            totalFiles += files;
+            totalAdditions += additions;
+            totalDeletions += deletions;
+        }
+        return new WorkBuddyToday(totalTasks, totalFiles, totalAdditions, totalDeletions);
     }
 
     /// <summary>

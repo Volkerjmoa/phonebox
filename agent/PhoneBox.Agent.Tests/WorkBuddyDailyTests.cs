@@ -142,7 +142,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
         Chat("chat", ("completed", At(Noon)));
         Change("chat", """
             {"id":"a","files":[{"filePath":"D:\\secret-folder\\private-plan.md","action":"create","additions":3,"deletions":0}],
-             "fileCount":1,"additions":3,"deletions":0,"createdAt":{{AT}}}
+             "fileCount":1,"additions":3,"deletions":0,"createdAt":{{At(Noon)}}}
             """);
         var chatDir = Path.Combine(_home, ".workbuddy", "tasks", "chat");
         File.WriteAllText(Path.Combine(chatDir, "1.json"), $$"""
