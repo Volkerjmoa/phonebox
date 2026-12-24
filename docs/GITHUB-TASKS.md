@@ -44,7 +44,7 @@ of each; the count in the title is of all of them.
 ## What it reads, and what reaches the phone
 
 - Every 3 minutes, and when you refresh the panel, only while a Task board with GitHub as its source and a repository is
-  on an enabled page. One `gh api graphql` query to `github.com` serves every such widget and every phone. PhoneBox does
+  on an enabled page. One `gh api graphql` query to `github.com` serves every such widget and every phone (one more for every 40 repositories past the first 40). PhoneBox does
   not read or store a token. Repositories on GitHub Enterprise are not supported.
 - The phone gets each issue's number and title, and its tasks with whether they are done. Never the rest of the issue,
   its comments or the address behind a link, nor the repository's name unless a title or task spells it out. **Titles and tasks can come from private repositories.**

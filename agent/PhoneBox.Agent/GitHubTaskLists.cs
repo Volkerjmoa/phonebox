@@ -15,15 +15,16 @@ public sealed record GitHubTaskList(string Id, int Number, string Title, int Don
 /// <summary>
 /// What one Task board gets. <paramref name="State"/>: ok, setup (no repository chosen), loading, noGh (gh is not on this
 /// computer), signedOut, refused or failed (no usable answer; the last lists stay). <paramref name="Unreadable"/>: how
-/// many of its repositories GitHub did not show.
+/// many of its repositories GitHub did not show. <paramref name="Updating"/>: the panel was refreshed and the answer to
+/// that is still to come, so the phone asks again soon.
 /// </summary>
-public sealed record GitHubTaskBoard(string State, IReadOnlyList<GitHubTaskList> Lists, int Unreadable = 0, long? Updated = null);
+public sealed record GitHubTaskBoard(string State, IReadOnlyList<GitHubTaskList> Lists, int Unreadable = 0, long? Updated = null, bool Updating = false);
 
 /// <summary>
 /// The task lists of the open issues with a label, for the Task board widgets whose source is GitHub: read with
 /// <c>gh</c>, as the GitHub widget does, so no token is read or kept. It asks only while such a widget with a repository
 /// is on an enabled page, every <see cref="PollEvery"/> (the GitHub widget's own pace), with one query for all the
-/// repositories. It only reads. Everything stays in memory and nothing of it is logged; a phone request only reads the
+/// repositories (a second one past <see cref="MaxSources"/>). It only reads. Everything stays in memory and nothing of it is logged; a phone request only reads the
 /// last answer.
 /// </summary>
 public sealed class GitHubTaskLists(ConfigStore config, ILogger<GitHubTaskLists> log) : BackgroundService
@@ -31,7 +32,7 @@ public sealed class GitHubTaskLists(ConfigStore config, ILogger<GitHubTaskLists>
     internal const string Source = "github";
     internal const string DefaultLabel = "phonebox";
     internal const int MaxRepos = 8;    // in one widget
-    internal const int MaxSources = 40; // in one query, for all widgets
+    internal const int MaxSources = 40; // in one query; more go in the next one
     internal const int MaxIssues = 20;  // of one repository
     internal const int MaxTasks = 100;  // of one issue
     internal static readonly TimeSpan PollEvery = TimeSpan.FromMinutes(3);
@@ -47,10 +48,12 @@ public sealed class GitHubTaskLists(ConfigStore config, ILogger<GitHubTaskLists>
     private volatile Published _published = Nothing;
     private HashSet<IssueSource> _asked = [];
     private DateTimeOffset _nextPoll = DateTimeOffset.MinValue;
-    private long _wake = Wake.Count;
+    private long _wake = -1;     // the refresh the last question was asked after
+    private long _answered = -1; // and the one its answer is from
 
-    /// <summary>Test seams: the gh process and the clock.</summary>
+    /// <summary>Test seams: the gh process, the count of panel refreshes and the clock.</summary>
     internal Func<string[], CancellationToken, Task<GhRun>> Gh { get; init; } = GitHubCli.RunAsync;
+    internal Func<long> Refreshes { get; init; } = () => Wake.Count;
     internal TimeProvider Time { get; init; } = TimeProvider.System;
 
     // ---------------------------------------------------------------- what the widgets ask for
@@ -69,14 +72,20 @@ public sealed class GitHubTaskLists(ConfigStore config, ILogger<GitHubTaskLists>
     }
 
     private static List<IssueSource> Wanted(AgentConfig c) =>
-        c.Widgets(enabledPagesOnly: true).SelectMany(SourcesOf).Distinct().Take(MaxSources).ToList();
+        c.Widgets(enabledPagesOnly: true).SelectMany(SourcesOf).Distinct().ToList();
 
     /// <summary>The last answer for the Task board this phone names as "page/widget"; never asks GitHub.</summary>
     public GitHubTaskBoard Board(string? deviceId, string? widget)
     {
         if (PanelWidgets.Find(config.Get(), deviceId, widget, TrelloMonitor.WidgetType) is not { } w || SourcesOf(w) is not { Count: > 0 } sources)
             return new("setup", []);
-        var p = _published;
+        // before the answer is read: an answer that comes in between is asked for once more, never missed
+        var updating = Interlocked.Read(ref _answered) != Refreshes();
+        return Board(sources, _published) with { Updating = updating };
+    }
+
+    private static GitHubTaskBoard Board(IReadOnlyList<IssueSource> sources, Published p)
+    {
         if (p.State is "noGh" or "signedOut" or "refused") return new(p.State, []);
         var known = sources.Where(p.Lists.ContainsKey).ToList();
         if (known.Count == 0) return new(p.State == "failed" ? "failed" : "loading", []);
@@ -107,22 +116,31 @@ public sealed class GitHubTaskLists(ConfigStore config, ILogger<GitHubTaskLists>
             _nextPoll = DateTimeOffset.MinValue;
             return;
         }
-        var wake = Wake.Count;
+        var wake = Refreshes();
         if (Time.GetUtcNow() < _nextPoll && wake == _wake && sources.All(_asked.Contains)) return;
         _wake = wake;
         _asked = [.. sources];
-        Published next;
-        try { next = Read(await Gh(Arguments(sources), ct), sources, Time.GetUtcNow().ToUnixTimeMilliseconds()); }
+        var next = new Published("ok", new Dictionary<IssueSource, IReadOnlyList<GitHubTaskList>?>(), null);
+        try
+        {
+            foreach (var part in sources.Chunk(MaxSources))
+            {
+                var read = Read(await Gh(Arguments(part), ct), part, Time.GetUtcNow().ToUnixTimeMilliseconds());
+                next = read.State == "ok" ? read with { Lists = next.Lists.Concat(read.Lists).ToDictionary() } : read;
+                if (next.State != "ok") break;
+            }
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
         catch (Win32Exception) { next = Nothing with { State = "noGh" }; } // no such program
         catch (Exception) { next = Nothing with { State = "failed" }; }
         _nextPoll = Time.GetUtcNow() + PollEvery;
         // no answer this time: the last lists stay, and the widget says so. Any other trouble takes them off the phone
         _published = next.State == "failed" ? _published with { State = "failed" } : next;
+        Interlocked.Exchange(ref _answered, wake);
         if (next.State != "ok") log.LogDebug("github task lists: {State}", next.State); // never a repository, a title or a task
     }
 
-    /// <summary>One query for every source. The names and labels go as variables, never as part of the query.</summary>
+    /// <summary>One query for these sources. The names and labels go as variables, never as part of the query.</summary>
     internal static string[] Arguments(IReadOnlyList<IssueSource> sources)
     {
         var query = new StringBuilder("query(");

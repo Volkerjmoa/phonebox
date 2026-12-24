@@ -69,9 +69,9 @@ public sealed class TrelloMonitor : BackgroundService
 
     internal static TrelloSnapshot Empty(string? error) => new(false, error, null, []);
 
-    /// <summary>A Task board whose source is Trello (the default), not GitHub.</summary>
+    /// <summary>A Task board whose source is Trello: every one but GitHub's, as the panel draws a source it doesn't know.</summary>
     private static bool IsTrello(string type, JsonElement? source) =>
-        type == WidgetType && (source is not { ValueKind: JsonValueKind.String } s || s.GetString() is null or "" or "trello");
+        type == WidgetType && !(source is { ValueKind: JsonValueKind.String } s && s.GetString() == GitHubTaskLists.Source);
 
     private static bool IsTrello(WidgetConfig w) => IsTrello(w.Type, w.Opt("source"));
 

@@ -3314,7 +3314,7 @@ export function handleEvent(e) {
   }
   else if (e.kind === 'back' && e.data) requestBack(e.data.rule);
   // basalt and llama-swap are gated here: every ask keeps the agent asking the engine or the router for a while
-  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); if (anyNeeds('llamaswap')) loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
+  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); if (anyNeeds('llamaswap')) loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); window.dispatchEvent(new Event('phonebox-refresh')); }
   else if (e.kind === 'reload') location.reload();
 }
 

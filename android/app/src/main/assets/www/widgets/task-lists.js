@@ -25,7 +25,7 @@ export function createTaskLists(box, { w, page }) {
   const widget = `${page?.id || ''}/${w?.id || ''}`;
   const key = 'tl:' + widget;
   let saved = store.get(key, null);
-  let data = null, failed = false, picking = false, lastKey = '', focus = '', swiped = 0;
+  let data = null, failed = false, picking = false, lastKey = '', swiped = 0;
   const bar = h('div', 'tl-bar');
   const body = h('div', 'tb-body');
   box.classList.add('tl');
@@ -63,7 +63,7 @@ export function createTaskLists(box, { w, page }) {
     b.type = 'button';
     b.dataset.do = name;
     b.setAttribute('aria-label', label);
-    b.onclick = () => { if (Date.now() - swiped > 400) { focus = name; act(); } };
+    b.onclick = () => { if (Date.now() - swiped > 400) act(); };
     return b;
   };
   const drawBar = (all, i) => {
@@ -91,11 +91,15 @@ export function createTaskLists(box, { w, page }) {
     return rows.length ? rows : [h('div', 'empty', t('w.tasks.noTasks'))];
   };
   const drawPicker = (all, i) => all.map((l, n) => {
-    const b = button('tl-pick' + (n === i ? ' on' : ''), 'pick', `${l.title}, ${l.done}/${l.total}`, () => choose(n),
+    const b = button('tl-pick' + (n === i ? ' on' : ''), 'pick:' + l.id, `${l.title}, ${l.done}/${l.total}`, () => choose(n),
       h('span', 'tl-text', l.title), h('span', 'tl-count', `${l.done}/${l.total}`));
     if (n === i) b.setAttribute('aria-current', 'true');
     return b;
   });
+
+  // lists that are not from now, or not all of them: said above the tasks
+  const noteOf = (state) => (PROBLEMS[state] ? t(PROBLEMS[state]) : data?.unreadable ? t('w.tasks.unreadable', { n: data.unreadable }) : '');
+  const noteEl = (text) => (text ? [h('div', 'tl-note', text)] : []);
 
   const render = () => {
     const state = failed || !data ? '' : data.state;
@@ -107,29 +111,35 @@ export function createTaskLists(box, { w, page }) {
       picking = false;
       bar.replaceChildren(h('div', 'w-title', t('w.trello.title')));
       const text = failed ? t('w.unavailable') : PROBLEMS[state] ? t(PROBLEMS[state]) : state === 'ok' ? t('w.tasks.none') : t('w.loading');
-      body.replaceChildren(h('div', 'empty', text));
+      body.replaceChildren(...noteEl(state === 'ok' ? noteOf(state) : ''), h('div', 'empty', text));
       return;
     }
     const i = shownList(all, saved);
     // where the chosen issue is now, so the next one shows if it goes away
     if (saved?.id !== all[i].id || saved.at !== i) { saved = { id: all[i].id, at: i }; if (!PREVIEW) store.set(key, saved); }
     if (all.length < 2) picking = false;
-    const held = bar.contains(document.activeElement) || body.contains(document.activeElement) ? focus : '';
+    const active = document.activeElement, held = box.contains(active) ? active.dataset.do : '';
     drawBar(all, i);
     const shown = picking ? 'pick' : all[i].id;
     const before = body.querySelector('.tb-list');
     const top = before?.dataset.shown === shown ? before.scrollTop : 0;
     const list = h('div', 'tb-list', ...(picking ? drawPicker(all, i) : drawTasks(all[i])));
     list.dataset.shown = shown;
-    // lists that are not from now, or not all of them: said above the tasks
-    const note = PROBLEMS[state] ? t(PROBLEMS[state]) : data.unreadable ? t('w.tasks.unreadable', { n: data.unreadable }) : '';
-    body.replaceChildren(...(note ? [h('div', 'tl-note', note)] : []), list);
+    body.replaceChildren(...noteEl(noteOf(state)), list);
     list.scrollTop = top;
-    if (held) bar.querySelector(`[data-do="${held}"]`)?.focus({ preventScroll: true });
+    // the same button again; an issue that was picked or is gone from the list gives the focus back to the title
+    if (held) {
+      const buttons = [...box.querySelectorAll('button')];
+      (buttons.find((b) => b.dataset.do === held) || buttons.find((b) => b.dataset.do === 'pick'))?.focus({ preventScroll: true });
+    }
   };
 
   const load = () => api('/task-lists?widget=' + encodeURIComponent(widget), 'GET', 8000)
-    .then((r) => { data = r; failed = false; return r.state !== 'loading'; }, () => { failed = true; return false; });
-  const tick = every(60_000, async () => { const ok = await load(); render(); return ok; }, 5_000);
-  return { update: () => { tick(); render(); } };
+    .then((r) => { data = r; failed = false; return r.state !== 'loading' && !r.updating; }, () => { failed = true; return false; });
+  const poll = () => every(60_000, async () => { const ok = await load(); render(); return ok; }, 5_000);
+  let tick = poll();
+  // the panel was refreshed: read again now, and every 5 seconds until the agent has GitHub's new answer (updating)
+  const refresh = () => { tick = poll(); tick(); };
+  window.addEventListener('phonebox-refresh', refresh);
+  return { update: () => { tick(); render(); }, destroy: () => window.removeEventListener('phonebox-refresh', refresh) };
 }

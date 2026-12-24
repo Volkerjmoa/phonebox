@@ -19,67 +19,61 @@ internal static partial class TaskLines
     public static List<TaskLine> Parse(string? body)
     {
         var tasks = new List<TaskLine>();
-        var content = -1;        // the column where the last list item's text starts; -1 outside a list
-        var fence = "";          // the marks that opened the code block we are in; empty outside one
-        var fenceColumn = 0;     // the text column of the list item that holds that block, 0 without one
-        string? until = null;    // inside an HTML comment or <pre>: what ends it
+        var items = new Stack<int>(); // the columns where the text of the list items we are in starts
+        var fence = "";               // the marks that opened the code block we are in; empty outside one
+        string? until = null;         // inside an HTML comment or <pre>: what ends it
         foreach (var raw in (body ?? "").Split('\n'))
         {
-            var (indent, line) = Unindent(raw.Length > MaxLine ? raw[..MaxLine] : raw);
-            if (until != null)
-            {
-                if (raw.Contains(until, StringComparison.OrdinalIgnoreCase)) until = null;
-                continue;
-            }
+            var (indent, line) = Unindent(raw.Length > MaxLine ? raw[..MaxLine] : raw, 0);
             if (line.Length == 0) continue;
-            if (fence.Length > 0)
+            var column = items.TryPeek(out var top) ? top : 0;
+            // a line left of the list item that holds a block ends the item, and the block with it
+            if ((fence.Length > 0 || until != null) && indent >= column)
             {
-                // a line left of the list item that holds the block ends the item, and the block with it
-                if (indent >= fenceColumn)
-                {
-                    if (indent < fenceColumn + 4 && line.Length >= fence.Length && line.All(ch => ch == fence[0])) fence = "";
-                    continue;
-                }
-                fence = "";
+                if (until != null && line.Contains(until, StringComparison.OrdinalIgnoreCase)) until = null;
+                if (fence.Length > 0 && indent < column + 4 && line.Length >= fence.Length && line.All(ch => ch == fence[0])) fence = "";
+                continue;
             }
+            (fence, until) = ("", null);
             // four columns past the text around it is an indented code block (or the rest of a paragraph): never a task
-            if (indent >= Math.Max(content, 0) + 4) continue;
-            if (FencePattern().Match(line) is { Success: true } open)
+            if (indent >= column + 4) continue;
+            while (items.TryPeek(out top) && indent < top) items.Pop();
+            // what follows a list mark is read like a line of its own: "- ```" opens a block, "- - [ ] a" is a nested task
+            while (line.Length > 0)
             {
-                fence = open.Groups[1].Value;
-                fenceColumn = content >= 0 && indent >= content ? content : 0;
-                continue;
+                if (FencePattern().Match(line) is { Success: true } open) { fence = open.Groups[1].Value; break; }
+                if (line.StartsWith("<!--", StringComparison.Ordinal))
+                {
+                    if (!line.Contains("-->", StringComparison.Ordinal)) until = "-->";
+                    break;
+                }
+                if (PrePattern().IsMatch(line))
+                {
+                    if (!line.Contains("</pre>", StringComparison.OrdinalIgnoreCase)) until = "</pre>";
+                    break;
+                }
+                if (ItemPattern().Match(line) is not { Success: true } item) break;
+                var after = indent + item.Length;
+                (indent, line) = Unindent(line[item.Length..], after);
+                // nothing after the mark, or five columns and more (the item holds an indented code block): its text
+                // starts one column after the mark
+                var code = line.Length == 0 || indent - after > 4;
+                items.Push(code ? after + 1 : indent);
+                if (code) break;
+                if (TaskPattern().Match(line) is not { Success: true } task) continue;
+                if (PlainText(task.Groups[2].Value) is { } text) tasks.Add(new(text, task.Groups[1].Value != " "));
+                break;
             }
-            if (line.StartsWith("<!--", StringComparison.Ordinal))
-            {
-                if (!raw.Contains("-->", StringComparison.Ordinal)) until = "-->";
-                continue;
-            }
-            if (PrePattern().IsMatch(line))
-            {
-                if (!raw.Contains("</pre>", StringComparison.OrdinalIgnoreCase)) until = "</pre>";
-                continue;
-            }
-            if (ItemPattern().Match(line) is not { Success: true } item)
-            {
-                if (content >= 0 && indent < content) content = -1; // text left of the item: the list is over
-                continue;
-            }
-            content = indent + item.Groups["mark"].Length + (item.Groups["gap"].Length is > 0 and <= 4 and var gap ? gap : 1);
-            // five spaces or more after the mark: the item holds an indented code block
-            if (item.Groups["gap"].Length > 4) continue;
-            if (TaskPattern().Match(item.Groups["rest"].Value) is { Success: true } task && PlainText(task.Groups[2].Value) is { } text)
-                tasks.Add(new(text, task.Groups[1].Value != " "));
         }
         return tasks;
     }
 
-    /// <summary>The columns of white space before a line (a tab goes to the next multiple of 4) and the line without it.</summary>
-    private static (int Indent, string Line) Unindent(string raw)
+    /// <summary>Skips the white space before a text that starts at <paramref name="column"/> (a tab goes to the next multiple of 4).</summary>
+    private static (int Column, string Text) Unindent(string raw, int column)
     {
-        int columns = 0, i = 0;
-        for (; i < raw.Length && raw[i] is ' ' or '\t'; i++) columns += raw[i] == '\t' ? 4 - columns % 4 : 1;
-        return (columns, raw[i..].TrimEnd());
+        var i = 0;
+        for (; i < raw.Length && raw[i] is ' ' or '\t'; i++) column += raw[i] == '\t' ? 4 - column % 4 : 1;
+        return (column, raw[i..].TrimEnd());
     }
 
     /// <summary>A task's text without Markdown marks, HTML tags and link addresses, on one line and cut; null when nothing is left.</summary>
@@ -92,7 +86,7 @@ internal static partial class TaskLines
         s = CodeSpan().Replace(s, m => Keep(m.Groups[2].Value.Trim()));
         s = Escaped().Replace(s, m => Keep(m.Groups[1].Value));
         s = Comment().Replace(s, "");
-        s = Link().Replace(s, "$1");
+        for (var i = 0; i < 2; i++) s = Link().Replace(s, "$1"); // twice: a picture can be a link's text
         s = AutoLink().Replace(s, "$1");
         s = Tag().Replace(s, "");
         s = Stars().Replace(s, "");
@@ -104,12 +98,13 @@ internal static partial class TaskLines
 
     [GeneratedRegex(@"^(`{3,}(?=[^`]*$)|~{3,})")] private static partial Regex FencePattern();
     [GeneratedRegex(@"^<pre(?:[\s>]|$)", RegexOptions.IgnoreCase)] private static partial Regex PrePattern();
-    [GeneratedRegex(@"^(?<mark>[-*+]|[0-9]{1,9}[.)])(?:(?<gap>[ \t]+)(?<rest>.*))?$")] private static partial Regex ItemPattern();
+    [GeneratedRegex(@"^(?:[-*+]|[0-9]{1,9}[.)])(?=[ \t]|$)")] private static partial Regex ItemPattern();
     [GeneratedRegex(@"^\[([ xX])\][ \t]+(.+)$")] private static partial Regex TaskPattern();
     [GeneratedRegex(@"(?<!`)(`{1,8})(?!`)(.+?)(?<!`)\1(?!`)")] private static partial Regex CodeSpan();
     [GeneratedRegex(@"\\([!-/:-@\[-`{-~])")] private static partial Regex Escaped();
     [GeneratedRegex(@"<!--.*?(?:-->|$)")] private static partial Regex Comment();
-    [GeneratedRegex(@"!?\[([^\[\]]*)\](?:\([^()]*(?:\([^()]*\)[^()]*)*\)|\[[^\[\]]*\])")] private static partial Regex Link();
+    // the address ends at the parenthesis that closes the first one, whatever pairs it holds
+    [GeneratedRegex(@"!?\[([^\[\]]*)\](?:\((?>[^()]+|(?<o>\()|(?<-o>\)))*(?(o)(?!))\)|\[[^\[\]]*\])")] private static partial Regex Link();
     [GeneratedRegex(@"<((?:https?://|mailto:)[^<>\s]+)>")] private static partial Regex AutoLink();
     [GeneratedRegex(@"</?[A-Za-z][^<>]*>")] private static partial Regex Tag();
     // a mark that touches text on one side: "2 * 3" and "a ~ b" stay

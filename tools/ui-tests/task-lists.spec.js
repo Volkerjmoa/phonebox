@@ -101,6 +101,9 @@ test('it says why there is no list', async ({ page }) => {
   await open(page, { answer: { state: 'ok', unreadable: 1, lists: [list('a', 'A')] } });
   await expect(page.locator('.tl-note')).toHaveText('Repositories GitHub did not show: 1');
   await expect(page.locator('.tl-task')).toHaveCount(1);
+  await open(page, { answer: { state: 'ok', unreadable: 1, lists: [] } });
+  await expect(page.locator('.tl-note')).toHaveText('Repositories GitHub did not show: 1');
+  await expect(page.locator('.tl .empty')).toHaveText('No open issue has this label');
   await open(page, { answer: { state: 'failed', lists: [list('a', 'A')] } });
   await expect(page.locator('.tl-note')).toHaveText('GitHub did not answer');
   await expect(page.locator('.tl-task')).toHaveCount(1);
@@ -111,4 +114,30 @@ test('right to left, a swipe to the right shows the next issue', async ({ page }
   await expect(name(page)).toHaveText('New sign-in page');
   await swipe(page, page.locator('.tl-title'), 90);
   await expect(name(page)).toHaveText('Release 2.0');
+});
+
+const answer = (page, a) => page.evaluate((x) => localStorage.setItem('pb-demo-tasks', JSON.stringify(x)), a);
+const refresh = (page) => page.evaluate(() => fetch('/api/refresh', { method: 'POST' }));
+
+test('a refresh of the panel reads the lists again, until the new answer is there', async ({ page }) => {
+  await open(page, { answer: { state: 'ok', lists: [list('a', 'Old')] } });
+  await expect(name(page)).toHaveText('Old');
+  await answer(page, { state: 'ok', updating: true, lists: [list('a', 'Still old')] });
+  await refresh(page);
+  await expect(name(page)).toHaveText('Still old');
+  await answer(page, { state: 'ok', lists: [list('a', 'New')] });
+  await expect(name(page)).toHaveText('New', { timeout: 10_000 }); // far sooner than the next minute's reading
+});
+
+test('new lists leave the focus where it is', async ({ page }) => {
+  await open(page, { answer: { state: 'ok', lists: [list('a', 'A'), list('b', 'B')] } });
+  await page.locator('.tl-title').click();
+  await page.locator('.tl-pick').nth(1).focus();
+  await answer(page, { state: 'ok', lists: [list('c', 'C'), list('a', 'A'), list('b', 'B')] });
+  await refresh(page);
+  await expect(page.locator('.tl-pick')).toHaveCount(3);
+  await expect(page.locator('.tl-pick').nth(2)).toBeFocused();
+  await answer(page, { state: 'ok', lists: [list('c', 'C'), list('a', 'A')] });
+  await refresh(page);
+  await expect(page.locator('.tl-title')).toBeFocused();
 });

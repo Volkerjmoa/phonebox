@@ -9,6 +9,7 @@ public sealed class GitHubTaskListsTests : IDisposable
     private readonly Clock _clock = new();
     private readonly ListLogger<GitHubTaskLists> _log = new();
     private readonly List<string[]> _calls = [];
+    private long _refreshes;
     private Func<GhRun> _answer = () => new(0, """{"data":{}}""", "");
 
     private sealed class Clock : TimeProvider
@@ -38,7 +39,7 @@ public sealed class GitHubTaskListsTests : IDisposable
         var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".json");
         File.WriteAllText(path, json);
         var store = new ConfigStore(path);
-        return (store, new GitHubTaskLists(store, _log) { Time = _clock, Gh = (args, _) => { _calls.Add(args); return Task.FromResult(_answer()); } });
+        return (store, new GitHubTaskLists(store, _log) { Time = _clock, Refreshes = () => _refreshes, Gh = (args, _) => { _calls.Add(args); return Task.FromResult(_answer()); } });
     }
 
     private static object Issue(int number, string title, string body) => new { number, title, body };
@@ -87,6 +88,32 @@ public sealed class GitHubTaskListsTests : IDisposable
         _clock.Now += TimeSpan.FromSeconds(2);
         await lists.Tick(default);
         Assert.Equal(2, _calls.Count);
+    }
+
+    [Fact]
+    public async Task Sources_past_one_query_go_in_a_second_one()
+    {
+        _answer = () => Answer([.. Enumerable.Repeat<object?>(new[] { Issue(1, "T", "- [ ] a") }, 40)]);
+        var (_, lists) = Start(Json(true, [.. Enumerable.Range(0, 6).Select(b => Board("b" + b, [.. Enumerable.Range(0, 8).Select(r => $"o/r{b}-{r}")]))]));
+        await lists.Tick(default);
+        Assert.Equal(2, _calls.Count);
+        Assert.Contains("n7=r5-7", _calls[1]);
+        Assert.Equal(("ok", 8), (lists.Board(null, "p/b5").State, lists.Board(null, "p/b5").Lists.Count));
+    }
+
+    [Fact]
+    public async Task A_refresh_asks_at_once_and_the_phone_is_told_until_the_answer_is_there()
+    {
+        _answer = () => Answer((object)new[] { Issue(1, "Old", "- [ ] a") });
+        var (_, lists) = Start(Json(true, Board("t", ["o/r"])));
+        await lists.Tick(default);
+        Assert.False(lists.Board(null, "p/t").Updating);
+        _refreshes++;
+        Assert.True(lists.Board(null, "p/t").Updating);
+        _answer = () => Answer((object)new[] { Issue(1, "New", "- [ ] a") });
+        await lists.Tick(default);
+        var board = lists.Board(null, "p/t");
+        Assert.Equal((false, "New"), (board.Updating, Assert.Single(board.Lists).Title));
     }
 
     // ---------------------------------------------------------------- what the phone gets
@@ -189,7 +216,8 @@ public sealed class GitHubTaskListsTests : IDisposable
     public void A_GitHub_board_does_not_start_Trello()
     {
         Assert.False(TrelloMonitor.Wanted(Start(Json(true, Board("t", ["o/r"]))).Store.Get()));
-        Assert.True(TrelloMonitor.Wanted(Start(Json(true, Board("t", null, "trello"))).Store.Get()));
+        foreach (var source in new[] { "trello", "", "unknown" }) // the panel draws a source it doesn't know as Trello
+            Assert.True(TrelloMonitor.Wanted(Start(Json(true, Board("t", null, source))).Store.Get()));
     }
 
     [Fact]
@@ -213,6 +241,13 @@ public sealed class GitHubTaskListsTests : IDisposable
     [InlineData("-      [ ] code in an item\n- [ ] a", "a")]
     [InlineData("<!-- - [ ] hidden -->\n<!--\n- [ ] hidden\n-->\n- [ ] a", "a")]
     [InlineData("<pre>\n- [ ] code\n</pre>\n- [ ] a", "a")]
+    [InlineData("-\t\t[ ] code\n-\t[ ] a", "a")]
+    [InlineData("- ```\n  - [ ] hidden\n  ```\n- [ ] visible", "visible")]
+    [InlineData("- <!--\n  - [ ] hidden\n  -->\n- [ ] visible", "visible")]
+    [InlineData("- <!--\n  - [ ] never closed\n- [ ] visible", "visible")]
+    [InlineData("- - [ ] a\n  - [x] b", "a|b!")]
+    [InlineData("- a\n  - b\n  - [ ] c\n- [ ] d", "c|d")]
+    [InlineData("- a\n```\ncode\n```\n    - [ ] indented code", "")]
     [InlineData(null, "")]
     public void Task_lines(string? body, string expected) =>
         Assert.Equal(expected, string.Join('|', TaskLines.Parse(body).Select(t => t.Text + (t.Done ? "!" : ""))));
@@ -222,6 +257,9 @@ public sealed class GitHubTaskListsTests : IDisposable
     [InlineData("Keep snake_case_name and 2 * 3", "Keep snake_case_name and 2 * 3")]
     [InlineData("Run `a_b **c**` and ``x ` y``", "Run a_b **c** and x ` y")]
     [InlineData("See [the *guide*](https://example.com/a_(b)) ![pic](x.png) [ref][1]", "See the guide pic ref")]
+    [InlineData("[guide](https://example.com/a_(b_(c))) (see (it))", "guide (see (it))")]
+    [InlineData("[![Build](https://example.com/b.svg)](https://example.com/run) is green", "Build is green")]
+    [InlineData("[open](https://example.com/a_(b", "[open](https://example.com/a_(b")]
     [InlineData(@"\*not bold\* &amp; <b>tag</b> <!-- no -->", "*not bold* & tag")]
     [InlineData("&lt;img src=x onerror=alert(1)&gt;", "<img src=x onerror=alert(1)>")] // text, which the panel never reads as HTML
     [InlineData("<br>", null)]
