@@ -190,6 +190,13 @@ public sealed partial class FreeboxMonitor : IDisposable
     private static List<WidgetConfig> Showing(AgentConfig c, string view) =>
         c.Widgets(enabledPagesOnly: true).Where(w => w.Type == WidgetType && (w.Str("provider") ?? Provider) == Provider && ViewOf(w.Str("show")) == view).ToList();
 
+    /// <summary>Whether a widget on an enabled page shows this view; of the history, exactly this one over this time.</summary>
+    private static bool Shown(AgentConfig c, Asked asked) => Showing(c, asked.View)
+        .Any(w => asked.View != "history" || (KindOfHistory(w.Str("history")), SpanOf(w.Str("period"))) == (asked.History, asked.Period));
+
+    private sealed record Asked(string View, string History, string Period);
+    private static string KindOfHistory(string? text) => text is "ports" or "temp" ? text : "net";
+    private static string SpanOf(string? text) => text is "hour" or "week" ? text : "day";
     private static string ViewOf(string? text) => Views.Contains(text) ? text! : Views[0];
 
     /// <param name="show">The view; anything unknown is the overview.</param>
@@ -197,27 +204,28 @@ public sealed partial class FreeboxMonitor : IDisposable
     /// <param name="period">hour, day or week.</param>
     public async Task<FreeboxAnswer> Snapshot(string? show, string? history, string? period, CancellationToken ct)
     {
-        var view = ViewOf(show);
-        if (Refused(view) is { } refused) return refused;
+        var asked = new Asked(ViewOf(show), KindOfHistory(history), SpanOf(period));
+        if (Refused(asked) is { } refused) return refused;
         await _gate.WaitAsync(ct);
         try
         {
-            if (Refused(view) is { } late) return late; // turned off while it waited
+            if (Refused(asked) is { } late) return late; // turned off while it waited
             if (_failure is { } f && _now() < f.Until) return Answer("error", f.Kind);
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(ct);
             limit.CancelAfter(_limit);
             try
             {
-                var data = await Read(view, history, period, limit.Token);
+                var data = await Read(asked, limit.Token);
                 if (_failure is not null) { _failure = null; _log.LogInformation("freebox: ok"); }
-                return Refused(view) ?? new("ok", null, Wall(), data);
+                return Refused(asked) ?? new("ok", null, Wall(), data);
             }
             catch (Exception) when (ct.IsCancellationRequested) { throw new OperationCanceledException(ct); }
             catch (Exception e)
             {
-                if (Refused(view) is { } gone) return gone; // forgotten or turned off during the read
+                if (Refused(asked) is { } gone) return gone; // forgotten or turned off during the read
                 var kind = KindOf(e, limit.Token);
-                if (kind == "missing") return Answer("error", kind); // this box lacks this one view: the others go on
+                // this box lacks this one view, or its record is too slow or too long to read: the others go on
+                if (kind == "missing" || (asked.View == "history" && (kind is "timeout" or "other"))) return Answer("error", kind);
                 if (_failure?.Kind != kind) _log.LogInformation("freebox: error {Kind}", kind);
                 _failure = new(kind, _now() + (kind is "auth" or "rate" or "appsDenied" ? RefusedMs : RetryMs));
                 if (kind is not ("auth" or "rate" or "appsDenied")) _api = 0; // another box or a new firmware may answer next
@@ -227,10 +235,10 @@ public sealed partial class FreeboxMonitor : IDisposable
         finally { _gate.Release(); }
     }
 
-    private FreeboxAnswer? Refused(string view)
+    private FreeboxAnswer? Refused(Asked asked)
     {
         var c = _config.Get();
-        if (c.Isp.Freebox.Enabled && Showing(c, view).Count > 0) return Token() is null ? Answer("setup") : null;
+        if (c.Isp.Freebox.Enabled && Shown(c, asked)) return Token() is null ? Answer("setup") : null;
         if (!c.Isp.Freebox.Enabled) Forget(); // nothing of the box is kept once it is off
         return Answer("off");
     }
@@ -238,14 +246,14 @@ public sealed partial class FreeboxMonitor : IDisposable
     private static long Wall() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static FreeboxAnswer Answer(string state, string? errorKind = null) => new(state, errorKind, Wall(), null);
 
-    private Task<object> Read(string view, string? history, string? period, CancellationToken ct) => view switch
+    private Task<object> Read(Asked asked, CancellationToken ct) => asked.View switch
     {
         "connection" => Connection(ct),
         "devices" => Devices(ct),
         "ports" => Ports(ct),
         "wifi" => Wifi(ct),
         "system" => BoxSystem(ct),
-        "history" => History(history, period, ct),
+        "history" => History(asked.History, asked.Period, ct),
         _ => Overview(ct),
     };
 
@@ -456,16 +464,19 @@ public sealed partial class FreeboxMonitor : IDisposable
     private string? Model(JsonElement? system) => Text(Str(Prop(system, "model_info"), "pretty_name"), 60) ?? _model;
 
     /// <summary>The box's own record of the last hour, day or week, thinned to what a tile can show.</summary>
-    private async Task<object> History(string? history, string? period, CancellationToken ct)
+    private async Task<object> History(string kind, string span, CancellationToken ct)
     {
-        var (kind, db) = history switch { "ports" => ("ports", "switch"), "temp" => ("temp", "temp"), _ => ("net", "net") };
-        var (span, seconds) = period switch { "hour" => ("hour", 3600L), "week" => ("week", 7 * 86400L), _ => ("day", 86400L) };
+        var db = kind == "ports" ? "switch" : kind;
+        var seconds = span switch { "hour" => 3600L, "week" => 7 * 86400L, _ => 86400L };
         var end = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         // a GET with a query: the box takes a POST here for a change of its settings, which PhoneBox has no right to
         var answer = Need(await Get($"rrd/?db={db}&date_start={end - seconds}&date_end={end}", SlowMs, ct, key: $"rrd/{db}/{span}"));
         var rows = Items(Prop(answer, "data")).Where(r => Num(r, "time") is not null).ToList();
         var names = rows.Count == 0 ? [] : rows[^1].EnumerateObject().Select(p => p.Name).Where(n => Wanted(kind, n))
-            .OrderBy(n => n[(n.IndexOf('_') + 1)..], StringComparer.Ordinal).Take(12).ToList();
+            .OrderBy(n => n[(n.IndexOf('_') + 1)..], StringComparer.Ordinal).ToList();
+        // temp1 to temp3 are the older names of the same sensors: only for a box that has no others
+        if (names.Exists(n => !OldSensor().IsMatch(n))) names.RemoveAll(n => OldSensor().IsMatch(n));
+        names = names.Take(12).ToList();
         var step = Math.Max(1, (int)Math.Ceiling(rows.Count / (double)MaxPoints));
         var groups = rows.Chunk(step).ToList();
         return new
@@ -488,8 +499,8 @@ public sealed partial class FreeboxMonitor : IDisposable
     {
         "net" => name is "rate_down" or "rate_up",
         "ports" => PortSeries().IsMatch(name),
-        // a fan's speed has another scale, and temp1 to temp3 are older names of the same sensors
-        _ => name != "time" && !name.Contains("fan") && !OldSensor().IsMatch(name) && WordShape().IsMatch(name),
+        // a fan's speed has another scale
+        _ => name != "time" && !name.Contains("fan") && WordShape().IsMatch(name),
     };
 
     // ---------------------------------------------------------------- Settings › Connect

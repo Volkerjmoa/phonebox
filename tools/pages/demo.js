@@ -822,6 +822,7 @@
   };
 
   // Freebox: rates are bytes a second, the line's own speed bits a second, as the box gives them
+  const freeboxHistory = (o) => ({ history: ['ports', 'temp'].includes(o?.history) ? o.history : 'net', period: ['hour', 'week'].includes(o?.period) ? o.period : 'day' });
   const freeboxDemo = (show, q, { ip, offline, near }, at) => {
     const wave = (s, base, swing) => Math.round(base + swing * (1 + Math.sin(at / 1000 / s)) / 2);
     const down = wave(9, 14e6, 46e6), up = wave(7, 1.2e6, 5e6);
@@ -836,8 +837,8 @@
       usage: Array.from({ length: n }, (_, i) => ({ channel: band === '5g' ? 36 + i * step : 1 + i, busy: (band === '5g' ? 36 + i * step : 1 + i) === channel ? busy : 8 + (i * 29) % 60 })), near: !near ? [] : [{ name: 'Neighbour', channel, signal: -71 }, { name: null, channel, signal: -83 }] })) };
     if (show === 'system') return { model: 'Freebox Pop', firmware: '4.9.6', uptime: 1_912_000, temps: [{ name: 'CPU', value: 58 }, { name: 'Switch', value: 49 }], fans: [{ name: 'Fan', value: 1620 }] };
     if (show === 'history') {
-      const history = q.get('history') || 'net', period = q.get('period') || 'day', n = 120, span = { hour: 3600e3, day: 86400e3, week: 604800e3 }[period] || 86400e3;
-      const names = { net: ['rate_down', 'rate_up'], ports: ['rx_1', 'tx_1', 'rx_2', 'tx_2'], temp: ['cpum', 'sw'] }[history] || [];
+      const { history, period } = freeboxHistory(Object.fromEntries(q)), n = 120, span = { hour: 3600e3, day: 86400e3, week: 604800e3 }[period];
+      const names = { net: ['rate_down', 'rate_up'], ports: ['rx_1', 'tx_1', 'rx_2', 'tx_2'], temp: ['cpum', 'sw'] }[history];
       return { history, period, times: Array.from({ length: n }, (_, i) => at - span + span * i / (n - 1)), series: names.map((name, k) => [name, Array.from({ length: n }, (_, i) => history === 'temp' ? 50 + k * -6 + 5 * Math.sin(i / 17) : Math.max(0, (k ? 4e6 : 4e7) * (1 + Math.sin(i / 9 + k)) * (1 + Math.sin(i / 23)) / 2))])
         .map(([name, values]) => ({ name, values, last: values[n - 1], peak: Math.max(...values) * (history === 'temp' ? 1 : 1.15) })) }; // a burst is higher than the mean the line shows
     }
@@ -1379,7 +1380,8 @@
     }
     if (path === '/api/isp') {
       const c = await config(), show = q.get('show') || 'overview', at = now();
-      const on = shownWidgets(c).filter((w) => w.type === 'isp' && (w.options?.show || 'overview') === show);
+      const on = shownWidgets(c).filter((w) => w.type === 'isp' && (w.options?.show || 'overview') === show
+        && (show !== 'history' || JSON.stringify(freeboxHistory(w.options)) === JSON.stringify(freeboxHistory(Object.fromEntries(q)))));
       const answer = (state, data = null) => json({ state, errorKind: null, at, data });
       if ((c.isp?.freebox ?? { enabled: true }).enabled !== true || !on.length) return answer('off');
       if (store.get('pb-demo-freebox', 'on') !== 'on') return answer('setup');
