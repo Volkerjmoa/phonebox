@@ -134,12 +134,22 @@ export function createTaskLists(box, { w, page }) {
     }
   };
 
-  const load = () => api('/task-lists?widget=' + encodeURIComponent(widget), 'GET', 8000)
-    .then((r) => { data = r; failed = false; return r.state !== 'loading' && !r.updating; }, () => { failed = true; return false; });
-  const poll = () => every(60_000, async () => { const ok = await load(); render(); return ok; }, 5_000);
+  // Only the newest reading counts: a slow one from before a refresh must not replace what the refresh brought, nor may
+  // one that ends after the widget is gone draw it again and store its issue
+  let newest = 0;
+  const load = async () => {
+    const mine = ++newest;
+    const r = await api('/task-lists?widget=' + encodeURIComponent(widget), 'GET', 8000).catch(() => null);
+    if (mine !== newest) return true;
+    failed = !r;
+    if (r) data = r;
+    render();
+    return !!r && r.state !== 'loading' && !r.updating;
+  };
+  const poll = () => every(60_000, load, 5_000);
   let tick = poll();
   // the panel was refreshed: read again now, and every 5 seconds until the agent has GitHub's new answer (updating)
   const refresh = () => { tick = poll(); tick(); };
   window.addEventListener('phonebox-refresh', refresh);
-  return { update: () => { tick(); render(); }, destroy: () => window.removeEventListener('phonebox-refresh', refresh) };
+  return { update: () => { tick(); render(); }, destroy: () => { newest++; window.removeEventListener('phonebox-refresh', refresh); } };
 }

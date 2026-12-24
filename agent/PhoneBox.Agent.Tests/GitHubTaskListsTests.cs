@@ -265,6 +265,16 @@ public sealed class GitHubTaskListsTests : IDisposable
     [InlineData("<br>", null)]
     public void Plain_text(string markdown, string? expected) => Assert.Equal(expected, TaskLines.PlainText(markdown));
 
+    [Theory]
+    [InlineData("<!--{0}-->\n- [ ] a")]
+    [InlineData("<!--\n{0}-->\n- [ ] a")]
+    [InlineData("- <pre>{0}</pre>\n- [ ] a")]
+    public void The_end_of_a_block_is_found_on_a_very_long_line(string body)
+    {
+        foreach (var filler in new[] { 'x', ' ' })
+            Assert.Equal("a", Assert.Single(TaskLines.Parse(string.Format(body, new string(filler, 5000)))).Text);
+    }
+
     [Fact]
     public void A_long_task_is_cut() => Assert.Equal(200, TaskLines.PlainText(new string('a', 5000))!.Length);
 }

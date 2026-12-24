@@ -24,13 +24,14 @@ internal static partial class TaskLines
         string? until = null;         // inside an HTML comment or <pre>: what ends it
         foreach (var raw in (body ?? "").Split('\n'))
         {
-            var (indent, line) = Unindent(raw.Length > MaxLine ? raw[..MaxLine] : raw, 0);
+            var (indent, whole) = Unindent(raw, 0); // what ends a block is looked for in the whole line
+            var line = whole.Length > MaxLine ? whole[..MaxLine] : whole;
             if (line.Length == 0) continue;
             var column = items.TryPeek(out var top) ? top : 0;
             // a line left of the list item that holds a block ends the item, and the block with it
             if ((fence.Length > 0 || until != null) && indent >= column)
             {
-                if (until != null && line.Contains(until, StringComparison.OrdinalIgnoreCase)) until = null;
+                if (until != null && whole.Contains(until, StringComparison.OrdinalIgnoreCase)) until = null;
                 if (fence.Length > 0 && indent < column + 4 && line.Length >= fence.Length && line.All(ch => ch == fence[0])) fence = "";
                 continue;
             }
@@ -44,12 +45,12 @@ internal static partial class TaskLines
                 if (FencePattern().Match(line) is { Success: true } open) { fence = open.Groups[1].Value; break; }
                 if (line.StartsWith("<!--", StringComparison.Ordinal))
                 {
-                    if (!line.Contains("-->", StringComparison.Ordinal)) until = "-->";
+                    if (!whole.Contains("-->", StringComparison.Ordinal)) until = "-->";
                     break;
                 }
                 if (PrePattern().IsMatch(line))
                 {
-                    if (!line.Contains("</pre>", StringComparison.OrdinalIgnoreCase)) until = "</pre>";
+                    if (!whole.Contains("</pre>", StringComparison.OrdinalIgnoreCase)) until = "</pre>";
                     break;
                 }
                 if (ItemPattern().Match(line) is not { Success: true } item) break;

@@ -141,3 +141,37 @@ test('new lists leave the focus where it is', async ({ page }) => {
   await refresh(page);
   await expect(page.locator('.tl-title')).toBeFocused();
 });
+
+// A Task board of its own, whose readings are answered by hand: window.answers[n](lists), or with nothing to fail
+const byHand = (page) => page.evaluate(async () => {
+  const { createTaskLists } = await import('/panel/widgets/task-lists.js');
+  const read = window.fetch;
+  window.answers = [];
+  window.fetch = (input, ...rest) => (String(input?.url || input).includes('/api/task-lists?widget=own')
+    ? new Promise((ok, no) => window.answers.push((lists) => (lists ? ok(Response.json({ state: 'ok', lists })) : no(new Error('late'))))) : read(input, ...rest));
+  window.own = document.body.appendChild(document.createElement('div'));
+  window.board = createTaskLists(window.own, { w: { id: 'w' }, page: { id: 'own' } });
+  window.board.update();
+});
+const own = (page) => page.evaluate(() => window.own.querySelector('.tl-name')?.textContent);
+
+test('a slow reading from before a refresh does not replace the new lists', async ({ page }) => {
+  await open(page);
+  await byHand(page);
+  await page.evaluate(() => window.dispatchEvent(new Event('phonebox-refresh')));
+  expect(await page.evaluate(() => window.answers.length)).toBe(2);
+  await page.evaluate((l) => window.answers[1]([l]), list('n', 'New'));
+  await expect.poll(() => own(page)).toBe('New');
+  await page.evaluate(() => window.answers[0]());
+  await page.waitForTimeout(200);
+  expect(await own(page)).toBe('New');
+});
+
+test('a widget that is gone stores nothing when its last reading ends', async ({ page }) => {
+  await open(page);
+  await byHand(page);
+  await page.evaluate((l) => { window.board.destroy(); window.answers[0]([l]); }, list('n', 'New'));
+  await page.waitForTimeout(200);
+  expect(await own(page)).toBeUndefined();
+  expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k.includes('own/w')))).toEqual([]);
+});
