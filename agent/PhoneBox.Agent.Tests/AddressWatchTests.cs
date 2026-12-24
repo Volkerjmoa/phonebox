@@ -83,8 +83,10 @@ public sealed class AddressWatchTests
         w.WaitMs = 50;
         using var answer = new ManualResetEventSlim();
         using var done = new ManualResetEventSlim();
-        AddressBar? Slow() { _looks++; answer.Wait(TimeSpan.FromSeconds(30)); done.Set(); return new("a.example", false); }
+        using var started = new ManualResetEventSlim();
+        AddressBar? Slow() { _looks++; started.Set(); answer.Wait(TimeSpan.FromSeconds(30)); done.Set(); return new("a.example", false); }
         Assert.Null(w.Look(1, "Page", Slow));
+        Assert.True(started.Wait(TimeSpan.FromSeconds(30))); // a busy machine may start it late
         w.WaitMs = 20_000; // a pass that waited again would take this long
         var clock = Stopwatch.StartNew();
         for (var i = 0; i < 5; i++) Assert.Null(w.Look(1, "Page", Slow));

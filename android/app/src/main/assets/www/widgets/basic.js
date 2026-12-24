@@ -4,7 +4,7 @@ import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
 import { lyricAt, lyricKeyOf, createLyricFetcher } from './lyrics.js';
 import { parseWidgets } from './stack.js';
-import { every, emptyHider } from './helpers.js';
+import { every, emptyHider, wholeTitle } from './helpers.js';
 
 function bindProcessLink(box, sortTarget) {
   if (!hasProcessesPage()) return;
@@ -341,6 +341,7 @@ W.media = {
     const resolved = () => resolveMedia(source, widgetKey);
     const current = () => resolved().media;
     const img = q('.art'), vol = q('.volr');
+    const showTitle = wholeTitle(q('.m-title'), box);
     const sourceIcon = q('.m-source-icon');
     const sourceIcons = {
       YouTube: '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="1" y="4" width="22" height="16" rx="5" fill="#ff0033"/><path d="m10 8 6 4-6 4z" fill="#fff"/></svg>',
@@ -878,7 +879,7 @@ W.media = {
           counter.hidden = true;
           top.style.touchAction = '';
           sourceIcon.replaceChildren();
-          q('.m-title').textContent = t('w.nothingPlaying');
+          showTitle(t('w.nothingPlaying'));
           q('.m-artist').textContent = t('w.pressToResume');
           q('.fill').style.width = '0';
           q('.m-pos').textContent = q('.m-dur').textContent = '0:00';
@@ -893,7 +894,7 @@ W.media = {
         counter.hidden = !canSwitch;
         top.style.touchAction = canSwitch ? 'pan-y' : '';
         sourceIcon.innerHTML = sourceIcons[m.app] || '';
-        q('.m-title').textContent = m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track'));
+        showTitle(m.idle ? t('w.nothingPlaying') : (m.title || tp('Unknown track')));
         q('.m-artist').textContent = m.idle ? t('w.pressToResume') : ([m.artist, m.album].filter(Boolean).join(' · ') || '—');
         if (m.app === 'Internet Radio' && !(m.durMs > 0)) {
           q('.fill').style.width = m.playing ? '100%' : '0';

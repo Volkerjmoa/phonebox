@@ -223,9 +223,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Plex playlists** ([#379](https://github.com/ersinkoc/phonebox/issues/379)), the second of the two pull requests:
   a playlist action, a playlist picker and a Plex playlists widget, on top of the Plex queue widget (#409). The token
   goes only to the Plex server, and the phone sends ids only.
-- **The whole title on the media widget** ([#643](https://github.com/ersinkoc/phonebox/issues/643)): the title's font
-  shrinks to fit (never below 11 px, then an ellipsis) instead of cutting at two lines, also on the Control Deck
-  media remote. The default, with no option.
 - **Three small additions** ([#644](https://github.com/ersinkoc/phonebox/issues/644)), each its own pull request: the
   phone's battery time left or time to full; an estimated GPU power (marked "≈", on the tile only, never seen by
   rules or history as a reading) when the card reports none; and an Automatic / Dark / Light switch on the desktop
