@@ -184,17 +184,23 @@ public static class WorkBuddyDaily
     }
 
     /// <summary>
-    /// When the folder itself last changed. WorkBuddy adding a file moves it, which is the common case and costs one
-    /// stat. Rewriting a file in place does not move it — that is a chat doing more work in an existing record — so
-    /// the stamp alone cannot be trusted and <see cref="Rescan"/> caps how long an answer stands.
+    /// What the folder holds, as a stamp. WorkBuddy adding a file changes the list, which is the common case and
+    /// costs one directory walk. Rewriting a file in place does not change the list — that is a chat doing more work
+    /// in an existing record — so the stamp alone cannot be trusted and <see cref="Rescan"/> caps how long an answer
+    /// stands. The list, not the folder's LastWriteTimeUtc, is the stamp because a filesystem's directory timestamp
+    /// has coarse granularity (and on Windows a nonexistent path reports 1601-01-01 instead of failing), so it cannot
+    /// be relied on to move when a file lands inside it.
     /// </summary>
     private static string Moved(string dir)
     {
-        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) must not produce a stamp that
-        // collides with a real folder: DirectoryInfo.LastWriteTimeUtc for a nonexistent path returns 1601-01-01
-        // (the FILETIME epoch) rather than throwing, so the only reliable guard is an explicit existence check.
+        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) is an empty stamp: no files, no change
         if (!Directory.Exists(dir)) return "";
-        try { return new DirectoryInfo(dir).LastWriteTimeUtc.Ticks.ToString(); }
+        try
+        {
+            var files = Directory.GetFiles(dir, "*.json");
+            Array.Sort(files, StringComparer.Ordinal);
+            return string.Join(",", files.Select(Path.GetFileName));
+        }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
     }
 
