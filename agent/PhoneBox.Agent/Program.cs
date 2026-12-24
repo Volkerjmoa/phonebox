@@ -1248,13 +1248,13 @@ app.MapGet("/api/jellyfin/poster", async (string? id, JellyfinMonitor jellyfin, 
 });
 app.MapPost("/api/jellyfin/test", async (JellyfinConfig body, JellyfinMonitor jellyfin, CancellationToken ct) =>
     Results.Json(await jellyfin.Test(body, ct)));
-// Internet box widget: one view of the box (overview, connection or devices) from the provider's reader, read only while an
-// enabled page shows it; never the token, a MAC address or a serial number, and the public addresses only with the widget's
-// option. Connecting the box, its state and forgetting it are for Settings and stay local.
-app.MapGet("/api/isp", async (string? provider, string? show, FreeboxMonitor freebox, HttpResponse res, CancellationToken ct) =>
+// Internet box widget: one view of the box (its FreeboxMonitor.Views) from the provider's reader, read only while an
+// enabled page shows it; never the token, a Wi-Fi key, a MAC address or a serial number, and the public addresses and
+// the names of nearby networks only with the widget's options. Connecting the box, its state and forgetting it are for Settings and stay local.
+app.MapGet("/api/isp", async (string? provider, string? show, string? history, string? period, FreeboxMonitor freebox, HttpResponse res, CancellationToken ct) =>
 {
     res.Headers.CacheControl = "no-store";
-    return provider is null or FreeboxMonitor.Provider ? Results.Json(await freebox.Snapshot(show, ct)) : Results.NotFound();
+    return provider is null or FreeboxMonitor.Provider ? Results.Json(await freebox.Snapshot(show, history, period, ct)) : Results.NotFound();
 });
 app.MapGet("/api/isp/freebox/pair", async (FreeboxMonitor freebox, CancellationToken ct) => Results.Json(await freebox.Pairing(ct)));
 app.MapPost("/api/isp/freebox/pair", async (FreeboxMonitor freebox, CancellationToken ct) => Results.Json(await freebox.Pair(ct)));

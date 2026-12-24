@@ -28,7 +28,15 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "No signal",
       "w.isp.lightIn": "Light received",
       "w.isp.lightOut": "Light sent",
-      "s.freebox.forget": "Forget this Freebox"
+      "s.freebox.forget": "Forget this Freebox",
+      "w.isp.peak": "max {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Nothing connected",
+      "w.isp.channel": "Channel {n}",
+      "w.isp.busy": "{pct}% busy",
+      "w.isp.near": "Networks nearby: {n}",
+      "w.isp.wifiOff": "Wi-Fi is off",
+      "w.isp.fan": "Fan"
     }
   },
   "tr": {
@@ -56,15 +64,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Sinyal yok",
       "w.isp.lightIn": "Alınan ışık",
       "w.isp.lightOut": "Gönderilen ışık",
-      "s.freebox.forget": "Bu Freebox'ı unut"
+      "s.freebox.forget": "Bu Freebox'ı unut",
+      "w.isp.peak": "en çok {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Bağlı cihaz yok",
+      "w.isp.channel": "Kanal {n}",
+      "w.isp.busy": "%{pct} meşgul",
+      "w.isp.near": "Yakındaki ağlar: {n}",
+      "w.isp.wifiOff": "Wi-Fi kapalı",
+      "w.isp.fan": "Fan"
     },
     "catalog": {
       "Internet box": "İnternet modemi",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "İnternet sağlayıcınızın modemi, salt okunur: bağlantı ve hızı ya da bağlı cihazlar ve her birinin kullanımı. Şimdilik Freebox (Free, Fransa). Şuradan bağlayın: Ayarlar › Bağlantılar › İnternet modemi (bkz. docs/FREEBOX.md).",
       "Connection": "Bağlantı",
       "Connected devices": "Bağlı cihazlar",
       "Show the public IP addresses": "Genel IP adreslerini göster",
-      "Also list devices that left": "Ayrılan cihazları da listele"
+      "Also list devices that left": "Ayrılan cihazları da listele",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "İnternet sağlayıcınızın modemi, salt okunur: bağlantı ve hızı, bağlı cihazlar ve her birinin kullanımı, Ethernet portları, Wi-Fi, cihazın sıcaklıkları veya geçmişi. Şimdilik Freebox (Free, Fransa). Şuradan bağlayın: Ayarlar › Bağlantılar › İnternet modemi (bkz. docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Yakındaki ağların adlarını göster",
+      "Ethernet ports": "Ethernet portları",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Geçmiş",
+      "History of": "Neyin geçmişi",
+      "Internet traffic": "İnternet trafiği",
+      "Period": "Dönem",
+      "Last hour": "Son bir saat",
+      "Last 24 hours": "Son 24 saat",
+      "Temperature": "Sıcaklık"
     }
   },
   "de": {
@@ -92,15 +118,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Kein Signal",
       "w.isp.lightIn": "Licht empfangen",
       "w.isp.lightOut": "Licht gesendet",
-      "s.freebox.forget": "Diese Freebox vergessen"
+      "s.freebox.forget": "Diese Freebox vergessen",
+      "w.isp.peak": "max. {value}",
+      "w.isp.port": "Anschluss {n}",
+      "w.isp.free": "Nichts angeschlossen",
+      "w.isp.channel": "Kanal {n}",
+      "w.isp.busy": "{pct} % belegt",
+      "w.isp.near": "Netzwerke in der Nähe: {n}",
+      "w.isp.wifiOff": "WLAN ist aus",
+      "w.isp.fan": "Lüfter"
     },
     "catalog": {
       "Internet box": "Internet-Router",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Der Router deines Internetanbieters, nur lesend: die Verbindung und ihre Geschwindigkeit oder die verbundenen Geräte und ihr Verbrauch. Bisher die Freebox (Free, Frankreich). Verbinde sie unter Einstellungen › Verbindungen › Internet-Router (siehe docs/FREEBOX.md).",
       "Connection": "Verbindung",
       "Connected devices": "Verbundene Geräte",
       "Show the public IP addresses": "Öffentliche IP-Adressen anzeigen",
-      "Also list devices that left": "Auch getrennte Geräte auflisten"
+      "Also list devices that left": "Auch getrennte Geräte auflisten",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Der Router deines Internetanbieters, nur lesend: die Verbindung und ihre Geschwindigkeit, die verbundenen Geräte und ihr Verbrauch, die Ethernet-Anschlüsse, das WLAN, die Temperaturen der Box oder ihr Verlauf. Bisher die Freebox (Free, Frankreich). Verbinde sie unter Einstellungen › Verbindungen › Internet-Router (siehe docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Namen der Netzwerke in der Nähe anzeigen",
+      "Ethernet ports": "Ethernet-Anschlüsse",
+      "Wi-Fi": "WLAN",
+      "History": "Verlauf",
+      "History of": "Verlauf von",
+      "Internet traffic": "Internetverkehr",
+      "Period": "Zeitraum",
+      "Last hour": "Letzte Stunde",
+      "Last 24 hours": "Letzte 24 Stunden",
+      "Temperature": "Temperatur"
     }
   },
   "fr": {
@@ -128,15 +172,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Pas de signal",
       "w.isp.lightIn": "Lumière reçue",
       "w.isp.lightOut": "Lumière émise",
-      "s.freebox.forget": "Oublier cette Freebox"
+      "s.freebox.forget": "Oublier cette Freebox",
+      "w.isp.peak": "max {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Rien de branché",
+      "w.isp.channel": "Canal {n}",
+      "w.isp.busy": "occupé à {pct} %",
+      "w.isp.near": "Réseaux à proximité : {n}",
+      "w.isp.wifiOff": "Le Wi-Fi est coupé",
+      "w.isp.fan": "Ventilateur"
     },
     "catalog": {
       "Internet box": "Box Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "La box de votre fournisseur d'accès, en lecture seule : la connexion et son débit, ou les appareils connectés et ce que chacun consomme. Pour l'instant la Freebox (Free, France). Connectez-la dans Paramètres › Connexions › Box Internet (voir docs/FREEBOX.md).",
       "Connection": "Connexion",
       "Connected devices": "Appareils connectés",
       "Show the public IP addresses": "Afficher les adresses IP publiques",
-      "Also list devices that left": "Lister aussi les appareils partis"
+      "Also list devices that left": "Lister aussi les appareils partis",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "La box de votre fournisseur d'accès, en lecture seule : la connexion et son débit, les appareils connectés et ce que chacun consomme, les ports Ethernet, le Wi-Fi, les températures de la box ou son historique. Pour l'instant la Freebox (Free, France). Connectez-la dans Paramètres › Connexions › Box Internet (voir docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Afficher les noms des réseaux à proximité",
+      "Ethernet ports": "Ports Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Historique",
+      "History of": "Historique de",
+      "Internet traffic": "Trafic Internet",
+      "Period": "Période",
+      "Last hour": "Dernière heure",
+      "Last 24 hours": "Dernières 24 heures",
+      "Temperature": "Température"
     }
   },
   "es": {
@@ -164,15 +226,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Sin señal",
       "w.isp.lightIn": "Luz recibida",
       "w.isp.lightOut": "Luz emitida",
-      "s.freebox.forget": "Olvidar esta Freebox"
+      "s.freebox.forget": "Olvidar esta Freebox",
+      "w.isp.peak": "máx. {value}",
+      "w.isp.port": "Puerto {n}",
+      "w.isp.free": "Nada conectado",
+      "w.isp.channel": "Canal {n}",
+      "w.isp.busy": "{pct} % ocupado",
+      "w.isp.near": "Redes cercanas: {n}",
+      "w.isp.wifiOff": "El Wi-Fi está apagado",
+      "w.isp.fan": "Ventilador"
     },
     "catalog": {
       "Internet box": "Router de Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "El router de tu proveedor de Internet, solo lectura: la conexión y su velocidad, o los dispositivos conectados y lo que usa cada uno. Por ahora, la Freebox (Free, Francia). Conéctala en Ajustes › Conexiones › Router de Internet (consulta docs/FREEBOX.md).",
       "Connection": "Conexión",
       "Connected devices": "Dispositivos conectados",
       "Show the public IP addresses": "Mostrar las direcciones IP públicas",
-      "Also list devices that left": "Mostrar también los dispositivos que se fueron"
+      "Also list devices that left": "Mostrar también los dispositivos que se fueron",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "El router de tu proveedor de Internet, solo lectura: la conexión y su velocidad, los dispositivos conectados y lo que usa cada uno, los puertos Ethernet, el Wi-Fi, las temperaturas de la caja o su historial. Por ahora, la Freebox (Free, Francia). Conéctala en Ajustes › Conexiones › Router de Internet (consulta docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Mostrar los nombres de las redes cercanas",
+      "Ethernet ports": "Puertos Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Historial",
+      "History of": "Historial de",
+      "Internet traffic": "Tráfico de Internet",
+      "Period": "Periodo",
+      "Last hour": "Última hora",
+      "Last 24 hours": "Últimas 24 horas",
+      "Temperature": "Temperatura"
     }
   },
   "it": {
@@ -200,15 +280,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Nessun segnale",
       "w.isp.lightIn": "Luce ricevuta",
       "w.isp.lightOut": "Luce emessa",
-      "s.freebox.forget": "Dimentica questa Freebox"
+      "s.freebox.forget": "Dimentica questa Freebox",
+      "w.isp.peak": "max {value}",
+      "w.isp.port": "Porta {n}",
+      "w.isp.free": "Niente collegato",
+      "w.isp.channel": "Canale {n}",
+      "w.isp.busy": "occupato al {pct}%",
+      "w.isp.near": "Reti vicine: {n}",
+      "w.isp.wifiOff": "Il Wi-Fi è spento",
+      "w.isp.fan": "Ventola"
     },
     "catalog": {
       "Internet box": "Router Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Il router del tuo provider Internet, in sola lettura: la connessione e la sua velocità, oppure i dispositivi connessi e quanto usa ciascuno. Per ora la Freebox (Free, Francia). Collegala in Impostazioni › Connessioni › Router Internet (vedi docs/FREEBOX.md).",
       "Connection": "Connessione",
       "Connected devices": "Dispositivi connessi",
       "Show the public IP addresses": "Mostra gli indirizzi IP pubblici",
-      "Also list devices that left": "Elenca anche i dispositivi usciti"
+      "Also list devices that left": "Elenca anche i dispositivi usciti",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Il router del tuo provider Internet, in sola lettura: la connessione e la sua velocità, i dispositivi connessi e quanto usa ciascuno, le porte Ethernet, il Wi-Fi, le temperature del box o la sua cronologia. Per ora la Freebox (Free, Francia). Collegala in Impostazioni › Connessioni › Router Internet (vedi docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Mostra i nomi delle reti vicine",
+      "Ethernet ports": "Porte Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Cronologia",
+      "History of": "Cronologia di",
+      "Internet traffic": "Traffico Internet",
+      "Period": "Periodo",
+      "Last hour": "Ultima ora",
+      "Last 24 hours": "Ultime 24 ore",
+      "Temperature": "Temperatura"
     }
   },
   "pt": {
@@ -236,15 +334,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Sem sinal",
       "w.isp.lightIn": "Luz recebida",
       "w.isp.lightOut": "Luz emitida",
-      "s.freebox.forget": "Esquecer esta Freebox"
+      "s.freebox.forget": "Esquecer esta Freebox",
+      "w.isp.peak": "máx. {value}",
+      "w.isp.port": "Porta {n}",
+      "w.isp.free": "Nada ligado",
+      "w.isp.channel": "Canal {n}",
+      "w.isp.busy": "{pct}% ocupado",
+      "w.isp.near": "Redes próximas: {n}",
+      "w.isp.wifiOff": "O Wi-Fi está desligado",
+      "w.isp.fan": "Ventoinha"
     },
     "catalog": {
       "Internet box": "Router de Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "O router do seu fornecedor de Internet, só leitura: a ligação e a sua velocidade, ou os dispositivos ligados e o que cada um usa. Por agora, a Freebox (Free, França). Ligue-a em Definições › Ligações › Router de Internet (consulte docs/FREEBOX.md).",
       "Connection": "Ligação",
       "Connected devices": "Dispositivos ligados",
       "Show the public IP addresses": "Mostrar os endereços IP públicos",
-      "Also list devices that left": "Listar também os dispositivos que saíram"
+      "Also list devices that left": "Listar também os dispositivos que saíram",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "O router do seu fornecedor de Internet, só leitura: a ligação e a sua velocidade, os dispositivos ligados e o que cada um usa, as portas Ethernet, o Wi-Fi, as temperaturas da box ou o seu histórico. Por agora, a Freebox (Free, França). Ligue-a em Definições › Ligações › Router de Internet (consulte docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Mostrar os nomes das redes próximas",
+      "Ethernet ports": "Portas Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Histórico",
+      "History of": "Histórico de",
+      "Internet traffic": "Tráfego de Internet",
+      "Period": "Período",
+      "Last hour": "Última hora",
+      "Last 24 hours": "Últimas 24 horas",
+      "Temperature": "Temperatura"
     }
   },
   "pt-BR": {
@@ -272,15 +388,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Sem sinal",
       "w.isp.lightIn": "Luz recebida",
       "w.isp.lightOut": "Luz emitida",
-      "s.freebox.forget": "Esquecer esta Freebox"
+      "s.freebox.forget": "Esquecer esta Freebox",
+      "w.isp.peak": "máx. {value}",
+      "w.isp.port": "Porta {n}",
+      "w.isp.free": "Nada conectado",
+      "w.isp.channel": "Canal {n}",
+      "w.isp.busy": "{pct}% ocupado",
+      "w.isp.near": "Redes próximas: {n}",
+      "w.isp.wifiOff": "O Wi-Fi está desligado",
+      "w.isp.fan": "Ventoinha"
     },
     "catalog": {
       "Internet box": "Roteador de internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "O roteador do seu provedor de internet, somente leitura: a conexão e sua velocidade, ou os dispositivos conectados e o que cada um usa. Por enquanto, a Freebox (Free, França). Conecte-a em Configurações › Conexões › Roteador de internet (veja docs/FREEBOX.md).",
       "Connection": "Conexão",
       "Connected devices": "Dispositivos conectados",
       "Show the public IP addresses": "Mostrar os endereços IP públicos",
-      "Also list devices that left": "Listar também os dispositivos que saíram"
+      "Also list devices that left": "Listar também os dispositivos que saíram",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "O roteador do seu provedor de internet, somente leitura: a conexão e sua velocidade, os dispositivos conectados e o que cada um usa, as portas Ethernet, o Wi-Fi, as temperaturas da box ou seu histórico. Por enquanto, a Freebox (Free, França). Conecte-a em Configurações › Conexões › Roteador de internet (veja docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Mostrar os nomes das redes próximas",
+      "Ethernet ports": "Portas Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Histórico",
+      "History of": "Histórico de",
+      "Internet traffic": "Tráfego de Internet",
+      "Period": "Período",
+      "Last hour": "Última hora",
+      "Last 24 hours": "Últimas 24 horas",
+      "Temperature": "Temperatura"
     }
   },
   "ro": {
@@ -308,15 +442,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Fără semnal",
       "w.isp.lightIn": "Lumină primită",
       "w.isp.lightOut": "Lumină emisă",
-      "s.freebox.forget": "Uită acest Freebox"
+      "s.freebox.forget": "Uită acest Freebox",
+      "w.isp.peak": "max. {value}",
+      "w.isp.port": "Portul {n}",
+      "w.isp.free": "Nimic conectat",
+      "w.isp.channel": "Canalul {n}",
+      "w.isp.busy": "ocupat {pct}%",
+      "w.isp.near": "Rețele în apropiere: {n}",
+      "w.isp.wifiOff": "Wi-Fi este oprit",
+      "w.isp.fan": "Ventilator"
     },
     "catalog": {
       "Internet box": "Router de internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Routerul furnizorului tău de internet, doar citire: conexiunea și viteza ei sau dispozitivele conectate și cât folosește fiecare. Deocamdată Freebox (Free, Franța). Conectează-l în Setări › Conexiuni › Router de internet (vezi docs/FREEBOX.md).",
       "Connection": "Conexiune",
       "Connected devices": "Dispozitive conectate",
       "Show the public IP addresses": "Afișează adresele IP publice",
-      "Also list devices that left": "Listează și dispozitivele plecate"
+      "Also list devices that left": "Listează și dispozitivele plecate",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Routerul furnizorului tău de internet, doar citire: conexiunea și viteza ei, dispozitivele conectate și cât folosește fiecare, porturile Ethernet, Wi-Fi, temperaturile echipamentului sau istoricul lui. Deocamdată Freebox (Free, Franța). Conectează-l în Setări › Conexiuni › Router de internet (vezi docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Afișează numele rețelelor din apropiere",
+      "Ethernet ports": "Porturi Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Istoric",
+      "History of": "Istoric pentru",
+      "Internet traffic": "Trafic de internet",
+      "Period": "Perioadă",
+      "Last hour": "Ultima oră",
+      "Last 24 hours": "Ultimele 24 de ore",
+      "Temperature": "Temperatură"
     }
   },
   "nl": {
@@ -344,15 +496,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Geen signaal",
       "w.isp.lightIn": "Licht ontvangen",
       "w.isp.lightOut": "Licht verzonden",
-      "s.freebox.forget": "Deze Freebox vergeten"
+      "s.freebox.forget": "Deze Freebox vergeten",
+      "w.isp.peak": "max. {value}",
+      "w.isp.port": "Poort {n}",
+      "w.isp.free": "Niets aangesloten",
+      "w.isp.channel": "Kanaal {n}",
+      "w.isp.busy": "{pct}% bezet",
+      "w.isp.near": "Netwerken in de buurt: {n}",
+      "w.isp.wifiOff": "Wifi staat uit",
+      "w.isp.fan": "Ventilator"
     },
     "catalog": {
       "Internet box": "Internetrouter",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "De router van je internetprovider, alleen lezen: de verbinding en de snelheid, of de verbonden apparaten en wat elk gebruikt. Voorlopig de Freebox (Free, Frankrijk). Verbind hem in Instellingen › Verbindingen › Internetrouter (zie docs/FREEBOX.md).",
       "Connection": "Verbinding",
       "Connected devices": "Verbonden apparaten",
       "Show the public IP addresses": "De openbare IP-adressen tonen",
-      "Also list devices that left": "Ook vertrokken apparaten tonen"
+      "Also list devices that left": "Ook vertrokken apparaten tonen",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "De router van je internetprovider, alleen lezen: de verbinding en de snelheid, de verbonden apparaten en wat elk gebruikt, de ethernetpoorten, de wifi, de temperaturen van de box of de geschiedenis. Voorlopig de Freebox (Free, Frankrijk). Verbind hem in Instellingen › Verbindingen › Internetrouter (zie docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Namen van netwerken in de buurt tonen",
+      "Ethernet ports": "Ethernetpoorten",
+      "Wi-Fi": "Wifi",
+      "History": "Geschiedenis",
+      "History of": "Geschiedenis van",
+      "Internet traffic": "Internetverkeer",
+      "Period": "Periode",
+      "Last hour": "Laatste uur",
+      "Last 24 hours": "Laatste 24 uur",
+      "Temperature": "Temperatuur"
     }
   },
   "pl": {
@@ -380,15 +550,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Brak sygnału",
       "w.isp.lightIn": "Światło odebrane",
       "w.isp.lightOut": "Światło wysłane",
-      "s.freebox.forget": "Zapomnij ten Freebox"
+      "s.freebox.forget": "Zapomnij ten Freebox",
+      "w.isp.peak": "maks. {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Nic nie podłączono",
+      "w.isp.channel": "Kanał {n}",
+      "w.isp.busy": "zajęty w {pct}%",
+      "w.isp.near": "Sieci w pobliżu: {n}",
+      "w.isp.wifiOff": "Wi-Fi jest wyłączone",
+      "w.isp.fan": "Wentylator"
     },
     "catalog": {
       "Internet box": "Router internetowy",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router Twojego dostawcy internetu, tylko do odczytu: połączenie i jego prędkość albo podłączone urządzenia i ich zużycie. Na razie Freebox (Free, Francja). Połącz go w Ustawienia › Połączenia › Router internetowy (zobacz docs/FREEBOX.md).",
       "Connection": "Połączenie",
       "Connected devices": "Podłączone urządzenia",
       "Show the public IP addresses": "Pokaż publiczne adresy IP",
-      "Also list devices that left": "Pokazuj też urządzenia, które się odłączyły"
+      "Also list devices that left": "Pokazuj też urządzenia, które się odłączyły",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router Twojego dostawcy internetu, tylko do odczytu: połączenie i jego prędkość, podłączone urządzenia i ich zużycie, porty Ethernet, Wi-Fi, temperatury urządzenia lub jego historia. Na razie Freebox (Free, Francja). Połącz go w Ustawienia › Połączenia › Router internetowy (zobacz docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Pokaż nazwy pobliskich sieci",
+      "Ethernet ports": "Porty Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Historia",
+      "History of": "Historia",
+      "Internet traffic": "Ruch internetowy",
+      "Period": "Okres",
+      "Last hour": "Ostatnia godzina",
+      "Last 24 hours": "Ostatnie 24 godziny",
+      "Temperature": "Temperatura"
     }
   },
   "ru": {
@@ -416,15 +604,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Нет сигнала",
       "w.isp.lightIn": "Принимаемый свет",
       "w.isp.lightOut": "Излучаемый свет",
-      "s.freebox.forget": "Забыть этот Freebox"
+      "s.freebox.forget": "Забыть этот Freebox",
+      "w.isp.peak": "макс. {value}",
+      "w.isp.port": "Порт {n}",
+      "w.isp.free": "Ничего не подключено",
+      "w.isp.channel": "Канал {n}",
+      "w.isp.busy": "занят на {pct}%",
+      "w.isp.near": "Сетей поблизости: {n}",
+      "w.isp.wifiOff": "Wi-Fi выключен",
+      "w.isp.fan": "Вентилятор"
     },
     "catalog": {
       "Internet box": "Интернет-роутер",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Роутер вашего интернет-провайдера, только чтение: соединение и его скорость или подключённые устройства и трафик каждого. Пока только Freebox (Free, Франция). Подключите его в Настройки › Подключения › Интернет-роутер (см. docs/FREEBOX.md).",
       "Connection": "Соединение",
       "Connected devices": "Подключённые устройства",
       "Show the public IP addresses": "Показывать публичные IP-адреса",
-      "Also list devices that left": "Показывать и отключившиеся устройства"
+      "Also list devices that left": "Показывать и отключившиеся устройства",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Роутер вашего интернет-провайдера, только чтение: соединение и его скорость, подключённые устройства и трафик каждого, порты Ethernet, Wi-Fi, температуры устройства или его история. Пока только Freebox (Free, Франция). Подключите его в Настройки › Подключения › Интернет-роутер (см. docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Показывать названия сетей поблизости",
+      "Ethernet ports": "Порты Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "История",
+      "History of": "История чего",
+      "Internet traffic": "Интернет-трафик",
+      "Period": "Период",
+      "Last hour": "Последний час",
+      "Last 24 hours": "Последние 24 часа",
+      "Temperature": "Температура"
     }
   },
   "el": {
@@ -452,15 +658,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Χωρίς σήμα",
       "w.isp.lightIn": "Λαμβανόμενο φως",
       "w.isp.lightOut": "Εκπεμπόμενο φως",
-      "s.freebox.forget": "Διαγραφή αυτού του Freebox"
+      "s.freebox.forget": "Διαγραφή αυτού του Freebox",
+      "w.isp.peak": "μέγ. {value}",
+      "w.isp.port": "Θύρα {n}",
+      "w.isp.free": "Τίποτα συνδεδεμένο",
+      "w.isp.channel": "Κανάλι {n}",
+      "w.isp.busy": "{pct}% κατειλημμένο",
+      "w.isp.near": "Κοντινά δίκτυα: {n}",
+      "w.isp.wifiOff": "Το Wi-Fi είναι κλειστό",
+      "w.isp.fan": "Ανεμιστήρας"
     },
     "catalog": {
       "Internet box": "Δρομολογητής Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Ο δρομολογητής του παρόχου σας, μόνο ανάγνωση: η σύνδεση και η ταχύτητά της ή οι συνδεδεμένες συσκευές και τι χρησιμοποιεί η καθεμία. Προς το παρόν το Freebox (Free, Γαλλία). Συνδέστε το στο Ρυθμίσεις › Συνδέσεις › Δρομολογητής Internet (δείτε docs/FREEBOX.md).",
       "Connection": "Σύνδεση",
       "Connected devices": "Συνδεδεμένες συσκευές",
       "Show the public IP addresses": "Εμφάνιση των δημόσιων διευθύνσεων IP",
-      "Also list devices that left": "Εμφάνιση και των συσκευών που έφυγαν"
+      "Also list devices that left": "Εμφάνιση και των συσκευών που έφυγαν",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Ο δρομολογητής του παρόχου σας, μόνο ανάγνωση: η σύνδεση και η ταχύτητά της, οι συνδεδεμένες συσκευές και τι χρησιμοποιεί η καθεμία, οι θύρες Ethernet, το Wi-Fi, οι θερμοκρασίες της συσκευής ή το ιστορικό της. Προς το παρόν το Freebox (Free, Γαλλία). Συνδέστε το στο Ρυθμίσεις › Συνδέσεις › Δρομολογητής Internet (δείτε docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Εμφάνιση ονομάτων κοντινών δικτύων",
+      "Ethernet ports": "Θύρες Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Ιστορικό",
+      "History of": "Ιστορικό για",
+      "Internet traffic": "Κίνηση Internet",
+      "Period": "Περίοδος",
+      "Last hour": "Τελευταία ώρα",
+      "Last 24 hours": "Τελευταίες 24 ώρες",
+      "Temperature": "Θερμοκρασία"
     }
   },
   "vi": {
@@ -488,15 +712,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Không có tín hiệu",
       "w.isp.lightIn": "Ánh sáng nhận",
       "w.isp.lightOut": "Ánh sáng phát",
-      "s.freebox.forget": "Quên Freebox này"
+      "s.freebox.forget": "Quên Freebox này",
+      "w.isp.peak": "tối đa {value}",
+      "w.isp.port": "Cổng {n}",
+      "w.isp.free": "Không có gì được cắm",
+      "w.isp.channel": "Kênh {n}",
+      "w.isp.busy": "bận {pct}%",
+      "w.isp.near": "Mạng lân cận: {n}",
+      "w.isp.wifiOff": "Wi-Fi đang tắt",
+      "w.isp.fan": "Quạt"
     },
     "catalog": {
       "Internet box": "Bộ định tuyến Internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Bộ định tuyến của nhà cung cấp Internet, chỉ đọc: kết nối và tốc độ, hoặc các thiết bị đã kết nối và mức dùng của từng thiết bị. Hiện hỗ trợ Freebox (Free, Pháp). Kết nối trong Cài đặt › Kết nối › Bộ định tuyến Internet (xem docs/FREEBOX.md).",
       "Connection": "Kết nối",
       "Connected devices": "Thiết bị đã kết nối",
       "Show the public IP addresses": "Hiện các địa chỉ IP công cộng",
-      "Also list devices that left": "Liệt kê cả thiết bị đã rời đi"
+      "Also list devices that left": "Liệt kê cả thiết bị đã rời đi",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Bộ định tuyến của nhà cung cấp Internet, chỉ đọc: kết nối và tốc độ, các thiết bị đã kết nối và mức dùng của từng thiết bị, các cổng Ethernet, Wi-Fi, nhiệt độ của thiết bị hoặc lịch sử. Hiện hỗ trợ Freebox (Free, Pháp). Kết nối trong Cài đặt › Kết nối › Bộ định tuyến Internet (xem docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Hiện tên các mạng lân cận",
+      "Ethernet ports": "Cổng Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Lịch sử",
+      "History of": "Lịch sử của",
+      "Internet traffic": "Lưu lượng Internet",
+      "Period": "Khoảng thời gian",
+      "Last hour": "Giờ qua",
+      "Last 24 hours": "24 giờ qua",
+      "Temperature": "Nhiệt độ"
     }
   },
   "zh": {
@@ -524,15 +766,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "无信号",
       "w.isp.lightIn": "接收光功率",
       "w.isp.lightOut": "发送光功率",
-      "s.freebox.forget": "忘记此 Freebox"
+      "s.freebox.forget": "忘记此 Freebox",
+      "w.isp.peak": "最高 {value}",
+      "w.isp.port": "端口 {n}",
+      "w.isp.free": "未连接设备",
+      "w.isp.channel": "信道 {n}",
+      "w.isp.busy": "占用 {pct}%",
+      "w.isp.near": "附近网络：{n}",
+      "w.isp.wifiOff": "Wi-Fi 已关闭",
+      "w.isp.fan": "风扇"
     },
     "catalog": {
       "Internet box": "宽带路由器",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "您的互联网服务提供商的路由器，只读：连接及其速度，或已连接的设备及各自用量。目前支持 Freebox（Free，法国）。在 设置 › 连接 › 宽带路由器 中连接（参见 docs/FREEBOX.md）。",
       "Connection": "连接",
       "Connected devices": "已连接的设备",
       "Show the public IP addresses": "显示公网 IP 地址",
-      "Also list devices that left": "同时列出已离开的设备"
+      "Also list devices that left": "同时列出已离开的设备",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "您的互联网服务提供商的路由器，只读：连接及其速度、已连接的设备及各自用量、以太网端口、Wi-Fi、设备温度或历史记录。目前支持 Freebox（Free，法国）。在 设置 › 连接 › 宽带路由器 中连接（参见 docs/FREEBOX.md）。",
+      "Show the names of nearby networks": "显示附近网络的名称",
+      "Ethernet ports": "以太网端口",
+      "Wi-Fi": "Wi-Fi",
+      "History": "历史记录",
+      "History of": "历史内容",
+      "Internet traffic": "互联网流量",
+      "Period": "时间段",
+      "Last hour": "过去一小时",
+      "Last 24 hours": "过去 24 小时",
+      "Temperature": "温度"
     }
   },
   "ja": {
@@ -560,15 +820,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "信号なし",
       "w.isp.lightIn": "受光レベル",
       "w.isp.lightOut": "発光レベル",
-      "s.freebox.forget": "この Freebox を削除"
+      "s.freebox.forget": "この Freebox を削除",
+      "w.isp.peak": "最大 {value}",
+      "w.isp.port": "ポート {n}",
+      "w.isp.free": "未接続",
+      "w.isp.channel": "チャンネル {n}",
+      "w.isp.busy": "使用率 {pct}%",
+      "w.isp.near": "近くのネットワーク: {n}",
+      "w.isp.wifiOff": "Wi-Fi はオフです",
+      "w.isp.fan": "ファン"
     },
     "catalog": {
       "Internet box": "インターネットルーター",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "プロバイダーのルーターを読み取り専用で表示：接続と速度、または接続中の機器とそれぞれの使用量。現在は Freebox（Free、フランス）に対応しています。設定 › 接続 › インターネットルーター で接続してください（docs/FREEBOX.md を参照）。",
       "Connection": "接続",
       "Connected devices": "接続中の機器",
       "Show the public IP addresses": "グローバル IP アドレスを表示",
-      "Also list devices that left": "離れた機器も表示"
+      "Also list devices that left": "離れた機器も表示",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "プロバイダーのルーターを読み取り専用で表示：接続と速度、接続中の機器とそれぞれの使用量、イーサネットポート、Wi-Fi、本体の温度、または履歴。現在は Freebox（Free、フランス）に対応しています。設定 › 接続 › インターネットルーター で接続してください（docs/FREEBOX.md を参照）。",
+      "Show the names of nearby networks": "近くのネットワーク名を表示",
+      "Ethernet ports": "イーサネットポート",
+      "Wi-Fi": "Wi-Fi",
+      "History": "履歴",
+      "History of": "履歴の対象",
+      "Internet traffic": "インターネット通信量",
+      "Period": "期間",
+      "Last hour": "過去 1 時間",
+      "Last 24 hours": "過去 24 時間",
+      "Temperature": "温度"
     }
   },
   "ko": {
@@ -596,15 +874,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "신호 없음",
       "w.isp.lightIn": "수신 광량",
       "w.isp.lightOut": "송신 광량",
-      "s.freebox.forget": "이 Freebox 지우기"
+      "s.freebox.forget": "이 Freebox 지우기",
+      "w.isp.peak": "최대 {value}",
+      "w.isp.port": "포트 {n}",
+      "w.isp.free": "연결된 기기 없음",
+      "w.isp.channel": "채널 {n}",
+      "w.isp.busy": "사용률 {pct}%",
+      "w.isp.near": "주변 네트워크: {n}",
+      "w.isp.wifiOff": "Wi-Fi가 꺼져 있습니다",
+      "w.isp.fan": "팬"
     },
     "catalog": {
       "Internet box": "인터넷 공유기",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "인터넷 제공업체의 공유기, 읽기 전용: 연결과 속도 또는 연결된 기기와 각 기기의 사용량. 현재는 Freebox(Free, 프랑스)를 지원합니다. 설정 › 연결 › 인터넷 공유기에서 연결하세요(docs/FREEBOX.md 참조).",
       "Connection": "연결",
       "Connected devices": "연결된 기기",
       "Show the public IP addresses": "공인 IP 주소 표시",
-      "Also list devices that left": "나간 기기도 표시"
+      "Also list devices that left": "나간 기기도 표시",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "인터넷 제공업체의 공유기, 읽기 전용: 연결과 속도, 연결된 기기와 각 기기의 사용량, 이더넷 포트, Wi-Fi, 기기 온도 또는 기록. 현재는 Freebox(Free, 프랑스)를 지원합니다. 설정 › 연결 › 인터넷 공유기에서 연결하세요(docs/FREEBOX.md 참조).",
+      "Show the names of nearby networks": "주변 네트워크 이름 표시",
+      "Ethernet ports": "이더넷 포트",
+      "Wi-Fi": "Wi-Fi",
+      "History": "기록",
+      "History of": "기록 대상",
+      "Internet traffic": "인터넷 트래픽",
+      "Period": "기간",
+      "Last hour": "지난 1시간",
+      "Last 24 hours": "지난 24시간",
+      "Temperature": "온도"
     }
   },
   "id": {
@@ -632,15 +928,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Tidak ada sinyal",
       "w.isp.lightIn": "Cahaya diterima",
       "w.isp.lightOut": "Cahaya dikirim",
-      "s.freebox.forget": "Lupakan Freebox ini"
+      "s.freebox.forget": "Lupakan Freebox ini",
+      "w.isp.peak": "maks. {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Tidak ada yang tersambung",
+      "w.isp.channel": "Saluran {n}",
+      "w.isp.busy": "{pct}% sibuk",
+      "w.isp.near": "Jaringan di sekitar: {n}",
+      "w.isp.wifiOff": "Wi-Fi mati",
+      "w.isp.fan": "Kipas"
     },
     "catalog": {
       "Internet box": "Router internet",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router penyedia internet Anda, hanya baca: koneksi dan kecepatannya, atau perangkat yang terhubung dan pemakaian masing-masing. Untuk saat ini Freebox (Free, Prancis). Hubungkan di Pengaturan › Koneksi › Router internet (lihat docs/FREEBOX.md).",
       "Connection": "Koneksi",
       "Connected devices": "Perangkat terhubung",
       "Show the public IP addresses": "Tampilkan alamat IP publik",
-      "Also list devices that left": "Tampilkan juga perangkat yang sudah pergi"
+      "Also list devices that left": "Tampilkan juga perangkat yang sudah pergi",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router penyedia internet Anda, hanya baca: koneksi dan kecepatannya, perangkat yang terhubung dan pemakaian masing-masing, port Ethernet, Wi-Fi, suhu perangkat, atau riwayatnya. Untuk saat ini Freebox (Free, Prancis). Hubungkan di Pengaturan › Koneksi › Router internet (lihat docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Tampilkan nama jaringan di sekitar",
+      "Ethernet ports": "Port Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Riwayat",
+      "History of": "Riwayat",
+      "Internet traffic": "Lalu lintas internet",
+      "Period": "Periode",
+      "Last hour": "Satu jam terakhir",
+      "Last 24 hours": "24 jam terakhir",
+      "Temperature": "Suhu"
     }
   },
   "th": {
@@ -668,15 +982,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "ไม่มีสัญญาณ",
       "w.isp.lightIn": "แสงที่รับ",
       "w.isp.lightOut": "แสงที่ส่ง",
-      "s.freebox.forget": "ลืม Freebox นี้"
+      "s.freebox.forget": "ลืม Freebox นี้",
+      "w.isp.peak": "สูงสุด {value}",
+      "w.isp.port": "พอร์ต {n}",
+      "w.isp.free": "ไม่มีอุปกรณ์เชื่อมต่อ",
+      "w.isp.channel": "ช่อง {n}",
+      "w.isp.busy": "ใช้งาน {pct}%",
+      "w.isp.near": "เครือข่ายใกล้เคียง: {n}",
+      "w.isp.wifiOff": "Wi-Fi ปิดอยู่",
+      "w.isp.fan": "พัดลม"
     },
     "catalog": {
       "Internet box": "เราเตอร์อินเทอร์เน็ต",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "เราเตอร์ของผู้ให้บริการอินเทอร์เน็ต อ่านอย่างเดียว: การเชื่อมต่อและความเร็ว หรืออุปกรณ์ที่เชื่อมต่อและการใช้งานของแต่ละเครื่อง ขณะนี้รองรับ Freebox (Free ฝรั่งเศส) เชื่อมต่อใน การตั้งค่า › การเชื่อมต่อ › เราเตอร์อินเทอร์เน็ต (ดู docs/FREEBOX.md)",
       "Connection": "การเชื่อมต่อ",
       "Connected devices": "อุปกรณ์ที่เชื่อมต่อ",
       "Show the public IP addresses": "แสดงที่อยู่ IP สาธารณะ",
-      "Also list devices that left": "แสดงอุปกรณ์ที่ออกไปแล้วด้วย"
+      "Also list devices that left": "แสดงอุปกรณ์ที่ออกไปแล้วด้วย",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "เราเตอร์ของผู้ให้บริการอินเทอร์เน็ต อ่านอย่างเดียว: การเชื่อมต่อและความเร็ว อุปกรณ์ที่เชื่อมต่อและการใช้งานของแต่ละเครื่อง พอร์ตอีเทอร์เน็ต Wi-Fi อุณหภูมิของอุปกรณ์ หรือประวัติ ขณะนี้รองรับ Freebox (Free ฝรั่งเศส) เชื่อมต่อใน การตั้งค่า › การเชื่อมต่อ › เราเตอร์อินเทอร์เน็ต (ดู docs/FREEBOX.md)",
+      "Show the names of nearby networks": "แสดงชื่อเครือข่ายใกล้เคียง",
+      "Ethernet ports": "พอร์ตอีเทอร์เน็ต",
+      "Wi-Fi": "Wi-Fi",
+      "History": "ประวัติ",
+      "History of": "ประวัติของ",
+      "Internet traffic": "ปริมาณการใช้อินเทอร์เน็ต",
+      "Period": "ช่วงเวลา",
+      "Last hour": "ชั่วโมงที่ผ่านมา",
+      "Last 24 hours": "24 ชั่วโมงที่ผ่านมา",
+      "Temperature": "อุณหภูมิ"
     }
   },
   "uk": {
@@ -704,15 +1036,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Немає сигналу",
       "w.isp.lightIn": "Прийняте світло",
       "w.isp.lightOut": "Випромінене світло",
-      "s.freebox.forget": "Забути цей Freebox"
+      "s.freebox.forget": "Забути цей Freebox",
+      "w.isp.peak": "макс. {value}",
+      "w.isp.port": "Порт {n}",
+      "w.isp.free": "Нічого не підключено",
+      "w.isp.channel": "Канал {n}",
+      "w.isp.busy": "зайнято на {pct}%",
+      "w.isp.near": "Мереж поблизу: {n}",
+      "w.isp.wifiOff": "Wi-Fi вимкнено",
+      "w.isp.fan": "Вентилятор"
     },
     "catalog": {
       "Internet box": "Інтернет-роутер",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Роутер вашого інтернет-провайдера, лише читання: з'єднання та його швидкість або підключені пристрої й трафік кожного. Поки що лише Freebox (Free, Франція). Підключіть його в Налаштування › Підключення › Інтернет-роутер (див. docs/FREEBOX.md).",
       "Connection": "З'єднання",
       "Connected devices": "Підключені пристрої",
       "Show the public IP addresses": "Показувати публічні IP-адреси",
-      "Also list devices that left": "Показувати й пристрої, що від'єдналися"
+      "Also list devices that left": "Показувати й пристрої, що від'єдналися",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Роутер вашого інтернет-провайдера, лише читання: з'єднання та його швидкість, підключені пристрої й трафік кожного, порти Ethernet, Wi-Fi, температури пристрою або його історія. Поки що лише Freebox (Free, Франція). Підключіть його в Налаштування › Підключення › Інтернет-роутер (див. docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Показувати назви мереж поблизу",
+      "Ethernet ports": "Порти Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Історія",
+      "History of": "Історія чого",
+      "Internet traffic": "Інтернет-трафік",
+      "Period": "Період",
+      "Last hour": "Остання година",
+      "Last 24 hours": "Останні 24 години",
+      "Temperature": "Температура"
     }
   },
   "hi": {
@@ -740,15 +1090,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "कोई सिग्नल नहीं",
       "w.isp.lightIn": "प्राप्त प्रकाश",
       "w.isp.lightOut": "भेजा गया प्रकाश",
-      "s.freebox.forget": "यह Freebox भूल जाएँ"
+      "s.freebox.forget": "यह Freebox भूल जाएँ",
+      "w.isp.peak": "अधिकतम {value}",
+      "w.isp.port": "पोर्ट {n}",
+      "w.isp.free": "कुछ कनेक्ट नहीं है",
+      "w.isp.channel": "चैनल {n}",
+      "w.isp.busy": "{pct}% व्यस्त",
+      "w.isp.near": "आस-पास के नेटवर्क: {n}",
+      "w.isp.wifiOff": "Wi-Fi बंद है",
+      "w.isp.fan": "पंखा"
     },
     "catalog": {
       "Internet box": "इंटरनेट राउटर",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "आपके इंटरनेट प्रदाता का राउटर, केवल पढ़ने के लिए: कनेक्शन और उसकी गति, या कनेक्ट किए गए डिवाइस और हर एक का उपयोग। फ़िलहाल Freebox (Free, फ़्रांस)। इसे सेटिंग्स › कनेक्शन › इंटरनेट राउटर में कनेक्ट करें (docs/FREEBOX.md देखें)।",
       "Connection": "कनेक्शन",
       "Connected devices": "कनेक्ट किए गए डिवाइस",
       "Show the public IP addresses": "सार्वजनिक IP पते दिखाएँ",
-      "Also list devices that left": "जा चुके डिवाइस भी दिखाएँ"
+      "Also list devices that left": "जा चुके डिवाइस भी दिखाएँ",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "आपके इंटरनेट प्रदाता का राउटर, केवल पढ़ने के लिए: कनेक्शन और उसकी गति, कनेक्ट किए गए डिवाइस और हर एक का उपयोग, ईथरनेट पोर्ट, Wi-Fi, बॉक्स का तापमान या उसका इतिहास। फ़िलहाल Freebox (Free, फ़्रांस)। इसे सेटिंग्स › कनेक्शन › इंटरनेट राउटर में कनेक्ट करें (docs/FREEBOX.md देखें)।",
+      "Show the names of nearby networks": "आस-पास के नेटवर्क के नाम दिखाएँ",
+      "Ethernet ports": "ईथरनेट पोर्ट",
+      "Wi-Fi": "Wi-Fi",
+      "History": "इतिहास",
+      "History of": "किसका इतिहास",
+      "Internet traffic": "इंटरनेट ट्रैफ़िक",
+      "Period": "अवधि",
+      "Last hour": "पिछला घंटा",
+      "Last 24 hours": "पिछले 24 घंटे",
+      "Temperature": "तापमान"
     }
   },
   "cs": {
@@ -776,15 +1144,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "Žádný signál",
       "w.isp.lightIn": "Přijaté světlo",
       "w.isp.lightOut": "Vyslané světlo",
-      "s.freebox.forget": "Zapomenout tento Freebox"
+      "s.freebox.forget": "Zapomenout tento Freebox",
+      "w.isp.peak": "max. {value}",
+      "w.isp.port": "Port {n}",
+      "w.isp.free": "Nic není připojeno",
+      "w.isp.channel": "Kanál {n}",
+      "w.isp.busy": "vytížení {pct} %",
+      "w.isp.near": "Sítě v okolí: {n}",
+      "w.isp.wifiOff": "Wi-Fi je vypnutá",
+      "w.isp.fan": "Ventilátor"
     },
     "catalog": {
       "Internet box": "Internetový router",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router vašeho poskytovatele internetu, jen pro čtení: připojení a jeho rychlost, nebo připojená zařízení a kolik které využívá. Zatím Freebox (Free, Francie). Připojte ho v Nastavení › Připojení › Internetový router (viz docs/FREEBOX.md).",
       "Connection": "Připojení",
       "Connected devices": "Připojená zařízení",
       "Show the public IP addresses": "Zobrazit veřejné IP adresy",
-      "Also list devices that left": "Vypsat i zařízení, která odešla"
+      "Also list devices that left": "Vypsat i zařízení, která odešla",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "Router vašeho poskytovatele internetu, jen pro čtení: připojení a jeho rychlost, připojená zařízení a kolik které využívá, ethernetové porty, Wi-Fi, teploty zařízení nebo jeho historie. Zatím Freebox (Free, Francie). Připojte ho v Nastavení › Připojení › Internetový router (viz docs/FREEBOX.md).",
+      "Show the names of nearby networks": "Zobrazit názvy sítí v okolí",
+      "Ethernet ports": "Ethernetové porty",
+      "Wi-Fi": "Wi-Fi",
+      "History": "Historie",
+      "History of": "Historie čeho",
+      "Internet traffic": "Internetový provoz",
+      "Period": "Období",
+      "Last hour": "Poslední hodina",
+      "Last 24 hours": "Posledních 24 hodin",
+      "Temperature": "Teplota"
     }
   },
   "ar": {
@@ -812,15 +1198,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "لا توجد إشارة",
       "w.isp.lightIn": "الضوء المستقبَل",
       "w.isp.lightOut": "الضوء المرسَل",
-      "s.freebox.forget": "نسيان جهاز Freebox هذا"
+      "s.freebox.forget": "نسيان جهاز Freebox هذا",
+      "w.isp.peak": "الأقصى {value}",
+      "w.isp.port": "المنفذ {n}",
+      "w.isp.free": "لا شيء موصول",
+      "w.isp.channel": "القناة {n}",
+      "w.isp.busy": "مشغول بنسبة {pct}%",
+      "w.isp.near": "الشبكات القريبة: {n}",
+      "w.isp.wifiOff": "شبكة Wi-Fi متوقفة",
+      "w.isp.fan": "المروحة"
     },
     "catalog": {
       "Internet box": "جهاز توجيه الإنترنت",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "جهاز التوجيه الخاص بمزود الإنترنت، للقراءة فقط: الاتصال وسرعته، أو الأجهزة المتصلة واستهلاك كل منها. حاليًا Freebox (Free، فرنسا). وصّله في الإعدادات › الاتصالات › جهاز توجيه الإنترنت (راجع docs/FREEBOX.md).",
       "Connection": "الاتصال",
       "Connected devices": "الأجهزة المتصلة",
       "Show the public IP addresses": "إظهار عناوين IP العامة",
-      "Also list devices that left": "إدراج الأجهزة التي غادرت أيضًا"
+      "Also list devices that left": "إدراج الأجهزة التي غادرت أيضًا",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "جهاز التوجيه الخاص بمزود الإنترنت، للقراءة فقط: الاتصال وسرعته، والأجهزة المتصلة واستهلاك كل منها، ومنافذ Ethernet، وWi-Fi، ودرجات حرارة الجهاز أو سجله. حاليًا Freebox (Free، فرنسا). وصّله في الإعدادات › الاتصالات › جهاز توجيه الإنترنت (راجع docs/FREEBOX.md).",
+      "Show the names of nearby networks": "عرض أسماء الشبكات القريبة",
+      "Ethernet ports": "منافذ Ethernet",
+      "Wi-Fi": "Wi-Fi",
+      "History": "السجل",
+      "History of": "سجل",
+      "Internet traffic": "حركة الإنترنت",
+      "Period": "الفترة",
+      "Last hour": "الساعة الأخيرة",
+      "Last 24 hours": "آخر 24 ساعة",
+      "Temperature": "درجة الحرارة"
     }
   },
   "zh-Hant": {
@@ -848,15 +1252,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "沒有訊號",
       "w.isp.lightIn": "接收光功率",
       "w.isp.lightOut": "發送光功率",
-      "s.freebox.forget": "忘記此 Freebox"
+      "s.freebox.forget": "忘記此 Freebox",
+      "w.isp.peak": "最高 {value}",
+      "w.isp.port": "連接埠 {n}",
+      "w.isp.free": "未連接裝置",
+      "w.isp.channel": "頻道 {n}",
+      "w.isp.busy": "佔用 {pct}%",
+      "w.isp.near": "附近網路：{n}",
+      "w.isp.wifiOff": "Wi-Fi 已關閉",
+      "w.isp.fan": "風扇"
     },
     "catalog": {
       "Internet box": "寬頻路由器",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "您的網際網路服務供應商的路由器，唯讀：連線及其速度，或已連線的裝置及各自用量。目前支援 Freebox（Free，法國）。在 設定 › 連線 › 寬頻路由器 中連接（請參閱 docs/FREEBOX.md）。",
       "Connection": "連線",
       "Connected devices": "已連線的裝置",
       "Show the public IP addresses": "顯示公用 IP 位址",
-      "Also list devices that left": "同時列出已離開的裝置"
+      "Also list devices that left": "同時列出已離開的裝置",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "您的網際網路服務供應商的路由器，唯讀：連線及其速度、已連線的裝置及各自用量、乙太網路連接埠、Wi-Fi、裝置溫度或歷史記錄。目前支援 Freebox（Free，法國）。在 設定 › 連線 › 寬頻路由器 中連接（請參閱 docs/FREEBOX.md）。",
+      "Show the names of nearby networks": "顯示附近網路的名稱",
+      "Ethernet ports": "乙太網路連接埠",
+      "Wi-Fi": "Wi-Fi",
+      "History": "歷史記錄",
+      "History of": "歷史內容",
+      "Internet traffic": "網際網路流量",
+      "Period": "期間",
+      "Last hour": "過去一小時",
+      "Last 24 hours": "過去 24 小時",
+      "Temperature": "溫度"
     }
   },
   "fa": {
@@ -884,15 +1306,33 @@ window.PhoneBoxLocaleData = Object.assign(pbNightMerge(window.PhoneBoxLocaleData
       "w.isp.noSignal": "بدون سیگنال",
       "w.isp.lightIn": "نور دریافتی",
       "w.isp.lightOut": "نور ارسالی",
-      "s.freebox.forget": "فراموش کردن این Freebox"
+      "s.freebox.forget": "فراموش کردن این Freebox",
+      "w.isp.peak": "بیشینه {value}",
+      "w.isp.port": "درگاه {n}",
+      "w.isp.free": "چیزی متصل نیست",
+      "w.isp.channel": "کانال {n}",
+      "w.isp.busy": "{pct}% اشغال",
+      "w.isp.near": "شبکه‌های نزدیک: {n}",
+      "w.isp.wifiOff": "Wi-Fi خاموش است",
+      "w.isp.fan": "فن"
     },
     "catalog": {
       "Internet box": "مودم اینترنت",
-      "Your internet provider's box, read-only: the connection and its speed, or the connected devices and what each one uses. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "مودم ارائه‌دهندهٔ اینترنت شما، فقط خواندنی: اتصال و سرعت آن، یا دستگاه‌های متصل و مصرف هرکدام. فعلاً Freebox (Free، فرانسه). آن را در تنظیمات › اتصال‌ها › مودم اینترنت متصل کنید (docs/FREEBOX.md را ببینید).",
       "Connection": "اتصال",
       "Connected devices": "دستگاه‌های متصل",
       "Show the public IP addresses": "نمایش نشانی‌های IP عمومی",
-      "Also list devices that left": "فهرست دستگاه‌های رفته نیز"
+      "Also list devices that left": "فهرست دستگاه‌های رفته نیز",
+      "Your internet provider's box, read-only: the connection and its speed, the connected devices and what each one uses, the Ethernet ports, the Wi-Fi, the box's temperatures or its history. For now the Freebox (Free, France). Connect it in Settings › Connections › Internet box (see docs/FREEBOX.md).": "مودم ارائه‌دهندهٔ اینترنت شما، فقط خواندنی: اتصال و سرعت آن، دستگاه‌های متصل و مصرف هرکدام، درگاه‌های اترنت، Wi-Fi، دمای دستگاه یا تاریخچهٔ آن. فعلاً Freebox (Free، فرانسه). آن را در تنظیمات › اتصال‌ها › مودم اینترنت متصل کنید (docs/FREEBOX.md را ببینید).",
+      "Show the names of nearby networks": "نمایش نام شبکه‌های نزدیک",
+      "Ethernet ports": "درگاه‌های اترنت",
+      "Wi-Fi": "Wi-Fi",
+      "History": "تاریخچه",
+      "History of": "تاریخچهٔ",
+      "Internet traffic": "ترافیک اینترنت",
+      "Period": "بازه",
+      "Last hour": "ساعت گذشته",
+      "Last 24 hours": "۲۴ ساعت گذشته",
+      "Temperature": "دما"
     }
   }
 }));

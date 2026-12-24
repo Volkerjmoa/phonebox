@@ -1,4 +1,4 @@
-import { LOCALE, api, curPage, degText, fmtDur, fmtRate, h, pages, rateStr, shortDur, t, tp } from '../main.js';
+import { LOCALE, api, curPage, degText, fmtDur, fmtHM, fmtRate, h, pages, rateStr, shortDur, t, tp } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
 
@@ -7,12 +7,13 @@ import { every } from './helpers.js';
 // widget has no controls. It reads /api/isp: figures and names, never a token, a MAC address or a serial number. Down is what
 // a device downloads, everywhere: the agent has already turned the box's own point of view around.
 
-const REFRESH = 3000;
+const REFRESH = { wifi: 10_000, system: 10_000, history: 60_000 }; // else every 3 seconds
 // what each provider's reader can show, and its own words for what is missing; the option is not in the catalog while there is one
-const PROVIDERS = { freebox: { views: ['overview', 'connection', 'devices'], says: 'w.freebox.' } };
+const PROVIDERS = { freebox: { views: ['overview', 'connection', 'devices', 'ports', 'wifi', 'system', 'history'], says: 'w.freebox.' } };
 const ERRORS = { network: 'network', timeout: 'network', refused: 'network', notLocal: 'network', auth: 'auth', rate: 'rate', appsDenied: 'appsDenied' };
 const TYPES = { workstation: '🖥️', laptop: '💻', smartphone: '📱', tablet: '📱', printer: '🖨️', vg_console: '🎮', television: '📺', nas: '🗄️',
   ip_camera: '📹', ip_phone: '☎️', freebox_player: '📺', freebox_hd: '📺', freebox_delta: '📡', freebox_mini: '📺', networking_device: '📡', multimedia_device: '🔊', car: '🚗', watch: '⌚', light: '💡', outlet: '🔌' };
+const BANDS = { '2d4g': '2.4 GHz', '5g': '5 GHz', '6g': '6 GHz', '60g': '60 GHz' };
 
 /** Bytes in powers of 1000, as the box and every provider count them. */
 function amount(b) {
@@ -41,20 +42,20 @@ const state = (d) => h('div', 'ib-state', dot(d.up), h('b', null, t(d.up ? 's.cd
 const uptime = (s) => (s == null ? null : t('w.truenas.up', { dur: fmtDur(s * 1000) }));
 
 const NS = 'http://www.w3.org/2000/svg';
-/** Lines over the same time and scale, from zero; a missing value breaks its line. Each series: { cls, values }, times in ms. */
-function plot(times, series) {
+/** Lines over the same time and scale; a missing value breaks its line. Each series: { cls, values }, times in ms. */
+function plot(times, series, { from = 0 } = {}) {
   const all = series.flatMap((s) => s.values).filter((v) => v != null);
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 30');
   svg.setAttribute('preserveAspectRatio', 'none');
   svg.setAttribute('class', 'ib-plot');
   if (times.length < 2 || !all.length) return svg;
-  const high = Math.max(...all, 1), t0 = times[0], span = times[times.length - 1] - t0 || 1;
+  const low = from ?? Math.min(...all) - 1, high = Math.max(...all, low + 1), t0 = times[0], span = times[times.length - 1] - t0 || 1;
   for (const s of series) {
     let d = '', pen = false;
     s.values.forEach((v, i) => {
       if (v == null) { pen = false; return; }
-      d += (pen ? 'L' : 'M') + ((times[i] - t0) / span * 100).toFixed(2) + ' ' + (29 - v / high * 28).toFixed(2);
+      d += (pen ? 'L' : 'M') + ((times[i] - t0) / span * 100).toFixed(2) + ' ' + (29 - (v - low) / (high - low) * 28).toFixed(2);
       pen = true;
     });
     const path = document.createElementNS(NS, 'path');
@@ -102,6 +103,49 @@ const VIEWS = {
             x.bytesDown == null ? null : '↓ ' + amount(x.bytesDown) + ' ↑ ' + amount(x.bytesUp), x.connected == null ? null : shortDur(x.connected * 1000)].filter(Boolean).join(' · '))),
         x.online && (x.down != null || x.up != null) ? both(x.down, x.up) : null)))];
   },
+  ports(d) {
+    return [h('div', 'ib-list', ...d.ports.map((p) => h('div', 'ib-row' + (p.up ? '' : ' gone'), dot(p.up),
+      h('div', 'ib-main', h('div', 'ib-name', p.name || t('w.isp.port', { n: p.id })), h('div', 'ib-meta' + (p.errors > 0 ? ' warn' : ''), !p.up ? t('w.isp.free')
+        : [link(p.speed), ...p.devices, p.errors > 0 ? t('w.truenas.errors', { n: p.errors }) : null].filter(Boolean).join(' · '))),
+      p.up ? both(p.down, p.upload) : null)))];
+  },
+  wifi(d, o) {
+    if (d.enabled === false) return [h('div', 'empty', t('w.isp.wifiOff'))];
+    return [h('div', 'ib-list', ...d.bands.map((b) => {
+      const usage = h('div', 'ib-usage', ...b.usage.map((u) => {
+        const bar = h('i', u.channel === b.channel ? 'on' : '');
+        bar.style.height = Math.max(4, Math.min(100, u.busy ?? 0)) + '%';
+        return bar;
+      }));
+      return h('div', 'ib-band', h('div', 'ib-head', h('b', null, BANDS[b.band] || b.band || 'Wi-Fi'), h('span', 'ib-meta', b.networks.join(' · '))),
+        h('div', 'ib-meta', [b.channel ? t('w.isp.channel', { n: b.channel }) : null, b.width ? Math.round(b.width) + ' MHz' : null,
+          b.busy == null ? null : t('w.isp.busy', { pct: Math.round(b.busy) }), b.state === 'disabled' ? t('w.isp.wifiOff') : null].filter(Boolean).join(' · ')),
+        b.usage.length ? usage : null,
+        h('div', 'ib-meta', [b.state === 'disabled' ? null : t('w.isp.online', { n: b.devices }), t('w.isp.near', { n: b.neighbors })].filter(Boolean).join(' · ')),
+        // the answer is shared: another widget's option may have asked for the names
+        ...(o.near === true ? b.near : []).map((n) => h('div', 'ib-near ib-meta', h('span', 'ib-name', n.name || '—'), h('span', null, [n.channel ? t('w.isp.channel', { n: n.channel }) : null, n.signal == null ? null : Math.round(n.signal) + ' dBm'].filter(Boolean).join(' · ')))));
+    }))];
+  },
+  system(d) {
+    return [h('div', 'ib-head', h('b', null, d.model || ''), h('span', 'ib-meta', d.firmware || '')),
+      h('div', 'ib-state', h('b', null, uptime(d.uptime) || '')),
+      h('div', 'ib-pairs', ...d.temps.map((x) => pair(x.name, degText(x.value))), ...d.fans.map((x) => pair(x.name === 'Fan' ? t('w.isp.fan') : x.name, Math.round(x.value).toLocaleString(LOCALE) + ' rpm')))];
+  },
+  history(d) {
+    const temp = d.history === 'temp';
+    const name = (n) => (n === 'rate_down' ? '↓' : n === 'rate_up' ? '↑' : temp ? n.replace(/^temp_?/, '').toUpperCase() : `${n.startsWith('tx') ? '↓' : '↑'} ${t('w.isp.port', { n: n.slice(3) })}`);
+    const show = (v) => (v == null ? '—' : temp ? degText(v) : rateStr(v));
+    // a port with nothing on it for the whole period only adds a flat line and a name
+    const series = d.series.filter((s) => d.history !== 'ports' || s.values.some((v) => v > 0));
+    if (d.times.length < 2 || !series.length) return [h('div', 'empty', t('w.jellyfin.nothing'))];
+    const cls = (s, i) => (s.name === 'rate_down' ? 'down' : s.name === 'rate_up' ? 'up' : 's' + (i % 8));
+    const when = (ms) => { const at = new Date(ms); return d.period === 'week' ? at.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric' }) : (d.period === 'day' ? at.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' : '') + fmtHM(at); };
+    return [h('div', 'ib-legend', ...series.map((s, i) => {
+      const known = s.values.filter((v) => v != null);
+      return h('span', cls(s, i), h('b', null, name(s.name)), ' ' + show(known[known.length - 1]), h('small', null, ' · ' + t('w.isp.peak', { value: show(known.length ? Math.max(...known) : null) })));
+    })), plot(d.times, series.map((s, i) => ({ cls: cls(s, i), values: s.values })), { from: temp ? null : 0 }),
+    h('div', 'ib-foot', h('span', null, when(d.times[0])), h('span', null, when(d.times[d.times.length - 1])))];
+  },
 };
 
 W.isp = {
@@ -109,7 +153,8 @@ W.isp = {
   create(box, { o, page }) {
     const provider = Object.prototype.hasOwnProperty.call(PROVIDERS, o.provider) ? o.provider : 'freebox', { views, says } = PROVIDERS[provider];
     const show = views.includes(o.show) ? o.show : views[0];
-    const path = '/isp?provider=' + provider + '&show=' + show;
+    const path = '/isp?provider=' + provider + '&show=' + show
+      + (show === 'history' ? '&history=' + encodeURIComponent(o.history || 'net') + '&period=' + encodeURIComponent(o.period || 'day') : '');
     const body = h('div', 'ib-body ib-' + show, h('div', 'empty', t('w.loading')));
     box.append(body);
     const text = (a) => (!a ? t('w.unavailable') : a.state === 'off' ? t(says + 'turnOn') : a.state === 'setup' ? t(says + 'setup')
@@ -126,7 +171,7 @@ W.isp = {
     const visible = () => box.isConnected && !document.hidden && !document.body.classList.contains('night')
       && pages[curPage] === page && !box.closest('.stack-item:not(.active)');
     let busy = false; // one read at a time, so an older answer never lands last
-    const tick = every(REFRESH, async () => {
+    const tick = every(REFRESH[show] || 3000, async () => {
       busy = true;
       try { draw(await api(path, 'GET', 12_000).catch(() => null)); } finally { busy = false; }
     });

@@ -29,14 +29,14 @@ public sealed partial class FreeboxMonitor : IDisposable
 {
     public const string WidgetType = "isp", Provider = "freebox";
     internal const string Host = "https://mafreebox.freebox.fr/", AppId = "io.github.ersinkoc.phonebox";
-    internal static readonly string[] Views = ["overview", "connection", "devices"];
+    internal static readonly string[] Views = ["overview", "connection", "devices", "ports", "wifi", "system", "history"];
     /// <summary>The API versions this reader knows: a newer box still serves the older ones.</summary>
     internal const int MinApi = 4, MaxApi = 16;
     /// <summary>How long an answer of the box is shared: figures that move, lists, and what hardly changes.</summary>
     internal const long LiveMs = 2_000, ListMs = 8_000, SlowMs = 60_000;
     /// <summary>After a failure the box is left alone: it blocks an address that keeps failing to sign in.</summary>
     internal const long RetryMs = 5_000, RefusedMs = 120_000;
-    internal const int MaxOnline = 80, MaxOffline = 20, MaxPorts = 12, MaxAps = 6;
+    internal const int MaxOnline = 80, MaxOffline = 20, MaxPorts = 12, MaxAps = 6, MaxPoints = 240;
     private const int MaxJson = 8 * 1024 * 1024;
 
     private sealed class FreeboxException(string kind) : Exception(kind) { public string Kind { get; } = kind; }
@@ -193,7 +193,9 @@ public sealed partial class FreeboxMonitor : IDisposable
     private static string ViewOf(string? text) => Views.Contains(text) ? text! : Views[0];
 
     /// <param name="show">The view; anything unknown is the overview.</param>
-    public async Task<FreeboxAnswer> Snapshot(string? show, CancellationToken ct)
+    /// <param name="history">What the history view draws: net, ports or temp.</param>
+    /// <param name="period">hour, day or week.</param>
+    public async Task<FreeboxAnswer> Snapshot(string? show, string? history, string? period, CancellationToken ct)
     {
         var view = ViewOf(show);
         if (Refused(view) is { } refused) return refused;
@@ -206,7 +208,7 @@ public sealed partial class FreeboxMonitor : IDisposable
             limit.CancelAfter(_limit);
             try
             {
-                var data = await Read(view, limit.Token);
+                var data = await Read(view, history, period, limit.Token);
                 if (_failure is not null) { _failure = null; _log.LogInformation("freebox: ok"); }
                 return Refused(view) ?? new("ok", null, Wall(), data);
             }
@@ -236,10 +238,14 @@ public sealed partial class FreeboxMonitor : IDisposable
     private static long Wall() => DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
     private static FreeboxAnswer Answer(string state, string? errorKind = null) => new(state, errorKind, Wall(), null);
 
-    private Task<object> Read(string view, CancellationToken ct) => view switch
+    private Task<object> Read(string view, string? history, string? period, CancellationToken ct) => view switch
     {
         "connection" => Connection(ct),
         "devices" => Devices(ct),
+        "ports" => Ports(ct),
+        "wifi" => Wifi(ct),
+        "system" => BoxSystem(ct),
+        "history" => History(history, period, ct),
         _ => Overview(ct),
     };
 
@@ -356,12 +362,86 @@ public sealed partial class FreeboxMonitor : IDisposable
         return hosts;
     }
 
+    private async Task<object> Ports(CancellationToken ct)
+    {
+        var ports = new List<object>();
+        foreach (var p in Items(Need(await Get("switch/status/", ListMs, ct))).OrderBy(p => Num(p, "id")).Take(MaxPorts))
+        {
+            if (Num(p, "id") is not { } number || number is < 0 or >= 10_000) continue;
+            var id = (int)number;
+            var up = Str(p, "link") == "up";
+            var stats = up ? await Get($"switch/port/{id}/stats", LiveMs, ct) : null;
+            ports.Add(new
+            {
+                id,
+                name = Text(Str(p, "name"), 30),
+                up,
+                speed = up && double.TryParse(Str(p, "speed"), out var mbps) ? mbps : up ? Num(p, "speed") : null, // Mbit/s
+                half = up && Str(p, "duplex") == "half",
+                // from the device's side, like everywhere in the widget: the port sends what the device downloads
+                down = Num(stats, "tx_bytes_rate"),
+                upload = Num(stats, "rx_bytes_rate"),
+                errors = Num(stats, "rx_err_packets"),
+                devices = Items(Prop(p, "mac_list")).Select(m => Text(Str(m, "hostname"), 60)).OfType<string>().Distinct().Take(4).ToList(),
+            });
+        }
+        return new { ports };
+    }
+
     private async Task<List<(int Id, JsonElement Ap)>> Aps(CancellationToken ct) =>
         Items(await Get("wifi/ap/", ListMs, ct)).Where(a => Num(a, "id") is >= 0 and < 10_000).Select(a => ((int)Num(a, "id")!.Value, a)).Take(MaxAps).ToList();
+
+    private async Task<object> Wifi(CancellationToken ct)
+    {
+        var enabled = Bool(await Get("wifi/config/", SlowMs, ct), "enabled");
+        var bss = Items(await Get("wifi/bss/", ListMs, ct)).ToList();
+        var names = Showing(_config.Get(), "wifi").Any(w => w.Bool("near") == true); // other people's: only when a widget asks for them
+        var bands = new List<object>();
+        foreach (var (id, ap) in await Aps(ct))
+        {
+            var status = Prop(ap, "status");
+            var channel = Num(status, "primary_channel");
+            var usage = Items(await Get($"wifi/ap/{id}/channel_usage/", SlowMs, ct))
+                .Where(u => Num(u, "channel") is not null).Select(u => new { channel = Num(u, "channel"), busy = Num(u, "rx_busy_percent") }).Take(40).ToList();
+            // what the box saw at its last scan: asking for a new one would cut the Wi-Fi, so this never does
+            var near = Items(await Get($"wifi/ap/{id}/neighbors/", SlowMs, ct)).ToList();
+            var mine = bss.Where(b => Num(b, "phy_id") == id || Str(b, "phy_id") == id.ToString()).ToList();
+            bands.Add(new
+            {
+                band = Word(Str(Prop(ap, "config"), "band")) ?? Word(Str(ap, "name")),
+                state = Word(Str(status, "state")),
+                channel,
+                width = Num(status, "channel_width") ?? (double.TryParse(Str(status, "channel_width"), out var w) ? w : null),
+                busy = usage.FirstOrDefault(u => u.channel == channel)?.busy,
+                usage,
+                networks = mine.Select(b => Text(Str(Prop(b, "config"), "ssid") ?? Str(Prop(b, "shared_bss_params"), "ssid"), 40)).OfType<string>().Distinct().Take(4).ToList(),
+                devices = mine.Sum(b => Num(Prop(b, "status"), "sta_count") ?? 0),
+                neighbors = near.Count,
+                near = near.Where(_ => names).OrderByDescending(n => Num(n, "signal") ?? double.MinValue).Take(6)
+                    .Select(n => new { name = Text(Str(n, "ssid"), 40), channel = Num(n, "channel"), signal = Num(n, "signal") }).ToList(),
+            });
+        }
+        return new { enabled, bands };
+    }
+
+    private async Task<object> BoxSystem(CancellationToken ct)
+    {
+        var s = Need(await Get("system/", ListMs, ct));
+        return new
+        {
+            model = Model(s),
+            firmware = Text(Str(s, "firmware_version"), 40),
+            uptime = Num(s, "uptime_val"),
+            temps = Sensors(s).Select(x => new { name = x.Name, value = x.Value }).ToList(),
+            fans = Fans(s).Select(x => new { name = x.Name, value = x.Value }).ToList(),
+        };
+    }
 
     /// <summary>The box's temperatures: a list with names on a newer box, fixed fields on an older one.</summary>
     private static List<(string Name, double Value)> Sensors(JsonElement? s) => Named(s, "sensors",
         [("temp_cpum", "CPU M"), ("temp_cpub", "CPU B"), ("temp_sw", "Switch"), ("temp_hdd", "HDD")]);
+
+    private static List<(string Name, double Value)> Fans(JsonElement? s) => Named(s, "fans", [("fan_rpm", "Fan")]);
 
     private static List<(string Name, double Value)> Named(JsonElement? s, string list, (string Field, string Name)[] older)
     {
@@ -371,6 +451,40 @@ public sealed partial class FreeboxMonitor : IDisposable
     }
 
     private string? Model(JsonElement? system) => Text(Str(Prop(system, "model_info"), "pretty_name"), 60) ?? _model;
+
+    /// <summary>The box's own record of the last hour, day or week, thinned to what a tile can show.</summary>
+    private async Task<object> History(string? history, string? period, CancellationToken ct)
+    {
+        var (kind, db) = history switch { "ports" => ("ports", "switch"), "temp" => ("temp", "temp"), _ => ("net", "net") };
+        var (span, seconds) = period switch { "hour" => ("hour", 3600L), "week" => ("week", 7 * 86400L), _ => ("day", 86400L) };
+        var end = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
+        // a GET with a query: the box takes a POST here for a change of its settings, which PhoneBox has no right to
+        var answer = Need(await Get($"rrd/?db={db}&date_start={end - seconds}&date_end={end}", SlowMs, ct, key: $"rrd/{db}/{span}"));
+        var rows = Items(Prop(answer, "data")).Where(r => Num(r, "time") is not null).ToList();
+        var names = rows.Count == 0 ? [] : rows[^1].EnumerateObject().Select(p => p.Name).Where(n => Wanted(kind, n))
+            .OrderBy(n => n[(n.IndexOf('_') + 1)..], StringComparer.Ordinal).Take(12).ToList();
+        var step = Math.Max(1, (int)Math.Ceiling(rows.Count / (double)MaxPoints));
+        var groups = rows.Chunk(step).ToList();
+        return new
+        {
+            history = kind,
+            period = span,
+            times = groups.Select(g => (long)(Num(g[^1], "time")!.Value * 1000)).ToList(),
+            series = names.Select(n => new
+            {
+                name = n,
+                values = groups.Select(g => g.Select(r => Num(r, n)).OfType<double>().ToList() is { Count: > 0 } v ? Math.Round(v.Average(), 1) : (double?)null).ToList(),
+            }).ToList(),
+        };
+    }
+
+    private static bool Wanted(string kind, string name) => kind switch
+    {
+        "net" => name is "rate_down" or "rate_up",
+        "ports" => PortSeries().IsMatch(name),
+        // a fan's speed has another scale, and temp1 to temp3 are older names of the same sensors
+        _ => name != "time" && !name.Contains("fan") && !OldSensor().IsMatch(name) && WordShape().IsMatch(name),
+    };
 
     // ---------------------------------------------------------------- Settings › Connect
 
@@ -458,13 +572,14 @@ public sealed partial class FreeboxMonitor : IDisposable
     /// One answer of the box, shared for <paramref name="ttl"/>. Null when this box has no such thing (no Wi-Fi card, an
     /// older firmware), so a view shows the rest; a failure that concerns every read is thrown.
     /// </summary>
-    private async Task<JsonElement?> Get(string path, long ttl, CancellationToken ct)
+    private async Task<JsonElement?> Get(string path, long ttl, CancellationToken ct, string? key = null)
     {
-        if (_kept.TryGetValue(path, out var kept) && _now() - kept.At < ttl) return kept.Value;
+        key ??= path;
+        if (_kept.TryGetValue(key, out var kept) && _now() - kept.At < ttl) return kept.Value;
         JsonElement? value;
         try { value = await Signed(path, ct); }
         catch (FreeboxException e) when (e.Kind == "none") { value = null; }
-        _kept[path] = new(_now(), value);
+        _kept[key] = new(_now(), value);
         return value;
     }
 
@@ -577,6 +692,8 @@ public sealed partial class FreeboxMonitor : IDisposable
     private static string? Address(string? text) => IPAddress.TryParse(text, out var ip) ? ip.ToString() : null;
 
     [GeneratedRegex(@"\A[A-Za-z0-9_-]{1,32}\z")] private static partial Regex WordShape();
+    [GeneratedRegex(@"\A[rt]x_[0-9]{1,2}\z")] private static partial Regex PortSeries();
+    [GeneratedRegex(@"\Atemp[0-9]\z")] private static partial Regex OldSensor();
 
     public void Dispose() { _http.Dispose(); _gate.Dispose(); _signIn.Dispose(); }
 }

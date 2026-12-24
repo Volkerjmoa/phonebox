@@ -2,7 +2,7 @@
 
 The **Internet box** widget shows your internet provider's box. For now it reads one kind: the Freebox of the French provider
 [Free](https://www.free.fr), through Freebox OS's own API ([dev.freebox.fr](https://dev.freebox.fr/sdk/os/)). It only
-reads: it changes no setting and never restarts the box.
+reads: it changes no setting, never restarts the box and never starts a Wi-Fi scan (a scan cuts the Wi-Fi for a moment).
 
 The widget's **Show** option picks the view; add the widget several times to see several.
 
@@ -11,6 +11,10 @@ The widget's **Show** option picks the view; add the widget several times to see
 | **Overview** | The connection, the live download and upload with the last minutes as a line, the devices online, how long the box has been up and its hottest temperature |
 | **Connection** | The rates against the line's own speed, the data exchanged since the connection started, the fibre's light, and with **Show the public IP addresses** (off by default) the IPv4 and IPv6 addresses |
 | **Connected devices** | Each device with its rate, its Wi-Fi signal, link speed, data used and time connected, the busiest first; **Also list devices that left** adds the others with when they were last seen |
+| **Ethernet ports** | Each port's link speed, rate, errors and the devices behind it |
+| **Wi-Fi** | Each band's own networks, channel, how busy the channels are, and how many networks are nearby, as the box last saw them; **Show the names of nearby networks** (off by default) lists the strongest ones |
+| **System** | The model, firmware, uptime, temperatures and fans |
+| **History** | The internet traffic, the Ethernet ports or the temperatures over the last hour, 24 hours or 7 days, from the box's own record |
 
 ## Connect it
 
@@ -47,3 +51,4 @@ certificate must carry that name and be signed by one of the authorities Free pu
 - The rate of a device comes from the Freebox's Wi-Fi or its repeater. A wired device shows its port's rate, so only when it
   is alone on that port.
 - What a box has depends on its model: a part it does not have is left out.
+- Free marks the history as unstable in its API, so it may change with a firmware update.

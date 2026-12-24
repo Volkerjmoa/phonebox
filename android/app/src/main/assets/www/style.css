@@ -2281,6 +2281,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ib-body { height: 100%; display: flex; flex-direction: column; gap: clamp(4px, 1.8cqmin, 12px); overflow: hidden; font-size: var(--ib-text); font-variant-numeric: tabular-nums; }
 .ib-body > * { flex: none; min-width: 0; }
 .ib-meta { color: var(--muted); font-size: var(--ib-meta); font-weight: 400; }
+.ib-meta.warn { color: var(--warn); }
 .ib-meta, .ib-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 .ib-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
 .ib-head > b { white-space: nowrap; }
@@ -2293,7 +2294,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ib-arrow { font-size: .8em; }
 .ib-body .down { color: var(--ib-down); }
 .ib-body .up { color: var(--ib-up); }
-.ib-rate b { font-weight: 650; }
+.ib-rate b, .ib-legend b { font-weight: 650; }
 .ib-rate.down b, .ib-rate.up b { color: var(--text); }
 .ib-bar { height: 4px; margin: 5px 0 3px; border-radius: 2px; background: var(--line); overflow: hidden; }
 .ib-bar i { display: block; height: 100%; border-radius: 2px; background: var(--ib-down); }
@@ -2317,6 +2318,15 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .ib-ico { flex: none; width: 1.4em; text-align: center; }
 .ib-main { flex: 1; min-width: 0; }
 .ib-both { flex: none; display: flex; flex-direction: column; align-items: flex-end; font-size: var(--ib-meta); white-space: nowrap; }
+.ib-band { display: flex; flex-direction: column; gap: 4px; padding-bottom: 9px; }
+.ib-usage { display: flex; align-items: flex-end; gap: 2px; height: clamp(16px, 9cqmin, 44px); }
+.ib-usage i { flex: 1; max-width: 14px; background: var(--dim); border-radius: 1px; }
+.ib-usage i.on { background: var(--ib-down); }
+.ib-near { display: flex; justify-content: space-between; gap: 10px; }
+.ib-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; font-size: var(--ib-meta); }
+.ib-legend small { color: var(--muted); font-size: 1em; }
+.ib-body .s0 { color: #60a5fa; } .ib-body .s1 { color: #f59e0b; } .ib-body .s2 { color: #34d399; } .ib-body .s3 { color: #f472b6; }
+.ib-body .s4 { color: #a78bfa; } .ib-body .s5 { color: #facc15; } .ib-body .s6 { color: #22d3ee; } .ib-body .s7 { color: #fb7185; }
 /* NAS (widgets/truenas.js): a TrueNAS or Unraid server's overview, pools, alerts, disks or containers. Every size grows
    with the tile (cqmin is its smaller side), from a 3 × 2 tile on a phone to a whole tablet page, and colours only ever
    say a state: green, amber, red, grey. The head is the printers' (kp-*); the tile itself is the size container. */

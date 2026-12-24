@@ -36,6 +36,10 @@ public sealed class FreeboxTests
                 """,
             ["wifi/ap/"] = """[{"id":0,"name":"5G","status":{"state":"active","channel_width":"80","primary_channel":44},"config":{"band":"5g"}}]""",
             ["wifi/ap/0/stations/"] = """[{"mac":"00:11:22:33:44:55","tx_rate":4000,"rx_rate":300,"tx_bytes":9,"rx_bytes":8,"signal":-50,"conn_duration":60,"last_tx":{"bitrate":8660}}]""",
+            ["wifi/config/"] = """{"enabled":true}""",
+            ["wifi/bss/"] = """[{"id":"x","phy_id":0,"status":{"sta_count":4},"config":{"ssid":"Home","key":"WIFI-KEY"}}]""",
+            ["wifi/ap/0/channel_usage/"] = """[{"channel":44,"rx_busy_percent":12},{"channel":48,"rx_busy_percent":30}]""",
+            ["wifi/ap/0/neighbors/"] = """[{"bssid":"11:11","ssid":"Far","channel":36,"signal":-80},{"bssid":"22:22","ssid":"Near","channel":44,"signal":-60}]""",
             ["switch/status/"] = """[{"id":2,"link":"down","speed":"10"},{"id":1,"link":"up","speed":"1000","duplex":"full","mac_list":[{"mac":"AA:BB","hostname":"PC"}]}]""",
             ["switch/port/1/stats"] = """{"tx_bytes_rate":900,"rx_bytes_rate":5,"rx_err_packets":3}""",
         };
@@ -98,9 +102,9 @@ public sealed class FreeboxTests
         private static HttpResponseMessage Ok(string result) => Json($$"""{"success":true,"result":{{result}}}""");
         private static HttpResponseMessage Fail(string code) => Json($$"""{"success":false,"error_code":"{{code}}","msg":"no"}""", HttpStatusCode.Forbidden);
 
-        public async Task<(FreeboxAnswer Answer, JsonElement Data, string Text)> Ask(string? show = null)
+        public async Task<(FreeboxAnswer Answer, JsonElement Data, string Text)> Ask(string? show = null, string? history = null, string? period = null)
         {
-            var a = await Monitor.Snapshot(show, CancellationToken.None);
+            var a = await Monitor.Snapshot(show, history, period, CancellationToken.None);
             var text = JsonSerializer.Serialize(a, JsonSerializerOptions.Web);
             return (a, JsonDocument.Parse(text).RootElement.GetProperty("data"), text);
         }
@@ -151,13 +155,82 @@ public sealed class FreeboxTests
     }
 
     [Theory]
-    [InlineData("overview"), InlineData("connection"), InlineData("devices")]
+    [InlineData("overview"), InlineData("connection"), InlineData("devices"), InlineData("ports"), InlineData("wifi"), InlineData("system"), InlineData("history")]
     public async Task No_view_carries_a_secret_or_a_hardware_address(string show)
     {
-        using var box = new Box(new { show, ip = true });
+        using var box = new Box(new { show, ip = true, near = true });
+        box.Answers["rrd/"] = """{"data":[{"time":1700000000,"rate_down":1,"rate_up":2}]}""";
         var (a, _, text) = await box.Ask(show);
         Assert.Equal("ok", a.State);
-        foreach (var secret in new[] { AppToken, "session0", Mac, "AA:AA", "AA:BB", "SERIAL", "UID" }) Assert.DoesNotContain(secret, text);
+        foreach (var secret in new[] { AppToken, "session0", Mac, "AA:AA", "AA:BB", "SERIAL", "WIFI-KEY", "11:11", "UID" }) Assert.DoesNotContain(secret, text);
+    }
+
+    [Fact]
+    public async Task Ports_wifi_and_an_older_boxs_temperatures()
+    {
+        using var box = new Box(new { show = "ports" });
+        var ports = (await box.Ask("ports")).Data.GetProperty("ports");
+        Assert.Equal((1, 900, 5, 3, 1000), (ports[0].GetProperty("id").GetInt32(), ports[0].GetProperty("down").GetInt32(), ports[0].GetProperty("upload").GetInt32(), ports[0].GetProperty("errors").GetInt32(), ports[0].GetProperty("speed").GetInt32()));
+        Assert.False(ports[1].GetProperty("up").GetBoolean());
+        box.Write(new { show = "wifi", near = true });
+        var band = (await box.Ask("wifi")).Data.GetProperty("bands")[0];
+        Assert.Equal(("5g", 44, 80, 12, 4, "Home", "Near"), (band.GetProperty("band").GetString(), band.GetProperty("channel").GetInt32(), band.GetProperty("width").GetInt32(), band.GetProperty("busy").GetInt32(), band.GetProperty("devices").GetInt32(), band.GetProperty("networks")[0].GetString(), band.GetProperty("near")[0].GetProperty("name").GetString()));
+        Assert.DoesNotContain(box.Calls, c => c.Path.Contains("scan")); // a scan would cut the Wi-Fi
+        box.Answers["system/"] = """{"uptime_val":5,"temp_cpum":55,"temp_sw":44,"fan_rpm":2000}""";
+        box.Clock += 100_000;
+        box.Write(new { show = "system" });
+        var system = (await box.Ask("system")).Data;
+        Assert.Equal([55, 44], system.GetProperty("temps").EnumerateArray().Select(t => t.GetProperty("value").GetInt32()));
+        Assert.Equal("Freebox v8 (r1)", system.GetProperty("model").GetString());
+    }
+
+    [Fact]
+    public async Task History_is_thinned_and_keeps_only_its_own_lines()
+    {
+        using var box = new Box(new { show = "history" });
+        box.Answers["rrd/"] = JsonSerializer.Serialize(new { data = Enumerable.Range(0, 1000).Select(i => new { time = 1_700_000_000 + i * 60, rate_up = 1, rate_down = i, bw_down = 9, vpn_rate_up = 2 }) });
+        var d = (await box.Ask("history", "net", "week")).Data;
+        Assert.Equal(["rate_down", "rate_up"], d.GetProperty("series").EnumerateArray().Select(s => s.GetProperty("name").GetString()));
+        Assert.Equal(200, d.GetProperty("times").GetArrayLength());
+        Assert.Equal(2, d.GetProperty("series")[0].GetProperty("values")[0].GetDouble()); // the mean of 0 to 4
+        // a POST would ask for the right to change the box's settings
+        var asked = box.Calls.Single(c => c.Path.Contains("/rrd/"));
+        var m = System.Text.RegularExpressions.Regex.Match(asked.Path, @"\?db=net&date_start=(\d+)&date_end=(\d+)$");
+        Assert.Equal(("GET", 7 * 86400L), (asked.Method, long.Parse(m.Groups[2].Value) - long.Parse(m.Groups[1].Value)));
+    }
+
+    [Fact]
+    public async Task A_view_the_box_lacks_does_not_stop_the_others()
+    {
+        using var box = new Box(new { show = "history" });
+        Assert.Equal("missing", (await box.Ask("history")).Answer.ErrorKind);
+        box.Write(new { show = "wifi" });
+        Assert.Equal("ok", (await box.Ask("wifi")).Answer.State);
+    }
+
+    [Fact]
+    public async Task A_wired_device_alone_on_its_port_gets_the_ports_rate()
+    {
+        using var box = new Box(new { show = "devices" });
+        box.Answers["lan/browser/pub/"] = """[{"primary_name":"PC","active":true,"l2ident":{"id":"aa:bb"},"access_point":{"connectivity_type":"ethernet"}}]""";
+        box.Answers["switch/port/1/stats"] = """{"tx_bytes_rate":700,"rx_bytes_rate":6}""";
+        var pc = (await box.Ask("devices")).Data.GetProperty("devices")[0];
+        Assert.Equal((700, 6), (pc.GetProperty("down").GetInt32(), pc.GetProperty("up").GetInt32()));
+        box.Answers["switch/status/"] = """[{"id":1,"link":"up","mac_list":[{"mac":"AA:BB"},{"mac":"EE:FF"}]}]""";
+        box.Clock += FreeboxMonitor.ListMs;
+        Assert.Equal(JsonValueKind.Null, (await box.Ask("devices")).Data.GetProperty("devices")[0].GetProperty("down").ValueKind);
+    }
+
+    [Fact]
+    public async Task The_names_of_nearby_networks_need_the_widgets_option()
+    {
+        using var box = new Box(new { show = "wifi" });
+        var (_, d, text) = await box.Ask("wifi");
+        Assert.DoesNotContain("Near", text);
+        Assert.DoesNotContain("Far", text);
+        Assert.Equal((2, 2), (d.GetProperty("bands")[0].GetProperty("neighbors").GetInt32(), d.GetProperty("bands")[0].GetProperty("usage").GetArrayLength())); // how many, and the channels
+        box.Write(new { show = "wifi", near = true });
+        Assert.Contains("Near", (await box.Ask("wifi")).Text);
     }
 
     [Fact]

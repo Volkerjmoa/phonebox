@@ -120,11 +120,13 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
 - **Internet box** (Freebox): the access the box grants PhoneBox is kept in `freebox-token.json` next to `config.json`,
   readable by your user only. It is never sent to the phone, shown in Settings or written to the log. **Forget this Freebox**
   deletes it here; to withdraw it on the box, remove PhoneBox in Freebox OS. While an **Internet box** widget is shown, the
-  phone gets what its view shows: rates and totals, the box's model, uptime and temperature, the fibre's light, and the
-  devices' names, types, rates and signal. It never gets a MAC address or a serial number. It gets the public IP addresses
-  only while a widget on an enabled page has **Show the public IP addresses** on, and only such a widget shows them; the
-  same goes for devices that left and **Also list devices that left** (both off by default). All this is
-  kept in memory only.
+  phone gets what its view shows: rates and totals, the box's model, firmware, uptime, temperatures and fans, the fibre's
+  light, the devices' names, types, rates and signal, the Ethernet ports, your own Wi-Fi networks' names, the channels and how
+  busy they are, how many networks are nearby, and the box's record of its traffic and temperatures. It never gets a MAC
+  address, a serial number or a Wi-Fi key. Three things reach it only while a widget on an enabled page has their option on,
+  and only such a widget shows them: the public IP addresses (**Show the public IP addresses**), devices that left (**Also
+  list devices that left**) and other people's network names (**Show the names of nearby networks**). All are off by default,
+  and all this is kept in memory only.
 - **Jellyfin**: the server address, the API key and the chosen user, entered in **Settings › General › Jellyfin**, are stored
   in `config.json` on this computer. The key is write-only: the settings page never gets it back. The address, the key and
   the user's id are never sent to the phone, and none of these is written to the log. A key you remove or replace stays in

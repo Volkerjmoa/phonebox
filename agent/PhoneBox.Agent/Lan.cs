@@ -255,8 +255,9 @@ public static class Lan
         // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
         // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
         || path == "/api/jellyfin" || path == "/api/jellyfin/poster"
-        // the Internet box widget: the connection, and the devices' names and rates (read-only; never the
-        // token, a MAC address or a serial number; the public addresses only with the widget's option). Connecting the box,
+        // the Internet box widget: the connection, the devices' names and rates, the ports, the Wi-Fi, the box's temperatures and
+        // its history (read-only; never the token, a Wi-Fi key, a MAC address or a serial number; the public addresses and the
+        // names of nearby networks only with the widget's options). Connecting the box,
         // /api/isp/freebox/pair, stays local
         || path == "/api/isp"
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
