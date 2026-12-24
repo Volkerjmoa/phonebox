@@ -630,7 +630,7 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Equal(["copilot", Enterprise], cards.Select(c => c.Id));
         Assert.Equal("GitHub Copilot · github.com", cards[0].Name);
         Assert.Equal("GitHub Copilot · example.ghe.com", cards[1].Name);
-        Assert.All(cards, card => Assert.Equal(Auth, card.Error));
+        Assert.All(cards, card => Assert.Equal(Network, card.Error));
         Assert.Empty(gh.Calls);
     }
 
@@ -681,6 +681,43 @@ public sealed class CopilotQuotaTests : IDisposable
         Assert.Single(monitor.Snapshot(NowMs));
     }
 
+    [Theory]
+    [InlineData("""["github.com","example.ghe.com"]""")]
+    [InlineData("""["example.ghe.com","github.com"]""")]
+    public async Task CodexBarReplacesCopilotCardInItsOwnPosition(string hosts)
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: hosts);
+        var gh = new Gh { DiscoveryFails = true };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var before = monitor.Snapshot(NowMs);
+        Assert.Collection(before, _ => { }, _ => { });
+        var external = new QuotaProvider("copilot", "Copilot", "", [new("Premium requests", 25, null, null, "normal")],
+            null, NowMs, null, Source: "codexbar");
+        monitor.SetStateForTest(external: [external]);
+        var expected = before.Select(card => card).ToArray();
+        var index = Array.FindIndex(expected, card => card.Id == "copilot");
+        expected[index] = external with { Name = before[index].Name };
+        Assert.Equal(expected, monitor.Snapshot(NowMs));
+    }
+
+    [Fact]
+    public async Task NoSignedInHostsShowsLoginMessage()
+    {
+        var store = Store();
+        Configure(store, options: """{"providers":["copilot"]}""", type: "quotas", hosts: Both);
+        var gh = new Gh { EmptyHosts = true };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        var cards = monitor.Snapshot(NowMs);
+        Assert.Equal(["copilot", Enterprise], cards.Select(card => card.Id));
+        Assert.Equal("GitHub Copilot · github.com", cards[0].Name);
+        Assert.Equal("GitHub Copilot · example.ghe.com", cards[1].Name);
+        Assert.All(cards, card => Assert.Equal(Auth, card.Error));
+        Assert.Empty(gh.Calls);
+    }
+
     private static Task<GhRun> Result(int status, string body) => Task.FromResult(status switch
     {
         200 => new GhRun(0, body, ""),
@@ -694,6 +731,7 @@ public sealed class CopilotQuotaTests : IDisposable
         public GitHubHosts Hosts { get; }
         public bool EnterprisePresent { get; set; } = true;
         public bool DiscoveryFails { get; set; }
+        public bool EmptyHosts { get; set; }
         public string? Login { get; set; }
         public Clock Clock { get; } = new();
         public int Commands;
@@ -713,6 +751,7 @@ public sealed class CopilotQuotaTests : IDisposable
             {
                 OnDiscovery?.Invoke();
                 if (DiscoveryFails) return Result(500, "");
+                if (EmptyHosts) return Result(200, """{"hosts":{}}""");
                 var account = Login is null
                     ? "{\"state\":\"success\",\"active\":true}"
                     : $"{{\"state\":\"success\",\"active\":true,\"login\":\"{Login}\"}}";

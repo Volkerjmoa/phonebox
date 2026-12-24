@@ -153,7 +153,7 @@ public sealed partial class QuotaMonitor
                 {
                     if (active.Length > 0)
                     {
-                        var message = snapshot.Error is null || snapshot.Supported ? CopilotAuth : CopilotNetwork;
+                        var message = snapshot.Error is null ? CopilotAuth : CopilotNetwork;
                         foreach (var host in active)
                             _copilotStates[host] = new(
                                 new QuotaProvider(CopilotIdFor(host), CopilotNameFor(host, active.Length), "", [], null, null, message),
@@ -274,7 +274,7 @@ public sealed partial class QuotaMonitor
         if (CodexBar.Select(local, external, now) is { } selected)
         {
             if (local is null) cards.Insert(0, selected);
-            else cards[0] = selected with { Name = local.Name };
+            else cards[cards.IndexOf(local)] = selected with { Name = local.Name };
         }
         return cards;
     }
