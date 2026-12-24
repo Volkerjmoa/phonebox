@@ -138,8 +138,9 @@ public static class ConfigLoad
             var name = p.Name.Length > 0 && char.IsUpper(p.Name[0]) ? JsonNamingPolicy.CamelCase.ConvertName(p.Name) : p.Name;
             if (Strict.Contains(member))
             {
-                if (p.CustomConverter is null)
-                    p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(StrictConverter<>).MakeGenericType(p.PropertyType), name, NoNull.Contains(member))!;
+                // a converter of its own (blockedPhoneIds, plugins) still reads it, inside: this one only names it
+                p.CustomConverter = (JsonConverter)Activator.CreateInstance(typeof(StrictConverter<>).MakeGenericType(p.PropertyType),
+                    name, NoNull.Contains(member), p.CustomConverter)!;
                 continue;
             }
             // OptInBool reads anything but true as off: right for a switch that shares or allows, not for one whose on is
@@ -260,20 +261,22 @@ public static class ConfigLoad
     }
 
     /// <summary>A value whose failure is the whole file's, as before: the strict settings and everything inside them.</summary>
-    private sealed class StrictConverter<T>(string name, bool noNull) : JsonConverter<T>
+    private sealed class StrictConverter<T>(string name, bool noNull, JsonConverter? own) : JsonConverter<T>
     {
+        private readonly JsonConverter<T>? inner = own as JsonConverter<T>;
+
         public override bool HandleNull => true;
 
         public override T? Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
         {
             var c = current;
-            if (c is null) return JsonSerializer.Deserialize<T>(ref reader, options);
+            if (c is null) return Inner(ref reader, typeToConvert, options);
             c.Push(name, name);
             c.StrictDepth++;
             try
             {
                 if (noNull && reader.TokenType == JsonTokenType.Null) throw new JsonException("null");
-                return JsonSerializer.Deserialize<T>(ref reader, options);
+                return Inner(ref reader, typeToConvert, options);
             }
             catch (JsonException) when (!c.StrictFailed)
             {
@@ -284,7 +287,18 @@ public static class ConfigLoad
             finally { c.StrictDepth--; c.Pop(); }
         }
 
-        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options) => JsonSerializer.Serialize(writer, value, options);
+        private T? Inner(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options)
+        {
+            if (inner is null) return JsonSerializer.Deserialize<T>(ref reader, options);
+            if (reader.TokenType == JsonTokenType.Null && !inner.HandleNull) return default;
+            return inner.Read(ref reader, typeToConvert, options);
+        }
+
+        public override void Write(Utf8JsonWriter writer, T value, JsonSerializerOptions options)
+        {
+            if (inner is null) JsonSerializer.Serialize(writer, value, options);
+            else inner.Write(writer, value, options);
+        }
     }
 
     /// <summary>A setting in a section: a value of the wrong type is left out and the setting keeps its default. Inside a

@@ -167,7 +167,66 @@ public sealed class ConfigLoadTests : IDisposable
     {
         Assert.ThrowsAny<JsonException>(() => ConfigLoad.Read(json));
         File.WriteAllText(FilePath, json);
-        Assert.True(new ConfigStore(FilePath).Unreadable);
+        var store = new ConfigStore(FilePath);
+        Assert.True(store.Unreadable);
+        // and the card names it, by the top of its name in the file
+        var setting = store.WhyUnreadable?.Setting;
+        Assert.NotNull(setting);
+        Assert.StartsWith(JsonNode.Parse(json)!.AsObject().First().Key, setting);
+        Assert.Equal(1, store.WhyUnreadable?.Line);
+    }
+
+    [Fact]
+    public void ASectionThatIsNoObjectNeverBringsBackALessCarefulSwitch()
+    {
+        foreach (var (path, careful) in CarefulPaths)
+        {
+            var section = path[..path.IndexOf('.')];
+            var json = $"{{\"{section}\":7}}";
+            if (GuardedSections.Contains(section, StringComparer.OrdinalIgnoreCase))
+            {
+                Assert.ThrowsAny<JsonException>(() => ConfigLoad.Read(json));
+                continue;
+            }
+            var node = JsonSerializer.SerializeToNode(ConfigLoad.Read(json).Config, ConfigStore.WriteOpts)![section]!;
+            // off: the section's feature, or what "only when away" gates (approvals and answers from the phone)
+            var off = node["enabled"] is { } enabled ? !enabled.GetValue<bool>()
+                : path.EndsWith(".onlyWhenAway", StringComparison.OrdinalIgnoreCase) && node.AsObject()
+                    .Where(p => p.Key == "phoneApprovals" || p.Key.StartsWith("answer", StringComparison.Ordinal))
+                    .All(p => p.Value is JsonValue v && v.GetValueKind() == JsonValueKind.False)
+                || node["folder"] is JsonValue folder && folder.GetValue<string>() == ""; // no folder: no photos, none below it
+            Assert.True(off || node[path[(section.Length + 1)..]]!.GetValue<bool>() == careful,
+                $"{section} left out turns {path} to its less careful side while the feature is on");
+        }
+    }
+
+    [Fact]
+    public void AFileTheStrictReaderTakesStillLoadsSaveWhatWasAgreed()
+    {
+        // what loaded before this reader must still load, but for null where a list allows more than any value could
+        // and a section whose defaults are the less careful side being no object
+        var defaults = Defaults();
+        var agreed = ConfigLoad.Strict.Where(ConfigLoad.NoNull.Contains).Select(Json).Concat(ConfigLoad.Guarded.Select(Json)).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var checkedFiles = 0;
+        foreach (var (path, _, _, _) in Values(defaults).ToList())
+            foreach (var value in new JsonNode?[] { null, JsonValue.Create(true), JsonValue.Create(7), JsonValue.Create("x"), new JsonArray(), new JsonObject() })
+            {
+                var json = With(defaults, path, value?.DeepClone()).ToJsonString();
+                try { JsonSerializer.Deserialize<AgentConfig>(json, ConfigStore.ReadOpts); }
+                catch (JsonException) { continue; } // unreadable before too
+                checkedFiles++;
+                if (agreed.Contains(path)) continue;
+                var thrown = Record.Exception(() => ConfigLoad.Read(json));
+                Assert.True(thrown is null, $"{path} = {value?.ToJsonString() ?? "null"} loaded before and no longer does");
+            }
+        Assert.True(checkedFiles > 500, $"only {checkedFiles} files were checked");
+
+        static string Json(string member)
+        {
+            var name = member[(member.IndexOf('.') + 1)..];
+            var path = char.ToLowerInvariant(name[0]) + name[1..];
+            return member.StartsWith("AgentConfig.", StringComparison.Ordinal) ? path : $"computerTime.{path}";
+        }
     }
 
     [Theory]
