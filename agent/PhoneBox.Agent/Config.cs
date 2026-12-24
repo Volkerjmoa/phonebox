@@ -2360,6 +2360,11 @@ public sealed partial class ConfigStore(string path)
             var offCmd = s.OffCmd ?? (s.Toggle && s.OffArgs is not null ? s.Cmd : null);
             if (offCmd == "builtin:wake" && WakeOnLan.ParseArgs(s.OffArgs, out _, out _) is { } offWakeError) return $"Shortcut '{s.Label}' (off action): {offWakeError}";
         }
+        // battery care switches the phone's charging: a key that locks the computer there would lock it on every switch (#2289)
+        if (cfg.Charge.Enabled && cfg.Charge.Method == "shortcuts")
+            foreach (var (id, action) in new[] { (cfg.Charge.OnShortcut, "power on"), (cfg.Charge.OffShortcut, "power off") })
+                if (Shortcuts.PutsSessionAway(cfg, id) is { } away)
+                    return $"Battery care's {action} shortcut '{away.Label}' locks the computer or its screens; choose another shortcut";
         if (cfg.Console.Profiles.Count > AppConsole.MaxProfiles) return $"The app console has more than {AppConsole.MaxProfiles} apps";
         foreach (var p in cfg.Console.Profiles)
             if (AppConsole.Validate(p) is { } consoleError) return consoleError;

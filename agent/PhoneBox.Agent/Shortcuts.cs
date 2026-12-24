@@ -12,6 +12,31 @@ public static class Shortcuts
 {
     /// <summary>Keys that read their on / off state from the computer: always on / off keys, with no state key or off action.</summary>
     public static bool HasOwnState(string? cmd) => cmd is "builtin:mute" or "builtin:screens" or PhoneDevices.MicCmd;
+    /// <summary>A command that locks the computer or turns its screens off, which some laptops lock on.</summary>
+    public static bool PutsSessionAway(string? cmd) => cmd is "builtin:lock" or "builtin:monitor-off";
+    /// <summary>
+    /// The shortcut a battery care power switch with this id would run that puts the computer's session away (its own
+    /// command, its on / off action, or one it reaches through a macro or a cycle), or null. Battery care switches the
+    /// phone's charging, so a key that locks Windows there would lock the computer every time the guard runs (#2289).
+    /// </summary>
+    public static Shortcut? PutsSessionAway(AgentConfig cfg, string? id)
+    {
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        return id is null ? null : WalkSessionAway(cfg, id, seen, 0);
+    }
+    private static Shortcut? WalkSessionAway(AgentConfig cfg, string id, HashSet<string> seen, int depth)
+    {
+        if (depth > 4 || !seen.Add(id)) return null;
+        var sc = cfg.Shortcuts.FirstOrDefault(s => s.Id == id);
+        if (sc is null) return null;
+        if (PutsSessionAway(sc.Cmd) || (sc.Toggle && PutsSessionAway(sc.OffCmd))) return sc;
+        // a macro step "shortcut:<id>" and every key of a cycle run another shortcut
+        var targets = (sc.Steps ?? []).Select(x => x.Trim()).Where(x => x.StartsWith("shortcut:", StringComparison.OrdinalIgnoreCase))
+            .Select(x => x["shortcut:".Length..].Trim()).Concat(sc.Cycle ?? []);
+        foreach (var target in targets)
+            if (WalkSessionAway(cfg, target, seen, depth + 1) is { } found) return found;
+        return null;
+    }
 
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, bool> Remembered = new();
 

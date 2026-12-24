@@ -133,8 +133,14 @@ public sealed class ChargeGuard(ConfigStore config, HomeAssistant ha, PushStore 
         {
             var id = action == "on" ? c.OnShortcut : c.OffShortcut;
             var cfg = config.Get();
-            submitted = cfg.Shortcuts.Any(s => s.Id == id);
-            error = string.IsNullOrWhiteSpace(id) ? $"no shortcut set for power {action}" : Shortcuts.Run(cfg, id, log, push, audio);
+            if (string.IsNullOrWhiteSpace(id)) error = $"no shortcut set for power {action}";
+            // a key already saved by an older version that locks the computer must not run in its place (#2289)
+            else if (Shortcuts.PutsSessionAway(cfg, id) is { } away) error = $"shortcut '{away.Label}' locks the computer or turns its screens off; battery care cannot switch power with it";
+            else
+            {
+                submitted = cfg.Shortcuts.Any(s => s.Id == id);
+                error = Shortcuts.Run(cfg, id, log, push, audio);
+            }
         }
         else if (string.IsNullOrWhiteSpace(target.Entity)) error = "no Home Assistant switch set";
         else

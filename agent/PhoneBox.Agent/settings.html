@@ -7305,7 +7305,8 @@ $('rulesPauseBtn').onclick = async () => {
 // ---------------------------------------------------------------- battery care
 /** Battery care is on, but the settings name nothing that can switch the phone's power. Home Assistant needs what
  *  HomeAssistant.SwitchAsync accepts (an http or https address, an entity id with a dot) and a token, or it refuses
- *  every call; a shortcut needs a command, since a key that only opens a sub page runs nothing on the computer. */
+ *  every call; a shortcut needs a command, since a key that only opens a sub page runs nothing on the computer, and
+ *  must not put the computer's session away, since battery care switches the phone's charging, not Windows (#2289). */
 function chargeNeedsSetup() {
   const c = cfg?.charge;
   if (!c?.enabled) return false;
@@ -7313,7 +7314,23 @@ function chargeNeedsSetup() {
     const ha = cfg.homeAssistant || {};
     return !chargeHaAddress(ha.url) || !ha.token?.trim() || !c.entity?.trim().includes('.');
   }
-  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()));
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim()) || chargePutsSessionAway(cfg, id));
+}
+/** The shortcut a battery care power switch with this id would run that locks the computer or turns its screens off
+ *  (its own command, its on / off action, or one it reaches through a macro or a cycle), like Shortcuts.PutsSessionAway. */
+function chargePutsSessionAway(cfg, id) {
+  const away = (cmd) => ['builtin:lock', 'builtin:monitor-off'].includes(String(cmd || '').trim());
+  const byId = new Map((cfg?.shortcuts || []).map((s) => [s.id, s]));
+  const walk = (key, seen, depth) => {
+    const s = byId.get(key);
+    if (!s || depth > 4 || seen.has(key)) return false;
+    seen.add(key);
+    if (away(s.cmd) || (s.toggle && away(s.offCmd))) return true;
+    const targets = (s.steps || []).map((x) => String(x).trim()).filter((x) => x.toLowerCase().startsWith('shortcut:'))
+      .map((x) => x.slice('shortcut:'.length).trim()).concat(s.cycle || []);
+    return targets.some((t) => walk(t, seen, depth + 1));
+  };
+  return !!id && walk(id, new Set(), 0);
 }
 // .NET's Uri, which the agent switches with, takes an IPv6 zone id ([fe80::1%12]); the browser's URL parser throws on it
 function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
@@ -7332,7 +7349,7 @@ function renderCharge() {
   const sc = cfg.charge.method === 'shortcuts';
   $('chargeHa').hidden = sc; $('chargeOn').hidden = $('chargeOff').hidden = !sc;
   for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
-    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).filter((s) => !chargePutsSessionAway(cfg, s.id)).map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
   renderChargeSetup();
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)

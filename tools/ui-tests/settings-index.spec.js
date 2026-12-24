@@ -142,6 +142,7 @@ test('the device batteries row is on when any of its readers is on', async ({ pa
 test('battery care that can switch nothing asks for setup instead of reading On', async ({ page }) => {
   test.slow(); // eight full page loads: over the default 30 s on a busy runner
   const shortcuts = [{ id: 'usb-on', label: 'USB on', cmd: 'uhubctl', args: '-a on' }, { id: 'usb-off', label: 'USB off', cmd: 'uhubctl', args: '-a off' },
+    { id: 'lock', label: 'Lock', cmd: 'builtin:lock' }, { id: 'monitor-off', label: 'Monitor off', cmd: 'builtin:monitor-off' },
     { id: 'tools', label: 'Tools', subPage: 'tools' }]; // the last key only opens a sub page on the phone
   const row = page.locator('#nav a[data-slug="battery"] .st');
   const message = page.locator('#chargeSetup');
@@ -167,6 +168,8 @@ test('battery care that can switch nothing asks for setup instead of reading On'
     [{ entity: 'switch' }, ha, 'not an entity id'],
     [{ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'deleted' }, {}, 'a shortcut that is gone'],
     [{ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'tools' }, {}, 'a key that runs no command'],
+    [{ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'lock' }, {}, 'a key that locks Windows'],
+    [{ method: 'shortcuts', onShortcut: 'monitor-off', offShortcut: 'usb-off' }, {}, 'a key that turns the screens off'],
   ]) {
     await open(charge, homeAssistant);
     await expect(row, why).toHaveText('Needs setup');
@@ -176,6 +179,9 @@ test('battery care that can switch nothing asks for setup instead of reading On'
   await expect(row).toHaveText('On');
   await open({ method: 'shortcuts', onShortcut: 'usb-on', offShortcut: 'usb-off' }, {});
   await expect(row).toHaveText('On');
+  // the pickers never offer a key that locks Windows or turns its screens off as a battery care power switch
+  const offered = await page.locator('#chargeOffSel option').evaluateAll((options) => options.map((o) => o.value));
+  expect(offered).toEqual(['', 'usb-on', 'usb-off', 'tools']);
   await open({ enabled: false }, {});
   await expect(row).toHaveText('Off');
   await expect(message).toBeHidden();
