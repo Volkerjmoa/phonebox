@@ -682,6 +682,18 @@ test('OBS mixer keeps its faders while only the stream time changes', async ({ p
   });
   await expect.poll(() => page.evaluate(() => window.__obsReads), { timeout: 15_000 }).toBeGreaterThanOrEqual(3);
   expect(await page.evaluate(() => window.__fader.isConnected)).toBe(true);
+
+  // a drag under way also survives a real change of another input: the list waits until the fader is let go
+  const box = await desktop.boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.evaluate(async () => { await fetch('/agent/api/controls/obs/volume?id=Mic%2FAux&value=55', { method: 'POST' }); window.__obsReads = 0; });
+  await expect.poll(() => page.evaluate(() => window.__obsReads), { timeout: 15_000 }).toBeGreaterThanOrEqual(2);
+  expect(await page.evaluate(() => window.__fader.isConnected)).toBe(true);
+  await page.mouse.up();
+  // the list also waits while a fader keeps the focus (as it did before); once it has let go, the change is drawn
+  await page.evaluate(() => document.activeElement.blur());
+  await expect(page.getByRole('slider', { name: 'Mic/Aux volume', exact: true })).toHaveValue('55');
 });
 
 test('OBS mixer stays horizontal by default and can stand its faders upright side by side (#1174)', async ({ page }) => {
