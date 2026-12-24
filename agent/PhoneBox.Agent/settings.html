@@ -2270,7 +2270,7 @@ function nameControls(box) {
     const before = kids.slice(0, i).reverse();
     const said = [before.find((k) => k.matches('b')), before.find((k) => k.matches('span.hint') && k.textContent.trim())].filter(Boolean);
     if (said.length) kid.setAttribute('aria-labelledby', said.map(idOf).join(' '));
-    else if (!kid.placeholder) kid.setAttribute('aria-label', t('s.r.when')); // a condition inside a group has no words before it
+    else if (kid.matches('select')) kid.setAttribute('aria-label', t('s.r.when')); // a condition inside a group has no words before it
   }
 }
 document.querySelectorAll('.field, .row').forEach(nameControls);
@@ -7573,7 +7573,7 @@ function ruleCard(r, i) {
           if (!['>', '>=', '<', '<='].includes(v)) c.releaseArg = null;
           put('op', v === 'on' ? null : v, true);
         }),
-      c.op === 'stale' ? h('input', { type: 'number', min: 1, max: 86400, style: 'width:90px', value: c.arg ?? '60', oninput: (e) => put('arg', e.target.value || null) })
+      c.op === 'stale' ? h('input', { type: 'number', min: 1, max: 86400, style: 'width:90px', 'aria-label': tl('has no update for') + ' ' + tl('seconds'), value: c.arg ?? '60', oninput: (e) => put('arg', e.target.value || null) })
         : c.op ? h('input', { type: 'text', value: c.arg ?? '', placeholder: tl('value'), oninput: (e) => { put('arg', e.target.value || null); mark(); } }) : null,
       c.op === 'stale' ? h('span', { class: 'hint' }, tl('seconds')) : null,
       ...release);

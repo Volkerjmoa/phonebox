@@ -10,13 +10,13 @@ test('every control that can be reached has a name', async ({ page }) => {
   // a rule with a group inside a group: its lines have no words before the controls
   await page.evaluate(() => {
     cfg.rules.push({ id: 'nested', enabled: true, when: 'all', then: 'goto', page: cfg.pages[0].id, conditions: [
-      { when: 'cpu-above', value: 80 }, { when: 'any', conditions: [{ when: 'session-waiting' }, { when: 'quota-above', value: 80 }] }] });
+      { when: 'cpu-above', value: 80 }, { when: 'any', conditions: [{ when: 'session-waiting' }, { when: 'quota-above', value: 80 }, { when: 'push', match: 'door', op: 'stale', arg: '60' }] }] });
     renderRules();
   });
   // a condition's number is named after what it limits, not "When" like the list before it
   const numbers = await page.evaluate(() => [...document.querySelectorAll('.rgroup input[type=number]')].map((e) => e.getAttribute('aria-label')));
-  expect(numbers.length).toBeGreaterThan(1);
-  for (const name of numbers) expect(name).toMatch(/(CPU|quota).*%/i);
+  expect(numbers.length).toBe(3);
+  for (const name of numbers) expect(name).toMatch(/(CPU|quota).*%|no update for seconds/i);
   const nameless = await page.evaluate(() => {
     const said = (e) => e.getAttribute('aria-label')
       || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
