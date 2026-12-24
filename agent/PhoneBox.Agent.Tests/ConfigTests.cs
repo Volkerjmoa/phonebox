@@ -468,6 +468,8 @@ public class ConfigTests
         Assert.Equal(1440, Load("""{ "display": { "pixelShift": true, "idleDimMin": 99999 } }""").Display.IdleDimMin);
         Assert.Equal(0, Load("""{ "display": { "idleDimMin": -5 } }""").Display.IdleDimMin);
         Assert.True(Load("""{ "display": { "pixelShift": true } }""").Display.PixelShift);
+        Assert.False(Load("{}").Display.LcdRetention);
+        Assert.True(Load("""{ "display": { "lcdRetention": true } }""").Display.LcdRetention);
     }
 
     [Fact]

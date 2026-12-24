@@ -889,6 +889,8 @@ public sealed class DisplayConfig
     public bool ProximityWake { get; set; } = true;
     /// <summary>OLED burn-in protection: every 2 minutes the panel moves by a few pixels and the night clock drifts.</summary>
     public bool PixelShift { get; set; }
+    /// <summary>For LCD screens: the pixel shift, and the open page's widgets swap their places left to right every ten minutes.</summary>
+    public bool LcdRetention { get; set; }
     /// <summary>Maximum offset of the widgets on either axis in CSS pixels: 2 (default), 4 or 8.</summary>
     [JsonConverter(typeof(PixelShiftDistanceJsonConverter))]
     public int PixelShiftDistance { get; set; } = 2;

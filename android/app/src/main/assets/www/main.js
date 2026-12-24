@@ -3430,6 +3430,7 @@ export function buildLayout() {
   mainCount = ordered.main;
   for (const m of mounted) { try { m.inst.destroy?.(); } catch (_) {} }
   mounted = [];
+  mirroredPage = -1; // drawn in their own places; the next tick swaps them again
   fullscreenWebFrames.clear();
   parkedFullscreenFrames.clear();
   closeSheet();
@@ -3460,7 +3461,7 @@ export function buildLayout() {
       box.style.gridArea = `${at.y + 1} / ${at.x + 1} / span ${at.h} / span ${at.w}`;
       box.dataset.wid = w.id; // card-edit.js finds the saved widget by it
       grid.appendChild(box);
-      const ctx = { page: p, w, o: w.options || {}, box, appearance, at, reflow: () => reflowPage(pi) };
+      const ctx = { page: p, w, o: w.options || {}, box, appearance, at, cols: layout.cols, reflow: () => reflowPage(pi) };
       let inst;
       try { inst = def.create(box, ctx) || {}; } catch (e) { box.replaceChildren(h('div', 'empty', `${w.type}: ${e.message}`)); inst = {}; }
       PhoneBoxAppearance.widget(box, appearance, w.appearance);
@@ -3906,7 +3907,12 @@ export function reflowPage(pi) {
       return false;
     });
   }
-  for (const m of items) { const a = area.get(m); m.ctx.box.style.gridArea = `${a.y + 1} / ${a.x + 1} / span ${a.h} / span ${a.w}`; }
+  // LCD image retention: the places are swapped left to right, the widgets themselves never; not while cards are being moved
+  const swap = pi === mirroredPage && !document.body.classList.contains('card-edit');
+  for (const m of items) {
+    const a = area.get(m), x = swap ? m.ctx.cols - a.x - a.w : a.x;
+    m.ctx.box.style.gridArea = `${a.y + 1} / ${x + 1} / span ${a.h} / span ${a.w}`;
+  }
 }
 
 export function updateDots() {
@@ -5597,9 +5603,29 @@ function wakeFromDim() {
   ['pointerup', 'pointercancel'].forEach((t) => document.addEventListener(t, done, true));
 }
 
+// LCD image retention (display.lcdRetention, #642): an LCD keeps a faint picture of edges that stay for hours, and a few
+// pixels don't move a card's edge far enough. The open page swaps its places left to right every ten minutes, counted
+// from the moment it was opened, and never within half a minute of a touch: nothing moves away from under a finger.
+const MIRROR_MS = 600_000;
+let mirroredPage = -1; // the page whose places are swapped now
+let mirrorOpen = null, mirrorSince = 0;
+function applyMirror(on) {
+  const now = Date.now(), open = pages[curPage]?.id;
+  if (open !== mirrorOpen) { mirrorOpen = open; mirrorSince = now; }
+  const want = on && Math.floor((now - mirrorSince) / MIRROR_MS) % 2 === 1 ? curPage : -1;
+  if (want === mirroredPage) return;
+  // the page in sight waits for the finger; one that was left, or the option switched off, goes back at once
+  if (on && (want === curPage || mirroredPage === curPage) && now - lastTouch < 30_000) return;
+  const was = mirroredPage;
+  mirroredPage = want;
+  for (const pi of new Set([was, want])) if (pi >= 0) reflowPage(pi);
+}
+
 export function applyBurnIn() {
   const d = cfg.display || {};
-  const shift = d.pixelShift === true && !PREVIEW;
+  const lcd = d.lcdRetention === true && !PREVIEW;
+  applyMirror(lcd);
+  const shift = (d.pixelShift === true || d.lcdRetention === true) && !PREVIEW;
   const distance = d.pixelShiftDistance === 4 || d.pixelShiftDistance === 8 ? d.pixelShiftDistance : 2;
   document.body.classList.toggle('shifted', shift);
   document.body.classList.toggle('shifted-grid', shift && distance > 2);

@@ -16,6 +16,9 @@ Existing layouts keep their original appearance. See the [appearance guide](APPE
 - Turn on pixel shift to move the panel every two minutes. **Pixel shift distance** defaults to **2 px** and moves the whole panel.
   Choose **4 px** or **8 px** to move the widgets farther while keeping the page navigation and approval buttons in place.
   The night clock keeps its usual drift at all three distances.
+- For an LCD screen, which can keep a faint picture of card edges: **For LCD screens: also swap the widgets' places left to right
+  every 10 minutes** (off by default). It moves the panel by the pixel shift distance as well. Nothing inside a widget is turned
+  round, opening another page starts the ten minutes again, and nothing moves for half a minute after a touch.
 - Dim the panel after a set time without a touch. The touch that brightens it again does not press anything.
 
 The AMOLED black theme and the night screen help too.

@@ -228,9 +228,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
 - **Plex playlists** ([#379](https://github.com/ersinkoc/phonebox/issues/379)), the second of the two pull requests:
   a playlist action, a playlist picker and a Plex playlists widget, on top of the Plex queue widget (#409). The token
   goes only to the Plex server, and the phone sends ids only.
-- **LCD image retention protection** ([#642](https://github.com/ersinkoc/phonebox/issues/642)): an option next to OLED
-  burn-in protection, off by default, that mirrors the grid every 10 minutes (by the widgets' grid positions, so the
-  inside of each widget is untouched) and shifts the page every 2 minutes by the OLED pixel shift distance (2, 4 or 8 px, #1447). No per-card flip.
 - **The whole title on the media widget** ([#643](https://github.com/ersinkoc/phonebox/issues/643)): the title's font
   shrinks to fit (never below 11 px, then an ellipsis) instead of cutting at two lines, also on the Control Deck
   media remote. The default, with no option.
