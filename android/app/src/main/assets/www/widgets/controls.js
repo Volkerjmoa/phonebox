@@ -1350,7 +1350,11 @@ function integrationWidget(type, title, endpoint, create, drawn = (data) => data
         if (!data.connected) { empty(root, (endpoint.startsWith('plex/') ? plexText(data.error) : data.error) || tp('Connect this integration in desktop settings')); return; }
         root.replaceChildren();
         create(root, data, (action, args) => integrationCommand(endpoint === 'obs' ? 'obs/' + action : endpoint.startsWith('plex/') ? 'plex/action/' + action : 'spotify/action/' + action, args).finally(()=>{signature='';}), o);
-      } catch (error) { if (alive) empty(root, error.message || tp('Integration is unavailable')); }
+      } catch (error) {
+        // the error replaces the list: the next answer is drawn again, even one the same as before the failure
+        signature = '';
+        if (alive) empty(root, error.message || tp('Integration is unavailable'));
+      }
       finally { busy = false; }
     }, destroy() { alive = false; } };
   } };
