@@ -183,7 +183,7 @@ W.clock = {
     let statusWidth = 0;
     const refit = () => {
       fit();
-      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; renderStatus(status, o); }
+      if (status && box.clientWidth !== statusWidth) { statusWidth = box.clientWidth; status.pbStatusMark = null; renderStatus(status, o); }
     };
     const watch = (date || wx || status) && typeof ResizeObserver === 'function' ? new ResizeObserver(() => refit()) : null;
     // the parts too: a font that arrives late, the sizes filled in for a WebView without container units (cq-units.js), a

@@ -108,7 +108,7 @@ def check_languages():
         parsed[name] = json.loads(text[start:text.rindex('}') + 1])
         # one merge for all packs, into the dictionaries as they are (locale-zz-night.js): a pack with its own that copied
         # them made a slow phone start seconds later
-        assert re.findall(r'^function (\w+)\(', text, re.M) == {'locale-zz-night.js': ['pbNightMerge'], 'locale-workbuddy.js': ['pbWorkBuddyMerge']}.get(name, []), (name, 'use pbNightMerge')
+        assert re.findall(r'^\s*function (\w+)\(', text, re.M) == {'locale-zz-night.js': ['pbNightMerge'], 'locale-workbuddy.js': ['pbWorkBuddyMerge']}.get(name, []), (name, 'use pbNightMerge')
         english.update(parsed[name].get('en', {}).get('strings', {}))  # some English strings live in a pack
     for name, languages in parsed.items():
         for code, pack in languages.items():

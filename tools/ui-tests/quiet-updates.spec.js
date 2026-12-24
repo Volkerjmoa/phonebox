@@ -47,3 +47,21 @@ test('a status line in another width is drawn again', async ({ page }) => {
   });
   expect(kept).toEqual({ same: true, other: true });
 });
+
+test('a centered clock shows its quota readings again when its card gets wider', async ({ page }) => {
+  await page.goto('/panel/style.css');
+  await page.evaluate((cfg) => localStorage.setItem('pb-demo-config', JSON.stringify(cfg)), {
+    night: { enabled: false }, rules: [], display: { language: 'en' },
+    pages: [{ id: 'one', title: 'One', enabled: true, widgets: [w('clock', 0, 0, { weather: false, align: 'center' })] }],
+  });
+  await page.goto('/panel/');
+  const card = page.locator('.w-clock'), quotas = card.locator('.status .qm');
+  const width = (px) => card.evaluate((el, px) => { el.style.width = px; }, px);
+  await width('600px');
+  await expect(quotas.first()).toBeVisible();
+  const all = await quotas.count();
+  await width('150px');
+  await expect(quotas).toHaveCount(0);
+  await width('600px');
+  await expect(quotas).toHaveCount(all);
+});
