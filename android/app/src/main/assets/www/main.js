@@ -5798,6 +5798,7 @@ async function loadCustomFont(font, mapped, key) {
     customFontKey = key;
     customFontWant = null;
     customFontWait = 0;
+    window.dispatchEvent(new Event('phonebox-fontstyle')); // texts measured in the font before fit themselves again
   } catch (_) {
     if (url) URL.revokeObjectURL(url);
     if (customFontWant !== key) return;

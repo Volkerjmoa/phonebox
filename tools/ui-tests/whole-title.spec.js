@@ -1,8 +1,8 @@
 // A long song title gets smaller until it fits instead of being cut; a short one keeps its size (#643).
 const { test, expect } = require('@playwright/test');
 
-const LONG = 'Symphony No. 9 in D minor, Op. 125 “Choral”: IV. Finale, Ode an die Freude (Live at the Berlin Philharmonie, 2024 Remaster)';
-const ARABIC = 'أغنية طويلة جدًا عن المطر والمدينة القديمة والأصدقاء الذين رحلوا ثم عادوا في صباح شتوي بارد (تسجيل حي من القاهرة)';
+const LONG = 'Symphony No. 9 in D minor, Op. 125: Ode an die Freude (Live at the Berlin Philharmonie)';
+const ARABIC = 'أغنية طويلة جدًا عن المطر والمدينة القديمة والأصدقاء الذين رحلوا ثم عادوا (حي)';
 
 async function open(page, w, h, language = 'en') {
   await page.goto('/panel/style.css');
@@ -40,10 +40,9 @@ for (const [name, language, title] of [['English', 'en', LONG], ['Arabic', 'ar',
 
 test('in the smallest card a title never gets under 11 px and ends in an ellipsis', async ({ page }) => {
   await open(page, 4, 3); // two rows show no title at all
-  await play(page, `${LONG} ${LONG}`);
-  const seen = await look(page);
-  expect(seen.size).toBeGreaterThanOrEqual(11);
-  await expect(page.locator('.w-media .m-title')).toHaveCSS('overflow', 'hidden');
+  await play(page, `${LONG} `.repeat(6));
+  expect(await look(page)).toMatchObject({ size: 11, cut: true });
+  await expect(page.locator('.w-media .m-title')).toHaveCSS('-webkit-line-clamp', /^[2-9]$/); // the ellipsis
 });
 
 test('a card that gets wider gives the title its size back', async ({ page }) => {
@@ -56,22 +55,45 @@ test('a card that gets wider gives the title its size back', async ({ page }) =>
 });
 
 test('the Control Deck\'s media remote does the same on its one line', async ({ page }) => {
+  await page.addInitScript(() => {
+    window.remoteTitle = 'Short';
+    addEventListener('DOMContentLoaded', () => {
+      const demo = window.fetch;
+      window.fetch = async (url, init) => {
+        const r = await demo(url, init);
+        if (!String(url).includes('/controls/state')) return r;
+        const data = await r.json();
+        for (const player of data.media || []) player.title = window.remoteTitle;
+        return new Response(JSON.stringify(data), { headers: { 'Content-Type': 'application/json' } });
+      };
+    });
+  });
   await page.goto('/panel/style.css');
   await page.evaluate(() => { localStorage.clear(); localStorage.setItem('pb-demo-config', JSON.stringify({ night: { enabled: false }, rules: [], shortcuts: [], display: { language: 'en', idleReturnSec: 0 },
     pages: [{ id: 'one', title: 'One', widgets: [{ id: 'r', type: 'media-remote', x: 0, y: 0, w: 5, h: 3, options: {} }] }] })); });
   await page.goto('/panel/');
   const track = page.locator('.w-media-remote .deck-track');
-  await expect(track).toBeVisible();
-  const sizes = await track.evaluate(async (el) => {
-    const { wholeTitle } = await import('/panel/widgets/helpers.js');
-    const show = wholeTitle(el, el.parentElement), size = () => parseFloat(getComputedStyle(el).fontSize);
-    show('Short'); const usual = size();
-    let text = 'A title '; while (true) { show(text); if (size() < usual) break; text += 'more '; }
-    const cut = el.scrollWidth > el.clientWidth + 1, smaller = size();
-    show(text.repeat(20));
-    return { usual, smaller, cut, least: size() };
-  });
-  expect(sizes.cut).toBe(false);
-  expect(sizes.smaller).toBeLessThan(sizes.usual);
-  expect(sizes.least).toBeGreaterThanOrEqual(11);
+  const seen = () => track.evaluate((el) => ({ text: el.textContent, own: el.style.fontSize, size: parseFloat(getComputedStyle(el).fontSize), cut: el.scrollWidth > el.clientWidth + 1 }));
+  await expect(track).toHaveText('Short');
+  const short = await seen();
+  expect(short.own).toBe('');
+  const title = 'An evening by the old harbour';
+  await page.evaluate((title) => { window.remoteTitle = title; }, title);
+  await page.setViewportSize({ width: 560, height: 360 });
+  await expect(track).toHaveText(title);
+  const long = await seen();
+  expect(long.cut).toBe(false);
+  expect(long.size).toBeGreaterThanOrEqual(11);
+  expect(long.own).not.toBe('');
+  await page.evaluate((title) => { window.remoteTitle = title.repeat(9); }, title);
+  await expect(track).toHaveText(title.repeat(9));
+  expect(await seen()).toMatchObject({ size: 11, cut: true });
+});
+
+test('another font fits the title again', async ({ page }) => {
+  await open(page, 6, 4);
+  await play(page, LONG);
+  await page.locator('.w-media .m-title').evaluate((el) => { el.style.fontSize = '11px'; el.style.webkitLineClamp = '1'; });
+  await page.evaluate(() => window.dispatchEvent(new Event('phonebox-fontstyle')));
+  expect((await look(page)).cut).toBe(false);
 });

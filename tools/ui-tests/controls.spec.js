@@ -642,7 +642,7 @@ for (const { label, viewport, w, h } of [
     }
     if (label === '2x2') {
       const title = remote.locator('.deck-track');
-      expect(await title.evaluate(el => el.clientHeight + 1)).toBeGreaterThanOrEqual(15);
+      expect(await title.evaluate(el => el.clientHeight + 1)).toBeGreaterThanOrEqual(14); // a line at 11 px, the smallest a long title gets
       for (const control of await remote.locator('.deck-toolbar button').all()) {
         await expect(control).toBeInViewport({ ratio: 1 });
       }

@@ -21,6 +21,8 @@ export function wholeTitle(el, card) {
     }
   };
   if (typeof ResizeObserver === 'function') { const watch = new ResizeObserver(fit); watch.observe(card); watch.observe(el); }
+  const font = () => { if (el.isConnected) fit(); else window.removeEventListener('phonebox-fontstyle', font); };
+  window.addEventListener('phonebox-fontstyle', font);
   return (text) => { if (el.textContent !== text) { el.textContent = text; fit(); } };
 }
 
