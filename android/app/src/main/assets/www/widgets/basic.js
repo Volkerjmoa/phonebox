@@ -1233,6 +1233,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false }) {
     if (details.childNodes.length) card.append(details);
   }
   card.append(h('div', 'q-foot', h('span', p.extra?.startsWith('Limit reached') ? 'q-alert' : null, quotaText(p.extra) || ''), p.error ? h('span', 'q-err', p.id === 'copilot' && COPILOT_ERRORS.has(p.error) ? tp(p.error) : p.error) : h('span')));
+  if (p.error) card.classList.add('q-card-error');
   return card;
 }
 
@@ -1241,9 +1242,11 @@ W.quotas = {
   /**
    * Creates the AI Quotas widget instance: a grid of rotating cards, or (layout: list) one scrolling list of every card.
    */
-  create(box, { o }) {
+  create(box, { o, w, at }) {
     // "list" puts every card in one scrolling list instead of the rotating grid of cards
     const isList = o.layout === 'list';
+    // A 2×2 tile cannot hold the usual two cards. One card at a time still fits, and a tap turns the page.
+    const compactTile = () => !isList && (at?.w ?? w?.w) <= 2 && (at?.h ?? w?.h) <= 2;
     const grid = h('div', isList ? 'q-list' : 'q-grid', h('div', 'empty', tp('Quota data arrives once the computer is connected.')));
     box.append(grid);
     let last = 0;
@@ -1257,6 +1260,7 @@ W.quotas = {
     };
 
     const getPageSize = () => {
+      if (compactTile()) return 1;
       if (o.pageSize !== undefined && o.pageSize !== null && o.pageSize !== '') {
         const n = Number(o.pageSize);
         return Number.isFinite(n) ? Math.max(0, Math.min(6, Math.floor(n))) : 2;
@@ -1366,7 +1370,7 @@ W.quotas = {
       }
 
       const ps = getPageSize();
-      const needsPaging = isRotateEnabled() && ps > 0 && list.length > ps;
+      const needsPaging = (compactTile() || isRotateEnabled()) && ps > 0 && list.length > ps;
       if (offset >= list.length) offset = 0;
 
       let visible = list;

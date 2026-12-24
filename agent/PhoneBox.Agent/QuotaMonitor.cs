@@ -430,8 +430,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal const long CodexLiveIntervalMs = 180_000;
     internal const long CodexLiveStaleMs = 360_000;
 
-    /// <summary>The configured Codex CLI interval, or 3 minutes when there is no settings file.</summary>
-    internal long CodexLiveIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.CodexLiveIntervalMinutes);
+    /// <summary>The configured CLI interval, or 3 minutes when there is no settings file.</summary>
+    internal long CodexLiveIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.CliIntervalMinutes);
 
     /// <summary>A live Codex reading stays fresh for two successful polls.</summary>
     internal long CodexLiveStaleMsNow() => CodexLiveIntervalMsNow() * 2;
@@ -445,7 +445,23 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         Math.Max(CodexLiveBackoffMs(failures), CodexLiveIntervalMsNow());
 
     internal static long CliIntervalMs(int? minutes) =>
-        Math.Clamp(minutes ?? 3, 1, 60) * 60_000L;
+        Math.Clamp(minutes ?? 3, 3, 60) * 60_000L;
+
+    /// <summary>
+    /// A pending wait follows a newly saved interval. A successful poll is due at the last reading plus the new
+    /// interval. A failed poll keeps its back-off, but never waits less than the new interval. A skipped poll keeps
+    /// its short retry.
+    /// </summary>
+    internal static long RescheduleCliDeadline(long lastAt, long next, long now, long intervalMs, CodexLiveOutcome last)
+    {
+        if (now >= next) return next;
+        return last switch
+        {
+            CodexLiveOutcome.Ok => lastAt + intervalMs,
+            CodexLiveOutcome.Failed => Math.Max(next, lastAt + intervalMs),
+            _ => next,
+        };
+    }
 
     internal enum CodexLiveOutcome { Ok, Skipped, Failed }
 
@@ -469,6 +485,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         var failures = 0;
         var wakes = Wake.Count;
         var wasEnabled = false;
+        long appliedInterval = 0;
+        long lastAt = 0;
+        var lastOutcome = CodexLiveOutcome.Skipped;
         while (!ct.IsCancellationRequested)
         {
             var enabled = IsCodexLiveEnabled();
@@ -476,30 +495,38 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             var woken = Wake.Count != wakes || (enabled && !wasEnabled);
             wakes = Wake.Count;
             wasEnabled = enabled;
+            var interval = CodexLiveIntervalMsNow();
+            var nowTicks = Environment.TickCount64;
+            if (appliedInterval != 0 && interval != appliedInterval)
+                next = RescheduleCliDeadline(lastAt, next, nowTicks, interval, lastOutcome);
+            appliedInterval = interval;
             if (!enabled)
             {
                 _codexLive = null;
                 _codexLiveError = null;
                 failures = 0;
                 next = 0;
+                lastOutcome = CodexLiveOutcome.Skipped;
             }
-            else if (Environment.TickCount64 >= next || woken)
+            else if (nowTicks >= next || woken)
             {
                 var outcome = await RefreshCodexOnceAsync(CodexQuota.Find, CodexQuota.ReadAsync, ct);
+                lastAt = Environment.TickCount64;
+                lastOutcome = outcome;
                 if (outcome == CodexLiveOutcome.Ok)
                 {
                     failures = 0;
-                    next = Environment.TickCount64 + CodexLiveIntervalMsNow();
+                    next = lastAt + CodexLiveIntervalMsNow();
                 }
                 else if (outcome == CodexLiveOutcome.Skipped)
                 {
                     failures = 0;
-                    next = Environment.TickCount64 + 60_000;
+                    next = lastAt + 60_000;
                 }
                 else
                 {
                     failures++;
-                    next = Environment.TickCount64 + CodexLiveFailureWaitMs(failures);
+                    next = lastAt + CodexLiveFailureWaitMs(failures);
                 }
             }
             await ExtraCodexLiveTickAsync(CodexQuota.Find, (start, c) => CodexQuota.ReadAsync(start, CodexQuota.Timeout, c), Environment.TickCount64, ct, woken);
@@ -602,6 +629,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 wakes = Wake.Count;
                 _nextCodexBar = 0;
                 OnAntigravityManualRefresh(Environment.TickCount64);
+                OnGrokManualRefresh();
             }
             if (Environment.TickCount64 >= _nextCodexBar)
             {
@@ -959,6 +987,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         public readonly QuotaMonitor Monitor = monitor;
         public long NextLive;     // Environment.TickCount64 of its next live lookup
         public int LiveFailures;
+        public long LastLiveAt;
+        public CodexLiveOutcome LastLiveOutcome;
+        public long AppliedInterval;
     }
 
     private volatile IReadOnlyList<(string Label, string Key, ExtraCodex Codex)> _extraCodex = [];
@@ -997,6 +1028,10 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         foreach (var (label, _, x) in _extraCodex)
         {
             if (!ReadsExtraCodex(label)) continue; // its schedule waits: shown again, it is asked when due
+            var interval = CodexLiveIntervalMsNow();
+            if (x.AppliedInterval != 0 && interval != x.AppliedInterval)
+                x.NextLive = RescheduleCliDeadline(x.LastLiveAt, x.NextLive, nowTicks, interval, x.LastLiveOutcome);
+            x.AppliedInterval = interval;
             if (!woken && nowTicks < x.NextLive) continue;
             // a folder that isn't there says so on its card (no earlier live reading stands in): Codex is not started for it
             var missing = !Directory.Exists(x.Home);
@@ -1008,6 +1043,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 return read(start, c);
             }, ct);
             x.LiveFailures = outcome == CodexLiveOutcome.Failed ? x.LiveFailures + 1 : 0;
+            x.LastLiveAt = nowTicks;
+            x.LastLiveOutcome = outcome;
             x.NextLive = nowTicks + outcome switch
             {
                 CodexLiveOutcome.Ok => CodexLiveIntervalMsNow(),

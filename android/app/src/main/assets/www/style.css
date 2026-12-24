@@ -990,13 +990,16 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 @container (height < 178px) { .q-overview-card .q-details,
 .q-overview-card .q-foot { display: none; } }
 @container (max-height: 175px) { .q-reset, .q-left, .q-card:not(.q-overview-card) .q-foot { display: none; } }
-@container (max-height: 120px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
+@container (max-height: 175px) { .q-card-error:not(.q-overview-card) .q-foot { display: flex; } }
+@container (max-height: 120px) { .q-plan, .q-upd, .q-left, .q-reset, .q-pace { display: none; } .q-head { font-size: 13px; } .q-rings { column-gap: 4px; } .q-meta { padding-top: 0; overflow: hidden; } .q-label { font-size: 9px; overflow: hidden; overflow-wrap: normal; word-break: normal; } }
+@container (max-height: 72px) { .q-meta { display: none; } .q-rings:not(.q-rings-grid) { grid-template-rows: minmax(0, var(--q-col)); } }
 @container (max-aspect-ratio: 3 / 4) {
   .q-rings:not(.q-rings-grid) { grid-auto-flow: row; grid-template-rows: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(0, 100cqw) auto; }
   .q-rings:not(.q-rings-grid) .q-meta { padding-bottom: 6px; }
 }
-/* short and narrow: the labels are hidden, so every row is a dial's (alternating rows would leave a dial in an empty one) */
-@container (max-height: 120px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw); } }
+/* short and narrow: the window name stays under its dial, until the card is too short for both */
+@container (max-height: 120px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw) auto; } }
+@container (max-height: 72px) and (max-aspect-ratio: 3 / 4) { .q-rings:not(.q-rings-grid) { grid-auto-rows: minmax(0, 100cqw); } }
 @container (max-width: 420px) { .q-grid { flex-direction: column; } }
 
 /* ---------- sessions & GitHub ---------- */

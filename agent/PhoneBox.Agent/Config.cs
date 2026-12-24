@@ -2698,8 +2698,7 @@ public sealed partial class ConfigStore(string path)
         c.CodexBar.Providers = (c.CodexBar.Providers ?? []).Where(p => p is "claude" or "codex" or "antigravity" or "grok" or "ollama" or "vibe" or "opencode" or "opencodego" or "zai" or "minimax" or "kimi" or "stepfun" or "nan" or "commandcode" or "cline" or "kiro" or "copilot" or "kilo").Distinct().ToArray();
         c.CodexBar.PageSize = Math.Clamp(c.CodexBar.PageSize, 0, 6);
         c.CodexBar.RotateInterval = Math.Clamp(c.CodexBar.RotateInterval, 2, 300);
-        c.CodexBar.CodexLiveIntervalMinutes = Math.Clamp(c.CodexBar.CodexLiveIntervalMinutes, 1, 60);
-        c.CodexBar.GrokCliIntervalMinutes = Math.Clamp(c.CodexBar.GrokCliIntervalMinutes, 1, 60);
+        c.CodexBar.CliIntervalMinutes = Math.Clamp(c.CodexBar.CliIntervalMinutes, 3, 60);
         // the same rules as claude.extraCredentialDirs, and never ~/.codex itself: it is read already
         var defaultCodex = ClaudeCredentialDir.KeyOf(System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".codex"));
         c.CodexBar.ExtraCodexHomes = (c.CodexBar.ExtraCodexHomes ?? [])
@@ -4050,18 +4049,16 @@ public sealed class CodexBarConfig
     public int RotateInterval { get; set; } = 8;
     /// <summary>Opt-in: poll live Codex quotas through the local Codex CLI app-server (off by default).</summary>
     public bool CodexLiveQuota { get; set; }
-    /// <summary>How often the Codex CLI is asked for live quotas, in minutes. Stays on this computer.</summary>
-    public int CodexLiveIntervalMinutes { get; set; } = 3;
+    /// <summary>How often the Codex CLI and the Grok CLI are asked for quotas, in minutes. Stays on this computer.</summary>
+    public int CliIntervalMinutes { get; set; } = 3;
     /// <summary>Opt-in: read a Grok Build sign-in with <c>grok usage --json</c> (off by default). A live xAI token still uses the billing host.</summary>
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool GrokCliQuota { get; set; }
-    /// <summary>How often <c>grok usage --json</c> is asked, in minutes. Stays on this computer.</summary>
-    public int GrokCliIntervalMinutes { get; set; } = 3;
     /// <summary>Other Codex homes (CODEX_HOME), each with a quota card of its own next to ~/.codex and its sessions marked
     /// with its label. Paths stay on this computer; the phone only sees the labels.</summary>
     public ClaudeCredentialDir[] ExtraCodexHomes { get; set; } = [];
 
-    /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/> and the CLI poll intervals: a new field goes
+    /// <summary>Every field but the folders of <see cref="ExtraCodexHomes"/> and the CLI poll interval: a new field goes
     /// here too, unless it must stay on this computer (a test checks that nothing else is left out).</summary>
     public object ForPhone() => new { Providers, Rotate, PageSize, RotateInterval, CodexLiveQuota, GrokCliQuota };
 }

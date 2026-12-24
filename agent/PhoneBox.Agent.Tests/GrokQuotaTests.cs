@@ -310,7 +310,7 @@ public sealed class GrokQuotaTests : IDisposable
     {
         WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
         var path = Path.Combine(_root, "cli-interval.json");
-        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"grokCliIntervalMinutes":5},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":5},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
         var calls = 0;
         var agent = new QuotaMonitor(new ConfigStore(path), new ListLog())
         {
@@ -335,7 +335,7 @@ public sealed class GrokQuotaTests : IDisposable
     {
         WriteReady();
         var path = Path.Combine(_root, "http-interval.json");
-        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"grokCliIntervalMinutes":10},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":10},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
         var http = new Script { Reply = req => req.RequestUri!.AbsolutePath.EndsWith("/settings", StringComparison.Ordinal)
             ? Json("""{"subscription_tier_display":"SuperGrok"}""")
             : Json(Credits) };
@@ -352,6 +352,105 @@ public sealed class GrokQuotaTests : IDisposable
         Assert.Equal(first, http.Urls.Count);
         await agent.GrokTickAsync(Now + QuotaMonitor.GrokHealthyMs, default);
         Assert.True(http.Urls.Count > first);
+    }
+
+    [Fact]
+    public async Task AManualRefreshReadsTheGrokCliBeforeTheIntervalEnds()
+    {
+        WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
+        var path = Path.Combine(_root, "cli-refresh.json");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":10},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        var calls = 0;
+        var agent = new QuotaMonitor(new ConfigStore(path), new ListLog())
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = new Script { Reply = _ => throw new InvalidOperationException("a billing request was sent") },
+            GrokUsageRun = _ =>
+            {
+                calls++;
+                return Task.FromResult(new ToolProcess.Result(0, UsageJson, ""));
+            },
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Equal(1, calls);
+        await agent.GrokTickAsync(Now + 60_000, default);
+        Assert.Equal(1, calls);
+        agent.OnGrokManualRefresh();
+        await agent.GrokTickAsync(Now + 60_000, default);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task AnUnrecognizedCliReplyWaitsAtLeastTheCliInterval()
+    {
+        WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
+        var path = Path.Combine(_root, "cli-unrecognized.json");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":20},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        var calls = 0;
+        var agent = new QuotaMonitor(new ConfigStore(path), new ListLog())
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = new Script { Reply = _ => throw new InvalidOperationException("a billing request was sent") },
+            GrokUsageRun = _ =>
+            {
+                calls++;
+                return Task.FromResult(new ToolProcess.Result(0, "{}", ""));
+            },
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Equal(1, calls);
+        await agent.GrokTickAsync(Now + 15 * 60_000, default);
+        Assert.Equal(1, calls);
+        await agent.GrokTickAsync(Now + 20 * 60_000, default);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
+    public async Task ANewXaiSignInIsUsedBeforeTheCliIntervalEnds()
+    {
+        WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
+        var path = Path.Combine(_root, "cli-then-http.json");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":10},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        var calls = 0;
+        var http = new Script { Reply = req => req.RequestUri!.AbsolutePath.EndsWith("/settings", StringComparison.Ordinal)
+            ? Json("""{"subscription_tier_display":"SuperGrok"}""")
+            : Json("""{"config":{"creditUsagePercent":10}}""") };
+        var agent = new QuotaMonitor(new ConfigStore(path), new ListLog())
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = http,
+            GrokUsageRun = _ =>
+            {
+                calls++;
+                return Task.FromResult(new ToolProcess.Result(0, UsageJson, ""));
+            },
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Equal(1, calls);
+        Assert.Empty(http.Urls);
+        WriteReady();
+        await agent.GrokTickAsync(Now + 60_000, default);
+        Assert.Equal(1, calls);
+        Assert.NotEmpty(http.Urls);
+        Assert.Equal(10, Assert.Single(Assert.Single(agent.Snapshot(Now), p => p.Id == "grok").Limits).Percent);
+    }
+
+    [Fact]
+    public async Task AManualRefreshStillWaitsOutAnHttpRetryAfter()
+    {
+        WriteReady();
+        var (agent, http, _) = Agent();
+        http.Reply = _ =>
+        {
+            var res = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            res.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            return res;
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Single(http.Urls);
+        agent.OnGrokManualRefresh();
+        await agent.GrokTickAsync(Now + 30_000, default);
+        Assert.Single(http.Urls);
     }
 
     [Fact]

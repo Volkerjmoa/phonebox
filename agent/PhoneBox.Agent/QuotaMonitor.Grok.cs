@@ -18,6 +18,12 @@ public sealed partial class QuotaMonitor
 
     private volatile QuotaProvider? _grok;
     private long _grokNextAt;
+    private long _grokCliNextAt;
+    private long _grokCliAppliedInterval;
+    private long _grokCliLastAt;
+    private bool _grokCliLastOk;
+    private bool _grokHoldHttp;
+    private bool _grokRefresh;
     /// <summary>auth.json as last read: an unchanged file is not opened again (#1559).</summary>
     private readonly SharedFileTextCache _grokAuthText = new();
     private int _grokFailures;
@@ -30,8 +36,11 @@ public sealed partial class QuotaMonitor
 
     internal const long GrokHealthyMs = 180_000;
 
-    /// <summary>The configured Grok CLI interval, or 3 minutes when there is no settings file. HTTP billing stays on <see cref="GrokHealthyMs"/>.</summary>
-    internal long GrokCliIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.GrokCliIntervalMinutes);
+    /// <summary>The configured CLI interval, or 3 minutes when there is no settings file. HTTP billing stays on <see cref="GrokHealthyMs"/>.</summary>
+    internal long GrokCliIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.CliIntervalMinutes);
+
+    /// <summary>/api/refresh reads Grok again even when the CLI interval has not elapsed. An HTTP Retry-After still holds.</summary>
+    internal void OnGrokManualRefresh() => _grokRefresh = true;
     private const long GrokTokenRecheckMs = 60_000;
     private const long GrokRefusedRetryMs = 1_800_000;
     private const long GrokOfflineRetryMs = 30_000;
@@ -65,7 +74,13 @@ public sealed partial class QuotaMonitor
         // A clock set back would otherwise hold the next check for as long as it moved; a clock set forward
         // keeps a pending Retry-After instead of asking at once.
         if (_grokNextAt - nowMs > GrokMaxWaitMs) _grokNextAt = nowMs + GrokMaxWaitMs;
-        if (nowMs < _grokNextAt) return;
+        if (_grokCliNextAt - nowMs > GrokMaxWaitMs) _grokCliNextAt = nowMs + GrokMaxWaitMs;
+        var refresh = _grokRefresh;
+        _grokRefresh = false;
+        RescheduleGrokCli(nowMs);
+        // HTTP Retry-After still holds, including a refresh. Otherwise a refresh, or a due HTTP or CLI check, reads the sign-in.
+        // While only the CLI interval is waiting, the sign-in is still read so a new xAI token can use HTTP billing.
+        if (_grokHoldHttp && nowMs < _grokNextAt) return;
 
         string? json = null;
         try
@@ -78,6 +93,7 @@ public sealed partial class QuotaMonitor
         }
         if (string.IsNullOrWhiteSpace(json))
         {
+            if (!refresh && _grokNextAt != 0 && nowMs < _grokNextAt) return;
             _grok = null;
             _grokNextAt = nowMs + GrokHealthyMs;
             return;
@@ -89,9 +105,11 @@ public sealed partial class QuotaMonitor
         {
             if (unified)
             {
+                if (!refresh && nowMs < _grokCliNextAt) return;
                 await UseGrokCliOrAskToEnable(nowMs, ct);
                 return;
             }
+            if (!refresh && nowMs < _grokNextAt) return;
             _grok = KeepGrok(_grok?.Plan ?? "Grok", auth.Kind == GrokQuota.AuthKind.Expired
                 ? "Token expired; it will refresh when Grok runs" : "Not signed in to Grok");
             _grokNextAt = nowMs + GrokTokenRecheckMs;
@@ -104,14 +122,17 @@ public sealed partial class QuotaMonitor
         {
             if (unified)
             {
+                if (!refresh && nowMs < _grokCliNextAt) return;
                 await UseGrokCliOrAskToEnable(nowMs, ct);
                 return;
             }
+            if (!refresh && nowMs < _grokNextAt) return;
             _grok = KeepGrok(signIn.PlanFallback, GrokRefusedMessage);
             _grokNextAt = nowMs + GrokTokenRecheckMs;
             return;
         }
 
+        if (!refresh && nowMs < _grokNextAt) return;
         var (result, retryAfter) = await FetchGrok(signIn, nowMs, ct);
         if (result == GrokResult.Refused && unified)
         {
@@ -142,6 +163,7 @@ public sealed partial class QuotaMonitor
                 break;
             case GrokResult.Limited:
                 next = answeredMs + (long)Math.Clamp((retryAfter ?? TimeSpan.FromMinutes(5)).TotalMilliseconds, 0, 3_600_000);
+                _grokHoldHttp = true;
                 _grok = KeepGrok(signIn.PlanFallback, $"Grok is limiting quota checks; trying again at {DateTimeOffset.FromUnixTimeMilliseconds(next).ToLocalTime():HH:mm}");
                 break;
             default:
@@ -149,7 +171,16 @@ public sealed partial class QuotaMonitor
                 next = nowMs + GrokBackoffMs(++_grokFailures);
                 break;
         }
+        if (result != GrokResult.Limited) _grokHoldHttp = false;
         _grokNextAt = next;
+    }
+
+    private void RescheduleGrokCli(long nowMs)
+    {
+        var interval = GrokCliIntervalMsNow();
+        if (_grokCliAppliedInterval != 0 && interval != _grokCliAppliedInterval && nowMs < _grokCliNextAt)
+            _grokCliNextAt = _grokCliLastOk ? _grokCliLastAt + interval : Math.Max(_grokCliNextAt, _grokCliLastAt + interval);
+        _grokCliAppliedInterval = interval;
     }
 
     private async Task<(GrokResult Result, TimeSpan? RetryAfter)> FetchGrok(GrokQuota.SignIn signIn, long nowMs, CancellationToken ct)
@@ -271,7 +302,7 @@ public sealed partial class QuotaMonitor
         if (!IsGrokCliEnabled())
         {
             _grok = KeepGrok(_grok?.Plan ?? "Grok", GrokCliOffMessage);
-            _grokNextAt = nowMs + GrokTokenRecheckMs;
+            _grokCliNextAt = nowMs + GrokTokenRecheckMs;
             return;
         }
         await FinishGrokCli(nowMs, ct);
@@ -280,10 +311,12 @@ public sealed partial class QuotaMonitor
     private async Task FinishGrokCli(long nowMs, CancellationToken ct)
     {
         var result = await FetchGrokCli(nowMs, ct);
-        _grokNextAt = result switch
+        _grokCliLastAt = nowMs;
+        _grokCliLastOk = result == GrokResult.Ok;
+        _grokCliNextAt = result switch
         {
             GrokResult.Ok => nowMs + GrokCliIntervalMsNow(),
-            GrokResult.Unrecognized => nowMs + GrokUnrecognizedMs,
+            GrokResult.Unrecognized => nowMs + Math.Max(GrokUnrecognizedMs, GrokCliIntervalMsNow()),
             _ => nowMs + Math.Max(GrokBackoffMs(++_grokFailures), GrokCliIntervalMsNow()),
         };
         if (result == GrokResult.Ok) _grokFailures = 0;
