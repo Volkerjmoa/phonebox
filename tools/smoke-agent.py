@@ -83,6 +83,7 @@ with tempfile.TemporaryDirectory(prefix='phonebox-smoke-') as work:
    assert status(art)==(200,'image/svg+xml'),'Upload-only request did not serve the upload'
    assert status('/api/settings/shortcut-icon?id=smoke-art','DELETE')[0]==200,'Icon removal failed'
    assert status(art)[0]==404,'Upload-only request answered after the upload was removed'
+   for q in ('','?reload=1','?reload=true'):assert status('/api/refresh'+q,'POST')[0]==200,'Refresh refused '+q
    print(json.dumps({'version':args.version,'os':get('/api/info')['os'],'cpu':state['pc']['cpu'],'ramTotalGb':state['pc']['ramTotalGb'],'processGroups':len(procs['groups']),'widgets':len(catalog['widgets']),'foreignOrigin':403,'usbWithoutKey':401}))
   except BaseException:
    log.seek(0);print(log.read().decode(errors='replace'))

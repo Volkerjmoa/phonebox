@@ -949,11 +949,12 @@ app.MapPost("/api/goto/{page}", (string page, int? countdown, HttpRequest req, P
 app.MapPost("/api/goto/next", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "next" }))));
 app.MapPost("/api/goto/prev", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "prev" }))));
 
-app.MapPost("/api/refresh", (bool? reload, PushStore push, QuotaMonitor quotas) =>
+// text, not a bool: a bool takes only "true" and answers ?reload=1, the form the guide and the settings page use, with 400
+app.MapPost("/api/refresh", (string? reload, PushStore push, QuotaMonitor quotas) =>
 {
     quotas.RefreshRequested(); // whether something reads the quotas now, before the loop wakes
     Wake.Now();
-    return Results.Json(push.Emit(reload == true ? "reload" : "refresh"));
+    return Results.Json(push.Emit(reload is "1" or "true" ? "reload" : "refresh"));
 });
 
 // ---------------------------------------------------------------- phone panel API
