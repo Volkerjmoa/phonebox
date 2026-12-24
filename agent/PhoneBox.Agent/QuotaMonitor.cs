@@ -227,6 +227,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// <summary>Time all connect attempts of one request may use together; the request itself times out after 15 s.</summary>
     internal static readonly TimeSpan ConnectBudget = TimeSpan.FromSeconds(10);
 
+    /// <summary>What each address gets even when the budget is used up: a computer that was asleep or very busy tries them all.</summary>
+    private static readonly TimeSpan ShortestAttempt = TimeSpan.FromMilliseconds(250);
+
     internal static async ValueTask<Stream> ConnectIpv4First(DnsEndPoint endpoint, CancellationToken ct)
     {
         var addresses = await Dns.GetHostAddressesAsync(endpoint.Host, ct);
@@ -246,8 +249,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         Exception? last = null;
         for (var i = 0; i < ordered.Count; i++)
         {
+            if (ct.IsCancellationRequested) break;
             var left = budget - clock.Elapsed;
-            if (left <= TimeSpan.Zero) break;
             var ip = ordered[i];
             var socket = new Socket(ip.AddressFamily, SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
             var handedOver = false;
@@ -258,7 +261,8 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 // fires a moment late on a busy machine, and those moments must not add up to the whole budget before the
                 // address that works is tried.
                 var share = left / (ordered.Count - i);
-                attempt.CancelAfter(i < ordered.Count - 1 ? share * 0.9 : share);
+                if (i < ordered.Count - 1) share *= 0.9;
+                attempt.CancelAfter(share > ShortestAttempt ? share : ShortestAttempt);
                 await connect(socket, new IPEndPoint(ip, port), attempt.Token);
                 var stream = new NetworkStream(socket, ownsSocket: true);
                 handedOver = true;
