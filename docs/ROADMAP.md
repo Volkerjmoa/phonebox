@@ -249,8 +249,8 @@ people who proposed or prototyped something are credited in the [changelog](../C
   widget (a per-widget option, off by default, only on widgets without a tap action) or by a rule's existing `goto`
   with *While active*; out of the dots, the page bar and the overview. Layout only: nothing new is sent to the agent.
 - **Rules: more conditions** ([#943](https://github.com/ersinkoc/phonebox/issues/943)): `not`, all / any, a hold after
-  the condition ends, the sentence under each rule and the phone's battery level are in; next, window and media title
-  conditions (matched on the computer only and never sent to the phone) and Discord voice state while connected. No
+  the condition ends, the sentence under each rule, the phone's battery level, Discord voice, and the window title and
+  website in front are in; next, a media title condition (matched on the computer only, never sent to the phone). No
   "open an app" action: the `shortcut` action covers it.
 - **Rules: screen off while the computer is idle** ([#944](https://github.com/ersinkoc/phonebox/issues/944)): an
   option on the `night` action, off by default, over adb on the phone chosen in **Phone to use** only; it wakes only a
