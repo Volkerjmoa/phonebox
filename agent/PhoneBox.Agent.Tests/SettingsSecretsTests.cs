@@ -256,33 +256,29 @@ public class SettingsSecretsTests
     private static bool SoundsSecret(PropertyInfo p) =>
         Regex.IsMatch(p.Name, "(Token|Secret|Password|Passphrase|Key|AccessCode)$") && !NotSecret.Contains(p.DeclaringType!.Name + "." + p.Name);
 
-    private static object? Filled(Type type, string path, int depth, List<string> secrets)
+    // a value with nothing inside to look at
+    private static bool Plain(Type t) => (Nullable.GetUnderlyingType(t) ?? t) is var v
+        && (v.IsPrimitive || v.IsEnum || v == typeof(string) || v == typeof(decimal) || v == typeof(DateTime) || v == typeof(DateTimeOffset) || v == typeof(TimeSpan));
+
+    /// <summary>An instance with every secret in it filled in; what the walk can't look into goes to <paramref name="skipped"/>.</summary>
+    private static object Filled(Type type, string path, Type[] parents, List<string> secrets, List<string> skipped)
     {
-        if (depth > 6 || type.Namespace?.StartsWith("PhoneBox", StringComparison.Ordinal) != true || type.GetConstructor([]) is null) return null;
         var o = Activator.CreateInstance(type)!;
         foreach (var p in type.GetProperties().Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
         {
             var here = path + p.Name;
-            if (p.PropertyType == typeof(string))
-            {
-                if (!SoundsSecret(p)) continue;
-                secrets.Add(here);
-                p.SetValue(o, Marker + here);
-            }
-            else if (p.PropertyType.IsArray && Filled(p.PropertyType.GetElementType()!, here + "[].", depth + 1, secrets) is { } item)
-            {
-                var array = Array.CreateInstance(p.PropertyType.GetElementType()!, 1);
-                array.SetValue(item, 0);
-                p.SetValue(o, array);
-            }
-            else if (p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(List<>)
-                && Filled(p.PropertyType.GetGenericArguments()[0], here + "[].", depth + 1, secrets) is { } entry)
-            {
-                var list = (System.Collections.IList)Activator.CreateInstance(p.PropertyType)!;
-                list.Add(entry);
-                p.SetValue(o, list);
-            }
-            else if (p.PropertyType.IsClass && Filled(p.PropertyType, here + ".", depth + 1, secrets) is { } section) p.SetValue(o, section);
+            var item = p.PropertyType.IsArray ? p.PropertyType.GetElementType()
+                : p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(List<>) ? p.PropertyType.GetGenericArguments()[0] : null;
+            var inner = item ?? p.PropertyType;
+            if (p.PropertyType == typeof(string) && SoundsSecret(p)) { secrets.Add(here); p.SetValue(o, Marker + here); }
+            if (Plain(inner)) continue;
+            if (parents.Contains(inner) || inner == type) continue; // a group inside a group: looked at one level up
+            if (inner.Assembly != typeof(AgentConfig).Assembly || inner.GetConstructor([]) is null) { skipped.Add(here); continue; }
+            var value = Filled(inner, here + (item is null ? "." : "[]."), [.. parents, type], secrets, skipped);
+            if (item is null) { p.SetValue(o, value); continue; }
+            System.Collections.IList list = p.PropertyType.IsArray ? Array.CreateInstance(item, 1) : (System.Collections.IList)Activator.CreateInstance(p.PropertyType)!;
+            if (p.PropertyType.IsArray) list[0] = value; else list.Add(value);
+            p.SetValue(o, list);
         }
         return o;
     }
@@ -292,8 +288,11 @@ public class SettingsSecretsTests
     [Fact]
     public void NoSettingNamedLikeASecretReachesAScriptOrThePhone()
     {
-        var secrets = new List<string>();
-        var config = (AgentConfig)Filled(typeof(AgentConfig), "", 0, secrets)!;
+        List<string> secrets = [], skipped = [];
+        var config = (AgentConfig)Filled(typeof(AgentConfig), "", [], secrets, skipped);
+        // free-form values the walk can't fill in; look at a new one before adding it here
+        Assert.Equal(["Controls.Profiles[].Defaults", "Controls.Profiles[].Levels", "Display.RotationPageSec", "Pages[].Options",
+            "Pages[].Widgets[].Options", "Plugins", "Translations"], skipped.Order(StringComparer.Ordinal));
         // the walk finds them at every level: a section, a list in a section, and the Control Deck's
         Assert.Superset(new HashSet<string> { "Lan.Token", "Claude.RemoteMachines[].Key", "Mail.Accounts[].Password", "Controls.PlexToken" }, secrets.ToHashSet());
         Assert.Equal(secrets.Count, Leaks(Json(config).ToJsonString()).Length); // all of them are in the file
