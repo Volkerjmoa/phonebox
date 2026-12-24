@@ -145,12 +145,51 @@ function readGraphics() {
 function applyGraphics(g) { if (g) document.documentElement.classList.toggle('safe-gfx', g.safe === true); }
 if (!PREVIEW) applyGraphics(readGraphics());
 
+// The offline copy of the layout ('cfg') is kept per paired computer, under its certificate fingerprint (the id the
+// app gives it): a panel switched to a computer that does not answer must not show the previous computer's pages, whose
+// web widgets and shortcuts lead to that other computer. The key follows the active computer at each read and write,
+// not the one the panel was loaded for: a USB cable makes the plugged-in computer active without a reload. Where the
+// bridge lists no paired computers (the browser panel, the layout editor's preview, the demo, an app not paired yet),
+// there is one copy under 'cfg' as before.
+const CFG_PREFIX = 'cfg:';
+function activePcId() {
+  if (!bridge?.pcs) return null;
+  try {
+    const pcs = JSON.parse(bridge.pcs());
+    return Array.isArray(pcs) ? pcs.find((p) => p && p.active === true && typeof p.id === 'string' && p.id)?.id || null : null;
+  } catch (_) { return null; }
+}
+const storeKey = (k) => { if (k !== 'cfg') return k; const id = activePcId(); return id ? CFG_PREFIX + id : k; };
+/** Once per panel start: the single copy kept before goes to the computer that is active now, and the copies of
+ * computers this phone no longer has (forgotten, Wi-Fi turned off on them, paired again with a new certificate) go. */
+function sortCfgCopies() {
+  if (PREVIEW || !bridge?.pcs) return;
+  let pcs;
+  try { pcs = JSON.parse(bridge.pcs()); } catch (_) { return; }
+  if (!Array.isArray(pcs)) return;
+  const ids = new Set(pcs.map((p) => p?.id).filter((id) => typeof id === 'string' && id));
+  const active = pcs.find((p) => p?.active === true && ids.has(p.id))?.id;
+  if (!active) return; // no list to go by (none paired, or a bridge that refused): keep everything
+  try {
+    const legacy = localStorage.getItem('cfg');
+    if (legacy !== null) {
+      localStorage.removeItem('cfg'); // first, so a nearly full storage has room for the move
+      if (localStorage.getItem(CFG_PREFIX + active) === null) localStorage.setItem(CFG_PREFIX + active, legacy);
+    }
+    for (let i = localStorage.length - 1; i >= 0; i--) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(CFG_PREFIX) && !ids.has(k.slice(CFG_PREFIX.length))) localStorage.removeItem(k);
+    }
+  } catch (_) {}
+}
+sortCfgCopies();
+
 let configCacheFailed = false;
 export const store = {
-  get(k, d) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
+  get(k, d) { try { const v = localStorage.getItem(storeKey(k)); return v ? JSON.parse(v) : d; } catch (_) { return d; } },
   set(k, v) {
     let ok = false;
-    try { localStorage.setItem(k, JSON.stringify(v)); ok = true; } catch (_) {}
+    try { localStorage.setItem(storeKey(k), JSON.stringify(v)); ok = true; } catch (_) {}
     if (k === 'cfg') {
       configCacheFailed = !ok;
       const warning = $('configCacheWarning');
