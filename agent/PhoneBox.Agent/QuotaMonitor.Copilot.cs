@@ -120,7 +120,7 @@ public sealed partial class QuotaMonitor
                 previous = new(_copilotStates);
             }
 
-            // Both locks are held through launch or publication, never across the await.
+            // Caller holds the selection gate and excludes discovery replacement.
             bool StillSelected(string host)
             {
                 if (_copilotHosts.Latest is { } latest && GitHubHosts.Select(latest, cfg)
@@ -133,12 +133,23 @@ public sealed partial class QuotaMonitor
             async Task PublishAsync(string host)
             {
                 var token = probes[host].Token;
+                void CheckSelection()
+                {
+                    lock (_copilotGate)
+                    {
+                        if (done || consent.IsCancellationRequested) throw new OperationCanceledException(token);
+                        if (!StillSelected(host)) _ = probes[host].CancelAsync();
+                        token.ThrowIfCancellationRequested();
+                    }
+                }
+
                 Task<QuotaProvider?> probe;
                 lock (_copilotHosts.DiscoveryLock)
                 lock (_copilotGate)
                 {
                     if (consent.IsCancellationRequested || token.IsCancellationRequested || !StillSelected(host)) return;
-                    probe = ProbeCopilotAsync(host, active.Length, token);
+                    probe = ProbeCopilotAsync(host, active.Length, token,
+                        (start, deadline) => _copilotHosts.StartSelected(start, deadline, CheckSelection));
                 }
                 QuotaProvider? provider;
                 try { provider = await probe; }
@@ -173,7 +184,7 @@ public sealed partial class QuotaMonitor
         }
     }
 
-    private async Task<QuotaProvider?> ProbeCopilotAsync(string host, int count, CancellationToken ct)
+    private async Task<QuotaProvider?> ProbeCopilotAsync(string host, int count, CancellationToken ct, ToolProcess.Launcher launch)
     {
         var id = CopilotIdFor(host);
         var name = CopilotNameFor(host, count);
@@ -182,7 +193,7 @@ public sealed partial class QuotaMonitor
         budget.CancelAfter(CopilotTimeout);
         try
         {
-            var response = await GitHubCli.ApiAsync(host, "copilot_internal/user", budget.Token, _copilotHosts.Run)
+            var response = await GitHubCli.ApiAsync(host, "copilot_internal/user", budget.Token, _copilotHosts.Run, launch)
                 .WaitAsync(budget.Token);
             return response.StatusCode switch
             {
@@ -222,7 +233,7 @@ public sealed partial class QuotaMonitor
         if (CodexBar.Select(local, external, now) is { } selected)
         {
             if (local is null) cards.Insert(0, selected);
-            else cards[0] = selected;
+            else cards[0] = selected with { Name = local.Name };
         }
         return cards;
     }

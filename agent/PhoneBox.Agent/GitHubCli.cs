@@ -16,14 +16,14 @@ internal static class GitHubCli
         RegexOptions.Multiline | RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
 
     internal static async Task<GhApiResponse> ApiAsync(string host, string path, CancellationToken ct,
-        Func<string[], CancellationToken, Task<GhRun>>? run = null)
+        Func<string[], CancellationToken, Task<GhRun>>? run = null, ToolProcess.Launcher? launch = null)
     {
         string[] args = ["api", "--hostname", host, path];
         // GitHubHosts also supplies RunAsync as its default delegate.
         if (run is not null && run != RunAsync)
             return ParseApi(await run(args, ct));
 
-        var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes);
+        var result = await ToolProcess.RunBoundedAsync(StartInfo(args), TimeSpan.FromSeconds(15), ct, MaxApiBodyBytes, launch);
         // Preserve the leading status delimiter, then block synthetic end-of-line matches.
         var error = result.ErrorContinuationByte is byte next ? result.Error + (char)next + "\0" : result.Error;
         return ParseApi(new GhRun(result.ExitCode, result.Output, error), result.StdoutTruncated, result.ErrorTail);

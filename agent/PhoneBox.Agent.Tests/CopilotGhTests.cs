@@ -209,7 +209,7 @@ public sealed class CopilotGhTests
         }
     }
 
-    private static async Task WithFakeGhAsync(string script, Func<Task> test)
+    internal static async Task WithFakeGhAsync(string script, Func<Task> test)
     {
         if (OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         var directory = Directory.CreateTempSubdirectory("pb-gh-api-");

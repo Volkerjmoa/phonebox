@@ -55,8 +55,11 @@ internal static class ToolProcess
     public static Task<Result> RunAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, string? stdin) =>
         RunCoreAsync(start, timeout, ct, stdin, maxBytesPerStream: null);
 
-    internal static Task<Result> RunBoundedAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, int maxBytesPerStream) =>
-        RunWithDeadlineAsync(token => RunCoreAsync(start, Timeout.InfiniteTimeSpan, token, stdin: null, maxBytesPerStream), timeout, ct);
+    internal delegate Process? Launcher(ProcessStartInfo start, CancellationToken ct);
+
+    internal static Task<Result> RunBoundedAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct, int maxBytesPerStream,
+        Launcher? launch = null) =>
+        RunWithDeadlineAsync(token => RunCoreAsync(start, Timeout.InfiniteTimeSpan, token, stdin: null, maxBytesPerStream, launch), timeout, ct);
 
     internal static async Task<Result> RunWithDeadlineAsync(Func<CancellationToken, Task<Result>> run, TimeSpan timeout, CancellationToken ct)
     {
@@ -81,7 +84,7 @@ internal static class ToolProcess
     }
 
     private static async Task<Result> RunCoreAsync(ProcessStartInfo start, TimeSpan timeout, CancellationToken ct,
-        string? stdin, int? maxBytesPerStream)
+        string? stdin, int? maxBytesPerStream, Launcher? launch = null)
     {
         ct.ThrowIfCancellationRequested();
         // A Finder-launched macOS app (and a Linux user service) gets a short PATH without Homebrew's folders, so a bare tool
@@ -95,7 +98,8 @@ internal static class ToolProcess
         start.RedirectStandardInput = stdin is not null;
         start.WorkingDirectory = AppPaths.NeutralCwd;
         if (maxBytesPerStream is not null) ct.ThrowIfCancellationRequested();
-        using var process = Process.Start(start) ?? throw new IOException("Could not start " + start.FileName);
+        using var process = (launch is null ? Process.Start(start) : launch(start, ct))
+            ?? throw new IOException("Could not start " + start.FileName);
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(timeout);
         var output = ReadAsync(process.StandardOutput, maxBytesPerStream, keepTail: false, deadline.Token);

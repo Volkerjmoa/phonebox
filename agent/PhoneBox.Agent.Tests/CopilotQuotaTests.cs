@@ -2,6 +2,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using PhoneBox.Agent;
 using Xunit;
 
+[Collection("Process deadline")]
 public sealed class CopilotQuotaTests : IDisposable
 {
     private const string Both = """["github.com","example.ghe.com"]""";
@@ -372,6 +373,58 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task DiscoveryRemovalWhileProductionLauncherIsQueuedPreventsApiStart()
+    {
+        if (OperatingSystem.IsWindows()) return;
+        var store = Store();
+        Configure(store, hosts: "[]");
+        var present = Path.Combine(_dir, "present");
+        var launched = Path.Combine(_dir, "launched");
+        File.WriteAllText(present, "");
+        await CopilotGhTests.WithFakeGhAsync($$$"""
+            case "$1" in
+              --version) echo 'gh version 2.107.0' ;;
+              auth) if test -f '{{{present}}}'; then
+                      echo '{"hosts":{"example.ghe.com":[{"state":"success","active":true}]}}'
+                    else echo '{"hosts":{}}'; fi ;;
+              api) echo "$@" > '{{{launched}}}' ;;
+            esac
+            """, async () =>
+        {
+            var hosts = new GitHubHosts();
+            using var monitor = new QuotaMonitor(store, NullLogger<QuotaMonitor>.Instance, hosts);
+            await monitor.CopilotTickAsync(default); // Warm discovery so only the API worker is queued.
+            Assert.Single(hosts.Latest!.Hosts);
+            Configure(store, hosts: """["example.ghe.com"]""");
+            var queued = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var release = new ManualResetEventSlim();
+            // Pause the worker when Task.Run restores its execution context, before process creation.
+            var pause = new AsyncLocal<bool>(change =>
+            {
+                if (change.ThreadContextChanged && change.CurrentValue && queued.TrySetResult())
+                    release.Wait(TimeSpan.FromSeconds(5));
+            });
+            pause.Value = true;
+            var tick = monitor.CopilotTickAsync(default);
+            pause.Value = false;
+            try
+            {
+                await queued.Task.WaitAsync(TimeSpan.FromSeconds(3));
+                File.Delete(present);
+                Assert.Empty((await hosts.RefreshAsync(default)).Hosts);
+            }
+            finally { release.Set(); }
+            await tick.WaitAsync(TimeSpan.FromSeconds(3));
+            Assert.False(File.Exists(launched));
+            Assert.Empty(monitor.Snapshot());
+            File.WriteAllText(present, "");
+            await hosts.RefreshAsync(default);
+            await monitor.CopilotTickAsync(default);
+            Assert.Equal("api --hostname example.ghe.com copilot_internal/user", File.ReadAllText(launched).Trim());
+        });
+    }
+
+    [Fact]
     public async Task DiscoveryRemovalDuringProbeDiscardsReadingAndCooldown()
     {
         var store = Store();
@@ -507,7 +560,9 @@ public sealed class CopilotQuotaTests : IDisposable
         var external = new QuotaProvider("copilot", "Copilot", "", [new("Premium requests", 25, null, null, "normal")],
             null, NowMs, null, Source: "codexbar");
         monitor.SetStateForTest(external: [external, external with { Id = Enterprise }]);
-        Assert.Equal([external, local[1]], monitor.Snapshot(NowMs));
+        var merged = monitor.Snapshot(NowMs);
+        Assert.Equal([external with { Name = "GitHub Copilot · github.com" }, local[1]], merged);
+        Assert.Equal("GitHub Copilot · example.ghe.com", merged[1].Name);
         Assert.Equal(local, monitor.Snapshot(NowMs + CodexBar.FreshExternalMs + 1));
         Configure(store, "[]");
         Assert.Equal(external, Assert.Single(monitor.Snapshot(NowMs)));
