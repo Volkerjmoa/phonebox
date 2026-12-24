@@ -117,7 +117,9 @@ file. Turning the switch off stops applying the list and remembering anything ne
 While you are away, a chat may put up a form or a question (WorkBuddy's Elicitation) that just hangs the chat
 until someone answers it. PhoneBox can show such a form on the phone: turn on **Answer WorkBuddy's forms on the
 phone** (Settings › General › WorkBuddy, next to **Ask on the phone**; both switches must be on) and add the hook
-to `~/.workbuddy/settings.json` by hand — a `command` hook under the event name `"Elicitation"` that posts to
+by hand to the edition's settings file the chat runs in — the 中国版's `~/.workbuddy/settings.json`, or the
+国际版's `~/.workbuddy-ai/settings.json` for a Global-edition chat — as a `command` hook under the event name
+`"Elicitation"` that posts to
 `http://127.0.0.1:<agent port>/api/hooks/workbuddy/elicitation`. The hook is not installed for you: the shape of an
 Elicitation entry in the settings file has no documented sample, so PhoneBox does not write one. For the same
 reason it does not move that hook when the local port changes (Settings › System › Local port): change the port in
