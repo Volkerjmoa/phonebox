@@ -527,6 +527,12 @@ public sealed class ConfigLoadTests : IDisposable
         var store = new ConfigStore(FilePath);
         Assert.Equal("Izmir", store.Get().Weather.City);
         Assert.Equal(hand, File.ReadAllText(store.UnreadableCopy));
+
+        // a number the reader takes and the writer does not: an error for setup, and the file as it was
+        const string infinite = """{"weather":{"lat":1e400},"trustedUsbSerials":[]}""";
+        File.WriteAllText(FilePath, infinite);
+        Assert.Contains("Could not save the settings", InstallerPort.Save(FilePath, 18766));
+        Assert.Equal(infinite, File.ReadAllText(FilePath));
     }
 
     [Fact]
@@ -547,6 +553,12 @@ public sealed class ConfigLoadTests : IDisposable
         Assert.Equal(["de"], config.Translations.Keys);
         Assert.Equal([("translations[fr]", (int?)3, "entry"), ("display.rotationPageSec[HOME]", (int?)8, "entry")],
             ignored.Select(i => (i.Path, i.Line, i.Expected)));
+
+        // with the setting's name in another case the place is found in any case only, where both keys are one: no line
+        var (_, odd) = ConfigLoad.Read("{\n\"display\": { \"RotationPageSec\": {\n\"home\": 20,\n\"HOME\": \"bad\" } }\n}");
+        var report = Assert.Single(odd);
+        Assert.Equal("display.rotationPageSec[HOME]", report.Path);
+        Assert.Null(report.Line);
     }
 
     [Fact]

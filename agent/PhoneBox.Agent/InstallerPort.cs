@@ -110,7 +110,14 @@ internal static class InstallerPort
         // agent leaves out would fail the save's own check, and the save keeps the file as written first
         // (config.json.unreadable) when it left something out
         current.Port = port;
-        return new ConfigStore(configPath).Save(JsonSerializer.Serialize(current, ConfigStore.WriteOpts));
+        string json;
+        // a number the reader takes and the writer does not (1e400 is infinity): an error for setup, as any other
+        try { json = JsonSerializer.Serialize(current, ConfigStore.WriteOpts); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or JsonException)
+        {
+            return $"Could not save the settings ({configPath}): {ex.Message}";
+        }
+        return new ConfigStore(configPath).Save(json);
     }
 
     private static bool TryPort(string text, out int port) =>

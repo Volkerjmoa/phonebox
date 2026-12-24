@@ -438,9 +438,10 @@ public static class ConfigLoad
     }
 
     /// <summary>The line of a place: as written first, so two keys of a dictionary that differ only in case each find
-    /// their own, then in any case, as the load matches a setting's name.</summary>
+    /// their own, then in any case, as the load matches a setting's name; none where two places share that (0).</summary>
     private static int? LineOf(Dictionary<string, int> lines, List<string> raw) =>
-        lines.TryGetValue("\u0002" + string.Join("\u0001", raw), out var exact) ? exact : lines.TryGetValue(Key(raw), out var any) ? any : null;
+        lines.TryGetValue("\u0002" + string.Join("\u0001", raw), out var exact) ? exact
+        : lines.TryGetValue(Key(raw), out var any) && any > 0 ? any : null;
 
     private static string Join(List<string> path)
     {
@@ -485,7 +486,8 @@ public static class ConfigLoad
                     var (array, next) = frames[^1];
                     path.Add(array ? $"[{next}]" : property ?? "");
                     if (array) frames[^1] = (true, next + 1);
-                    result.TryAdd(Key(path), LineAt(reader.TokenStartIndex));
+                    // two places that differ only in case (keys of a dictionary) have no line in any case: not the wrong one
+                    if (!result.TryAdd(Key(path), LineAt(reader.TokenStartIndex))) result[Key(path)] = 0;
                     result.TryAdd("\u0002" + string.Join("\u0001", path), LineAt(reader.TokenStartIndex));
                 }
                 if (token is JsonTokenType.StartObject or JsonTokenType.StartArray) frames.Add((token == JsonTokenType.StartArray, 0));
