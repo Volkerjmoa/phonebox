@@ -45,7 +45,7 @@ function splitList(list) {
   return parts.map((s) => s.replace(/\s+/g, ' ').trim());
 }
 
-/** Every style rule of `css`: its selectors, its declarations and the @supports that guards it, if any. */
+/** Every style rule of `css`: its selectors, its declarations, the at-rules around it and the @supports that guards it. */
 function rules(css) {
   const src = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const out = [], stack = [];
@@ -63,9 +63,11 @@ function rules(css) {
           selectors: splitList(prelude), line,
           body: src.slice(i + 1, end).split(';').map((d) => d.replace(/\s+/g, ' ').trim()).filter(Boolean).join('; '),
           // @supports selector(...) guards what it names; an engine that knows aspect-ratio is Chromium 88 or later, which
-          // also knows :is(), :where(), :not(a, b) and :focus-visible (not :has(), which is 105)
-          guarded: stack.some((s) => /^@supports\s*selector\(/.test(s.at)),
-          chromium88: stack.some((s) => /^@supports\s*\(\s*aspect-ratio\s*:/.test(s.at)),
+          // also knows :is(), :where(), :not(a, b) and :focus-visible (not :has(), which is 105). Only a condition that
+          // is that alone: with `or` an older engine can come in through the other branch
+          guarded: stack.some((s) => /^@supports\s*selector\(/.test(s.at) && !/\)\s*or\b/i.test(s.at)),
+          chromium88: stack.some((s) => /^@supports\s*\(\s*aspect-ratio\s*:[^()]*\)\s*$/i.test(s.at)),
+          at: stack.map((s) => s.at.replace(/\s+/g, ' ')).join(' | '),
         });
         i = end; start = end + 1; continue;
       }
@@ -92,7 +94,7 @@ function problems(name, css) {
     if (!r.chromium88 && r.selectors.some((s) => s.includes(':focus-visible'))) {
       if (r.selectors.some((s) => !s.includes(':focus-visible'))) found.push(`${where} ${r.selectors.join(', ')}: a :focus-visible rule takes the other selectors of its list down with it on Chromium < 86`);
       const twin = r.selectors.map((s) => s.split(':focus-visible').join('.pb-focus-visible')).join(', ');
-      if (!all.some((t) => t.selectors.join(', ') === twin && t.body === r.body)) found.push(`${where} ${r.selectors.join(', ')}: no ${twin} twin with the same declarations`);
+      if (!all.some((t) => t.selectors.join(', ') === twin && t.body === r.body && t.at === r.at)) found.push(`${where} ${r.selectors.join(', ')}: no ${twin} twin with the same declarations and at-rules`);
     }
   }
   return found;
@@ -115,6 +117,10 @@ test('the matcher finds what an old engine drops and lets the rewritten forms th
   expect(problems('t.css', '@supports (aspect-ratio: 1) { .w:not(.a, .b) { gap: 0 } }')).toEqual([]);
   expect(problems('t.css', '@supports (aspect-ratio: 1) { .x:has(.y) { gap: 0 } }')).toHaveLength(1);
   expect(problems('t.css', '@supports not (aspect-ratio: 1) { .w:not(.a, .b) { gap: 0 } }')).toHaveLength(1);
+  expect(problems('t.css', '@supports (aspect-ratio: 1) or (display: grid) { .w:not(.a, .b) { gap: 0 } }')).toHaveLength(1);
+  expect(problems('t.css', '@supports selector(:has(a)) or (display: grid) { .x:has(.y) { gap: 0 } }')).toHaveLength(1);
+  expect(problems('t.css', '@media (min-width: 1px) { .d:focus-visible { color: red } }\n.d.pb-focus-visible { color: red }')).toHaveLength(1);
+  expect(problems('t.css', '@media (min-width: 1px) { .d:focus-visible { color: red } .d.pb-focus-visible { color: red } }')).toEqual([]);
   expect(problems('t.css', '/* :is(.a, .b) */ .x { content: ":is(" }')).toEqual([]);
 });
 
