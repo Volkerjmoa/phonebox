@@ -50,7 +50,7 @@ async function open(page, state, { clear = false } = {}) {
     }
   }, { state, clear });
   await page.goto('/panel/');
-  await expect(page.locator('#dots i')).not.toHaveCount(0);
+  await expect(page.locator('#pager section.page')).not.toHaveCount(0); // one page: no dots to wait for
 }
 
 const copies = (page) => page.evaluate(() => Object.keys(localStorage).filter((k) => k === 'cfg' || k.startsWith('cfg:')).sort());
