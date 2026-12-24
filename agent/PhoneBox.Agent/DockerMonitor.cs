@@ -43,8 +43,10 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     public async Task<DockerSnapshot> SnapshotAsync(CancellationToken ct = default)
     {
         Interlocked.Exchange(ref _lastRequest, Environment.TickCount64);
-        if (_snap.Updated == 0)
-            await Task.WhenAny(RefreshColdCacheAsync(), Task.Delay(2000, ct));
+        // read once: the idle drop may run between a check and a second read, and would answer with nothing read
+        var snap = _snap;
+        if (snap.Updated != 0) return snap;
+        await Task.WhenAny(RefreshColdCacheAsync(), Task.Delay(2000, ct));
         return _snap;
     }
 

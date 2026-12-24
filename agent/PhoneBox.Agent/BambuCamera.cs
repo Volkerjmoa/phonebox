@@ -493,10 +493,11 @@ public sealed class BambuCamera : IDisposable
     /// </summary>
     public void SettingsSaved()
     {
-        var cfg = _config.Get();
         List<ICameraRun> stop = [];
         lock (_gate)
         {
+            // read under the lock, as Frame does: an older save that runs late must not end a feed started on newer settings
+            var cfg = _config.Get();
             foreach (var (name, feed) in _feeds.ToList())
             {
                 var now = cfg.Bambu.Enabled
