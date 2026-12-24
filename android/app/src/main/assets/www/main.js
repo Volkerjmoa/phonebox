@@ -2731,7 +2731,7 @@ export function handleNotify(d) {
   toast(d.text || '', level, d.title || '', d.seconds || 5, null, notePic(picture, 'n-pic toast-pic'));
   if (d.vibrate !== false) buzz(level === 'err' ? '0,90,90,90,90,160' : '0,70,110,70');
   const isComputer = d.source === 'computer';
-  const note = { title: d.title || '', text: d.text || '', level: d.level || 'info', at: clockNow(), isNew: true };
+  const note = { title: d.title || '', text: d.text || '', level: typeof d.level === 'string' && d.level ? d.level : 'info', at: clockNow(), isNew: true };
   if (isComputer) { note.transient = true; if (notePic(picture)) note.icon = picture; }
   D.notes.unshift(note);
   // up to 30 saved notes and, apart from them, up to 30 of the computer's session-only ones
@@ -2755,8 +2755,11 @@ export function handleNotify(d) {
 // on the note itself, so a clock that is set back or forth can't turn old ones new or new ones old.
 /** The Notifications widgets that also tell on the page dots and the night screen (an option), with their pages. */
 export const noteTellers = new Map();
+/** A note's colour, or none. The level comes from a webhook and is kept on the phone: one that isn't a word (an object, which
+ *  can't even be looked up) must not stop the panel at every start. */
+export const noteColour = (n) => (typeof n.level === 'string' && Object.prototype.hasOwnProperty.call(LEVEL_COLOR, n.level) ? LEVEL_COLOR[n.level] : '');
 const SERIOUS = ['var(--warn)', 'var(--err)'];
-const unreadSerious = () => D.notes.filter((n) => n.isNew && SERIOUS.includes(LEVEL_COLOR[n.level]));
+const unreadSerious = () => D.notes.filter((n) => n.isNew && SERIOUS.includes(noteColour(n)));
 
 export function notesChanged() {
   store.set('notes', D.notes.filter((n) => !n.transient));
@@ -2773,7 +2776,7 @@ export function markNotesRead() {
 /** The mark on the dots of the pages whose widget tells, and the count under the night clock: never a note's text. */
 export function paintNoteAlerts() {
   const unread = unreadSerious(), told = new Set(noteTellers.values());
-  const colour = unread.some((n) => LEVEL_COLOR[n.level] === 'var(--err)') ? 'var(--err)' : 'var(--warn)';
+  const colour = unread.some((n) => noteColour(n) === 'var(--err)') ? 'var(--err)' : 'var(--warn)';
   const words = unread.length ? t('w.notesUnread', { n: unread.length }) : '';
   for (const b of document.querySelectorAll('#dots .dot')) {
     const on = !!words && told.has(pages[b.dataset.i]);

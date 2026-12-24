@@ -88,3 +88,13 @@ test('with the option on, unread warnings and errors show on the page\'s dot and
   await expect(dot).toHaveAttribute('aria-label', '2 · News');
   await expect(night).toBeHidden();
 });
+
+test('a level that is not a word does not stop the panel, sent now or kept from before', async ({ page }) => {
+  const odd = { toString: null, valueOf: null };
+  await open(page, { tellUnread: true }, [{ title: 'Kept', text: '', level: odd, at: 1700000000000, isNew: true }]);
+  await send(page, { title: 'Sent', level: odd }, { title: 'Real', level: 'error' });
+  await expect(page.locator('.w-inbox .ib-wrap')).toHaveCount(3);
+  await expect(page.locator('#dots .dot').nth(1)).toHaveAttribute('aria-label', '2 · News · 1 unread');
+  await start(page);
+  await expect(page.locator('.w-inbox .ib-wrap')).toHaveCount(3);
+});
