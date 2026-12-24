@@ -357,6 +357,26 @@ public sealed class AgentConfig
         .SelectMany(p => p.Widgets ?? []).SelectMany(w => new[] { w }.Concat(StackWidgets.Children(w).Where(c => includeDisabledCards || c.Enabled)
             .Select(c => new WidgetConfig { Type = c.Type, Options = c.Options })));
 
+    /// <summary>
+    /// Whether anything reads the ping, so the agent pings at all: a metric tile or gauge showing the ping or the
+    /// network (whose line under it carries the ping), a chart with the ping or the network in it (its header shows
+    /// the ping), a Custom HTML widget (it can read the whole state), on an enabled page or an enabled Smart Stack
+    /// card; an enabled "ping high" rule; or an enabled plugin that reads the "ping" state field.
+    /// </summary>
+    public bool ShowsPing()
+    {
+        if (Rules.Any(r => r is not null && r.Enabled && r.Uses("ping-high"))) return true;
+        if (Plugins.Values.Any(a => a is not null && a.Enabled && a.Reads?.State?.Contains("ping") == true)) return true;
+        return Widgets(enabledPagesOnly: true).Any(w => w.Type switch
+        {
+            "stat" or "gauge" => w.Str("metric") is "ping" or "net",
+            "chart" => w.Opt("metrics") is { ValueKind: JsonValueKind.Array } m
+                && m.EnumerateArray().Any(x => x.ValueKind == JsonValueKind.String && x.GetString() is "ping" or "down" or "up" or "net"),
+            "html" => true,
+            _ => false,
+        });
+    }
+
     /// <summary>Ending processes is allowed when an enabled page has a processes widget that allows it: on unless it
     /// says otherwise, and a hand-written value that isn't true or false counts as off.</summary>
     public bool AllowKill() => Widgets(enabledPagesOnly: true)

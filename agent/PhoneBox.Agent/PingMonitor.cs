@@ -18,25 +18,38 @@ public sealed class PingMonitor(ConfigStore? config = null) : BackgroundService
     public PingSnapshot? Snapshot()
     {
         var snapshot = _snap;
-        return snapshot is not null && snapshot.Host == CurrentHost() ? snapshot : null;
+        return snapshot is not null && snapshot.Host == WantedHost() ? snapshot : null;
     }
 
     private string? CurrentHost() => config is null ? DefaultHost : config.Get().Ping.Host;
+
+    /// <summary>The host to ping now: none while nothing reads the ping (AgentConfig.ShowsPing).</summary>
+    private string? WantedHost() => config is null || config.Get().ShowsPing() ? CurrentHost() : null;
+
+    /// <summary>For tests: what is sent in place of a real ping.</summary>
+    internal Func<string, Task<double?>>? PingOverride { get; init; }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
         using var ping = new Ping();
         while (!ct.IsCancellationRequested)
         {
-            var host = CurrentHost();
+            var host = WantedHost();
             if (host != _host)
             {
-                // a new target (or none): the average and the loss must not mix two hosts
+                // a new target, or none (nothing reads the ping any more): the average and the loss must not mix two
+                // hosts, and what nobody reads is not kept
                 _host = host;
                 _samples.Clear();
                 _snap = null;
             }
-            if (!string.IsNullOrEmpty(host)) Sample(await PingOnce(ping, host), host);
+            if (string.IsNullOrEmpty(host))
+            {
+                // looked at every second, so a widget or rule that starts reading it has a value within a few seconds
+                await Task.Delay(1000, ct);
+                continue;
+            }
+            Sample(await (PingOverride?.Invoke(host) ?? PingOnce(ping, host)), host);
             await Task.Delay(5000, ct);
         }
     }

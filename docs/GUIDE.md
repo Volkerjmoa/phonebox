@@ -131,6 +131,11 @@ read well by day.
 
 ## Widgets
 
+The agent pings the host in **Settings › Widgets & data › Ping** (`1.1.1.1` unless you change it; empty turns it off)
+every 5 seconds, but only while something shows or uses the ping: a **Metric tile** or **Gauge** with the ping or the
+network, a **Chart** with the ping or the network in it, a **Custom HTML** widget, an enabled **ping high** rule or a
+plugin that reads `ping`. Add one, and the first value is there within a few seconds.
+
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
