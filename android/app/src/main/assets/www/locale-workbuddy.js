@@ -734,7 +734,7 @@ window.PhoneBoxLocaleData = Object.assign(pbWorkBuddyMerge(window.PhoneBoxLocale
       "s.workbuddy.quickReplies": "คำตอบด่วน",
       "s.workbuddy.quickRepliesList": "คำตอบสั้น ๆ ที่เสนอในโทรศัพท์ข้างช่องข้อความของฟอร์มที่ต้องการคำตอบที่พิมพ์ หนึ่งรายการต่อบรรทัด สูงสุดหกข้อความ โดยข้อความละไม่เกิน 80 อักขระ รายการที่ว่างเปล่าจะปิดใช้งานฟีเจอร์นี้ ฟอร์มที่มีตัวเลือกคงที่ไม่เปลี่ยนแปลง",
       "s.workbuddy.answerElicitations": "ตอบแบบฟอร์ม WorkBuddy บนโทรศัพท์",
-      "s.workbuddy.answerElicitationsHint": "ต้องเปิดสวิตช์ทั้งสองตัว ระบบจะเพิ่ม hook ไปยัง settings.json ด้วยตนเอง",
+      "s.workbuddy.answerElicitationsHint": "ต้องเปิดสวิตช์ทั้งสองตัว และคุณต้องเพิ่ม hook ลงใน settings.json เอง",
       "s.workbuddy.quickRepliesNone": "ยังไม่มีคำตอบด่วน"
     }
   },
