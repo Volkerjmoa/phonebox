@@ -332,7 +332,9 @@ public static class Ics
                     .Where(x => x is not null).Select(x => x!.Value.Ticks));
                 // Older occurrences may still overlap the window; fast-forward from their earliest possible start.
                 var earliestStart = fromUtc.AddTicks(-Math.Min(fromUtc.Ticks, Math.Max(0, length.Ticks)));
-                starts = Expand(start, rrule, zone, allDay, earliestStart, toUtc, local, ct)
+                // the clock time of the series: a first start skipped by a clock change moves alone, not the later ones with it
+                var wall = allDay || zone is null ? start : DateTime.ParseExact(dtStart.Value.Trim(), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture);
+                starts = Expand(start, wall, rrule, zone, allDay, earliestStart, toUtc, local, ct)
                     .Where(s => !exdates.Contains(s.Ticks) && !overrides.Contains((uid, s.Ticks)));
             }
             try
@@ -357,7 +359,7 @@ public static class Ics
     private static long Ms(DateTime utc) => new DateTimeOffset(DateTime.SpecifyKind(utc, DateTimeKind.Utc)).ToUnixTimeMilliseconds();
 
     /// <summary>Occurrence starts (UTC) of a recurring event; wall-clock times stay put across DST changes.</summary>
-    private static IEnumerable<DateTime> Expand(DateTime firstUtc, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)
+    private static IEnumerable<DateTime> Expand(DateTime firstUtc, DateTime local, string rrule, TimeZoneInfo? zone, bool allDay, DateTime fromUtc, DateTime toUtc, TimeZoneInfo localZone, CancellationToken ct)
     {
         var r = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         foreach (var part in rrule.Split(';'))
@@ -388,7 +390,6 @@ public static class Ics
             && !r.ContainsKey("BYWEEKNO") && !r.ContainsKey("BYYEARDAY");
 
         // work in the event's local wall-clock time
-        var local = allDay || zone is null ? firstUtc : TimeZoneInfo.ConvertTimeFromUtc(firstUtc, zone);
         DateTime ToUtcTime(DateTime l) => allDay || zone is null ? l : SafeToUtc(l, zone);
 
         // without COUNT, skip the periods long before the window (a daily stand-up that started years ago)
@@ -608,7 +609,8 @@ public static class Ics
                 if (parts.SelectMany(p => p).Where(p => p.Name == "RDATE").SelectMany(p => p.Value.Split(','))
                     .Any(d => string.CompareOrdinal(d.Trim(), since) > 0)) return null;
                 var offset = Offset(standard)!.Value;
-                var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date,
+                // not in the years 1 and 9999: next to a change there, a time in UTC can be one no DateTime can hold
+                var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(new DateTime(2, 1, 1), new DateTime(9998, 12, 31),
                     Offset(daylight)!.Value - offset, toDaylight, toStandard);
                 return TimeZoneInfo.CreateCustomTimeZone(id, offset, id, id, id, [rule]);
             }
