@@ -702,7 +702,9 @@ app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck
         var pagesBefore = cfg.Get().Pages.Select(p => p.Id).ToList();
         // the stored keys are read again here: a save that ended while this one waited (another tab, a script, a phone
         // blocked) keeps what it wrote, instead of getting the settings read above back
-        (err, savedVersion, proposed) = SettingsSave.Commit(cfg, body, expected, steamId);
+        (err, savedVersion, proposed) = SettingsSave.Commit(cfg, body, expected, steamId,
+            // a script's save never replaces a file that could not be read
+            settingsPage: SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers));
         if (err is null)
         {
             outputIcons.Cleanup(cfg.Get());

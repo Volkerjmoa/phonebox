@@ -2585,9 +2585,11 @@ public sealed partial class ConfigStore(string path)
                 // a file without this list counts as one from before it existed, and its known phones would be trusted at the next start
                 cfg.TrustedUsbSerials ??= [];
                 // the settings page must be able to save again after a hand edit broke the file, but not at the price of what is in it
-                try { AppPaths.CopyPrivate(path, UnreadableCopy); }
+                var partial = UnreadableCopy + ".tmp"; // a copy that fails halfway must not cost an earlier one
+                try { AppPaths.CopyPrivate(path, partial); File.Move(partial, UnreadableCopy, overwrite: true); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
                 {
+                    try { File.Delete(partial); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
                     return "The settings file could not be read, and no copy of it could be made, so nothing was saved: " + ex.Message;
                 }
                 Console.Error.WriteLine($"config ({path}): could not be read, so it was kept as {UnreadableCopy} before saving");

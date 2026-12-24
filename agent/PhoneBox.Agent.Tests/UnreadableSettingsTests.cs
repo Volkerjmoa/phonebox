@@ -48,6 +48,7 @@ public sealed class UnreadableSettingsTests : IDisposable
         Directory.CreateDirectory(store.UnreadableCopy); // in the way of the copy
         Assert.Contains("nothing was saved", Page(store, "Tallinn"));
         Assert.Equal(Broken, File.ReadAllText(FilePath));
+        Assert.False(File.Exists(store.UnreadableCopy + ".tmp")); // it would hold keys
     }
 
     [Fact]
@@ -71,6 +72,7 @@ public sealed class UnreadableSettingsTests : IDisposable
         var store = new ConfigStore(FilePath);
         // a phone's edit, a script's, the tray's: all go through the plain save
         Assert.Contains("was not saved", store.Save("""{"weather":{"city":"Tallinn"}}""", store.Version));
+        Assert.Contains("was not saved", SettingsSave.Commit(store, """{"weather":{"city":"Tallinn"}}""", expected: null).Error);
         Assert.Equal(Broken, File.ReadAllText(FilePath));
         Assert.False(File.Exists(store.UnreadableCopy));
     }
@@ -86,5 +88,5 @@ public sealed class UnreadableSettingsTests : IDisposable
     }
 
     private static string? Page(ConfigStore store, string city) =>
-        SettingsSave.Commit(store, "{\"weather\":{\"city\":\"" + city + "\"}}", store.Version).Error;
+        SettingsSave.Commit(store, "{\"weather\":{\"city\":\"" + city + "\"}}", store.Version, settingsPage: true).Error;
 }
