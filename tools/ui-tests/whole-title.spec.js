@@ -93,7 +93,12 @@ test('the Control Deck\'s media remote does the same on its one line', async ({ 
 test('another font fits the title again', async ({ page }) => {
   await open(page, 6, 4);
   await play(page, LONG);
-  await page.locator('.w-media .m-title').evaluate((el) => { el.style.fontSize = '11px'; el.style.webkitLineClamp = '1'; });
-  await page.evaluate(() => window.dispatchEvent(new Event('phonebox-fontstyle')));
-  expect((await look(page)).cut).toBe(false);
+  // in one go, so that only the event can have fitted it
+  expect(await page.locator('.w-media .m-title').evaluate((el) => {
+    const cut = () => el.scrollHeight > el.clientHeight + 1;
+    el.style.webkitLineClamp = '1';
+    const before = cut();
+    window.dispatchEvent(new Event('phonebox-fontstyle'));
+    return [before, cut()];
+  })).toEqual([true, false]);
 });

@@ -563,6 +563,7 @@ function mediaView(box, options, mode, heading) {
     if (shuffle) { shuffle.disabled = !current?.canShuffle; shuffle.setAttribute('aria-pressed', String(!!current?.shuffle)); }
     if (repeat) { repeat.disabled = !current?.canRepeat; repeat.textContent = tp('Repeat: ') + tp(current?.repeat || 'None'); }
   };
+  render.stop = showTitle.stop;
   return render;
 }
 
@@ -1312,7 +1313,7 @@ export function registerDeckWidget(type, title, mode = type) {
           catch (_) { if (alive && (!muteOnly || stamp === epoch)) { if (muteOnly) render({}); else box.classList.add('deck-offline'); } }
           finally { loading = false; }
         },
-        destroy() { alive = false; component?.destroy(); if (meterView) meterViews.delete(meterView); },
+        destroy() { alive = false; component?.destroy(); render?.stop?.(); if (meterView) meterViews.delete(meterView); },
       };
     },
   };

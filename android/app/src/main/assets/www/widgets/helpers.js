@@ -5,7 +5,7 @@ import { $, API, LOCALE, PANEL_HEADERS, PREVIEW, cfg, h, ringSvg, safeFetch, siz
  * A song's title, whole where it can be (#643): one that is cut at its usual size gets smaller until it fits the room that
  * size takes, with more lines if there may be several, and never under 11 px, where it ends in an ellipsis. A title that
  * fits stays as the style sheet has it. Returns a function that shows a text; the title is fitted again when its card
- * changes size or another font changes its own.
+ * changes size or another font changes its own, until its stop() is called with the widget's destroy().
  */
 export function wholeTitle(el, card) {
   const cut = () => el.scrollHeight > el.clientHeight + 1 || el.scrollWidth > el.clientWidth + 1;
@@ -20,10 +20,13 @@ export function wholeTitle(el, card) {
       if (!cut()) return;
     }
   };
-  if (typeof ResizeObserver === 'function') { const watch = new ResizeObserver(fit); watch.observe(card); watch.observe(el); }
-  const font = () => { if (el.isConnected) fit(); else window.removeEventListener('phonebox-fontstyle', font); };
-  window.addEventListener('phonebox-fontstyle', font);
-  return (text) => { if (el.textContent !== text) { el.textContent = text; fit(); } };
+  const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(fit) : null;
+  watch?.observe(card);
+  watch?.observe(el);
+  window.addEventListener('phonebox-fontstyle', fit);
+  const show = (text) => { if (el.textContent !== text) { el.textContent = text; fit(); } };
+  show.stop = () => { watch?.disconnect(); window.removeEventListener('phonebox-fontstyle', fit); };
+  return show;
 }
 
 /** The widget's "Hide when ..." option (autoHide) (off by default): a widget with nothing to show hides itself, the way the Discord

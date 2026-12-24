@@ -5824,7 +5824,7 @@ function applyCustomFont() {
   else if (key !== customFontWant) {
     // another file: the old one goes now, so a new one that fails to load leaves the original font, not the old file.
     // New weights for the same file keep it until the new faces are ready.
-    if (customFontBytes && customFontBytes.rev !== font.rev) dropCustomFont();
+    if (customFontBytes && customFontBytes.rev !== font.rev) { dropCustomFont(); window.dispatchEvent(new Event('phonebox-fontstyle')); }
     loadCustomFont(font, mapped, key);
   }
 }
