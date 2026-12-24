@@ -188,7 +188,13 @@ public static class WorkBuddyDaily
     /// stat. Rewriting a file in place does not move it — that is a chat doing more work in an existing record — so
     /// the stamp alone cannot be trusted and <see cref="Rescan"/> caps how long an answer stands.
     /// </summary>
-    private static string Moved(string dir) => new DirectoryInfo(dir).LastWriteTimeUtc.Ticks.ToString();
+    private static string Moved(string dir)
+    {
+        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) must not throw: the stamp
+        // just becomes empty and the cache falls back to Rescan, exactly like a folder that never moved
+        try { return new DirectoryInfo(dir).LastWriteTimeUtc.Ticks.ToString(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or DirectoryNotFoundException) { return ""; }
+    }
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;
