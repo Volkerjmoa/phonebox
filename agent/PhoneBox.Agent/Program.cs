@@ -637,28 +637,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
 {
     var (config, version) = cfg.GetLive();
     var settings = JsonSerializer.SerializeToNode(config, ConfigStore.WriteOpts)!.AsObject();
-    // Only a same-origin browser fetch from the desktop settings page gets the keys and tokens (see SettingsSecrets).
-    if (!SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers)) SettingsSecrets.Redact(settings);
-    // the MQTT password is write-only for everyone, the desktop settings page included: it gets "passwordSet" instead
-    MqttConfig.Redact(settings);
-    SlackConfig.Redact(settings); // the Slack token too: "tokenSet" instead
-    OllamaConfig.Redact(settings); // and the Ollama API key: "apiKeySet" instead
-    BasaltConfig.Redact(settings); // and the Basalt engine API key: "apiKeySet" instead
-    ZaiConfig.Redact(settings); // and the Z.ai API key: "apiKeySet" instead
-    MiniMaxConfig.Redact(settings); // and the MiniMax subscription key: "apiKeySet" instead
-    OpenCodeGoConfig.Redact(settings); // and the OpenCode Go API key: "apiKeySet" instead
-    KimiConfig.Redact(settings); // and the Kimi for Coding API key: "apiKeySet" instead
-    StepFunConfig.Redact(settings); // and the StepFun API key: "apiKeySet" instead
-    NanConfig.Redact(settings); // and the NaN Builders API key: "apiKeySet" instead
-    QuotaAccountsConfig.Redact(settings); // and the keys of the other accounts: "apiKeySet" instead
-    KlipperConfig.Redact(settings); // and each Klipper printer's API key: "apiKeySet" instead
-    BambuConfig.Redact(settings); // and each Bambu printer's access code: "accessCodeSet" instead
-    OctoPrintConfig.Redact(settings); // and each OctoPrint printer's API key: "apiKeySet" instead
-    TrueNasConfig.Redact(settings); // and each TrueNAS server's API key: "apiKeySet" instead
-    TrelloConfig.Redact(settings); // and the Trello key and token: "keySet" and "tokenSet" instead
-    GiteaConfig.Redact(settings); // and the Gitea access token: "tokenSet" instead
-    MailConfig.Redact(settings); // and each mail account's password: "passwordSet" instead
-    JellyfinConfig.Redact(settings); // and the Jellyfin API key: "apiKeySet" instead
+    SettingsSecrets.RedactFor(settings, SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers));
     res.Headers["X-Config-Version"] = version.ToString(CultureInfo.InvariantCulture);
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });

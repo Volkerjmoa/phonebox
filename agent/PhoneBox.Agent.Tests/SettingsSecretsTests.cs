@@ -1,5 +1,7 @@
+using System.Reflection;
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Http;
 using PhoneBox.Agent;
 using Xunit;
@@ -242,5 +244,63 @@ public class SettingsSecretsTests
         if (mode is not null) headers["Sec-Fetch-Mode"] = mode;
         if (dest is not null) headers["Sec-Fetch-Dest"] = dest;
         Assert.Equal(expected, SettingsSecrets.IsSettingsPage(localPort, headers));
+    }
+
+    // ---- a secret nobody remembered: every setting is filled in, whatever classes the settings have by then ----
+
+    private const string Marker = "S3CRET:";
+
+    // named like a secret, but not one: what a key rule reacts to, and the names of pushed values
+    private static readonly string[] NotSecret = ["RuleConfig.Key", "RuleCondition.Key", "Shortcut.StateKey", "MqttSubscription.Key", "MqttAction.StateKey"];
+
+    private static bool SoundsSecret(PropertyInfo p) =>
+        Regex.IsMatch(p.Name, "(Token|Secret|Password|Passphrase|Key|AccessCode)$") && !NotSecret.Contains(p.DeclaringType!.Name + "." + p.Name);
+
+    private static object? Filled(Type type, string path, int depth, List<string> secrets)
+    {
+        if (depth > 6 || type.Namespace?.StartsWith("PhoneBox", StringComparison.Ordinal) != true || type.GetConstructor([]) is null) return null;
+        var o = Activator.CreateInstance(type)!;
+        foreach (var p in type.GetProperties().Where(p => p.CanWrite && p.GetIndexParameters().Length == 0))
+        {
+            var here = path + p.Name;
+            if (p.PropertyType == typeof(string))
+            {
+                if (!SoundsSecret(p)) continue;
+                secrets.Add(here);
+                p.SetValue(o, Marker + here);
+            }
+            else if (p.PropertyType.IsArray && Filled(p.PropertyType.GetElementType()!, here + "[].", depth + 1, secrets) is { } item)
+            {
+                var array = Array.CreateInstance(p.PropertyType.GetElementType()!, 1);
+                array.SetValue(item, 0);
+                p.SetValue(o, array);
+            }
+            else if (p.PropertyType.IsGenericType && p.PropertyType.GetGenericTypeDefinition() == typeof(List<>)
+                && Filled(p.PropertyType.GetGenericArguments()[0], here + "[].", depth + 1, secrets) is { } entry)
+            {
+                var list = (System.Collections.IList)Activator.CreateInstance(p.PropertyType)!;
+                list.Add(entry);
+                p.SetValue(o, list);
+            }
+            else if (p.PropertyType.IsClass && Filled(p.PropertyType, here + ".", depth + 1, secrets) is { } section) p.SetValue(o, section);
+        }
+        return o;
+    }
+
+    private static string[] Leaks(string json) => Regex.Matches(json, Marker + @"[\w.\[\]]+").Select(m => m.Value).Distinct().ToArray();
+
+    [Fact]
+    public void NoSettingNamedLikeASecretReachesAScriptOrThePhone()
+    {
+        var secrets = new List<string>();
+        var config = (AgentConfig)Filled(typeof(AgentConfig), "", 0, secrets)!;
+        // the walk finds them at every level: a section, a list in a section, and the Control Deck's
+        Assert.Superset(new HashSet<string> { "Lan.Token", "Claude.RemoteMachines[].Key", "Mail.Accounts[].Password", "Controls.PlexToken" }, secrets.ToHashSet());
+        Assert.Equal(secrets.Count, Leaks(Json(config).ToJsonString()).Length); // all of them are in the file
+
+        var script = Json(config);
+        SettingsSecrets.RedactFor(script, settingsPage: false);
+        Assert.Empty(Leaks(script.ToJsonString()));
+        Assert.Empty(Leaks(JsonSerializer.Serialize(config.ToPublic(), ConfigStore.WriteOpts)));
     }
 }
