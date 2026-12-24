@@ -1006,9 +1006,9 @@ function toastChanges(line, files, total) {
 }
 
 // ---------------------------------------------------------------- charts
-export function sizeCanvas(c) {
+export function sizeCanvas(c, [cw, ch] = [c.clientWidth, c.clientHeight]) {
   const dpr = window.devicePixelRatio || 1;
-  const [cw, ch] = boxOf(c), w = Math.max(1, Math.round(cw * dpr)), hh = Math.max(1, Math.round(ch * dpr));
+  const w = Math.max(1, Math.round(cw * dpr)), hh = Math.max(1, Math.round(ch * dpr));
   if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
   return [c.getContext('2d'), w, hh, dpr];
 }
@@ -1019,8 +1019,9 @@ export function whiteChartDash(index) {
 
 /** Draws series as area charts. series: [{ data, color, max }] */
 export function chart(canvas, series, opts = {}) {
-  if (!boxOf(canvas)[0]) return;
-  const [g, w, hh, dpr] = sizeCanvas(canvas);
+  const box = boxOf(canvas); // drawn with every state, between other widgets' updates
+  if (!box[0]) return;
+  const [g, w, hh, dpr] = sizeCanvas(canvas, box);
   g.clearRect(0, 0, w, hh);
   const white = document.body.dataset.theme === 'white';
   if (opts.grid) {
@@ -1508,8 +1509,8 @@ export function renderStatus(el, o = {}) {
       });
     }
   }
-  // the line as it is, in the same width and look, stays: it is asked for with every state, and hardly ever changes
-  const mark = kids.map((k) => k.outerHTML).join('') + '|' + boxOf(el)[0] + '|' + lookCount;
+  // the line as it is, in the same size (its height follows its font, and that the card) and look, stays: it is asked for with every state, and hardly ever changes
+  const mark = kids.map((k) => k.outerHTML).join('') + '|' + boxOf(el).join('x') + '|' + lookCount;
   if (el.pbStatusMark === mark && el.firstChild) return;
   el.pbStatusMark = mark;
   // the rebuild replaces the update notice: a keyboard that was on it stays on it

@@ -36,7 +36,8 @@ test('a status line in another width is drawn again', async ({ page }) => {
   const kept = await page.evaluate(async () => {
     const { renderStatus } = await import('/panel/main.js');
     const el = document.createElement('div'); el.style.width = '400px'; document.body.append(el);
-    renderStatus(el, {}); const first = el.firstChild;
+    renderStatus(el, {}); renderStatus(el, {}); // the empty line had no height yet
+    const first = el.firstChild;
     renderStatus(el, {}); const same = el.firstChild === first;
     el.style.width = '90px';
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
