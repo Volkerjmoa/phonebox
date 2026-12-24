@@ -1879,6 +1879,7 @@ codex</pre>
             <span class="hint" id="githubHostsOldGh" data-i18n="s.github.oldGh" hidden>GitHub CLI (gh) 2.81.0 or later is required to select multiple hosts.</span>
             <span class="hint" id="githubHostsError" data-i18n="s.github.discoveryError" hidden>Could not discover GitHub hosts.</span>
           </div>
+          <button class="btn sm" id="githubHostsFind" type="button" data-i18n="s.github.findHosts" hidden>Find hosts</button>
         </div>
       </div>
 
@@ -9949,6 +9950,7 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
 
 let githubHostsDraft = null;
 let githubHostsDirty = false;
+let githubHostsWanted = false;
 function draftGitHubHosts({ github }) {
   if (github === undefined) return undefined;
   if (github === null || typeof github !== 'object' || Array.isArray(github)) return [];
@@ -9962,6 +9964,16 @@ function updateGitHubHostsFromBoxes() {
   cfg.github = { ...(cfg.github && typeof cfg.github === 'object' && !Array.isArray(cfg.github) ? cfg.github : {}), hosts };
 }
 
+function resetGitHubHosts() {
+  githubHostsDraft = null;
+  githubHostsDirty = false;
+  $('githubHosts').replaceChildren();
+  $('githubHosts').onchange = null;
+  $('githubHostsOldGh').hidden = true;
+  $('githubHostsError').hidden = true;
+  $('githubHostsFind').hidden = false;
+}
+
 async function loadGitHubHosts(useDraft = false) {
   githubHostsDraft = null;
   githubHostsDirty = false;
@@ -9969,9 +9981,10 @@ async function loadGitHubHosts(useDraft = false) {
   const list = $('githubHosts');
   const oldGh = $('githubHostsOldGh');
   const error = $('githubHostsError');
+  const find = $('githubHostsFind');
   list.replaceChildren();
   list.onchange = null;
-  oldGh.hidden = error.hidden = true;
+  oldGh.hidden = error.hidden = find.hidden = true;
 
   let data;
   try {
@@ -9981,6 +9994,7 @@ async function loadGitHubHosts(useDraft = false) {
   if (cfg !== current) return;
   if (!data || data.error != null || typeof data.supported !== 'boolean' || !Array.isArray(data.hosts) || !data.defaultHost) {
     error.hidden = false;
+    find.hidden = false;
     return;
   }
 
@@ -10032,6 +10046,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
   const edits = submitted !== undefined && JSON.stringify(cfg) !== submitted ? cfg : null;
   const selection = [selPage, selWidget];
   cfgVersion = res.headers.get('X-Config-Version');
+  githubHostsWanted = res.headers.get('X-GitHub-Wanted') === '1';
   cfg = fresh;
   takeMailSaved(cfg); // before the Mail rows are drawn
   forgetDeckPics();
@@ -10051,7 +10066,9 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
     [selPage, selWidget] = selection;
     renderSettings();
   }
-  loadGitHubHosts(!sameSettingsValue(draftGitHubHosts(cfg), draftGitHubHosts(fresh)));
+  if (githubHostsWanted)
+    loadGitHubHosts(!sameSettingsValue(draftGitHubHosts(cfg), draftGitHubHosts(fresh)));
+  else resetGitHubHosts();
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   settingsLoaded = true;
@@ -10545,7 +10562,7 @@ function trDrawList() {
 
 $('save').onclick = save;
 // one step in the pictures' queue: a picture chosen while it waits is uploaded after it, never halfway through
-$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); loadGitHubHosts(true); changed(); return restorePictures(); });
+$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); if (githubHostsWanted) loadGitHubHosts(true); else resetGitHubHosts(); changed(); return restorePictures(); });
 // With two or more phones connected, the arrow next to Open on phone lists them (#1320). The ticks last until the page
 // is reloaded and are never saved: nothing ticked opens on every phone, as before.
 let openPhoneIds = new Set();
@@ -11406,10 +11423,11 @@ $('applyJson').onclick = () => {
     fillDefaults();
     $('jsonErr').textContent = '';
     forgetDeckPics();
-    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); loadGitHubHosts(true); changed(); toast(t('s.jsonLoaded'));
+    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); if (githubHostsWanted) loadGitHubHosts(true); else resetGitHubHosts(); changed(); toast(t('s.jsonLoaded'));
   }
   catch (e) { $('jsonErr').textContent = e instanceof SyntaxError ? tc('Invalid settings JSON.') : e.message; }
 };
+$('githubHostsFind').onclick = () => loadGitHubHosts(true);
 $('save').title = (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'S';
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
 // / jumps to the widget search of the layout editor, as in many lists, unless a field already has the keys

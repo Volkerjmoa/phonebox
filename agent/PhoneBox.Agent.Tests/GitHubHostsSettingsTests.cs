@@ -20,9 +20,15 @@ public class GitHubHostsSettingsTests
     {
         var html = Resource("settings.html");
         Assert.Contains("id=\"githubHosts\"", html);
+        Assert.Contains("id=\"githubHostsFind\"", html);
+        Assert.Contains("X-GitHub-Wanted", html);
+        Assert.Contains("s.github.findHosts", html);
+        Assert.Contains("githubHostsWanted", html);
         Assert.Contains("fetch('/api/github/hosts')", html);
         var load = Regex.Match(html, @"(?s)async function load\(\{[^\n]*\n(.*?)\n\}");
-        Assert.Contains("loadGitHubHosts(", load.Groups[1].Value);
+        Assert.Contains("githubHostsWanted = res.headers.get('X-GitHub-Wanted') === '1';", load.Groups[1].Value);
+        Assert.Matches(@"if \(githubHostsWanted\)\s+loadGitHubHosts\(", load.Groups[1].Value);
+        Assert.Contains("$('githubHostsFind').onclick = () => loadGitHubHosts(true);", html);
         Assert.Contains("querySelectorAll('input:checked')", html);
     }
 
@@ -38,7 +44,7 @@ public class GitHubHostsSettingsTests
         var beforeChangeHandler = script[..changeHandler];
         Assert.Contains("list.replaceChildren();", beforeChangeHandler);
         Assert.Contains("if (response.ok)", beforeChangeHandler);
-        Assert.Matches(@"if \([^\n]*data\.error[^\n]*\) \{\s*error\.hidden = false;\s*return;\s*\}", beforeChangeHandler);
+        Assert.Matches(@"if \([^\n]*data\.error[^\n]*\) \{\s*error\.hidden = false;\s*find\.hidden = false;\s*return;\s*\}", beforeChangeHandler);
         Assert.DoesNotMatch(@"cfg\.github(?:\.hosts)?\s*(?:\?\?)?=", beforeChangeHandler);
     }
 
@@ -61,7 +67,7 @@ public class GitHubHostsSettingsTests
         var end = js.LastIndexOf("}));", StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         using var doc = JsonDocument.Parse(js[start..(end + 1)]);
-        var keys = new[] { "title", "lead", "hosts", "account", "oldGh", "discoveryError", "notSignedIn" };
+        var keys = new[] { "title", "lead", "hosts", "account", "oldGh", "discoveryError", "notSignedIn", "findHosts" };
         foreach (var language in doc.RootElement.EnumerateObject())
         {
             var strings = language.Value.GetProperty("strings");

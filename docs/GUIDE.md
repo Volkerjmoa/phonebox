@@ -740,7 +740,8 @@ unchecked hosts. In **Settings › General › GitHub**, tick the discovered hos
 `gh api --hostname` and go only to those checked hosts. Only `github.com` is selected by default, and older versions
 of `gh` only support `github.com` for this widget. PhoneBox does not read, store or send GitHub tokens for this widget.
 The widget combines results and labels rows by host when more than one is selected. Pull request links open on their
-own host.
+own host. When no enabled page widget or rule uses GitHub, **Settings › General › GitHub** shows **Find hosts** to
+discover or refresh hosts on demand.
 
 ### GitHub stars
 

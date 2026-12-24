@@ -94,3 +94,62 @@ test('changing a box writes the checked hosts including a missing selected host'
     hosts: ['github.com', 'example.ghe.com'],
   });
 });
+
+async function setDemoGitHubDemand(page, pages) {
+  await page.goto('/panel/');
+  await page.evaluate(async (pages) => {
+    const cfg = await (await fetch('/api/settings')).json();
+    cfg.rules = [];
+    cfg.pages = pages;
+    const res = await fetch('/api/settings', {
+      method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(cfg),
+    });
+    if (!res.ok) throw new Error(await res.text());
+  }, pages);
+}
+
+async function mockGitHubHosts(page, hosts) {
+  await page.addInitScript((hosts) => {
+    window.__githubHostCalls = 0;
+    let delegate = window.fetch.bind(window);
+    Object.defineProperty(window, 'fetch', {
+      configurable: true,
+      get() {
+        const current = delegate;
+        return (input, init) => {
+          const url = new URL(typeof input === 'string' ? input : input.url, location.href);
+          if (url.pathname === '/api/github/hosts') {
+            window.__githubHostCalls++;
+            return Promise.resolve(Response.json({ supported: true, defaultHost: 'github.com',
+              selected: null, hosts, error: null }));
+          }
+          return current(input, init);
+        };
+      },
+      set(fn) { delegate = fn; },
+    });
+  }, hosts);
+}
+
+test('Settings does not discover hosts on open when nothing uses GitHub', async ({ page }) => {
+  await mockGitHubHosts(page, [{ host: 'github.com' }]);
+  await setDemoGitHubDemand(page, [{ id: 'home', title: 'Home', enabled: true, widgets: [] }]);
+  await page.goto('/settings/#general');
+  await expect(page.locator('#githubHostsFind')).toBeVisible();
+  await page.waitForTimeout(200);
+  expect(await page.evaluate(() => window.__githubHostCalls)).toBe(0);
+
+  await page.locator('#githubHostsFind').click();
+  await expect.poll(() => page.evaluate(() => window.__githubHostCalls)).toBe(1);
+  await expect(page.locator('#githubHosts input')).toHaveCount(1);
+});
+
+test('Settings discovers hosts on open when a GitHub page uses them', async ({ page }) => {
+  await mockGitHubHosts(page, [{ host: 'github.com' }, { host: 'example.ghe.com' }]);
+  await setDemoGitHubDemand(page, [{ id: 'p', title: 'p', enabled: true, widgets: [
+    { id: 'g', type: 'github', x: 0, y: 0, w: 5, h: 6, options: {} }] }]);
+  await page.goto('/settings/#general');
+  await expect.poll(() => page.evaluate(() => window.__githubHostCalls)).toBe(1);
+  await expect(page.locator('#githubHosts input')).toHaveCount(2);
+  await expect(page.locator('#githubHostsFind')).toBeHidden();
+});
