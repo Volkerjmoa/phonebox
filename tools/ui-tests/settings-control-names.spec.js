@@ -7,6 +7,12 @@ const loaded = (page) => expect.poll(() => page.evaluate(() => typeof settingsLo
 test('every control that can be reached has a name', async ({ page }) => {
   await page.goto('/settings/#general');
   await loaded(page);
+  // a rule with a group inside a group: its lines have no words before the controls
+  await page.evaluate(() => {
+    cfg.rules.push({ id: 'nested', enabled: true, when: 'all', then: 'goto', page: cfg.pages[0].id, conditions: [
+      { when: 'cpu-above', value: 80 }, { when: 'any', conditions: [{ when: 'session-waiting' }, { when: 'quota-above', value: 80 }] }] });
+    renderRules();
+  });
   const nameless = await page.evaluate(() => {
     const said = (e) => e.getAttribute('aria-label')
       || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
@@ -26,6 +32,8 @@ test('a name follows the language, and a click on a field\'s label goes to its c
   await loaded(page);
   await expect(page.getByRole('checkbox', { name: 'Let the phone connect without the USB cable', includeHidden: true })).toHaveCount(1);
   await expect(page.getByLabel('Latitude', { exact: true })).toHaveAttribute('data-bind', 'weather.lat');
+  // a field inside another keeps its own label
+  await expect(page.getByLabel('Darken (%)', { exact: true })).toHaveAttribute('data-bind', 'display.wallpaper.dim');
   const ids = await page.evaluate(() => {
     const all = [...document.querySelectorAll('[id]')].map((e) => e.id);
     return all.filter((id, i) => all.indexOf(id) !== i);

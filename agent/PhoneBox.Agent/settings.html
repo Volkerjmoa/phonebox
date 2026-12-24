@@ -2242,7 +2242,9 @@ function nameControls(box) {
   const kids = [...box.children];
   if (box.matches('.field')) {
     const label = kids.find((k) => k.matches('label:not([for])') && !k.querySelector('input, select, textarea'));
-    const control = label && [...box.querySelectorAll('input, select, textarea')].find((c) => !c.hidden && !['file', 'hidden'].includes(c.type) && !hasName(c));
+    // its own control: not one of a field inside it, nor one of a list of rows that is drawn anew under the label
+    const near = (c) => c.parentElement === box || (c.closest('.field') === box && c.parentElement.parentElement === box);
+    const control = label && [...box.querySelectorAll('input, select, textarea')].find((c) => near(c) && !c.hidden && !['file', 'hidden'].includes(c.type) && !hasName(c));
     if (control) label.htmlFor = idOf(control);
     return;
   }
@@ -2254,6 +2256,7 @@ function nameControls(box) {
     const before = kids.slice(0, i).reverse();
     const said = [before.find((k) => k.matches('b')), before.find((k) => k.matches('span.hint') && k.textContent.trim())].filter(Boolean);
     if (said.length) kid.setAttribute('aria-labelledby', said.map(idOf).join(' '));
+    else if (!kid.placeholder) kid.setAttribute('aria-label', t('s.r.when')); // a condition inside a group has no words before it
   }
 }
 document.querySelectorAll('.field, .row').forEach(nameControls);
