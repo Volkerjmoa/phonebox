@@ -264,6 +264,56 @@ public sealed class GitHubMultiHostTests : IDisposable
     }
 
     [Fact]
+    public async Task ReturningAccountClearsSignInNeededWhileKeepingRows()
+    {
+        var (monitor, _) = Create(BothHosts, withNotes: true);
+        await monitor.PollAsync(default);
+        Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
+
+        _auth = """{"hosts":{"example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]}}""";
+        await monitor.PollAsync(default);
+        Assert.Contains(monitor.Snapshot()!.Errors, error => error == new GhHostError("github.com", GitHubMonitor.SignInNeeded));
+
+        _auth = """
+            {"hosts":{
+              "github.com":[{"state":"success","active":true,"login":"public-user"}],
+              "example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]
+            }}
+            """;
+        await _hosts.RefreshAsync(default);
+
+        var snap = monitor.Snapshot()!;
+        Assert.Empty(snap.Errors);
+        Assert.Null(snap.Error);
+        Assert.Equal(2, snap.MyPrs.Count);
+    }
+
+    [Fact]
+    public async Task SnapshotStillRevalidatesSelectionAfterDiscoveryFailure()
+    {
+        var (monitor, config) = Create("[\"github.com\"]", withNotes: true);
+        await monitor.PollAsync(default);
+        Assert.Single(monitor.Snapshot()!.MyPrs);
+
+        _auth = """{"hosts":{}}""";
+        await _hosts.RefreshAsync(default);
+        Assert.Single(monitor.Snapshot()!.MyPrs);
+        Assert.Contains(monitor.Snapshot()!.Errors, error => error.Host == "github.com");
+
+        _auth = "invalid JSON";
+        await monitor.PollAsync(default);
+        Assert.Equal(GitHubMonitor.DiscoveryFailed, monitor.Snapshot()!.Error);
+        Assert.Single(monitor.Snapshot()!.MyPrs);
+
+        Assert.Null(config.Save(ConfigJson("[]", true)));
+        var snap = monitor.Snapshot()!;
+        Assert.Empty(snap.Hosts);
+        Assert.Empty(snap.MyPrs);
+        Assert.Empty(snap.Errors);
+        Assert.Null(snap.Error);
+    }
+
+    [Fact]
     public async Task EmptyAuthStatusReportsSignInNeededForDefaultHost()
     {
         _auth = """{"hosts":{}}""";

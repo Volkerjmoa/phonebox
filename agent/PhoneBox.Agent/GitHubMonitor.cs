@@ -227,9 +227,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             ct.ThrowIfCancellationRequested();
             if (_lastRefresh is { Error: { } refreshError } && wait)
             {
-                _snap = BuildSnapshot(_states.Values.ToArray()) with { Error = refreshError };
-                _publishedDiscovery = null;
-                _publishedSelected = null;
+                var currentCfg = config?.Get();
+                ApplyTargets(_hosts.Latest is { } known ? GitHubHosts.Targets(known, currentCfg) : []);
+                _snap = _snap! with { Error = refreshError };
                 return;
             }
             if (_hosts.Latest is not { } discovery)
@@ -321,6 +321,8 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             {
                 if (!_states.TryGetValue(target.Host, out var state) || state.Host.User != target.User)
                     _states[target.Host] = new HostState(new GitHubHost(target.Host, target.User));
+                else if (state.Error == SignInNeeded)
+                    state.Error = null;
             }
             else
             {

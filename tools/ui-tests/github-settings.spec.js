@@ -39,7 +39,12 @@ for (const [scenario, github, expected, shownCount] of [
       expect.soft(await page.locator('#githubHosts input:checked').evaluateAll(inputs => inputs.map(i => i.value))).toEqual(expected);
     }
     await page.locator('#save').click();
-    await expect.poll(() => page.evaluate(() => window.submitted?.github)).toEqual(github);
+    await expect.poll(() => page.evaluate(() => window.submitted !== undefined)).toBe(true);
+    if (github === undefined) {
+      expect(await page.evaluate(() => Object.hasOwn(window.submitted, 'github'))).toBe(false);
+    } else {
+      expect(await page.evaluate(() => window.submitted.github)).toEqual(github);
+    }
   });
 }
 

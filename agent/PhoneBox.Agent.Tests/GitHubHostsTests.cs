@@ -29,17 +29,22 @@ public sealed class GitHubHostsTests
     }
 
     [Fact]
-    public async Task OlderGhOnlyChecksVersionAndFallsBackToGithubCom()
+    public async Task OlderGhChecksVersionAgainAndFallsBackToGithubCom()
     {
-        var (hosts, calls) = WithResponses(new GhRun(0, "gh version 2.80.9", ""));
+        var (hosts, calls) = WithResponses(new GhRun(0, "gh version 2.80.9", ""), new GhRun(0, "gh version 3.0.0", ""),
+            new GhRun(0, AuthStatus, ""));
 
-        var state = await hosts.RefreshAsync(CancellationToken.None);
-        await hosts.RefreshAsync(CancellationToken.None);
+        var old = await hosts.RefreshAsync(CancellationToken.None);
+        var upgraded = await hosts.RefreshAsync(CancellationToken.None);
 
-        Assert.False(state.Supported);
-        Assert.Null(state.Error);
-        Assert.Equal([new GitHubHost("github.com", null)], state.Hosts);
-        Assert.Equal(["--version"], Assert.Single(calls));
+        Assert.False(old.Supported);
+        Assert.Null(old.Error);
+        Assert.Equal([new GitHubHost("github.com", null)], old.Hosts);
+        Assert.True(upgraded.Supported);
+        Assert.Null(upgraded.Error);
+        Assert.Equal(3, upgraded.Hosts.Count);
+        Assert.Collection(calls, args => Assert.Equal(["--version"], args), args => Assert.Equal(["--version"], args),
+            args => Assert.Equal(NoRefresh, args));
     }
 
     [Fact]

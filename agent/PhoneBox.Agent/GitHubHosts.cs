@@ -41,7 +41,7 @@ public sealed class GitHubHosts
         await _refreshGate.WaitAsync(ct);
         try
         {
-            if (_supported is null)
+            if (_supported is not true)
             {
                 var result = await Run(["--version"], ct);
                 var match = VersionPattern.Match(result.Output);
