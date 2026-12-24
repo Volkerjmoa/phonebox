@@ -2396,7 +2396,6 @@ public sealed partial class ConfigStore(string path)
         catch (Exception ex)
         {
             Volatile.Write(ref _snapshot, null);
-            _readError = PlaceOf(ex);
             Console.Error.WriteLine($"could not read config ({path}): {ex.Message}");
         }
     }
@@ -2414,16 +2413,15 @@ public sealed partial class ConfigStore(string path)
     /// </summary>
     private bool UnreadableLocked() => _stamp != _seen && File.Exists(path);
 
-    /// <summary>Save refused: the settings file can't be read (see <see cref="UnreadableLocked"/>), with the place in it when known.</summary>
-    private string UnreadableError() =>
-        $"The settings file could not be read, so nothing was saved and the file was left as it is: {path}"
-        + (_readError is { Length: > 0 } where ? $" ({where})" : "") + ". Correct it, or put back config.json.bak, then reload this page.";
+    /// <summary>
+    /// Whether the settings file is there but could not be read. What the agent writes on its own then waits until it can be;
+    /// only a save someone asked for replaces it (see <see cref="UnreadableCopy"/>).
+    /// </summary>
+    internal bool Unreadable { get { lock (_lock) { RefreshLocked(); return UnreadableLocked(); } } }
 
-    /// <summary>Where the last failed read stopped: the setting's path and line, never its value (it can be a key).</summary>
-    private string? _readError;
-
-    private static string? PlaceOf(Exception ex) =>
-        ex is JsonException { Path: { Length: > 0 } at } json ? $"{at}, line {(json.LineNumber ?? 0) + 1}" : null;
+    /// <summary>Where a save puts a settings file it could not read before it writes a new one: config.json.bak is replaced by
+    /// the save after it, this copy only by the next unreadable file.</summary>
+    internal string UnreadableCopy => path + ".unreadable";
 
     /// <summary>Save refused: the file changed after the caller loaded it (<see cref="Save"/> with an expected version).</summary>
     public const string Conflict = "The settings were changed in another tab or window after this one loaded them. Reload the page to see them; the changes made here were not saved.";
@@ -2576,7 +2574,16 @@ public sealed partial class ConfigStore(string path)
             // the plugin approvals come only from UpdatePlugins: any other save (the settings page, a script's PUT, a
             // phone-side edit) keeps the stored ones, whatever its body says
             RefreshLocked();
-            if (UnreadableLocked()) return UnreadableError();
+            if (UnreadableLocked())
+            {
+                // the settings page must be able to save again after a hand edit broke the file, but not at the price of what is in it
+                try { AppPaths.CopyPrivate(path, UnreadableCopy); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    return "The settings file could not be read, and no copy of it could be made, so nothing was saved: " + ex.Message;
+                }
+                Console.Error.WriteLine($"config ({path}): could not be read, so it was kept as {UnreadableCopy} before saving");
+            }
             cfg.Plugins = _config.Plugins;
             savedVersion = WriteLocked(cfg);
         }

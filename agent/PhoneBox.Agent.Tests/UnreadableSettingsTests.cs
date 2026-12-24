@@ -5,8 +5,8 @@ using Xunit;
 namespace PhoneBox.Agent.Tests;
 
 /// <summary>
-/// A settings file that can't be read (a hand edit with a value of the wrong type) is never written over: the agent runs on
-/// older settings or the defaults then, and saving those would lose everything the file holds.
+/// A settings file that can't be read (a hand edit with a value of the wrong type) is never lost: the agent runs on
+/// older settings or the defaults then, so it writes nothing on its own, and a save keeps a copy of the file first.
 /// </summary>
 public sealed class UnreadableSettingsTests : IDisposable
 {
@@ -24,38 +24,43 @@ public sealed class UnreadableSettingsTests : IDisposable
         store.PersistGenerated();
         Assert.False(UsbTrust.Migrate(store, fileExistedBefore: true, ranBefore: true, ["R58BAD", "R58NEW"], _ => false, NullLogger.Instance));
         Assert.Equal(Broken, File.ReadAllText(FilePath));
-        Assert.False(File.Exists(FilePath + ".bak"));
+        Assert.Equal([FilePath], Directory.GetFiles(_dir)); // no .bak either: nothing was written
         Assert.Empty(store.Get().TrustedUsbSerials ?? []);
     }
 
     [Fact]
-    public void ASaveIsRefusedAndNamesThePlaceButNotTheValue()
+    public void ASaveKeepsACopyThatTheNextSaveLeavesAlone()
     {
         File.WriteAllText(FilePath, Broken);
         var store = new ConfigStore(FilePath);
-        foreach (var version in new long?[] { store.Version, null })
-        {
-            var error = store.Save("""{"weather":{"city":"Tallinn"}}""", version);
-            Assert.Contains("$.lan.extraHosts, line 1", error);
-            Assert.DoesNotContain("192.168.1.5", error);
-        }
+        Assert.Null(store.Save("""{"weather":{"city":"Tallinn"}}""", store.Version));
+        Assert.Null(store.Save("""{"weather":{"city":"Riga"}}""", store.Version)); // config.json.bak is the first save's now
+        Assert.Equal("Riga", store.Get().Weather.City);
+        Assert.Equal(Broken, File.ReadAllText(store.UnreadableCopy));
+        if (!OperatingSystem.IsWindows()) Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(store.UnreadableCopy)); // it holds keys
+    }
+
+    [Fact]
+    public void ASaveThatCannotKeepACopyWritesNothing()
+    {
+        File.WriteAllText(FilePath, Broken);
+        var store = new ConfigStore(FilePath);
+        Directory.CreateDirectory(store.UnreadableCopy); // in the way of the copy
+        Assert.Contains("nothing was saved", store.Save("""{"weather":{"city":"Tallinn"}}"""));
         Assert.Equal(Broken, File.ReadAllText(FilePath));
     }
 
     [Fact]
-    public void ARunningAgentKeepsTheHandEditTooAndSavesAgainOnceItIsCorrected()
+    public void AHandEditUnderARunningAgentIsKeptTooAndAReadableFileNeedsNoCopy()
     {
         var store = new ConfigStore(FilePath);
         Assert.Null(store.Save("""{"weather":{"city":"Izmir"}}""")); // no file yet: nothing to lose
+        Assert.Null(store.Save("""{"weather":{"city":"Riga"}}"""));
+        Assert.False(File.Exists(store.UnreadableCopy));
         File.WriteAllText(FilePath, Broken);
         File.SetLastWriteTimeUtc(FilePath, DateTime.UtcNow.AddSeconds(5));
-        Assert.NotNull(store.Save("""{"weather":{"city":"Tallinn"}}"""));
-        Assert.Equal(Broken, File.ReadAllText(FilePath));
-        Assert.Equal("Izmir", store.Get().Weather.City); // what was read last stays in use
-
-        File.WriteAllText(FilePath, Broken.Replace("\"192.168.1.5\"", "[\"192.168.1.5\"]"));
-        File.SetLastWriteTimeUtc(FilePath, DateTime.UtcNow.AddSeconds(10));
+        Assert.Equal("Riga", store.Get().Weather.City); // what was read last stays in use
         Assert.Null(store.Save("""{"weather":{"city":"Tallinn"}}"""));
-        Assert.Equal("Tallinn", store.Get().Weather.City);
+        Assert.Equal(Broken, File.ReadAllText(store.UnreadableCopy));
     }
 }
