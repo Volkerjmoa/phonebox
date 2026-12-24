@@ -774,6 +774,11 @@ account, only while a Stocks widget is on an enabled page; it sends the feed the
 It is on by default and works independently of **Show time until next event**. Turn it off to hide the
 end time. A compact card shows **Now** and the start time, and the full card keeps the running event highlighted.
 
+**Notifications** counts what is new in its title and marks it with a dot. A notification counts as read once the widget has
+been on the open page for about three seconds, or after a tap on the list. With **Show unread warnings and errors on the page
+dots and the night screen** (off by default), notifications sent with the level `warn` or `error` also put a mark on that page's
+dot and a number under the night clock, never their text. All of it stays on the phone.
+
 **Synced lyrics**, **Notifications**, **Agenda**, **Next up** and **AI sessions** have a **Hide when ...** switch, worded
 for the widget (off by default). While it is on, the widget hides itself when it has nothing to show (a song without
 lyrics or nothing playing, no notification, no event, no session at all) and comes back by itself, like the Discord bar does outside a voice channel. Its cells go to

@@ -1,4 +1,4 @@
-import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow } from '../main.js';
+import { $, API, D, LEVEL_COLOR, alarmWake, isWorkBuddyApproval, approvals, lightOf, phoneMediaArt, phoneMediaControl, phoneMediaPlayers, phoneMediaPlayerIcon, selectPhoneMediaPlayer, openPhoneMediaPlayer, setPhoneMediaPlayerOrder, phoneAudio, phoneMute, phoneVolume, resolveMedia, setMediaChoice, LOCALE, mediaHtml, METRICS, metricOf, PANEL_HEADERS, PREVIEW, Q_STYLE, S_ORDER, scrollBehavior, agentClock, ago, api, bridge, averageColor, buildLayout, buzz, cfg, chime, cfgVersion, chart, whiteChartDash, color, cssVar, currentProcessesSort, emit, fillIcon, fmtClock, clockPeriod, fmtDur, fmtHM, fmtMem, fmtReset, fmtTime, fmtValue, gotoProcesses, gpuMem, gpusOf, h, en, haptic, hasProcessesPage, hist, hour12, icon, idle, keyButton, setKeyFace, labelled, levelOf, linkGitHubPullRequest, mediaPosMs, metricText, online, openSheet, paceInfo, pad, prRow, pushView, quotaProviders, quotaWanted, hiddenAccountsFor, r1, swapGb, registerProcessesSorter, renderStatus, ringSvg, setArtColor, releaseArt, configMark, configReadSince, loadConfig, localWriteStored, setMediaState, setVolDragging, shortDur, shortGpu, cpuModel, cpuSensors, degText, gpuFan, gpuPower, store, t, tick, toast, toolTitle, volDragging, wxBlock, wxDeg, wxIcon, emo, rich, tp, tpv, quotaText, providersFor, pages, curPage, mainCount, gotoPageRef, tapPlayPause, endPlayHold, seekMedia, notePic, wallNow, clockNow, noteTellers, notesChanged, markNotesRead, nightOn, dimmed } from '../main.js';
 import { W } from '../registry.js';
 import { weekStartDay } from './time.js';
 import { invalidateDeckState, deckState, listenToggleButton, isSilencingSpeakers } from './controls.js';
@@ -3531,8 +3531,26 @@ W.inbox = {
     const hideWhenEmpty = emptyHider(ctx);
     const list = h('div', 'inbox');
     const clear = h('button', 'mini-btn', tp('Clear'));
-    clear.addEventListener('click', () => { haptic(); D.notes = []; store.set('notes', []); emit('notes'); });
-    box.append(h('div', 'w-title', en('Notifications'), clear), list);
+    clear.addEventListener('click', () => { haptic(); D.notes = []; notesChanged(); });
+    const count = h('span', 'ib-n');
+    box.append(h('div', 'w-title', h('span', null, en('Notifications'), count), clear), list);
+    const me = {};
+    if (ctx.o.tellUnread === true && ctx.page) noteTellers.set(me, ctx.page);
+    list.addEventListener('click', () => { if (!PREVIEW) markNotesRead(); });
+    // what is new counts as read once this widget has been in sight for about three seconds with it
+    let inSight = null, newest = null;
+    const readInSight = () => {
+      const seen = !PREVIEW && !idle() && !nightOn && !dimmed && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
+      if (!seen || !D.notes.some((n) => n.isNew)) { inSight = null; return; }
+      if (inSight === null || newest !== D.notes[0]) { inSight = performance.now(); newest = D.notes[0]; return; }
+      if (performance.now() - inSight >= 2900) markNotesRead();
+    };
+    const paintNew = () => {
+      const n = PREVIEW ? 0 : D.notes.filter((x) => x.isNew).length;
+      count.textContent = n || '';
+      if (n) count.setAttribute('aria-label', t('w.notesUnread', { n })); else count.removeAttribute('aria-label');
+      for (const w of list.children) w.classList.toggle('ib-new', !!owner.get(w)?.isNew);
+    };
     // the notes whose text is shown in full; kept here, as the list is drawn anew on every change
     const expanded = new WeakSet();
     // which notification each row belongs to, so that a list drawn anew can find it again
@@ -3540,8 +3558,7 @@ W.inbox = {
     // one notification leaves the list and the saved ones are written again, as Clear does
     const removeNote = (n) => {
       D.notes = D.notes.filter((x) => x !== n);
-      store.set('notes', D.notes.filter((x) => !x.transient));
-      emit('notes');
+      notesChanged();
     };
     const shade = (n) => LEVEL_COLOR[n.level] || 'var(--dim)';
     // the rows that are sliding out: drawn again at their end position until they are removed, never back in place
@@ -3671,12 +3688,17 @@ W.inbox = {
       });
       return wrap;
     };
-    let shown = '';
+    let shown = '', drawn = null;
     return {
+      destroy: () => noteTellers.delete(me),
       update(kind) {
+        if (kind === 'tick') readInSight();
         const key = D.notes.length + ':' + (D.notes[0]?.at || 0) + ':' + Math.floor(Date.now() / 60000);
         if (key === shown && kind === 'tick') return;
+        // only read now: the rows stay as they are, also under a finger
+        if (key === shown && D.notes === drawn) { paintNew(); return; }
         shown = key;
+        drawn = D.notes;
         hideWhenEmpty(!D.notes.length);
         // keyboard focus: where it is now, by notification and by control (the row or its dismiss button)
         const cur = document.activeElement;
@@ -3684,6 +3706,7 @@ W.inbox = {
         const note = at >= 0 ? owner.get(list.children[at]) : undefined;
         const onDismiss = !!cur && cur.classList.contains('ib-x');
         list.replaceChildren(...(D.notes.length ? D.notes.map(row) : [h('div', 'empty', t('w.notifyEmpty'))]));
+        paintNew();
         // now that the rows are laid out, a row says whether it can expand
         for (const w of list.children) {
           const n = owner.get(w), e = w.querySelector?.('.ib-i');

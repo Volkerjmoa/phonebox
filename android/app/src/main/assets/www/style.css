@@ -217,6 +217,10 @@ body.page-edges-cutout .page { --pad-l: 14px; --pad-r: 14px; }
 #dots .dot:focus-visible i { box-shadow: 0 0 0 1.5px var(--accent, #fff); }
 #dots .dot.pb-focus-visible i { box-shadow: 0 0 0 1.5px var(--accent, #fff); }
 #dots .dot.aim i { background: rgba(255, 255, 255, 0.9); transform: scale(1.5); }
+/* unread warnings or errors in a Notifications widget of that page */
+#dots .dot.has-alert { position: relative; }
+#dots .dot.has-alert::after { content: ''; position: absolute; top: 2px; right: 3px; width: 6px; height: 6px; border-radius: 50%; background: var(--ac); }
+#dots.pagebar .dot.has-alert::after { top: 5px; right: 5px; width: 8px; height: 8px; }
 #dots i { transition: width .25s, background .25s, transform .15s; }
 body.dots-hidden:not(.on-sub-page) #dots { display: none; }
 /* on a sub page the way back takes the place of the dots, also when the dots are turned off; a page bar that is always
@@ -1476,6 +1480,8 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 .ib-i:focus-visible { outline: 2px solid var(--lc); outline-offset: 1px; }
 .ib-i.pb-focus-visible { outline: 2px solid var(--lc); outline-offset: 1px; }
 .ib-h { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; }
+.ib-n:not(:empty)::before { content: ' · '; }
+.ib-wrap.ib-new .ib-h span::before { content: ''; display: inline-block; width: 6px; height: 6px; margin-inline-end: 5px; border-radius: 50%; background: var(--lc); vertical-align: 1px; }
 .ib-h b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ib-h span { font-size: 10.5px; color: var(--dim); white-space: nowrap; }
 .ib-t { font-size: 11.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; }
@@ -3105,6 +3111,9 @@ body.waking::after { opacity: 0; pointer-events: auto; transition: opacity .2s e
 #nWx { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 20px; }
 #nWx[hidden], #nAodExit[hidden] { display: none; }
 #nWx .ico { width: 1.2em; height: 1.2em; }
+#nNotes { display: flex; align-items: center; gap: 6px; margin-top: 10px; font-size: 18px; font-weight: 600; color: var(--ac); opacity: .8; }
+#nNotes[hidden] { display: none; }
+#nNotes .ico { width: 1.1em; height: 1.1em; }
 .nwx-temp { font-weight: 600; }
 #nAodExit { margin-top: 22px; padding: 10px 22px; border-radius: 999px; border: 1px solid #4a3a33; background: transparent;
   color: inherit; font: inherit; font-size: 15px; }
