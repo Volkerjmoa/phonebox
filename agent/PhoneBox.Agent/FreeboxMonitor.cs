@@ -39,7 +39,12 @@ public sealed partial class FreeboxMonitor : IDisposable
     internal const int MaxOnline = 80, MaxOffline = 20, MaxPorts = 12, MaxAps = 6, MaxPoints = 240;
     private const int MaxJson = 8 * 1024 * 1024;
 
-    private sealed class FreeboxException(string kind) : Exception(kind) { public string Kind { get; } = kind; }
+    private sealed class FreeboxException(string kind, bool own = false) : Exception(kind)
+    {
+        public string Kind { get; } = kind;
+        /// <summary>Only the view that asked is concerned: the box itself answers.</summary>
+        public bool Own { get; } = own;
+    }
     private sealed record Saved(string AppToken);
     private sealed record Kept(long At, JsonElement? Value);
     private sealed record Failure(string Kind, long Until);
@@ -225,7 +230,7 @@ public sealed partial class FreeboxMonitor : IDisposable
                 if (Refused(asked) is { } gone) return gone; // forgotten or turned off during the read
                 var kind = KindOf(e, limit.Token);
                 // this box lacks this one view, or its record is too slow or too long to read: the others go on
-                if (kind == "missing" || (asked.View == "history" && (kind is "timeout" or "other"))) return Answer("error", kind);
+                if (kind == "missing" || e is FreeboxException { Own: true }) return Answer("error", kind);
                 if (_failure?.Kind != kind) _log.LogInformation("freebox: error {Kind}", kind);
                 _failure = new(kind, _now() + (kind is "auth" or "rate" or "appsDenied" ? RefusedMs : RetryMs));
                 if (kind is not ("auth" or "rate" or "appsDenied")) _api = 0; // another box or a new firmware may answer next
@@ -475,7 +480,7 @@ public sealed partial class FreeboxMonitor : IDisposable
         var names = rows.Count == 0 ? [] : rows[^1].EnumerateObject().Select(p => p.Name).Where(n => Wanted(kind, n))
             .OrderBy(n => n[(n.IndexOf('_') + 1)..], StringComparer.Ordinal).ToList();
         // temp1 to temp3 are the older names of the same sensors: only for a box that has no others
-        if (names.Exists(n => !OldSensor().IsMatch(n))) names.RemoveAll(n => OldSensor().IsMatch(n));
+        if (names.Exists(n => !OldSensor().IsMatch(n) && rows.Exists(r => Num(r, n) is not null))) names.RemoveAll(n => OldSensor().IsMatch(n));
         names = names.Take(12).ToList();
         var step = Math.Max(1, (int)Math.Ceiling(rows.Count / (double)MaxPoints));
         var groups = rows.Chunk(step).ToList();
@@ -652,7 +657,14 @@ public sealed partial class FreeboxMonitor : IDisposable
         using var req = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, $"api/v{await Api(ct)}/{path}");
         if (session is not null) req.Headers.TryAddWithoutValidation("X-Fbx-App-Auth", session);
         if (body is not null) req.Content = JsonContent.Create(body);
-        var (code, doc) = await Exchange(req, ct);
+        int code;
+        JsonDocument doc;
+        try { (code, doc) = await Exchange(req, ct); }
+        // the box's record can be too long, or too slow for the deadline; a connection that fails ends sooner (ConnectTimeout) and concerns every view
+        catch (Exception e) when (path.StartsWith("rrd/", StringComparison.Ordinal) && (e is FreeboxException || ct.IsCancellationRequested))
+        {
+            throw new FreeboxException(e is FreeboxException f ? f.Kind : "timeout", own: true);
+        }
         using (doc)
         {
             var root = doc.RootElement;

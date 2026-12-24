@@ -49,12 +49,12 @@ public sealed class FreeboxTests
         public long Clock = 1_000_000;
         private int _sessions;
 
-        public Box(object? options = null, bool enabled = true, bool page = true, bool token = true, HttpMessageHandler? handler = null)
+        public Box(object? options = null, bool enabled = true, bool page = true, bool token = true, HttpMessageHandler? handler = null, TimeSpan? limit = null)
         {
             Directory.CreateDirectory(_dir);
             Write(options, enabled, page);
             Config = new ConfigStore(Path.Combine(_dir, "config.json"));
-            Monitor = new(Config, NullLogger<FreeboxMonitor>.Instance, handler ?? this, () => Clock);
+            Monitor = new(Config, NullLogger<FreeboxMonitor>.Instance, handler ?? this, () => Clock, limit);
             if (token) File.WriteAllText(Monitor.TokenPath, JsonSerializer.Serialize(new { AppToken }));
         }
 
@@ -224,6 +224,9 @@ public sealed class FreeboxTests
         box.Answers["rrd/"] = """{"data":[{"time":1700000000,"temp1":50,"temp2":40}]}"""; // an older box has only these
         box.Clock += FreeboxMonitor.SlowMs;
         Assert.Equal(["temp1", "temp2"], await names());
+        box.Answers["rrd/"] = """{"data":[{"time":1700000000,"temp1":50,"cpum":null}]}"""; // named, but never read
+        box.Clock += FreeboxMonitor.SlowMs;
+        Assert.Contains("temp1", await names());
     }
 
     [Fact]
@@ -234,6 +237,31 @@ public sealed class FreeboxTests
         Assert.Equal("other", (await box.Ask("history")).Answer.ErrorKind);
         box.Write(new { show = "system" });
         Assert.Equal("ok", (await box.Ask("system")).Answer.State);
+    }
+
+    [Fact]
+    public async Task A_history_that_is_too_slow_does_not_stop_the_others()
+    {
+        using var box = new Box(new { show = "history" }, limit: TimeSpan.FromSeconds(1));
+        box.Before = async path => { if (path == "rrd/") { await Task.Delay(1500); throw new OperationCanceledException(); } };
+        Assert.Equal("timeout", (await box.Ask("history")).Answer.ErrorKind);
+        box.Write(new { show = "system" });
+        Assert.Equal("ok", (await box.Ask("system")).Answer.State);
+    }
+
+    [Theory]
+    [InlineData("login/"), InlineData("rrd/")]
+    public async Task A_box_out_of_reach_is_left_alone_after_a_history_too(string where)
+    {
+        using var box = new Box(new { show = "history" });
+        box.Before = path => path == where ? throw new HttpRequestException("", new System.Net.Sockets.SocketException((int)System.Net.Sockets.SocketError.NetworkUnreachable)) : Task.CompletedTask;
+        Assert.Equal("timeout", (await box.Ask("history")).Answer.ErrorKind);
+        var calls = box.Calls.Count;
+        box.Before = null;
+        Assert.Equal("timeout", (await box.Ask("history")).Answer.ErrorKind);
+        Assert.Equal(calls, box.Calls.Count);
+        box.Clock += FreeboxMonitor.RetryMs;
+        Assert.NotEqual("timeout", (await box.Ask("history")).Answer.ErrorKind);
     }
 
     [Fact]
