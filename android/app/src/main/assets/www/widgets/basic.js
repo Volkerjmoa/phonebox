@@ -3540,9 +3540,11 @@ W.inbox = {
     // a new one counts as read once it has been in sight here for about three seconds: the ticks it was seen at are
     // counted, one a second, so neither the time behind the night screen nor the next notification changes its count
     const seenTicks = new WeakMap();
+    let lastSeen = -Infinity; // a page or a card that comes into view gets a tick of its own, which is no second in sight
     const readInSight = () => {
       const seen = !PREVIEW && !idle() && !nightOn && !dimmed && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
-      if (!seen) return;
+      if (!seen || performance.now() - lastSeen < 700) return;
+      lastSeen = performance.now();
       const fresh = D.notes.filter((n) => n.isNew);
       for (const n of fresh) seenTicks.set(n, (seenTicks.get(n) || 0) + 1);
       markNotesRead(fresh.filter((n) => seenTicks.get(n) >= 4));

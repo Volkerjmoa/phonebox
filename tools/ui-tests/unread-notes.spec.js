@@ -44,6 +44,7 @@ test('new notifications are counted and marked until the widget has shown them f
   await expect(page.locator('#dots .dot.has-alert')).toHaveCount(0);
 
   await go(page, 1);
+  await page.evaluate(async () => { const m = await import('/panel/main.js'); for (let i = 0; i < 6; i++) m.emit('tick'); });
   await expect(box.locator('.ib-wrap.ib-new')).toHaveCount(2); // a glance in passing is not enough
   await expect(box.locator('.ib-n')).toHaveText('', { timeout: 8000 });
   await expect(box.locator('.ib-wrap')).toHaveCount(2);
