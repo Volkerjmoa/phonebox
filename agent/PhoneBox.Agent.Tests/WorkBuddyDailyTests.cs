@@ -161,7 +161,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
     [Fact]
     public void TheCardIsAbsentAndUnreadWhileTheSettingIsOff()
     {
-        var cfg = new ConfigStore(ConfigFile(showProgress: false));
+        var cfg = new ConfigStore(ConfigFile(showToday: false));
         var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, cfg) { Sessions = [Row("busy")] };
 
         var work = JsonSerializer.Serialize(
@@ -179,7 +179,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
         var noon = DateTime.Now.Date.AddHours(12);
         Chat("chat", ("completed", At(noon)));
         Change("chat", Entry(At(noon), 2, 30, 4));
-        var cfg = new ConfigStore(ConfigFile(showProgress: true));
+        var cfg = new ConfigStore(ConfigFile(showToday: true));
         var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, cfg) { Sessions = [Row("busy")] };
 
         var today = TodayOf(WorkFeed.Build(monitor, GitHub(), cfg.Get().WorkBuddy, homeDir: _home));
@@ -195,7 +195,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
     [Fact]
     public void LiveCountsTheChatsActuallyWorking()
     {
-        var cfg = new ConfigStore(ConfigFile(showProgress: true));
+        var cfg = new ConfigStore(ConfigFile(showToday: true));
         var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, cfg)
         {
             Sessions = [Row("busy"), Row("shell"), Row("waiting"), Row("idle")],
@@ -232,10 +232,10 @@ public sealed class WorkBuddyDailyTests : IDisposable
 
     /// <summary>One config file per test: ConfigStore watches the path, so a shared one would leak settings between
     /// tests that run in parallel.</summary>
-    private string ConfigFile(bool showProgress)
+    private string ConfigFile(bool showToday)
     {
         var path = Path.Combine(_home, "config-" + Guid.NewGuid().ToString("N") + ".json");
-        File.WriteAllText(path, "{\"workbuddy\":{\"sessions\":true,\"showProgress\":" + (showProgress ? "true" : "false") + "}}");
+        File.WriteAllText(path, "{\"workbuddy\":{\"sessions\":true,\"showToday\":" + (showToday ? "true" : "false") + "}}");
         return path;
     }
 
