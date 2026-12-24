@@ -18094,7 +18094,19 @@
     active = resolveLang(pref);
     try { localStorage.setItem('pb-lang', pref); } catch (_) {}
     applyLanguageAttributes();
+    // its texts were given back (keepActiveOnly): the page starts again, in the language saved just above
+    if (active !== prev && trimmed && !STRINGS[active]) location.reload();
     return active !== prev;
+  }
+
+  // The panel runs for days in one language, and the other 23 take two thirds of its memory. It gives them back once it
+  // has settled; Settings keeps them all, for its list of translations.
+  let trimmed = false;
+  function keepActiveOnly() {
+    trimmed = true;
+    for (const dict of [STRINGS, CATALOG, PANEL]) {
+      for (const lang of Object.keys(dict)) if (lang !== active && lang !== 'en') delete dict[lang];
+    }
   }
 
   function getLang() { return active; }
@@ -18422,5 +18434,6 @@
     overrideProblem,
     englishOf,
     deriveStrings,
+    keepActiveOnly,
   });
 })();

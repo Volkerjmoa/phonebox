@@ -517,6 +517,10 @@ document.addEventListener('DOMContentLoaded', function () {
   }
   if (!pending) window.__pbLocalesReady = true;
   delete window.__pbLocalePacks;
+  // by then the packs are in and the settings have said which language it is; if not, a little later
+  setTimeout(function drop() {
+    if (window.__pbLocalesReady) I.keepActiveOnly(); else setTimeout(drop, 60000);
+  }, 5 * 60000);
 }, { once: true });
 </script>
 <script defer src="icons.js"></script>
