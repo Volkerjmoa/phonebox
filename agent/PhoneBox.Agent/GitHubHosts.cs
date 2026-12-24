@@ -7,6 +7,7 @@ namespace PhoneBox.Agent;
 
 public sealed record GitHubHost(string Host, string? User);
 public sealed record GitHubHostsSnapshot(bool Supported, IReadOnlyList<GitHubHost> Hosts, string? Error);
+internal sealed record GitHubHostTarget(string Host, string? User, bool SignedIn);
 
 public sealed record GitHubHostView(string Host, string? User);
 public sealed record GitHubHostsResponse(bool Supported, string DefaultHost,
@@ -127,14 +128,31 @@ public sealed class GitHubHosts
         return true;
     }
 
-    internal static IReadOnlyList<GitHubHost> Select(GitHubHostsSnapshot state, AgentConfig? cfg)
+    internal static IReadOnlyList<string> SelectedHostNames(AgentConfig? cfg)
     {
-        if (cfg?.GitHub?.Hosts is not { } configured)
-            return state.Hosts.Where(entry => entry.Host == DefaultHost).ToArray();
-
-        var selected = new HashSet<string>(StringComparer.Ordinal);
+        if (cfg?.GitHub?.Hosts is not { } configured) return [DefaultHost];
+        var names = new List<string>();
         foreach (var raw in configured)
-            if (TryNormalizeHost(raw, out var host)) selected.Add(host);
-        return state.Hosts.Where(entry => selected.Contains(entry.Host)).ToArray();
+            if (TryNormalizeHost(raw, out var host) && !names.Contains(host, StringComparer.Ordinal)) names.Add(host);
+        return names;
     }
+
+    internal static IReadOnlyList<GitHubHostTarget> Targets(GitHubHostsSnapshot state, AgentConfig? cfg)
+    {
+        var requested = SelectedHostNames(cfg);
+        var requestedSet = requested.ToHashSet(StringComparer.Ordinal);
+        var available = state.Hosts.Where(host => requestedSet.Contains(host.Host)).ToList();
+        if (!state.Supported)
+            return available.Select(host => new GitHubHostTarget(host.Host, host.User, true)).ToArray();
+
+        var availableNames = available.Select(host => host.Host).ToHashSet(StringComparer.Ordinal);
+        return available.Select(host => new GitHubHostTarget(host.Host, host.User, true))
+            .Concat(requested.Where(host => !availableNames.Contains(host))
+                .Select(host => new GitHubHostTarget(host, null, false)))
+            .ToArray();
+    }
+
+    internal static IReadOnlyList<GitHubHost> Select(GitHubHostsSnapshot state, AgentConfig? cfg) =>
+        Targets(state, cfg).Where(target => target.SignedIn)
+            .Select(target => new GitHubHost(target.Host, target.User)).ToArray();
 }

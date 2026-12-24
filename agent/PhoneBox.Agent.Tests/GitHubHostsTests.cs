@@ -176,6 +176,41 @@ public sealed class GitHubHostsTests
         Assert.Equal([new GitHubHost("github.com", "me"), new("example.ghe.com", "alice")], GitHubHosts.Select(state, cfg));
     }
 
+    [Fact]
+    public void SelectedNamesUseDefaultOnlyWhenHostsIsNull()
+    {
+        Assert.Equal(["github.com"], GitHubHosts.SelectedHostNames(null));
+        Assert.Equal(["github.com"], GitHubHosts.SelectedHostNames(new AgentConfig()));
+        Assert.Empty(GitHubHosts.SelectedHostNames(new AgentConfig { GitHub = new() { Hosts = [] } }));
+        Assert.Equal(["example.ghe.com", "github.com"], GitHubHosts.SelectedHostNames(new AgentConfig
+            { GitHub = new() { Hosts = ["Example.GHE.com", "GitHub.com", "bad/host", "example.ghe.com"] } }));
+    }
+
+    [Fact]
+    public void TargetsKeepSelectedHostsMissingFromDiscoveryAsSignedOut()
+    {
+        var state = new GitHubHostsSnapshot(true, [new("github.com", "me")], null);
+        var cfg = new AgentConfig { GitHub = new() { Hosts = ["example.ghe.com", "github.com"] } };
+
+        var targets = GitHubHosts.Targets(state, cfg);
+
+        Assert.Equal([
+            new GitHubHostTarget("github.com", "me", true),
+            new GitHubHostTarget("example.ghe.com", null, false),
+        ], targets);
+    }
+
+    [Fact]
+    public void TargetsPreserveLegacySingleHostForOldGh()
+    {
+        var state = new GitHubHostsSnapshot(false, [new("github.com", null)], null);
+        var cfg = new AgentConfig { GitHub = new() { Hosts = ["example.ghe.com"] } };
+
+        Assert.Empty(GitHubHosts.Targets(state, cfg));
+        Assert.Equal([new GitHubHostTarget("github.com", null, true)],
+            GitHubHosts.Targets(state, new AgentConfig()));
+    }
+
     [Theory]
     [InlineData(null)]
     [InlineData("https://github.com")]
