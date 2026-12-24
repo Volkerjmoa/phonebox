@@ -518,8 +518,9 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   Gentle Shell session that already loaded the hook keeps sending until it runs `/reload` or restarts.
 - **Vibe permission prompts** (off by default; **Settings › General › AI coding agent permission prompts › Vibe** and the sessions widget's "Allow Vibe approvals on the phone"): the agent polls Vibe's local app server (`session/pendingCallbacks/read` on the loopback interface of the Vibe home folder's `active/app-servers` registry) and shows open approval callbacks on the phone through the existing approvals card. What the agent reads is open approval/user_input callbacks from the same Vibe home; what reaches the phone is the source ("Mistral Vibe"), the tool name as the card's title, and the callback's own choices verbatim (approve, approve_for_session, approve_permanently, deny, cancel_turn). The session id is not sent either. The high-risk badge is shown even for question kinds. The phone's answer is posted back locally via `session/pendingCallback/answer` with `{sessionId, callbackId, kind, output}`. Nothing else (no tool_input, no cwd, no title, no project) is sent to the phone. Everything stops when the Vibe switch or the widget option is turned off. The agent's log records the approval's id and the answer, like the other approval logs.
 - **Antigravity permission prompts** (off by default; **Settings › General › AI coding agent permission prompts › Antigravity**): *Install hook* merges one `phonebox-approvals` `PreToolUse` entry into `~/.gemini/config/hooks.json`, keeping every other hook and writing `hooks.json.phonebox.bak` first; *Remove hook* deletes only that entry. Once installed, Antigravity posts mutating and external tool calls (`run_command`, `write_file`, `edit_file`, `call_mcp_tool`, `mcp_*`, `browser_*`, `manage_task`, `schedule`) to `127.0.0.1` only. Read-only tools are not matched. What reaches the phone is what the card shows: the tool name, the command or file path (and file content/replacement for writes and edits, or MCP arguments), and the workspace folder name. Antigravity's `lastUserInput` prompt text and `transcriptPath` are never read, stored or sent to the phone. While the switch is off, no phone is connected, the request times out, or PhoneBox is closed, the hook prints nothing and Antigravity falls back to its own prompt. While a card waits for an answer, PhoneBox holds the details in memory only; its log records the approval id, tool, project and answer, never the command, path or content.
-- **llama-swap stats** (off by default; **Settings › General › llama-swap stats**): while a server address is set, the
-  agent asks the [llama-swap](https://github.com/mostlygeek/llama-swap) router you point it at (its `/api/version`,
+- **llama-swap stats** (off by default; **Settings › General › llama-swap stats**): while a server address is set and
+  something reads it (a request for `/api/llamaswap` in the last two minutes: the widget asks every 30 seconds while a
+  page shows it, and the panel asks only then), the agent asks the [llama-swap](https://github.com/mostlygeek/llama-swap) router you point it at (its `/api/version`,
   `/v1/models` and `/api/metrics/activity` endpoints) on a configurable interval (default: every minute), and keeps
   its `/api/events` stream open to count the requests the router is serving right now. Each request carries the
   `User-Agent: PhoneBox/<version>` header; the activity request also carries the local-midnight timestamp with its
@@ -527,8 +528,9 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   in-flight count (with the id, model and elapsed time of each in-flight request), generation speed, the loaded model
   names and the time of the last request — and the router's version. Prompts and responses are never read, stored or
   sent. Each in-flight request's path (`req_path`) and response byte count (`resp_bytes`) are parsed and kept in
-  memory with that list; they are never sent to the phone, written to disk or logged. Clearing the address stops the
-  polling and the stream.
+  memory with that list; they are never sent to the phone, written to disk or logged. Clearing the address, or two
+  minutes without a request for `/api/llamaswap`, stops the polling and the stream; the latter also drops the last
+  counters and the in-flight list (with those paths and byte counts) from memory.
 - **Basalt stats** (off by default; **Settings › General › Basalt engine**): while the Basalt engine's address
   is set, the agent asks the [Basalt](https://github.com/ersinkoc/basalt-hub) engine you point it at (its `/health`
   endpoint always, and `/v1/models` and `/metrics` too when an API key is set) on a configurable interval

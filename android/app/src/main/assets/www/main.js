@@ -3195,9 +3195,8 @@ export function handleEvent(e) {
     else requestPage(e.data);
   }
   else if (e.kind === 'back' && e.data) requestBack(e.data.rule);
-  // basalt alone is gated here: every ask keeps the agent polling the engine, and llama-swap's monitor
-  // polls on its own schedule either way
-  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
+  // basalt and llama-swap are gated here: every ask keeps the agent asking the engine or the router for a while
+  else if (e.kind === 'refresh') { loadConfig(); loadQuotas(); if (anyNeeds('llamaswap')) loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadWeather(true); loadCalendar(); }
   else if (e.kind === 'reload') location.reload();
 }
 
@@ -5827,6 +5826,7 @@ export async function loadConfig() {
         buildLayout();
         // the card's first ask: at setOnline nothing was mounted yet to gate on (this config is what mounts
         // the widgets), so a page showing the widget asks from here instead of waiting for the 30 s tick
+        if (anyNeeds('llamaswap')) loadLlamaSwap();
         if (anyNeeds('basalt')) loadBasalt();
         applyDisplay();
         renderMinimizeEntries();
@@ -5859,6 +5859,7 @@ export async function loadQuotas() {
 }
 
 let llamaSwapEpoch = 0;
+let llamaSwapRetry = 0;
 export async function loadLlamaSwap() {
   const mine = ++llamaSwapEpoch;
   try {
@@ -5866,6 +5867,10 @@ export async function loadLlamaSwap() {
     if (mine !== llamaSwapEpoch) return; // a newer request already owns the panel state
     D.llamaswap = d;
     emit('llamaswap');
+    // The agent asks the router only while something reads it, so the first ask after a quiet spell answers
+    // "loading": ask again in a couple of seconds, as for Basalt, instead of waiting for the next 30 s tick.
+    clearTimeout(llamaSwapRetry);
+    if (d.connected === false && d.configured !== false && !d.error) llamaSwapRetry = setTimeout(loadLlamaSwap, 2000);
   } catch (_) {
     if (mine !== llamaSwapEpoch) return; // a stale failure must not erase a newer success
     D.llamaswap = { connected: false, error: 'unreachable' };
@@ -5994,7 +5999,7 @@ export function setOnline(on) {
   if (on) { wakeAt = 0; clearInterval(wakeTicker); wakeTicker = 0; }
   wakeRender();
   // the basalt gate keeps a reconnect from asking the engine while no widget shows it (as wokeUp does)
-  if (on && online !== true) { loadConfig(); loadQuotas(); loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
+  if (on && online !== true) { loadConfig(); loadQuotas(); if (anyNeeds('llamaswap')) loadLlamaSwap(); if (anyNeeds('basalt')) loadBasalt(); loadWork(); loadPush(); loadApprovals(); loadCalendar(); }
   const changed = online !== on;
   if (!on && changed) {
     offlineGeneration++;

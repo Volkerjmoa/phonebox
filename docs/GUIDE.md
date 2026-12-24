@@ -1723,8 +1723,9 @@ flight (at most three as rows, more as `+N`, each with how long it has been runn
 newest finished request's speed and the time of the last request. Requests and tokens today are asked for the local
 day's range, so they are exact totals; a very busy day (more than 20 pages of 999 requests) still shows the
 request count, with `—` for the token totals it could not read completely. Point the **Server address** field at the
-router (e.g. `http://127.0.0.1:8080`); the agent polls it on a configurable interval (default: every minute), and only
-the counters, the version, the loaded model names, and the id, model and elapsed time of each in-flight request reach
+router (e.g. `http://127.0.0.1:8080`); the agent polls it on a configurable interval (default: every minute) while a
+page shows the widget (it asks for the widget's data every 30 seconds; two minutes without an ask stops the polling
+and the event stream, and drops what they kept), and only the counters, the version, the loaded model names, and the id, model and elapsed time of each in-flight request reach
 the phone. Prompts, requests, responses, request paths and response sizes never reach the phone: the agent keeps
 each in-flight request's path and response size in memory only, to build its list.
 

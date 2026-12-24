@@ -2256,6 +2256,8 @@ app.MapGet("/api/quotas", (QuotaMonitor q) =>
 });
 app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>
 {
+    // every ask keeps the router being asked for a while (LlamaSwapMonitor.IdleGap); with none, it is not asked at all
+    m.NotePhoneAsk();
     // the snapshot is taken on the refresh timer, but the in-flight list and its elapsed times come straight from
     // the event stream, so the phone reads them fresh on every poll. Both come from one router (ReadForPhone), and
     // an offline snapshot carries no live rows. Only what the widget shows leaves the machine: per request the id,
