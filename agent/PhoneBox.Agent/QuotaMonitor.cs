@@ -820,7 +820,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// <summary>
     /// The Claude step of the usage loop: the main sign-in and the extra accounts, only while something reads them.
     /// While nothing does, neither the sign-in nor the server is asked, and the schedule, the back-off and a refusal
-    /// wait as they are: reading again never asks before the time they set.
+    /// wait as they are: reading again never asks before the time they set. That rests on the shared schedule file
+    /// (<see cref="ClaudeSchedulePath"/>), which ClaudeTickAsync honours on every pass and nothing here touches: the
+    /// tests that switch the gate during a wait fail only when that file is reset.
     /// </summary>
     internal async Task ClaudeReadTickAsync(long nowMs, CancellationToken ct)
     {

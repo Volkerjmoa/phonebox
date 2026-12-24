@@ -538,8 +538,8 @@ public sealed class AgentConfig
         if (Widgets(enabledPagesOnly: true).Any(w => w.Type == "html" || (w.Type == "pet" && w.Bool("reactQuota") != false))) return true;
         return Rules.Any(r => r is not null && r.Enabled && r.Leaves().Any(l =>
             l.When is "quota-above" or "quota-below" or "quota-error" or "quota-stale"
-            && ((l.Match ?? "").Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries) is var names)
-            && (names.Length == 0 || names.Any(n => cards.Any(c => c.Id.Contains(n, StringComparison.OrdinalIgnoreCase) || c.Name.Contains(n, StringComparison.OrdinalIgnoreCase))))));
+            && RuleEngine.RuleNames(l.Match) is var names
+            && cards.Any(c => RuleEngine.QuotaNamesMatch(names, c.Id, c.Name))));
     }
 
     /// <summary>Whether an enabled rule watches a quota's level or errors ("quota-stale" looks only at what a page shows).</summary>
