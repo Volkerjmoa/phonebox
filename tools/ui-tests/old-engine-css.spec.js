@@ -45,7 +45,7 @@ function splitList(list) {
   return parts.map((s) => s.replace(/\s+/g, ' ').trim());
 }
 
-/** Every style rule of `css`: its selectors, its declarations and whether an @supports selector(...) guards it. */
+/** Every style rule of `css`: its selectors, its declarations and the @supports that guards it, if any. */
 function rules(css) {
   const src = css.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
   const out = [], stack = [];
@@ -62,7 +62,10 @@ function rules(css) {
         out.push({
           selectors: splitList(prelude), line,
           body: src.slice(i + 1, end).split(';').map((d) => d.replace(/\s+/g, ' ').trim()).filter(Boolean).join('; '),
-          guarded: stack.some((s) => /^@supports\b[^{]*\bselector\(/.test(s.at)),
+          // @supports selector(...) guards what it names; an engine that knows aspect-ratio is Chromium 88 or later, which
+          // also knows :is(), :where(), :not(a, b) and :focus-visible (not :has(), which is 105)
+          guarded: stack.some((s) => /^@supports\s*selector\(/.test(s.at)),
+          chromium88: stack.some((s) => /^@supports\s*\(\s*aspect-ratio\s*:/.test(s.at)),
         });
         i = end; start = end + 1; continue;
       }
@@ -81,11 +84,12 @@ function problems(name, css) {
     if (r.guarded || !r.selectors.some((s) => NEWER.test(s))) continue;
     const where = `${name}:${r.line}`;
     for (const s of r.selectors) {
+      if (r.chromium88 && !/:has\(/.test(s)) continue;
       if (/:is\(|:where\(/.test(s)) found.push(`${where} ${s}: write :is() and :where() out as a selector list`);
       if (/:not\([^()]*,/.test(s)) found.push(`${where} ${s}: write :not(a, b) as :not(a):not(b)`);
       if (/:has\(/.test(s) && !ACCEPTED_HAS.includes(`${name} ${s}`)) found.push(`${where} ${s}: :has() is Chromium 105; drop it, or review it into ACCEPTED_HAS`);
     }
-    if (r.selectors.some((s) => s.includes(':focus-visible'))) {
+    if (!r.chromium88 && r.selectors.some((s) => s.includes(':focus-visible'))) {
       if (r.selectors.some((s) => !s.includes(':focus-visible'))) found.push(`${where} ${r.selectors.join(', ')}: a :focus-visible rule takes the other selectors of its list down with it on Chromium < 86`);
       const twin = r.selectors.map((s) => s.split(':focus-visible').join('.pb-focus-visible')).join(', ');
       if (!all.some((t) => t.selectors.join(', ') === twin && t.body === r.body)) found.push(`${where} ${r.selectors.join(', ')}: no ${twin} twin with the same declarations`);
@@ -108,6 +112,9 @@ test('the matcher finds what an old engine drops and lets the rewritten forms th
   expect(problems('t.css', 'a .b:not(._), a .c, .w:not(.a):not(.b) { color: red }')).toEqual([]);
   expect(problems('t.css', '@supports selector(:has(a)) { .x:has(.y) { gap: 0 } }')).toEqual([]);
   expect(problems('t.css', '@media (min-width: 1px) { .x :is(.y) { gap: 0 } }')).toHaveLength(1);
+  expect(problems('t.css', '@supports (aspect-ratio: 1) { .w:not(.a, .b) { gap: 0 } }')).toEqual([]);
+  expect(problems('t.css', '@supports (aspect-ratio: 1) { .x:has(.y) { gap: 0 } }')).toHaveLength(1);
+  expect(problems('t.css', '@supports not (aspect-ratio: 1) { .w:not(.a, .b) { gap: 0 } }')).toHaveLength(1);
   expect(problems('t.css', '/* :is(.a, .b) */ .x { content: ":is(" }')).toEqual([]);
 });
 
@@ -184,6 +191,14 @@ test('without :focus-visible, a focus from the keyboard gets .pb-focus-visible a
   await page.mouse.down();
   await page.mouse.up();
   await button.evaluate((b) => b.focus());
+  await expect(button).not.toHaveClass(/\bpb-focus-visible\b/);
+  // tapped first, then a key on the element that has the focus: its ring shows
+  await page.keyboard.press('Shift');
+  await expect(button).toBeFocused();
+  await expect(button).toHaveClass(/\bpb-focus-visible\b/);
+  // reached by the keyboard, then tapped where it is: the ring goes, the focus stays
+  await button.evaluate((b) => b.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })));
+  await expect(button).toBeFocused();
   await expect(button).not.toHaveClass(/\bpb-focus-visible\b/);
 });
 

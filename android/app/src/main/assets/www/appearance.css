@@ -48,15 +48,34 @@ html[data-custom-font] .w.has-custom-font { --w-font: var(--widget-font); }
    page swipe took 93 ms per frame with blur(14px) and 15 ms without it. Widgets keep their own look when it carries
    meaning (Note, Image, the Discord bar) or when they are transparent by design: a transparent Custom HTML, and
    Shortcuts, Processes and AI quotas, whose keys, rows and cards get the glass instead. */
-.w.card[data-widget-surface="glass"]:not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html) {
-  background: linear-gradient(145deg, rgba(255, 255, 255, calc(.16 * var(--tile-fill, 1))), rgba(255, 255, 255, calc(.05 * var(--tile-fill, 1))) 45%, rgba(255, 255, 255, calc(.08 * var(--tile-fill, 1))));
-  border: 1px solid rgba(255, 255, 255, .26);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06);
-  isolation: isolate;
+/* An engine that knows :not(a, b) (Chromium 88, with aspect-ratio) reads these at their own specificity, (0,4,0). */
+@supports (aspect-ratio: 1) {
+  .w.card[data-widget-surface="glass"]:not(.w-shortcuts, .w-processes, .w-quotas, .w-note, .w-image, .w-discord-bar, .bare-html) {
+    background: linear-gradient(145deg, rgba(255, 255, 255, calc(.16 * var(--tile-fill, 1))), rgba(255, 255, 255, calc(.05 * var(--tile-fill, 1))) 45%, rgba(255, 255, 255, calc(.08 * var(--tile-fill, 1))));
+    border: 1px solid rgba(255, 255, 255, .26);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06);
+    isolation: isolate;
+  }
+  .w.card[data-widget-surface="glass"]:not(.w-shortcuts, .w-processes, .w-quotas, .w-note, .w-image, .w-discord-bar, .bare-html)::before {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(160deg, rgba(255, 255, 255, calc(.22 * var(--tile-fill, 1))), rgba(255, 255, 255, 0) 38%);
+  }
 }
-.w.card[data-widget-surface="glass"]:not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html)::before {
-  content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; border-radius: inherit;
-  background: linear-gradient(160deg, rgba(255, 255, 255, calc(.22 * var(--tile-fill, 1))), rgba(255, 255, 255, 0) 38%);
+/* Chromium before 88 drops a :not() with a list, so it gets the same as a chain of :not(): (0,10,0), which would beat
+   the Terminal theme's card rules (0,5,1 and, on e-ink, 0,6,2), the only ones in between. They keep the card there,
+   and Glass gives it only what they leave alone. */
+@supports not (aspect-ratio: 1) {
+  html:not([data-theme="terminal"]) .w.card[data-widget-surface="glass"]:not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html) {
+    background: linear-gradient(145deg, rgba(255, 255, 255, calc(.16 * var(--tile-fill, 1))), rgba(255, 255, 255, calc(.05 * var(--tile-fill, 1))) 45%, rgba(255, 255, 255, calc(.08 * var(--tile-fill, 1))));
+    border: 1px solid rgba(255, 255, 255, .26);
+    box-shadow: 0 10px 30px rgba(0, 0, 0, .35), inset 0 1px 0 rgba(255, 255, 255, .35), inset 0 -1px 0 rgba(255, 255, 255, .06);
+    isolation: isolate;
+  }
+  html[data-theme="terminal"] .w.card[data-widget-surface="glass"]:not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html) { isolation: isolate; }
+  .w.card[data-widget-surface="glass"]:not(.w-shortcuts):not(.w-processes):not(.w-quotas):not(.w-note):not(.w-image):not(.w-discord-bar):not(.bare-html)::before {
+    content: ""; position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: -1; pointer-events: none; border-radius: inherit;
+    background: linear-gradient(160deg, rgba(255, 255, 255, calc(.22 * var(--tile-fill, 1))), rgba(255, 255, 255, 0) 38%);
+  }
 }
 .w[data-widget-surface="glass"] .key {
   background: linear-gradient(150deg, color-mix(in srgb, var(--k) 30%, rgba(255, 255, 255, .12)), rgba(255, 255, 255, .04));

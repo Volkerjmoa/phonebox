@@ -933,7 +933,7 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-logo { font-size: 1.13em; color: var(--q); line-height: 1; align-self: center; }
 .q-name { font-size: 1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .q-plan { font-size: .73em; color: var(--q); background: color-mix(in srgb, var(--q) 15%, transparent); padding: 2px 8px; border-radius: 7px; font-weight: 600; white-space: nowrap; flex: none; max-width: 55%; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.q-hidden-note { margin-block: auto; color: var(--muted); font-size: 14px; font-size: clamp(12px, 7cqmin, 18px); }
+.q-hidden-note { margin-block-start: auto; margin-block-end: auto; color: var(--muted); font-size: 14px; font-size: clamp(12px, 7cqmin, 18px); }
 .q-upd { margin-inline-start: auto; font-size: .73em; color: var(--dim); white-space: nowrap; }
 /* The rings take the room the head, details and foot leave, in a grid of [dial, labels] columns: every dial shares the
    first row, so they are the same size and top-aligned however many lines their labels have, and each dial is as large
