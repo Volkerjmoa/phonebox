@@ -337,7 +337,7 @@ public sealed class AgentConfig
         // ProgressDetail rides too: the row's own step rendering is the phone's choice to draw, but the phone can
         // only draw what it is told (an older agent that sends no field reads as off on the phone).
         // ShowUsage lets an already-open details panel clear its cached usage as soon as the switch is off.
-        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShowUsage, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
+        workBuddy = new { WorkBuddy.PhoneApprovals, WorkBuddy.Sessions, WorkBuddy.OnlyWhenAway, WorkBuddy.ShowProgress, WorkBuddy.ShowToday, WorkBuddy.ShowUsage, WorkBuddy.ShareSessionTitles, WorkBuddy.AlwaysCountdownSec, ProgressDetail = WorkBuddy.ProgressDetail.ToString().ToLowerInvariant() },
         // the bridge switches: the phone's Phone bridge screen follows them (nothing here is a secret). "supported" is what the
         // panel's Phone bridge button waits for: on Windows and Linux there is no bridge, and the screen could only say so.
         bridge = new { Bridge.Clipboard, Bridge.Notifications, Bridge.CopyCodes, supported = bridgeExists ?? BridgeConfig.PlatformHasBridge },
@@ -1288,6 +1288,15 @@ public sealed class WorkBuddyConfig
     // config (and so the previous value of this switch) in force
     [JsonConverter(typeof(OptInBoolJsonConverter))]
     public bool ShowProgress { get; set; }
+    /// <summary>Show the "today" card on the phone: what WorkBuddy finished, touched and wrote since local
+    /// midnight, plus how many chats are working right now. Off by default — the card says what someone's
+    /// work produced, and that stays here until you ask for it (like the sessions and progress above).
+    /// It needs <see cref="Sessions"/> too: the card is drawn beside the session list, and without rows
+    /// the day's totals are not read.</summary>
+    // a hand-edited "showToday": 0 must read as off rather than fail the whole file, which would leave the
+    // previous config (and so the previous value of this switch) in force
+    [JsonConverter(typeof(OptInBoolJsonConverter))]
+    public bool ShowToday { get; set; }
     /// <summary>Show what one WorkBuddy task's model calls cost on the phone: today's and this
     /// month's tokens and credit, plus the models that answered in that task. Read from the
     /// selected task's own transcript — the <c>.jsonl</c> file whose name is the session id,
