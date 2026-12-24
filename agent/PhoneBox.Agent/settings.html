@@ -1350,6 +1350,8 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
           <div class="field" style="max-width:420px"><label data-i18n="s.display.timeFormat">Time format</label>
           <select data-bind="display.hour12" data-type="hour12"><option value="false" data-i18n="s.display.h24">24-hour (14:05)</option><option value="true" data-i18n="s.display.h12">12-hour (2:05 PM)</option><option value="auto" data-i18n="s.display.orientation.auto">Follow the phone</option></select></div>
         <label class="check"><input type="checkbox" data-bind="display.showSeconds"> <span data-i18n="s.display.showSeconds">Show seconds on the clock</span></label>
+        <label class="check"><input type="checkbox" data-bind="display.computerTimeZone"> <span data-i18n="s.display.computerTimeZone">Use the computer's time zone for the clocks</span></label>
+        <p class="hint" style="margin:0 0 6px;margin-inline-start:26px" data-i18n="s.display.computerTimeZoneHint">For a phone whose clock on the panel is an hour or more off. The Clock widgets, the night screen and the night hours follow it.</p>
         <label class="check"><input type="checkbox" data-bind="display.newYearShow"> <span data-i18n="s.display.newYearShow">Fireworks for one minute at midnight on 1 January</span></label>
         <label class="check"><input type="checkbox" data-bind="display.vibrate"> <span data-i18n="s.display.vibrate">Vibrate when a session finishes or needs input</span></label>
         <div class="field" style="max-width:420px">
@@ -2149,6 +2151,7 @@ codex</pre>
 <script src="../panel/locale-zz-page-animations.js"></script>
 <script src="../panel/locale-zz-page-swipe.js"></script>
 <script src="../panel/locale-zz-card-edit.js"></script>
+<script src="../panel/locale-zz-clock-zone.js"></script>
 <script src="../panel/locale-zz-dev-servers.js"></script>
 <script src="../panel/locale-zz-games.js"></script>
 <script src="../panel/locale-zz-output-icons.js"></script>
@@ -9564,7 +9567,7 @@ function fillDefaults() {
   cfg.codexBar ??= { providers: DEFAULT_PROVIDERS, rotate: true, pageSize: 2, rotateInterval: 8 }; cfg.codexBar.extraCodexHomes ??= [];
   for (const [k, v] of Object.entries({ language: 'auto', hour12: false, idleReturnSec: 90, switchCountdownSec: 3, touchGraceSec: 20, minDwellSec: 15, holdMaxMin: 30, keepAwake: true, openOnConnect: true,
     finishVibrationPattern: 'default', finishVibrationStrength: 'default',
-    showSeconds: true, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
+    showSeconds: true, computerTimeZone: false, newYearShow: true, weekStart: 'monday', vibrate: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, artTint: true, nightWhenUnreachable: false, unreachableNightDelayMin: 5, proximityWake: true, orientation: 'landscape', tabletRows: false, phoneCardEdit: false, theme: 'default', accent: '#2dd4bf' })) cfg.display[k] ??= v;
   cfg.display.vibratePageWrap = cfg.display.vibratePageWrap !== false; // on unless a real false
   cfg.display.notifySpeak = cfg.display.notifySpeak === true; // as minimizeButton below
   cfg.display.minimizeButton = cfg.display.minimizeButton === true; // the agent reads only a real true, so the box must not show a stored "true" text as on

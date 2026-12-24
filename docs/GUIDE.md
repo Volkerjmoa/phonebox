@@ -116,6 +116,12 @@ tap shows **Exit AOD** for a few seconds instead of bringing the page back, so a
 Timers, permission prompts and notifications with `wake` still light the screen, and AOD comes back after them. It is
 kept on the phone and survives a reload of the panel.
 
+**The computer's time.** The Clock, Analog clock, Clock in words and Time widgets and the night screen show the phone's
+time. When the phone's clock is more than five seconds off, for example on an old phone without a network, they show the
+computer's instead, once the phone has connected. When the hour is wrong because the phone doesn't know the current time
+zone rules, turn on **Settings › Display › Use the computer's time zone for the clocks**; the night hours follow it too.
+The other widgets still go by the phone's clock.
+
 **Night screen text.** Settings › Night mode › **Night screen text** sets the colour of the night screen and AOD:
 **Warm and dim** (the default, for a bedroom), **White** or the theme's **Accent colour**, for a desk clock that must
 read well by day.

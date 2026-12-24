@@ -125,7 +125,7 @@ export const FALLBACK_PAGES = [{
 export const DEFAULT_CFG = {
   weather: { city: 'Tallinn', lat: 59.437, lon: 24.745, unit: 'celsius', model: '' },
   night: { enabled: true, start: '00:30', end: '07:30', brightness: 0.02 },
-  display: { showSeconds: true, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
+  display: { showSeconds: true, computerTimeZone: false, idleReturnSec: 90, vibrate: true, confirmHighRiskSecondTap: true, finishToast: true, finishToastSec: 3, finishStyle: 'banner', finishSound: false, approvalSound: false, notifySound: false, notifySpeak: false, tapSound: false, minimizeButton: false, finishTone: 'rising', approvalTone: 'beeps', notifyTone: 'beeps', finishSoundVolume: 70, volumeKeys: true, vibratePageWrap: true, otherPcsAsking: false, nightWhenUnreachable: false, unreachableNightDelayMin: 5, controlsSide: 'none', pageBar: 'dots', pageBarSide: 'bottom' },
   opencode: { alwaysCountdownSec: 10 },
   workBuddy: { alwaysCountdownSec: 10 },
   pages: FALLBACK_PAGES,
@@ -190,6 +190,32 @@ let stateTsAt = 0;                // when (on this phone's clock) the state carr
 /** The computer's clock now, from the newest state's ts and the time since it arrived: an age taken against it does
  * not depend on the phone's clock being set right. Falls back to the phone's clock before the first state. */
 export const agentClock = () => (stateTs && stateTsAt ? stateTs + (Date.now() - stateTsAt) : Date.now());
+// How far the computer's clock is from the phone's, kept steady: a state that arrives late looks like a slow clock, so
+// the largest difference is the right one, and a new one counts only when a second state agrees with it.
+let clockSkew = 0, clockSkewSeen = null;
+let clockZoneMin = 0;             // minutes the computer's UTC offset is ahead of the phone's
+function learnClock(s) {
+  const now = Date.now(), seen = s.ts - now;
+  if (Number.isFinite(seen)) {
+    if (Math.abs(seen - clockSkew) <= 2000) clockSkew = Math.max(clockSkew, seen);
+    else if (clockSkewSeen !== null && Math.abs(seen - clockSkewSeen) <= 2000) clockSkew = Math.max(seen, clockSkewSeen);
+    clockSkewSeen = seen;
+  }
+  // kept as a difference, so a phone that is offline when the clocks change still changes with them
+  clockZoneMin = Number.isFinite(s.utcOffset) ? s.utcOffset + new Date(now).getTimezoneOffset() : 0;
+}
+/** The current moment by the computer's clock when the phone's is more than a few seconds off, else by the phone's. */
+export const clockNow = () => Date.now() + (Math.abs(clockSkew) > 5000 ? clockSkew : 0);
+/**
+ * The time of day to show: a Date for reading with the local getters (getHours, toLocaleDateString …) only. With "Use the
+ * computer's time zone" on it reads as the computer's wall clock, so its getTime() is not the real moment (clockNow is).
+ */
+export function wallNow() {
+  const now = clockNow();
+  if (!clockZoneMin || cfg.display?.computerTimeZone !== true) return new Date(now);
+  const d = new Date(now), w = new Date(now - d.getTimezoneOffset() * 60_000 + clockZoneMin * 60_000);
+  return new Date(w.getUTCFullYear(), w.getUTCMonth(), w.getUTCDate(), w.getUTCHours(), w.getUTCMinutes(), w.getUTCSeconds(), w.getUTCMilliseconds());
+}
 const evSeen = new Set();         // event seqs already handled in this agent run (the stream and a poll can repeat one)
 const evMark = (s) => { evSeen.add(s); if (evSeen.size > 400) evSeen.delete(evSeen.values().next().value); };
 let evQueue = [];                 // live events held while a replay is armed — the backlog must apply before them
@@ -5292,7 +5318,7 @@ $('torch')?.addEventListener('click', () => setTorch(false));
 document.addEventListener('visibilitychange', () => { if (document.hidden) { setTorch(false); closeFolder(); } }); // standby, or another app
 let unreachableSince = 0;
 
-function reconcileUnreachableNight(now = new Date()) {
+function reconcileUnreachableNight(now = wallNow()) {
   const enabled = !PREVIEW && cfg.display?.nightWhenUnreachable === true;
   if (!enabled) unreachableSince = 0;
   else if (online === false && unreachableSince === 0) unreachableSince = Date.now();
@@ -5310,7 +5336,7 @@ function reconcileUnreachableNight(now = new Date()) {
  * screen must already be on if the schedule says so (nightOn is null at start, and new settings may move the night).
  * Only ever turns night on; tick() keeps the state up to date as before, so the day is unchanged.
  */
-function nightBeforeBuild() { if ((aodOn || isNight(new Date())) && Date.now() > wakeUntil) setNight(true); }
+function nightBeforeBuild() { if ((aodOn || isNight(wallNow())) && Date.now() > wakeUntil) setNight(true); }
 
 // ---------------------------------------------------------------- phone sensors
 // Room light (lux) and proximity come from the Android shell. Brightness can follow the room, the night screen can
@@ -5471,11 +5497,11 @@ const fireworks = newYearFireworks({ store, canShow: () => !PREVIEW && cfg.displ
 
 export function tick() {
   if (lastHour12 !== null && hour12() !== lastHour12) { buildLayout(); renderRulesBtn(); }
-  const now = new Date();
+  const now = wallNow();
   showNightClock(now);
   $('nDate').textContent = now.toLocaleDateString(LOCALE, { weekday: 'long', day: 'numeric', month: 'long' });
   if (aodOn && nightOn) renderAodWeather();
-  const nowMs = now.getTime();
+  const nowMs = Date.now();
   const touching = isTouching(nowMs);
   if (touching) { lastTouch = lastUserTouch = nowMs; extendWake(nowMs); }
   if (darkSince && !touching && nowMs - Math.max(darkSince, lastUserTouch) > 30_000) darkRoom = true;
@@ -5998,7 +6024,7 @@ export function applyState(s, replayGen = null) {
   if (s.cfgVersion !== undefined && cfgVersion !== null && s.cfgVersion !== cfgVersion) loadConfig();
   if (s.pushVersion !== undefined && s.pushVersion !== pushVersion) loadPush();
   if (fresh) {
-    if (s.ts != null) { stateTs = s.ts; stateTsAt = Date.now(); }
+    if (s.ts != null) { stateTs = s.ts; stateTsAt = Date.now(); learnClock(s); }
     // the agent restarted: it counts events from 0 again — forget what was handled and replay its backlog once
     if (evSeq != null && s.evSeq != null && s.evSeq < evSeq) { evSeen.clear(); evQueue = []; evDrop = 0; evReplay = true; evGen++; evSeq = 0; }
     evSeq = Math.max(evSeq ?? 0, s.evSeq ?? 0);
@@ -6202,7 +6228,7 @@ document.addEventListener('visibilitychange', () => {
   if (!document.hidden && lastHour12 !== null && hour12() !== lastHour12) {
     buildLayout();
     renderRulesBtn();
-    showNightClock(new Date());
+    showNightClock(wallNow());
   }
 });
 // the phone's song at once: with the computer off no state frame comes to ask for it, and the push from onResume runs before this

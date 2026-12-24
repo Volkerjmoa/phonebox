@@ -972,6 +972,7 @@ object State(IServiceProvider sp, long? ev, bool includeAndroid = true, string? 
         // left out of later frames instead of stopping every stream (#2139)
         update = StateParts.Read("update", () => upd.Status(includeAndroid) is { } u && (u.AppUpdate || u.AgentUpdate) ? new { latest = u.Latest, app = u.AppUpdate, agent = u.AgentUpdate, wifiApk = includeAndroid && upd.WifiApk } : null),
         ts = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+        utcOffset = LocalZone.OffsetMinutes(), // for the panel's clocks, when they follow this computer's time zone (#2272)
         host = Environment.MachineName,
         os = AppPaths.Os,
         gestures = KeySender.GesturesWork, // the Trackpad vibrates for a gesture only where one does something (#2286)
