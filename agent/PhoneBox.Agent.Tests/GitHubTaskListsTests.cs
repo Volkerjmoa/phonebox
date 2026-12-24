@@ -1,0 +1,232 @@
+using System.ComponentModel;
+using System.Text.Json;
+using PhoneBox.Agent;
+using Xunit;
+
+public sealed class GitHubTaskListsTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "pb-tasks-" + Guid.NewGuid().ToString("N"));
+    private readonly Clock _clock = new();
+    private readonly ListLogger<GitHubTaskLists> _log = new();
+    private readonly List<string[]> _calls = [];
+    private Func<GhRun> _answer = () => new(0, """{"data":{}}""", "");
+
+    private sealed class Clock : TimeProvider
+    {
+        public DateTimeOffset Now = DateTimeOffset.Parse("2026-12-24T12:00:00Z");
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    public GitHubTaskListsTests() => Directory.CreateDirectory(_dir);
+    public void Dispose() { try { Directory.Delete(_dir, true); } catch { } }
+
+    private static object Board(string id, string[]? repos, string source = "github", string? label = null) =>
+        new { id, type = "trello", x = 0, y = 0, w = 4, h = 4, options = new { source, repos, label } };
+
+    private static string Json(bool pageEnabled, params object[] widgets) => JsonSerializer.Serialize(new
+    {
+        // the agent keeps one page on, so the widgets' page is the second one
+        pages = new[]
+        {
+            new { id = "home", title = "Home", enabled = true, widgets = Array.Empty<object>() },
+            new { id = "p", title = "P", enabled = pageEnabled, widgets },
+        },
+    });
+
+    private (ConfigStore Store, GitHubTaskLists Lists) Start(string json)
+    {
+        var path = Path.Combine(_dir, Guid.NewGuid().ToString("N") + ".json");
+        File.WriteAllText(path, json);
+        var store = new ConfigStore(path);
+        return (store, new GitHubTaskLists(store, _log) { Time = _clock, Gh = (args, _) => { _calls.Add(args); return Task.FromResult(_answer()); } });
+    }
+
+    private static object Issue(int number, string title, string body) => new { number, title, body };
+    private static GhRun Answer(params object?[] repos) => new(repos.Contains(null) ? 1 : 0, JsonSerializer.Serialize(new
+    {
+        data = repos.Select((r, i) => (Key: "r" + i, r)).ToDictionary(x => x.Key, x => x.r is null ? null : new { issues = new { nodes = x.r } }),
+        errors = repos.Contains(null) ? new object[] { new { type = "NOT_FOUND" } } : [],
+    }), repos.Contains(null) ? "gh: Could not resolve to a Repository" : "");
+
+    // ---------------------------------------------------------------- when it asks
+
+    [Fact]
+    public async Task Gh_is_asked_only_for_a_board_with_the_source_and_a_repository_on_an_enabled_page()
+    {
+        string[] one = ["o/r"];
+        foreach (var json in new[] { Json(true, Board("t", one, "trello")), Json(true, Board("t", [])), Json(true, Board("t", ["not a repo"])), Json(false, Board("t", one)) })
+        {
+            var (_, lists) = Start(json);
+            await lists.Tick(default);
+            Assert.Empty(_calls);
+        }
+        var (_, on) = Start(Json(true, Board("t", one)));
+        await on.Tick(default);
+        Assert.Single(_calls);
+    }
+
+    [Fact]
+    public async Task One_query_serves_every_repository_every_three_minutes_and_names_go_as_variables()
+    {
+        var (_, lists) = Start(Json(true, Board("a", ["o/one", "https://github.com/O/Two"], label: "@Phone \"x\""), Board("b", ["O/ONE"], label: "@phone \"X\"")));
+        await lists.Tick(default);
+        var args = Assert.Single(_calls);
+        Assert.Equal(["api", "graphql", "--hostname", "github.com"], args[..4]);
+        Assert.DoesNotContain("-F", args); // -F would read a file named by a label that starts with @
+        Assert.Contains("n1=two", args);
+        Assert.Contains("l0=@phone \"x\"", args);
+        Assert.DoesNotContain(args, a => a.StartsWith("n2=")); // the same repository and label, once
+        var query = args.Single(a => a.StartsWith("query="));
+        Assert.DoesNotContain("two", query);
+        Assert.DoesNotContain("phone", query);
+        Assert.DoesNotContain("mutation", query);
+
+        _clock.Now += TimeSpan.FromSeconds(179);
+        await lists.Tick(default);
+        Assert.Single(_calls);
+        _clock.Now += TimeSpan.FromSeconds(2);
+        await lists.Tick(default);
+        Assert.Equal(2, _calls.Count);
+    }
+
+    // ---------------------------------------------------------------- what the phone gets
+
+    [Fact]
+    public async Task The_phone_gets_numbers_titles_and_tasks_only_and_the_log_nothing()
+    {
+        _answer = () => Answer((object)new[] { Issue(7, "Secret **plan**", "Private words\n- [x] One\n- [ ] Two\nhttps://example.com/hidden") });
+        var (store, lists) = Start(Json(true, Board("t", ["acme/hush"])));
+        await lists.Tick(default);
+        var board = lists.Board(null, "p/t");
+        Assert.Equal("ok", board.State);
+        var list = Assert.Single(board.Lists);
+        Assert.Equal((7, 1, 2), (list.Number, list.Done, list.Total));
+        Assert.Equal([new("One", true), new("Two", false)], list.Tasks);
+        var sent = JsonSerializer.Serialize(board) + JsonSerializer.Serialize(store.Get().ToPublic());
+        foreach (var secret in new[] { "acme", "hush", "Private words", "example.com" }) Assert.DoesNotContain(secret, sent);
+        Assert.DoesNotContain(_log.Lines, l => l.Contains("acme") || l.Contains("Secret") || l.Contains("One"));
+    }
+
+    [Fact]
+    public async Task Each_board_gets_its_own_repositories_and_an_unknown_one_none()
+    {
+        _answer = () => Answer(new[] { Issue(1, "First", "- [ ] a") }, new[] { Issue(1, "Second", "- [ ] b") });
+        var (_, lists) = Start(Json(true, Board("a", ["o/one"]), Board("b", ["o/two"])));
+        Assert.Equal("loading", lists.Board(null, "p/a").State);
+        await lists.Tick(default);
+        var (a, b) = (Assert.Single(lists.Board(null, "p/a").Lists), Assert.Single(lists.Board(null, "p/b").Lists));
+        Assert.Equal(("First", "Second"), (a.Title, b.Title));
+        Assert.NotEqual(a.Id, b.Id); // both are issue 1
+        Assert.Equal("setup", lists.Board(null, "p/nope").State);
+        Assert.Equal("setup", lists.Board(null, null).State);
+    }
+
+    [Fact]
+    public async Task Many_tasks_are_capped_but_all_counted()
+    {
+        _answer = () => Answer((object)new[] { Issue(1, "Long", string.Join('\n', Enumerable.Range(0, 130).Select(i => $"- [x] {i}"))) });
+        var (_, lists) = Start(Json(true, Board("t", ["o/r"])));
+        await lists.Tick(default);
+        var list = Assert.Single(lists.Board(null, "p/t").Lists);
+        Assert.Equal((100, 130, 130), (list.Tasks.Count, list.Done, list.Total));
+    }
+
+    // ---------------------------------------------------------------- when it goes wrong
+
+    [Theory]
+    [InlineData(4, "", "To get started with GitHub CLI, please run:  gh auth login", "signedOut")]
+    [InlineData(1, """{"message":"Bad credentials"}""", "gh: Bad credentials (HTTP 401)", "signedOut")]
+    [InlineData(1, """{"message":"Forbidden"}""", "gh: Forbidden (HTTP 403)", "refused")]
+    [InlineData(1, """{"message":"x"}""", "gh: API rate limit exceeded (HTTP 403)", "failed")]
+    [InlineData(1, """{"data":{"r0":null},"errors":[{"type":"NOT_FOUND"}]}""", "gh: Could not resolve", "refused")]
+    [InlineData(1, """{"data":{"r0":null},"errors":[{"type":"FORBIDDEN"}]}""", "gh: SAML", "refused")]
+    [InlineData(1, "", "error connecting to api.github.com", "failed")]
+    [InlineData(0, "not json", "", "failed")]
+    public async Task A_problem_is_named(int exit, string output, string error, string state)
+    {
+        _answer = () => new(exit, output, error);
+        var (_, lists) = Start(Json(true, Board("t", ["o/r"])));
+        await lists.Tick(default);
+        Assert.Equal(state, lists.Board(null, "p/t").State);
+    }
+
+    [Fact]
+    public async Task A_missing_gh_is_named()
+    {
+        _answer = () => throw new Win32Exception(2);
+        var (_, lists) = Start(Json(true, Board("t", ["o/r"])));
+        await lists.Tick(default);
+        Assert.Equal("noGh", lists.Board(null, "p/t").State);
+    }
+
+    [Fact]
+    public async Task A_repository_that_is_not_shown_does_not_hide_the_others()
+    {
+        _answer = () => Answer(new[] { Issue(1, "Kept", "- [ ] a") }, null);
+        var (_, lists) = Start(Json(true, Board("t", ["o/one", "o/two"])));
+        await lists.Tick(default);
+        var board = lists.Board(null, "p/t");
+        Assert.Equal(("ok", 1, 1), (board.State, board.Lists.Count, board.Unreadable));
+    }
+
+    [Fact]
+    public async Task No_answer_keeps_the_last_lists_and_a_sign_out_takes_them_away()
+    {
+        _answer = () => Answer(new object?[] { new[] { Issue(1, "Kept", "- [ ] a") } });
+        var (_, lists) = Start(Json(true, Board("t", ["o/r"])));
+        await lists.Tick(default);
+        _answer = () => new(1, "", "error connecting to api.github.com");
+        _clock.Now += GitHubTaskLists.PollEvery;
+        await lists.Tick(default);
+        Assert.Equal(("failed", 1), (lists.Board(null, "p/t").State, lists.Board(null, "p/t").Lists.Count));
+        _answer = () => new(4, "", "");
+        _clock.Now += GitHubTaskLists.PollEvery;
+        await lists.Tick(default);
+        Assert.Equal(("signedOut", 0), (lists.Board(null, "p/t").State, lists.Board(null, "p/t").Lists.Count));
+    }
+
+    [Fact]
+    public void A_GitHub_board_does_not_start_Trello()
+    {
+        Assert.False(TrelloMonitor.Wanted(Start(Json(true, Board("t", ["o/r"]))).Store.Get()));
+        Assert.True(TrelloMonitor.Wanted(Start(Json(true, Board("t", null, "trello"))).Store.Get()));
+    }
+
+    [Fact]
+    public void The_phone_may_read_the_lists_over_Wi_Fi() => Assert.True(Lan.AllowedOverLan("/api/task-lists"));
+
+    // ---------------------------------------------------------------- which lines are tasks
+
+    [Theory]
+    [InlineData("- [ ] a\n* [x] b\n+ [X] c\n1. [ ] d\n2) [x] e", "a|b!|c!|d|e!")]
+    [InlineData("- [ ] a\r\n  - [x] nested\r\n    - [ ] deeper\r\n", "a|nested!|deeper")]
+    [InlineData("- a\n\t- [ ] with a tab", "with a tab")]
+    [InlineData("- []\n- [ ]\n- [ ]no\n-[ ] no\n[ ] no\n- [y] no\n> - [ ] quoted", "")]
+    [InlineData("```\n- [ ] code\n```\n- [ ] after", "after")]
+    [InlineData("````md\n```\n- [ ] code\n```\n````\n- [ ] after", "after")]
+    [InlineData("~~~\n- [ ] code\n```\n- [ ] still\n~~~\n- [ ] after", "after")]
+    [InlineData("- [ ] a\n  ```\n  - [ ] code\n  ```\n- [ ] b", "a|b")]
+    [InlineData("- [ ] a\n  ```\n  - [ ] never closed\n- [ ] b", "a|b")]
+    [InlineData("```not a block```\n- [ ] a", "a")]
+    [InlineData("Text\n\n    - [ ] indented code\n\n- [ ] a", "a")]
+    [InlineData("- a\n\nText\n\n    - [ ] indented code", "")]
+    [InlineData("-      [ ] code in an item\n- [ ] a", "a")]
+    [InlineData("<!-- - [ ] hidden -->\n<!--\n- [ ] hidden\n-->\n- [ ] a", "a")]
+    [InlineData("<pre>\n- [ ] code\n</pre>\n- [ ] a", "a")]
+    [InlineData(null, "")]
+    public void Task_lines(string? body, string expected) =>
+        Assert.Equal(expected, string.Join('|', TaskLines.Parse(body).Select(t => t.Text + (t.Done ? "!" : ""))));
+
+    [Theory]
+    [InlineData("**Bold**, *it*, __b__, _i_ and ~~gone~~", "Bold, it, b, i and gone")]
+    [InlineData("Keep snake_case_name and 2 * 3", "Keep snake_case_name and 2 * 3")]
+    [InlineData("Run `a_b **c**` and ``x ` y``", "Run a_b **c** and x ` y")]
+    [InlineData("See [the *guide*](https://example.com/a_(b)) ![pic](x.png) [ref][1]", "See the guide pic ref")]
+    [InlineData(@"\*not bold\* &amp; <b>tag</b> <!-- no -->", "*not bold* & tag")]
+    [InlineData("&lt;img src=x onerror=alert(1)&gt;", "<img src=x onerror=alert(1)>")] // text, which the panel never reads as HTML
+    [InlineData("<br>", null)]
+    public void Plain_text(string markdown, string? expected) => Assert.Equal(expected, TaskLines.PlainText(markdown));
+
+    [Fact]
+    public void A_long_task_is_cut() => Assert.Equal(200, TaskLines.PlainText(new string('a', 5000))!.Length);
+}

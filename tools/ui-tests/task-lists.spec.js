@@ -1,0 +1,114 @@
+// The Task board with GitHub as its source: the lists from /api/task-lists (the demo makes up three), the title bar's
+// arrows, swipe and list of issues, what each widget remembers, and what it says when there is nothing to show.
+const { test, expect } = require('@playwright/test');
+
+const config = (display = { language: 'en' }) => ({
+  night: { enabled: false }, rules: [], shortcuts: [], display,
+  pages: [{ id: 'one', title: 'One', widgets: [{ id: 'tb', type: 'trello', x: 0, y: 0, w: 6, h: 6, options: { source: 'github' } }] },
+    { id: 'two', title: 'Two', widgets: [{ id: 'c', type: 'clock', x: 0, y: 0, w: 6, h: 3 }] }],
+});
+const list = (id, title, tasks = ['A task']) => ({ id, number: 1, title, done: 0, total: tasks.length, tasks: tasks.map((text) => ({ text, done: false })) });
+
+async function open(page, { answer = null, cfg = config(), keep = false } = {}) {
+  await page.goto('/panel/');
+  await page.evaluate(([c, a, k]) => {
+    if (!k) localStorage.clear();
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    if (a) localStorage.setItem('pb-demo-tasks', JSON.stringify(a)); else localStorage.removeItem('pb-demo-tasks');
+  }, [cfg, answer, keep]);
+  await page.reload();
+}
+const name = (page) => page.locator('.tl-name');
+
+async function swipe(page, target, dx) {
+  const b = await target.boundingBox();
+  const x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + 2, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('one issue shows with its tasks, and the arrows go round', async ({ page }) => {
+  await open(page);
+  await expect(name(page)).toHaveText('New sign-in page');
+  await expect(page.locator('.tl-bar .tl-count')).toHaveText('2/5');
+  await expect(page.locator('.tl-task')).toHaveCount(5);
+  await expect(page.locator('.tl-task.done')).toHaveCount(2);
+  await expect(page.locator('.tl-dots i')).toHaveCount(3);
+  await page.getByRole('button', { name: 'Next issue' }).click();
+  await expect(name(page)).toHaveText('Release 2.0');
+  await page.getByRole('button', { name: 'Previous issue' }).click();
+  await page.getByRole('button', { name: 'Previous issue' }).click();
+  await expect(name(page)).toHaveText('Faster start-up');
+});
+
+test('a swipe on the title bar changes the issue; the bar keeps it from the page and the tasks do not', async ({ page }) => {
+  await open(page);
+  await swipe(page, page.locator('.tl-title'), -90);
+  await expect(name(page)).toHaveText('Release 2.0');
+  await expect(page.locator('.tl-pick')).toHaveCount(0); // the swipe is not a tap on the title
+  await swipe(page, page.locator('.tl-title'), 90);
+  await expect(name(page)).toHaveText('New sign-in page');
+  await swipe(page, page.locator('.tl-task').first(), -90);
+  await expect(name(page)).toHaveText('New sign-in page');
+  expect(await page.locator('.tl-bar').evaluate((el) => getComputedStyle(el).touchAction)).toBe('pan-y');
+  expect(await page.locator('.tl .tb-list').evaluate((el) => getComputedStyle(el).touchAction)).toContain('pan-x');
+});
+
+test('a tap on the title lists the issues to choose from', async ({ page }) => {
+  await open(page);
+  await page.locator('.tl-title').click();
+  await expect(page.locator('.tl-pick .tl-text')).toHaveText(['New sign-in page', 'Release 2.0', 'Faster start-up']);
+  await page.locator('.tl-pick').nth(2).click();
+  await expect(name(page)).toHaveText('Faster start-up');
+  await expect(page.locator('.tl-pick')).toHaveCount(0);
+});
+
+test('the chosen issue is remembered, and the next one shows once it is gone', async ({ page }) => {
+  const [a, b, c] = [list('a', 'A'), list('b', 'B'), list('c', 'C')];
+  await open(page, { answer: { state: 'ok', lists: [a, b, c] } });
+  await page.getByRole('button', { name: 'Next issue' }).click();
+  await open(page, { answer: { state: 'ok', lists: [c, a, b] }, keep: true });
+  await expect(name(page)).toHaveText('B');
+  await open(page, { answer: { state: 'ok', lists: [a, b, c] }, keep: true });
+  await expect(name(page)).toHaveText('B');
+  await open(page, { answer: { state: 'ok', lists: [a, c] }, keep: true });
+  await expect(name(page)).toHaveText('C');
+});
+
+test('one issue has no arrows, and more than five have a counter instead of dots', async ({ page }) => {
+  await open(page, { answer: { state: 'ok', lists: [list('a', 'Alone')] } });
+  await expect(name(page)).toHaveText('Alone');
+  await expect(page.locator('.tl-bar button, .tl-dots')).toHaveCount(0);
+  await open(page, { answer: { state: 'ok', lists: 'abcdef'.split('').map((x) => list(x, x)) } });
+  await expect(page.locator('.tl-place')).toHaveText('1 / 6');
+  await expect(page.locator('.tl-dots')).toHaveCount(0);
+});
+
+test('a task is text, never HTML', async ({ page }) => {
+  await open(page, { answer: { state: 'ok', lists: [list('a', '<i>T</i>', ['<img src=x onerror="window.bad = 1">'])] } });
+  await expect(page.locator('.tl-task .tl-text')).toHaveText('<img src=x onerror="window.bad = 1">');
+  await expect(page.locator('.tl img, .tl-name i')).toHaveCount(0);
+});
+
+test('it says why there is no list', async ({ page }) => {
+  for (const [state, text] of [['setup', 'Choose a repository'], ['noGh', 'is not on the computer'], ['signedOut', 'gh auth login'],
+    ['refused', 'refused access'], ['failed', 'did not answer'], ['ok', 'No open issue has this label']]) {
+    await open(page, { answer: { state, lists: [] } });
+    await expect(page.locator('.tl .empty')).toContainText(text);
+  }
+  await open(page, { answer: { state: 'ok', unreadable: 1, lists: [list('a', 'A')] } });
+  await expect(page.locator('.tl-note')).toHaveText('Repositories GitHub did not show: 1');
+  await expect(page.locator('.tl-task')).toHaveCount(1);
+  await open(page, { answer: { state: 'failed', lists: [list('a', 'A')] } });
+  await expect(page.locator('.tl-note')).toHaveText('GitHub did not answer');
+  await expect(page.locator('.tl-task')).toHaveCount(1);
+});
+
+test('right to left, a swipe to the right shows the next issue', async ({ page }) => {
+  await open(page, { cfg: config({ language: 'ar' }) });
+  await expect(name(page)).toHaveText('New sign-in page');
+  await swipe(page, page.locator('.tl-title'), 90);
+  await expect(name(page)).toHaveText('Release 2.0');
+});

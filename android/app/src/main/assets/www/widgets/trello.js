@@ -1,6 +1,7 @@
 import { API, LOCALE, PANEL_HEADERS, api, h, t, toast, clockNow, wallNow, wallTime } from '../main.js';
 import { W } from '../registry.js';
 import { every } from './helpers.js';
+import { createTaskLists } from './task-lists.js';
 
 // ---------------------------------------------------------------- Task board: my Trello cards by due date
 // The agent reads the open cards assigned to the user (Settings › General › Trello, docs/TRELLO.md), read-only, every five
@@ -68,6 +69,7 @@ function row(card, canOpen, open) {
 W.trello = {
   needs: ['tick'],
   create(box, { o, w, page }) {
+    if (o.source === 'github') return createTaskLists(box, { w, page });
     const listed = listedBoards(o.boards);
     let data = null, failed = false, lastKey = '', busy = false;
     const title = h('div', 'w-title', t('w.trello.title'), h('span', 'w-sub', ''));

@@ -2840,6 +2840,31 @@ button.tb-row { cursor: pointer; }
 .tb-done .tb-name { text-decoration: line-through; color: var(--muted); }
 .w-trello.tb-alert .w-sub { color: var(--err); font-weight: 600; }
 @container (max-height: 110px) { .w-trello .tb-where { display: none; } .w-trello .tb-list { gap: 3px; } }
+/* Task board with GitHub as its source: a title bar that takes the sideways swipe, and one issue's tasks below it */
+.w-trello.tl { padding-top: 4px; }
+.tl-bar { flex: none; display: flex; align-items: center; min-height: 40px; touch-action: pan-y; }
+.tl-bar button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.tl-bar .tl-step { flex: none; width: 40px; height: 40px; font-size: 24px; line-height: 1; color: var(--muted); }
+.tl-title { flex: 1; min-width: 0; min-height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; }
+.tl-line { display: flex; align-items: baseline; justify-content: center; gap: 7px; max-width: 100%; min-width: 0; }
+.tl-name { font-size: 14px; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-count { flex: none; font-size: 12px; font-weight: 600; color: var(--accent); font-variant-numeric: tabular-nums; }
+.tl-more, .tl-place { flex: none; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.tl-dots { display: flex; gap: 5px; }
+.tl-dots i { width: 5px; height: 5px; border-radius: 3px; background: var(--dim); }
+.tl-dots i.on { width: 14px; background: var(--accent); }
+.tl .tb-list { gap: 4px; }
+.tl-task, .tl-pick { flex: none; display: flex; align-items: center; gap: 9px; padding: 5px 8px; border-radius: 9px; background: rgba(255, 255, 255, .035); font-size: 13px; text-align: start; }
+.tl-pick { font-family: inherit; color: inherit; border: 1px solid transparent; min-height: 38px; cursor: pointer; }
+.tl-pick.on { border-color: var(--accent); }
+.tl-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.tl-box { width: 16px; height: 16px; flex: 0 0 16px; border-radius: 4px; border: 1.5px solid var(--dim); display: grid; place-items: center; font-size: 11px; font-weight: 700; line-height: 1; color: #06080b; }
+.tl-task.done .tl-box { background: #22c55e; border-color: #22c55e; }
+.tl-task.done .tl-text { color: var(--muted); text-decoration: line-through; }
+.tl-note { flex: none; font-size: 11px; color: var(--muted); padding: 0 8px 4px; }
+body[data-theme="white"] .tl-task, body[data-theme="white"] .tl-pick { background: rgba(0, 0, 0, .04); }
+@container (max-height: 130px) { .tl-dots, .tl-place { display: none; } .w-trello.tl .tl-bar, .w-trello.tl .tl-title { min-height: 32px; } .w-trello.tl .tl-step { height: 32px; } }
+@container (max-width: 220px) { .tl-more { display: none; } .tl-bar .tl-step { width: 30px; margin: 0 -4px; } .tl-line { gap: 5px; } .tl-name { font-size: 13px; } }
 /* Mail: one row per account with its unread count; with several folders, a row for each under it */
 .w-mail { padding: 9px 12px; display: flex; flex-direction: column; gap: 4px; }
 .ml-body { flex: 1; min-height: 0; display: flex; flex-direction: column; }

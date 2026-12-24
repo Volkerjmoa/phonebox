@@ -246,6 +246,9 @@ public static class Lan
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
         // link), and opening a card on the PC by id, which the agent checks against the widget's own option and its own list
         || path == "/api/trello" || path == "/api/trello/open"
+        // the Task board widget with GitHub as its source: the issues' numbers, titles and tasks for a widget of this phone
+        // (read-only; never the repositories asked for, the rest of the issue or the address behind a link)
+        || path == "/api/task-lists"
         // the Gitea widget: the pull requests' repository, number, title, author and CI state (read-only; never the address
         // or the token)
         || path == "/api/gitea"
