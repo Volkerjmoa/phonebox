@@ -436,6 +436,43 @@ public sealed class GrokQuotaTests : IDisposable
     }
 
     [Fact]
+    public async Task AnHttpRefusalWaitsOutTheCliIntervalUnlessThePhoneRefreshes()
+    {
+        WriteAuth("{\"cursor::session\":" + UnifiedSession + "}");
+        var path = Path.Combine(_root, "cli-then-401.json");
+        File.WriteAllText(path, """{"codexBar":{"providers":["grok"],"grokCliQuota":true,"cliIntervalMinutes":10},"pages":[{"id":"p","title":"P","enabled":true,"widgets":[{"id":"q","type":"quotas","x":0,"y":0,"w":12,"h":6,"options":{"providers":["grok"]}}]}]}""");
+        var calls = 0;
+        var http = new Script { Reply = _ => new HttpResponseMessage(HttpStatusCode.Unauthorized) };
+        var agent = new QuotaMonitor(new ConfigStore(path), new ListLog())
+        {
+            GrokAuthPath = Path.Combine(_root, "auth.json"),
+            HttpHandler = http,
+            GrokUsageRun = _ =>
+            {
+                calls++;
+                return Task.FromResult(new ToolProcess.Result(0, UsageJson, ""));
+            },
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Equal(1, calls);
+        WriteAuth("""
+            {
+              "https://auth.x.ai::fixture": {"key":"fixture-bearer","expires_at":"2026-12-01T00:00:00Z","auth_mode":"oidc"},
+              "cursor::session": {"key":"cursor-session-bearer","expires_at":"2027-02-03T10:18:13Z","auth_mode":"oidc"}
+            }
+            """);
+        await agent.GrokTickAsync(Now + 60_000, default);
+        Assert.Single(http.Urls);
+        Assert.Equal(1, calls);
+        var grok = Assert.Single(agent.Snapshot(Now + 60_000), p => p.Id == "grok");
+        Assert.Null(grok.Error);
+        Assert.Equal(69.0, Math.Round(Assert.Single(grok.Limits).Percent, 1));
+        agent.OnGrokManualRefresh();
+        await agent.GrokTickAsync(Now + 60_000, default);
+        Assert.Equal(2, calls);
+    }
+
+    [Fact]
     public async Task AManualRefreshStillWaitsOutAnHttpRetryAfter()
     {
         WriteReady();
@@ -451,6 +488,32 @@ public sealed class GrokQuotaTests : IDisposable
         agent.OnGrokManualRefresh();
         await agent.GrokTickAsync(Now + 30_000, default);
         Assert.Single(http.Urls);
+    }
+
+    [Fact]
+    public async Task ARefreshReadsAgainAfterAnHttpRetryAfterExpiresEvenIfTheSignInWasMissing()
+    {
+        WriteReady();
+        var (agent, http, _) = Agent();
+        http.Reply = _ =>
+        {
+            var res = new HttpResponseMessage(HttpStatusCode.TooManyRequests);
+            res.Headers.RetryAfter = new System.Net.Http.Headers.RetryConditionHeaderValue(TimeSpan.FromSeconds(120));
+            return res;
+        };
+        await agent.GrokTickAsync(Now, default);
+        Assert.Single(http.Urls);
+        File.Delete(Path.Combine(_root, "auth.json"));
+        await agent.GrokTickAsync(Now + 120_000, default);
+        Assert.Single(http.Urls);
+        WriteReady();
+        http.Reply = req => req.RequestUri!.AbsolutePath.EndsWith("/settings", StringComparison.Ordinal)
+            ? Json("""{"subscription_tier_display":"SuperGrok"}""")
+            : Json("""{"config":{"creditUsagePercent":10}}""");
+        agent.OnGrokManualRefresh();
+        await agent.GrokTickAsync(Now + 121_000, default);
+        Assert.True(http.Urls.Count > 1);
+        Assert.Equal(10, Assert.Single(Assert.Single(agent.Snapshot(Now + 121_000), p => p.Id == "grok").Limits).Percent);
     }
 
     [Fact]

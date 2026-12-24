@@ -298,6 +298,7 @@ public sealed class CodexLiveQuotaTests
         Assert.Equal(1_000_000 + 180_000, QuotaMonitor.RescheduleCliDeadline(1_000_000, 1_000_000 + 600_000, 1_000_000 + 60_000, 180_000, QuotaMonitor.CodexLiveOutcome.Ok));
         Assert.Equal(1_000_000 + 240_000, QuotaMonitor.RescheduleCliDeadline(1_000_000, 1_000_000 + 240_000, 1_000_000 + 60_000, 180_000, QuotaMonitor.CodexLiveOutcome.Failed));
         Assert.Equal(1_000_000 + 600_000, QuotaMonitor.RescheduleCliDeadline(1_000_000, 1_000_000 + 240_000, 1_000_000 + 60_000, 600_000, QuotaMonitor.CodexLiveOutcome.Failed));
+        Assert.Equal(1_000_000 + 600_000, QuotaMonitor.RescheduleCliDeadline(1_000_000, 1_000_000 + 180_000, 1_000_000 + 181_000, 600_000, QuotaMonitor.CodexLiveOutcome.Failed));
     }
 
     [Fact]

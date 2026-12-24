@@ -78,9 +78,12 @@ public sealed partial class QuotaMonitor
         var refresh = _grokRefresh;
         _grokRefresh = false;
         RescheduleGrokCli(nowMs);
+        // The hold lasts only as long as the Retry-After that set it. An auth check after that deadline
+        // may move _grokNextAt, and that ordinary wait must not keep the hold alive.
+        if (_grokHoldHttp && nowMs >= _grokNextAt) _grokHoldHttp = false;
         // HTTP Retry-After still holds, including a refresh. Otherwise a refresh, or a due HTTP or CLI check, reads the sign-in.
         // While only the CLI interval is waiting, the sign-in is still read so a new xAI token can use HTTP billing.
-        if (_grokHoldHttp && nowMs < _grokNextAt) return;
+        if (_grokHoldHttp) return;
 
         string? json = null;
         try
@@ -133,12 +136,18 @@ public sealed partial class QuotaMonitor
         }
 
         if (!refresh && nowMs < _grokNextAt) return;
+        var previous = _grok;
         var (result, retryAfter) = await FetchGrok(signIn, nowMs, ct);
         if (result == GrokResult.Refused && unified)
         {
             _grokRefused = print;
             _grokRefusedAt = nowMs;
-            await UseGrokCliOrAskToEnable(nowMs, ct);
+            // A refresh still falls back at once. Otherwise the CLI waits out its own interval,
+            // and the last CLI reading stays on the card until that deadline.
+            if (refresh || nowMs >= _grokCliNextAt)
+                await UseGrokCliOrAskToEnable(nowMs, ct);
+            else if (previous is { Limits.Count: > 0, Error: null })
+                _grok = previous;
             return;
         }
         // Retry-After counts from the answer, not from when the request left.
@@ -178,7 +187,7 @@ public sealed partial class QuotaMonitor
     private void RescheduleGrokCli(long nowMs)
     {
         var interval = GrokCliIntervalMsNow();
-        if (_grokCliAppliedInterval != 0 && interval != _grokCliAppliedInterval && nowMs < _grokCliNextAt)
+        if (_grokCliAppliedInterval != 0 && interval != _grokCliAppliedInterval)
             _grokCliNextAt = _grokCliLastOk ? _grokCliLastAt + interval : Math.Max(_grokCliNextAt, _grokCliLastAt + interval);
         _grokCliAppliedInterval = interval;
     }

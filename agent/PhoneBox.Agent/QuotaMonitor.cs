@@ -489,13 +489,12 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         Math.Clamp(minutes ?? 3, 3, 60) * 60_000L;
 
     /// <summary>
-    /// A pending wait follows a newly saved interval. A successful poll is due at the last reading plus the new
-    /// interval. A failed poll keeps its back-off, but never waits less than the new interval. A skipped poll keeps
-    /// its short retry.
+    /// A pending wait follows a newly saved interval, including when the old deadline has already passed and the
+    /// loop notices the change only afterwards. A successful poll is due at the last reading plus the new interval.
+    /// A failed poll keeps its back-off, but never waits less than the new interval. A skipped poll keeps its short retry.
     /// </summary>
     internal static long RescheduleCliDeadline(long lastAt, long next, long now, long intervalMs, CodexLiveOutcome last)
     {
-        if (now >= next) return next;
         return last switch
         {
             CodexLiveOutcome.Ok => lastAt + intervalMs,
