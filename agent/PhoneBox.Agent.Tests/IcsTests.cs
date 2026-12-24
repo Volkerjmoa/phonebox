@@ -356,6 +356,48 @@ public class IcsTests
         Assert.Equal(new DateTime(2026, 7, 6, 8, 0, 0), Utc(utc.Start));
     }
 
+    /// <summary>A feed that defines the zone of its events itself, the way Outlook and Exchange write it.</summary>
+    private static string CalWithZone(string id, string standard, string daylight, params string[] events) =>
+        Cal(events).Replace("VERSION:2.0\r\n", "VERSION:2.0\r\n" + ("BEGIN:VTIMEZONE\nTZID:" + id
+            + "\nBEGIN:STANDARD\nDTSTART:16010101T" + standard + "\nEND:STANDARD\nBEGIN:DAYLIGHT\nDTSTART:16010101T" + daylight
+            + "\nEND:DAYLIGHT\nEND:VTIMEZONE\n").Replace("\n", "\r\n"));
+
+    [Theory]
+    [InlineData("tzone://Microsoft/Utc", "+0000", 9, 0)]
+    [InlineData("Customized Time Zone", "+0530", 3, 30)]
+    public void AZoneOnlyTheFeedKnowsKeepsItsOffset(string id, string offset, int hour, int minute)
+    {
+        var same = $"000000\nTZOFFSETFROM:{offset}\nTZOFFSETTO:{offset}";
+        var ics = CalWithZone(id, same, same, $"UID:z\nDTSTART;TZID=\"{id}\":20261110T090000\nDTEND;TZID=\"{id}\":20261110T100000\nSUMMARY:Call");
+        var e = Ics.Parse(ics, From, To, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")).Single();
+        Assert.Equal(new DateTime(2026, 11, 10, hour, minute, 0), Utc(e.Start));
+        Assert.Equal(TimeSpan.FromHours(1), Utc(e.End) - Utc(e.Start));
+    }
+
+    [Fact]
+    public void AZoneOnlyTheFeedKnowsFollowsItsDaylightSaving()
+    {
+        // Mondays at 09:00 in a zone with New York's rules, whose clocks go back on 1 November 2026
+        const string id = "Customized Time Zone";
+        var ics = CalWithZone(id,
+            "020000\nTZOFFSETFROM:-0400\nTZOFFSETTO:-0500\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=1SU;BYMONTH=11",
+            "020000\nTZOFFSETFROM:-0500\nTZOFFSETTO:-0400\nRRULE:FREQ=YEARLY;INTERVAL=1;BYDAY=2SU;BYMONTH=3",
+            $"UID:s\nDTSTART;TZID={id}:20260601T090000\nRRULE:FREQ=WEEKLY\nEXDATE;TZID={id}:20261109T090000\nSUMMARY:Sync",
+            $"UID:s\nRECURRENCE-ID;TZID={id}:20261116T090000\nDTSTART;TZID={id}:20261116T110000\nSUMMARY:Sync, moved");
+        var from = new DateTime(2026, 10, 26, 0, 0, 0, DateTimeKind.Utc);
+        var starts = Ics.Parse(ics, from, from.AddDays(28), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")).Select(e => Utc(e.Start)).Order();
+        Assert.Equal([new(2026, 10, 26, 13, 0, 0), new(2026, 11, 2, 14, 0, 0), new(2026, 11, 16, 16, 0, 0)], starts);
+    }
+
+    [Theory]
+    [InlineData("Europe/Berlin", "TZOFFSETTO:+0900", 8)] // a name this computer knows wins over the feed's definition
+    [InlineData("Customized Time Zone", "TZOFFSETTO:soon", 0)] // a definition that can't be read: the computer's zone, as without one
+    public void OtherTimesAreReadAsWithoutTheDefinition(string id, string offset, int hour)
+    {
+        var ics = CalWithZone(id, "000000\n" + offset, "000000\n" + offset, $"UID:k\nDTSTART;TZID={id}:20261110T090000\nSUMMARY:Call");
+        Assert.Equal(new DateTime(2026, 11, 10, hour, 0, 0), Utc(Ics.Parse(ics, From, To, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")).Single().Start));
+    }
+
     [Fact]
     public void AHugeIntervalCannotTakeDownTheFeed()
     {
