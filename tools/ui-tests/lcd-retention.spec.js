@@ -63,3 +63,30 @@ test('a touch holds it back, another page starts the count again, and switching 
   await page.evaluate(async () => { const m = await import('/panel/main.js'); m.cfg.display.lcdRetention = false; m.applyBurnIn(); });
   expect(await places(page)).toEqual(own);
 });
+
+test('cards being moved are in their own places, and stay there for a while after Done', async ({ page }) => {
+  await show(page, { lcdRetention: true });
+  await page.clock.fastForward(605_000);
+  await expect.poll(() => places(page)).toEqual(swapped);
+  await page.evaluate(() => document.body.classList.add('card-edit'));
+  await page.clock.fastForward(2_000);
+  expect(await places(page)).toEqual(own);
+  await page.evaluate(() => document.body.classList.remove('card-edit'));
+  await page.mouse.click(600, 260);
+  await page.clock.fastForward(10_000);
+  expect(await places(page)).toEqual(own);
+  await page.clock.fastForward(25_000);
+  await expect.poll(() => places(page)).toEqual(swapped);
+});
+
+test('the shift that comes with it waits for the finger too', async ({ page }) => {
+  await show(page, { lcdRetention: true });
+  const shift = () => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--shift-x') + getComputedStyle(document.documentElement).getPropertyValue('--shift-y'));
+  await page.clock.fastForward(110_000);
+  const before = await shift();
+  await page.mouse.click(600, 260);
+  await page.clock.fastForward(15_000);
+  expect(await shift()).toBe(before);
+  await page.clock.fastForward(20_000);
+  await expect.poll(shift).not.toBe(before);
+});

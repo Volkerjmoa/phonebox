@@ -470,6 +470,7 @@ public class ConfigTests
         Assert.True(Load("""{ "display": { "pixelShift": true } }""").Display.PixelShift);
         Assert.False(Load("{}").Display.LcdRetention);
         Assert.True(Load("""{ "display": { "lcdRetention": true } }""").Display.LcdRetention);
+        Assert.False(Load("""{ "display": { "lcdRetention": "true" } }""").Display.LcdRetention);
     }
 
     [Fact]

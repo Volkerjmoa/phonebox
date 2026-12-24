@@ -4456,6 +4456,7 @@ export function onScroll() {
   // Pages stay mounted beside one another. Close fullscreen and release its video only when another page lands.
   if (prev >= 0) leaveFullscreenPage(pager.children[prev], pager.children[p]);
   closeDiscordMore();
+  if (prev >= 0 && prev !== p) mirrorOpen = null; // LCD image retention counts from here
   curPage = p;
   // a smooth goPage() over several pages passes the ones between: they are still its move, until it lands or runs out
   const going = !!goingTo && Date.now() < goingTo.until;
@@ -5624,12 +5625,15 @@ function applyMirror(on) {
 export function applyBurnIn() {
   const d = cfg.display || {};
   const lcd = d.lcdRetention === true && !PREVIEW;
-  applyMirror(lcd);
+  // the saved places while cards are being moved; after that the touch on Done holds the swap back like any other
+  applyMirror(lcd && !document.body.classList.contains('card-edit'));
   const shift = (d.pixelShift === true || d.lcdRetention === true) && !PREVIEW;
   const distance = d.pixelShiftDistance === 4 || d.pixelShiftDistance === 8 ? d.pixelShiftDistance : 2;
   document.body.classList.toggle('shifted', shift);
   document.body.classList.toggle('shifted-grid', shift && distance > 2);
-  const step = shift ? Math.floor(Date.now() / SHIFT_MS) % SHIFT.length : -1;
+  // with the LCD option the shift waits for the finger as well
+  const held = lcd && shiftStep >= 0 && Date.now() - lastTouch < 30_000;
+  const step = !shift ? -1 : held ? shiftStep : Math.floor(Date.now() / SHIFT_MS) % SHIFT.length;
   if (step !== shiftStep || distance !== shiftDistance) {
     shiftStep = step;
     shiftDistance = distance;
