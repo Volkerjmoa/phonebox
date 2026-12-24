@@ -126,7 +126,7 @@ people who proposed or prototyped something are credited in the [changelog](../C
 
 ## Contributions in progress
 
-- **Windows: DDC/CI stays off after it stopped the computer** ([#2250](https://github.com/ersinkoc/phonebox/pull/2250), in review): the agent notes each DDC/CI call on the disk and makes no second one after a restart during a call. Left: an ordinary shutdown during a call must not count.
+- **Windows: DDC/CI stays off after it stopped the computer** ([#2250](https://github.com/ersinkoc/phonebox/pull/2250)): to confirm on a computer that crashes: Windows' `ShutdownTime` stays as it was after a blue screen, and changes after a shutdown with Fast Startup.
 - **Synology in the NAS widget, to try** ([#2253](https://github.com/ersinkoc/phonebox/pull/2253), merged): signing in with an administrator account that has every application denied. The author tried it on a DS218+ with DSM 7.4.1, but with other rights and before the login's `session` field was removed.
 - **E-ink: a High contrast choice** ([#2273](https://github.com/ersinkoc/phonebox/issues/2273), accepted 2026-12-23): below **E-ink screen**, off by default: solid black outlines, no tints, darker tracks, stronger chart lines and a clear approval card on the White theme. Written for Chromium 80. The reporter was asked to open the pull request.
 - **Task board: Microsoft To Do as a source** ([#2283](https://github.com/ersinkoc/phonebox/issues/2283), accepted 2026-12-23): next to Trello in the same widget, read-only first (`Tasks.Read`), with the user's own client ID. Changing tasks comes second, behind a switch that is off by default. An official app registration is the owner's decision. The read-only part is in review ([#2334](https://github.com/ersinkoc/phonebox/pull/2334)).
