@@ -1707,7 +1707,7 @@ W.sessions = {
     // Settings › Claude Code › "Show session titles on the phone" is on, OpenCode only while "Show OpenCode session
     // titles" is on, Antigravity only while "Show Antigravity chat titles on the phone" is on, and Hermes only while
     // "Show Hermes session titles" is on; without a title the folder is the label, as before.
-    const titleOf = (s) => s.title || s.project || s.name;
+    const titleOf = (s) => s.title || (s.tool === 'dsh' ? s.name : s.project) || s.name;
     const folderOf = (s) => (s.title ? s.project : '');
     // A Claude Code or Kiro chat's recent steps, last exchange and message list. The agent sends them only when "Show the
     // conversation on the phone" is on (Settings › Claude Code, or Settings › Kiro sessions). Returns the function that
@@ -1721,8 +1721,10 @@ W.sessions = {
       const refreshLabels = () => { for (const [el, st] of labels) el.textContent = stepAge(st); };
       const toolName = (n) => n.startsWith('mcp__') ? n.slice(5).replace(/__/g, ' › ') : n;
       const clip = (text, n) => text.length > n ? text.slice(0, n) + '…' : text;
-      const assistantLabel = () => s.tool === 'kiro' ? 'Kiro' : s.tool === 'opencode' ? 'OpenCode' : 'Claude';
-      const offNote = () => s.tool === 'kiro'
+      const assistantLabel = () => s.tool === 'dsh' ? toolTitle(s.tool) : s.tool === 'kiro' ? 'Kiro' : s.tool === 'opencode' ? 'OpenCode' : 'Claude';
+      const offNote = () => s.tool === 'dsh'
+        ? tp('The conversation is off. Turn on Show DSH sessions and Show the conversation on the phone in Settings › General › DeepSeek Harness.')
+        : s.tool === 'kiro'
         ? tp('The conversation is off. Turn it on in Settings › General › Kiro sessions › Show the conversation on the phone.')
         : s.tool === 'opencode'
           ? tp('The conversation is off. Turn it on in Settings › General › OpenCode › Show the conversation on the phone.')
@@ -1976,7 +1978,7 @@ W.sessions = {
         panel.append(list);
       }
       if (s.tool === 'kiro' && s.credits != null) panel.append(h('p', 'session-note', tp('Credits are for this session; the plan\'s usage is on the AI quotas widget.')));
-      if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode') stopConversation = conversationSection(panel, s);
+      if (s.tool === 'claude' || s.tool === 'kiro' || s.tool === 'opencode' || s.tool === 'dsh') stopConversation = conversationSection(panel, s);
       // The OpenCode chat field lives in this panel, only while the switch is on, and always targets THIS
       // session's id (no fallback). The native bridge only; the reply appears in the conversation above on
       // its own poll, so nothing here needs to refresh it.

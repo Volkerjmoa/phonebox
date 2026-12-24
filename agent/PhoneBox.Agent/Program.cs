@@ -1844,6 +1844,9 @@ app.MapGet("/api/work/history", (string? window, long? beforeMs, string? beforeI
 // "Show the conversation on the phone" setting is on; only a session the monitor currently sees.
 app.MapGet("/api/work/conversation", async (HttpContext ctx, string id, ConfigStore cfg, SessionMonitor sessions, CancellationToken ct) =>
 {
+    // DSH keeps the chat in the session log the monitor already found, so it needs no home lookup.
+    if (id.StartsWith("dsh:", StringComparison.Ordinal))
+        return Results.Json(DshTranscript.ForEndpoint(cfg, sessions, id));
     // a Kiro session: its own log and its own switch (Settings › Kiro › "Show the conversation on the phone")
     if (id.StartsWith("kiro:", StringComparison.Ordinal))
         return Results.Json(KiroTranscript.ForPhone(cfg.Get().Kiro.ShareConversation, sessions.Snapshot(), id, sessions.KiroSessionDir));
