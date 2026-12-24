@@ -16,8 +16,13 @@ public sealed record DockerSnapshot(bool Available, string? Error, IReadOnlyList
 /// </summary>
 public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log) : BackgroundService
 {
-    private volatile DockerSnapshot _snap = new(false, null, [], 0);
+    private static readonly DockerSnapshot NotRead = new(false, null, [], 0);
+    private volatile DockerSnapshot _snap = NotRead;
     private long _lastRequest;
+    /// <summary>How long after the last request the containers are still read, and kept.</summary>
+    internal long IdleMs { get; init; } = 30_000;
+    /// <summary>For tests: what is held, without counting as a request.</summary>
+    internal DockerSnapshot Held => _snap;
     private Dictionary<string, (double Cpu, string Mem)> _stats = [];
     private DateTime _statsAt = DateTime.MinValue;
     private readonly SemaphoreSlim _gate = new(1, 1);
@@ -64,13 +69,19 @@ public sealed class DockerMonitor(ConfigStore config, ILogger<DockerMonitor> log
     {
         while (!ct.IsCancellationRequested)
         {
-            if (Environment.TickCount64 - Interlocked.Read(ref _lastRequest) < 30_000)
+            if (Environment.TickCount64 - Interlocked.Read(ref _lastRequest) < IdleMs)
             {
                 try { await Refresh(ct); }
                 catch (Exception ex) when (!ct.IsCancellationRequested) { _snap = _snap with { Error = ex.Message }; }
                 await Task.Delay(4000, ct);
             }
-            else await Task.Delay(500, ct);
+            else
+            {
+                // nobody has asked for a while: the containers' names, images and figures are not kept either. The next
+                // request reads them again (SnapshotAsync waits for that first read).
+                if (_snap.Updated != 0) { _snap = NotRead; _stats = []; _statsAt = DateTime.MinValue; }
+                await Task.Delay(500, ct);
+            }
         }
     }
 
