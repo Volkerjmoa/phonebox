@@ -55,6 +55,19 @@ public sealed partial class QuotaMonitor
         catch (JsonException) { return false; }
     }
 
+    internal static bool IsNoCopilotAccess(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return doc.RootElement.ValueKind == JsonValueKind.Object
+                && doc.RootElement.TryGetProperty("access_type_sku", out var sku)
+                && sku.ValueKind == JsonValueKind.String
+                && string.Equals(sku.GetString(), "no_access", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (JsonException) { return false; }
+    }
+
     private static string[] CopilotSelection(GitHubHostsSnapshot snapshot, AgentConfig? cfg) =>
         GitHubHosts.Select(snapshot, cfg).Select(h => h.Host).Where(IsCopilotHost).ToArray();
 
@@ -197,8 +210,10 @@ public sealed partial class QuotaMonitor
                 .WaitAsync(budget.Token);
             return response.StatusCode switch
             {
-                200 when response.Body is { } json => ParseCopilotQuota(json, CopilotClock.GetUtcNow().ToUnixTimeMilliseconds(), id, name)
-                    ?? Error(CopilotInvalid),
+                200 when response.Body is { } json => IsNoCopilotAccess(json)
+                    ? null
+                    : ParseCopilotQuota(json, CopilotClock.GetUtcNow().ToUnixTimeMilliseconds(), id, name)
+                        ?? Error(CopilotInvalid),
                 200 => Error(CopilotInvalid),
                 404 => null,
                 403 when IsNoSeatCopilot403(response) => null,

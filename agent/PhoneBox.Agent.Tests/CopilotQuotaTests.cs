@@ -211,6 +211,49 @@ public sealed class CopilotQuotaTests : IDisposable
     }
 
     [Theory]
+    [InlineData("""{"access_type_sku":"no_access"}""", true)]
+    [InlineData("""{"access_type_sku":"NO_ACCESS"}""", true)]
+    [InlineData("""{"access_type_sku":"free_limited_copilot"}""", false)]
+    [InlineData("""{"copilot_plan":"individual"}""", false)]
+    [InlineData("""[]""", false)]
+    [InlineData("<html>", false)]
+    public void ExplicitNoCopilotAccessIsRecognized(string json, bool expected) =>
+        Assert.Equal(expected, QuotaMonitor.IsNoCopilotAccess(json));
+
+    [Fact]
+    public async Task ExplicitNoAccessHostStaysHiddenWhileAnotherHostShowsQuota()
+    {
+        var store = Store();
+        Configure(store, hosts: Both);
+        var noAccess = File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "Fixtures", "copilot-no-access-200.json"));
+        var gh = new Gh
+        {
+            Reply = (host, _) => host == "github.com" ? Result(200, noAccess) : Result(200, Paid)
+        };
+        using var monitor = gh.Monitor(store);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, gh.Calls.Count);
+        Assert.Contains("github.com", gh.Calls);
+        Assert.Contains("example.ghe.com", gh.Calls);
+        var card = Assert.Single(monitor.Snapshot(NowMs));
+        Assert.Equal(Enterprise, card.Id);
+        Assert.Null(card.Error);
+
+        gh.Reply = (_, _) => Result(200, Paid);
+        foreach (var minutes in new[] { 5, 1439 })
+        {
+            gh.Clock.Elapsed = TimeSpan.FromMinutes(minutes);
+            await monitor.CopilotTickAsync(default);
+            Assert.Single(monitor.Snapshot(NowMs));
+            Assert.Equal(1, gh.Calls.Count(host => host == "github.com"));
+        }
+        gh.Clock.Elapsed = TimeSpan.FromHours(24);
+        await monitor.CopilotTickAsync(default);
+        Assert.Equal(2, monitor.Snapshot(NowMs).Count());
+        Assert.Equal(2, gh.Calls.Count(host => host == "github.com"));
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task UnsupportedHostRetainsCooldownWhenDeselected(bool duringPeerPoll)
