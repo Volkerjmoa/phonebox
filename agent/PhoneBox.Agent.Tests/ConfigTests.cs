@@ -240,7 +240,25 @@ public class ConfigTests
         var all = new JsonSerializerOptions(ConfigStore.WriteOpts) { DefaultIgnoreCondition = System.Text.Json.Serialization.JsonIgnoreCondition.Never };
         var full = JsonSerializer.SerializeToElement(new CodexBarConfig(), all).EnumerateObject().Select(p => p.Name);
         var phone = JsonSerializer.SerializeToElement(new CodexBarConfig().ForPhone(), all).EnumerateObject().Select(p => p.Name);
-        Assert.Equal(full.Where(n => n != "extraCodexHomes").Order(), phone.Order());
+        Assert.Equal(full.Where(n => n is not "extraCodexHomes" and not "codexLiveIntervalMinutes" and not "grokCliIntervalMinutes").Order(), phone.Order());
+        Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("codexLiveIntervalMinutes", out _));
+        Assert.False(JsonSerializer.SerializeToElement(c.ToPublic(), ConfigStore.WriteOpts).GetProperty("codexBar").TryGetProperty("grokCliIntervalMinutes", out _));
+    }
+
+    [Fact]
+    public void CliQuotaIntervalsDefaultToThreeMinutesAndClampToOneThroughSixty()
+    {
+        var fresh = Load("{}");
+        Assert.Equal(3, fresh.CodexBar.CodexLiveIntervalMinutes);
+        Assert.Equal(3, fresh.CodexBar.GrokCliIntervalMinutes);
+
+        var low = Load("""{"codexBar":{"codexLiveIntervalMinutes":0,"grokCliIntervalMinutes":-4}}""");
+        Assert.Equal(1, low.CodexBar.CodexLiveIntervalMinutes);
+        Assert.Equal(1, low.CodexBar.GrokCliIntervalMinutes);
+
+        var high = Load("""{"codexBar":{"codexLiveIntervalMinutes":99,"grokCliIntervalMinutes":120}}""");
+        Assert.Equal(60, high.CodexBar.CodexLiveIntervalMinutes);
+        Assert.Equal(60, high.CodexBar.GrokCliIntervalMinutes);
     }
 
     [Fact(DisplayName = "A batteries section that is not an object reads as the defaults, and the rest still loads")]

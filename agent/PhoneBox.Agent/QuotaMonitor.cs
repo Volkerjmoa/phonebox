@@ -430,9 +430,22 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     internal const long CodexLiveIntervalMs = 180_000;
     internal const long CodexLiveStaleMs = 360_000;
 
+    /// <summary>The configured Codex CLI interval, or 3 minutes when there is no settings file.</summary>
+    internal long CodexLiveIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.CodexLiveIntervalMinutes);
+
+    /// <summary>A live Codex reading stays fresh for two successful polls.</summary>
+    internal long CodexLiveStaleMsNow() => CodexLiveIntervalMsNow() * 2;
+
     /// <summary>Exponential backoff for live Codex CLI failures: 2m, 4m, 8m, 16m, capped at 30m.</summary>
     internal static long CodexLiveBackoffMs(int failures) =>
         Math.Min(1_800_000L, 120_000L << Math.Clamp(failures - 1, 0, 4));
+
+    /// <summary>A failed CLI poll waits the backoff, but never less than the configured interval.</summary>
+    internal long CodexLiveFailureWaitMs(int failures) =>
+        Math.Max(CodexLiveBackoffMs(failures), CodexLiveIntervalMsNow());
+
+    internal static long CliIntervalMs(int? minutes) =>
+        Math.Clamp(minutes ?? 3, 1, 60) * 60_000L;
 
     internal enum CodexLiveOutcome { Ok, Skipped, Failed }
 
@@ -476,7 +489,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 if (outcome == CodexLiveOutcome.Ok)
                 {
                     failures = 0;
-                    next = Environment.TickCount64 + CodexLiveIntervalMs;
+                    next = Environment.TickCount64 + CodexLiveIntervalMsNow();
                 }
                 else if (outcome == CodexLiveOutcome.Skipped)
                 {
@@ -486,7 +499,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
                 else
                 {
                     failures++;
-                    next = Environment.TickCount64 + CodexLiveBackoffMs(failures);
+                    next = Environment.TickCount64 + CodexLiveFailureWaitMs(failures);
                 }
             }
             await ExtraCodexLiveTickAsync(CodexQuota.Find, (start, c) => CodexQuota.ReadAsync(start, CodexQuota.Timeout, c), Environment.TickCount64, ct, woken);
@@ -997,9 +1010,9 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
             x.LiveFailures = outcome == CodexLiveOutcome.Failed ? x.LiveFailures + 1 : 0;
             x.NextLive = nowTicks + outcome switch
             {
-                CodexLiveOutcome.Ok => CodexLiveIntervalMs,
+                CodexLiveOutcome.Ok => CodexLiveIntervalMsNow(),
                 CodexLiveOutcome.Skipped => 60_000,
-                _ => CodexLiveBackoffMs(x.LiveFailures),
+                _ => CodexLiveFailureWaitMs(x.LiveFailures),
             };
         }
     }
@@ -1339,7 +1352,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         if (!IsCodexLiveEnabled())
             return CodexBar.Select(local, external, now);
         var live = _codexLive;
-        var fresh = live is { Error: null, Limits.Count: > 0, UpdatedAt: { } at } && now - at <= CodexLiveStaleMs;
+        var fresh = live is { Error: null, Limits.Count: > 0, UpdatedAt: { } at } && now - at <= CodexLiveStaleMsNow();
         var direct = fresh ? live! with { Codex = local?.Codex } : local;
         var selected = CodexBar.Select(direct, external, now);
         if (selected?.Source is "codex-app-server" or "codexbar") return selected;

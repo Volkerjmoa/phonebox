@@ -29,6 +29,9 @@ public sealed partial class QuotaMonitor
     private long _grokRefusedAt;
 
     internal const long GrokHealthyMs = 180_000;
+
+    /// <summary>The configured Grok CLI interval, or 3 minutes when there is no settings file. HTTP billing stays on <see cref="GrokHealthyMs"/>.</summary>
+    internal long GrokCliIntervalMsNow() => CliIntervalMs(config?.Get().CodexBar.GrokCliIntervalMinutes);
     private const long GrokTokenRecheckMs = 60_000;
     private const long GrokRefusedRetryMs = 1_800_000;
     private const long GrokOfflineRetryMs = 30_000;
@@ -279,9 +282,9 @@ public sealed partial class QuotaMonitor
         var result = await FetchGrokCli(nowMs, ct);
         _grokNextAt = result switch
         {
-            GrokResult.Ok => nowMs + GrokHealthyMs,
+            GrokResult.Ok => nowMs + GrokCliIntervalMsNow(),
             GrokResult.Unrecognized => nowMs + GrokUnrecognizedMs,
-            _ => nowMs + GrokBackoffMs(++_grokFailures),
+            _ => nowMs + Math.Max(GrokBackoffMs(++_grokFailures), GrokCliIntervalMsNow()),
         };
         if (result == GrokResult.Ok) _grokFailures = 0;
     }

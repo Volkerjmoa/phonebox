@@ -276,6 +276,23 @@ public sealed class CodexLiveQuotaTests
     }
 
     [Fact]
+    public async Task ALiveReadingStaysFreshForTwiceTheConfiguredInterval()
+    {
+        var root = Directory.CreateTempSubdirectory("pb-codex-stale-").FullName;
+        try
+        {
+            var path = Path.Combine(root, "config.json");
+            File.WriteAllText(path, """{"codexBar":{"codexLiveQuota":true,"codexLiveIntervalMinutes":10,"providers":["codex"]}}""");
+            var agent = new QuotaMonitor(new ConfigStore(path), NullLogger<QuotaMonitor>.Instance);
+            await agent.RefreshCodexOnceAsync(() => "fake", (_, _) => Task.FromResult(Parse("{\"rateLimits\":" + Rate + "}")), default);
+            Assert.Equal(1_200_000, agent.CodexLiveStaleMsNow());
+            Assert.Equal("codex-app-server", agent.CodexSnapshot(1000 + 1_200_000)!.Source);
+            Assert.Contains("stale", agent.CodexSnapshot(1000 + 1_200_001)!.Error);
+        }
+        finally { Directory.Delete(root, recursive: true); }
+    }
+
+    [Fact]
     public async Task FailureDoesNotShowPreviousLiveReadingAndNextPollRecovers()
     {
         var agent = new QuotaMonitor(NullLogger<QuotaMonitor>.Instance);
