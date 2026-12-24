@@ -134,6 +134,10 @@ public sealed class LlamaSwapMonitor(ConfigStore config, ILogger<LlamaSwapMonito
     /// <summary>How long after the last ask the router keeps being asked.</summary>
     internal static readonly TimeSpan IdleGap = TimeSpan.FromMinutes(2);
     private long _lastAskedTicks; // UtcNow().Ticks of the last ask; 0 before the first
+    // An ask, the watcher's "still nobody?" with the drop that follows it, and a publication each run whole under it:
+    // an ask that lands as the gap runs out is never dropped by a check made just before it, and a refresh that
+    // checked just before the drop cannot put its snapshot back after it.
+    private readonly Lock _readLock = new();
 
     /// <summary>
     /// /api/llamaswap was asked: the router is asked from now on for <see cref="IdleGap"/>, and at once (poll and
@@ -141,8 +145,12 @@ public sealed class LlamaSwapMonitor(ConfigStore config, ILogger<LlamaSwapMonito
     /// </summary>
     public void NotePhoneAsk()
     {
-        var was = RecentlyAsked();
-        Interlocked.Exchange(ref _lastAskedTicks, UtcNow().Ticks);
+        bool was;
+        lock (_readLock)
+        {
+            was = RecentlyAsked();
+            Interlocked.Exchange(ref _lastAskedTicks, UtcNow().Ticks);
+        }
         if (was) return;
         WakePoll();
         WakeStream();
@@ -258,8 +266,12 @@ public sealed class LlamaSwapMonitor(ConfigStore config, ILogger<LlamaSwapMonito
         while (!ct.IsCancellationRequested)
         {
             await Task.Delay(TimeSpan.FromSeconds(1), ct);
-            var nowRead = RecentlyAsked();
-            if (read && !nowRead) GoIdle(); // the last reader went: nothing of the router's is kept
+            bool nowRead;
+            lock (_readLock)
+            {
+                nowRead = RecentlyAsked();
+                if (read && !nowRead) GoIdle(); // the last reader went: nothing of the router's is kept
+            }
             read = nowRead;
             var interval = RefreshSeconds();
             if (interval != lastInterval)
@@ -347,8 +359,9 @@ public sealed class LlamaSwapMonitor(ConfigStore config, ILogger<LlamaSwapMonito
         Volatile.Write(ref _activeRead, readCt);
         try
         {
-            // an address cleared or changed before the handle was registered found nothing to cancel: do not send
-            if (!UrlMatches(baseUri)) return;
+            // an address cleared or changed, or the last reader gone (GoIdle), before the handle was registered found
+            // nothing to cancel: do not send
+            if (!UrlMatches(baseUri) || !RecentlyAsked()) return;
             using var req = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, "api/events"));
             req.Headers.Accept.ParseAdd("text/event-stream");
             using var headerDeadline = new CancellationTokenSource(HeaderWait);
@@ -646,7 +659,8 @@ public sealed class LlamaSwapMonitor(ConfigStore config, ILogger<LlamaSwapMonito
     private void Publish(Uri baseUri, LlamaSwapSnapshot snapshot)
     {
         // a refresh that ends after the last reader went keeps nothing
-        if (UrlMatches(baseUri) && RecentlyAsked()) _published = new PublishedSnapshot(baseUri, snapshot);
+        lock (_readLock)
+            if (UrlMatches(baseUri) && RecentlyAsked()) _published = new PublishedSnapshot(baseUri, snapshot);
     }
 
     private LlamaSwapSnapshot Offline() => new(false, "offline", null, [], null, null, null, null, null, 0, []);

@@ -472,6 +472,17 @@ public sealed class LlamaSwapMonitorTests : IDisposable
         }
     }
 
+    [Fact(DisplayName = "A stream that starts after the last reader went sends nothing")]
+    public async Task AStreamStartingAfterTheLastReaderWentSendsNothing()
+    {
+        await using var ls = new FakeLlamaSwap(quietEvents: true);
+        var mon = new LlamaSwapMonitor(new ConfigStore(Path.Combine(_dir, "gone-config.json")), NullLogger<LlamaSwapMonitor>.Instance)
+        { UrlOverride = ls.Url };
+        // the stream loop's own check passed, then GoIdle ran before the read was registered: nothing to cancel then
+        await mon.StreamOnceAsync(new Uri(ls.Url));
+        Assert.Equal(0, Volatile.Read(ref ls.EventsRequests));
+    }
+
     [Fact(DisplayName = "A refresh that ends after the last reader went keeps nothing")]
     public async Task ARefreshEndingAfterTheLastReaderWentKeepsNothing()
     {

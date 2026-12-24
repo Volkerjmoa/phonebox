@@ -5870,9 +5870,11 @@ export async function loadLlamaSwap() {
     // The agent asks the router only while something reads it, so the first ask after a quiet spell answers
     // "loading": ask again in a couple of seconds, as for Basalt, instead of waiting for the next 30 s tick.
     clearTimeout(llamaSwapRetry);
-    if (d.connected === false && d.configured !== false && !d.error) llamaSwapRetry = setTimeout(loadLlamaSwap, 2000);
+    // only while a page still shows the widget: every ask keeps the agent asking the router
+    if (d.connected === false && d.configured !== false && !d.error) llamaSwapRetry = setTimeout(() => { if (anyNeeds('llamaswap')) loadLlamaSwap(); }, 2000);
   } catch (_) {
     if (mine !== llamaSwapEpoch) return; // a stale failure must not erase a newer success
+    clearTimeout(llamaSwapRetry); // a loading answer's retry is moot once a later ask failed
     D.llamaswap = { connected: false, error: 'unreachable' };
     emit('llamaswap');
   }

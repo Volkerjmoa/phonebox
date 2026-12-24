@@ -246,3 +246,41 @@ test('a page without the widget never asks the agent for llama-swap data', async
   await expect(page.locator('.ls-list .empty')).toHaveText('llama-swap is offline.');
   expect(await asked()).toBe(true);
 });
+
+// the first answer says loading and arms the retry; what comes next decides whether the retry still asks
+async function loadingThen(page, next) {
+  await page.evaluate((next) => {
+    const original = window.fetch;
+    window.__lsAsks = 0;
+    window.fetch = (url, opts) => {
+      if (!String(url).includes('/api/llamaswap')) return original(url, opts);
+      window.__lsAsks++;
+      if (window.__lsAsks > 1 && next === 'fail') return Promise.reject(new Error('offline'));
+      return Promise.resolve(Response.json({ connected: false, configured: true, error: null }));
+    };
+  }, next);
+  await page.evaluate(async () => (await import('/panel/main.js')).loadLlamaSwap());
+  await expect(page.locator('.ls-list .empty')).toHaveText('Loading…');
+}
+
+test('llama-swap drops the loading retry once a later ask has failed', async ({ page }) => {
+  await open(page);
+  await loadingThen(page, 'fail');
+  await page.evaluate(async () => (await import('/panel/main.js')).loadLlamaSwap()); // fails before the retry is due
+  await expect(page.locator('.ls-list .empty')).toHaveText('llama-swap is offline.');
+  await page.waitForTimeout(2600);
+  expect(await page.evaluate(() => window.__lsAsks)).toBe(2); // no third ask from the old retry
+});
+
+test('llama-swap\'s loading retry does not ask once no page shows the widget', async ({ page }) => {
+  await open(page);
+  await loadingThen(page, 'loading');
+  // the widget goes before the retry is due
+  await page.evaluate(async (c) => {
+    localStorage.setItem('pb-demo-config', JSON.stringify(c));
+    await (await import('/panel/main.js')).loadConfig();
+  }, { ...config(), pages: [{ id: 'one', title: 'One', widgets: [{ id: 'clock', type: 'clock', x: 0, y: 0, w: 4, h: 4, options: {} }] }] });
+  await expect(page.locator('.ls-list')).toHaveCount(0);
+  await page.waitForTimeout(2600);
+  expect(await page.evaluate(() => window.__lsAsks)).toBe(1);
+});
