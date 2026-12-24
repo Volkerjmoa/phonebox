@@ -5803,6 +5803,7 @@ function applyTheme() {
     document.documentElement.dataset.fontStyle = fontStyle;
     window.dispatchEvent(new Event('phonebox-fontstyle'));
   }
+  cssVars.clear(); // widgets built right after this read the new colours; the observers tell only later
   depthMotion(name === 'depth');
   return name;
 }

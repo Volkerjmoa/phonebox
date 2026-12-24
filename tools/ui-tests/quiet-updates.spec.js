@@ -9,12 +9,13 @@ test('the same state again changes nothing in the computer\'s tiles and the stat
   await page.evaluate((cfg) => localStorage.setItem('pb-demo-config', JSON.stringify(cfg)), {
     night: { enabled: false }, rules: [], display: { language: 'en' },
     pages: [{ id: 'one', title: 'One', enabled: true, widgets: [
-      w('tile', 0, 0, { metric: 'cpu' }), w('tile', 3, 0, { metric: 'gpu' }), w('tile', 6, 0, { metric: 'ram' }), w('gauge', 9, 0, { metric: 'cpu' }),
+      w('stat', 0, 0, { metric: 'cpu' }), w('stat', 3, 0, { metric: 'gpu' }), w('stat', 6, 0, { metric: 'ram' }), w('gauge', 9, 0, { metric: 'cpu' }),
       w('meters', 0, 2), w('clock', 3, 2, { weather: false }), w('gauge', 6, 2, { metric: 'disk' }),
     ] }],
   });
   await page.goto('/panel/');
   await expect(page.locator('.w-meters .meter').first()).toBeVisible();
+  await expect(page.locator('.w-stat')).toHaveCount(3);
   await expect(page.locator('.w-clock .status b, .w-clock .status span').first()).toBeVisible();
   const changes = await page.evaluate(async () => {
     const { emit } = await import('/panel/main.js');
