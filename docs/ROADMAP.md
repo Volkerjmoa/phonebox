@@ -109,11 +109,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   Power standby only acts on the phone chosen in **Phone to use** (USB or Wi-Fi ADB), so a panel that connects only
   over the agent's Wi-Fi port keeps its screen on while Windows is locked. Letting standby reach such a panel, with the
   lock as one more reason to release the screen hold, needs its own gating and is not part of the lock option shipped.
-- **Notifications: unread count** ([#991](https://github.com/ersinkoc/phonebox/issues/991)): one "last seen" time stored
-  with the notes on the phone; a count in the widget title and a dot on unread notes, read after about 3 s on the open
-  page (screen on, no night screen) or a tap; notes stored before the update count as read. A widget option, off by
-  default, adds a dot on the page's dot / page-bar entry and a count beside the night clock for unread `warn` / `error`
-  notes. Panel only.
 
 - **The panel follows the computer's clock: what starts again every day** ([#2029](https://github.com/ersinkoc/phonebox/issues/2029)): the checklist, counter, water and Focus history still change days by the phone's clock. Before the first state the computer's time isn't known, and a phone whose clock is days off would then reset them; they have to wait for it first. World clock, prayer times and the phone's own alarm stay on the phone.
 - **Follow-ups of the 2026-12-18 merges:**
