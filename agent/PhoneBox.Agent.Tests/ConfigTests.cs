@@ -1421,12 +1421,13 @@ public class ConfigTests
     [InlineData("""{"computerNotifications": {"enabled": false, "titleOnly": null}}""")]
     [InlineData("""{"computerNotifications": {"enabled": "yes", "titleOnly": 1}}""")]
     [InlineData("""{"computerNotifications": {"enabled": null, "titleOnly": "true"}}""")]
-    public void ComputerNotificationsMalformedSwitchesReadAsOff(string json)
+    public void ComputerNotificationsMalformedSwitchesReadAsTheirCarefulSide(string json)
     {
-        // a bad value must not make the whole file unreadable (which would keep an earlier, enabled configuration)
+        // a bad value must not make the whole file unreadable (which would keep an earlier, enabled configuration);
+        // it reads as the side that sends less: off for the switch, titles only (ConfigLoad.Careful)
         var config = Load(json);
         Assert.False(config.ComputerNotifications.Enabled);
-        Assert.False(config.ComputerNotifications.TitleOnly);
+        Assert.True(config.ComputerNotifications.TitleOnly);
     }
 
     [Fact]
