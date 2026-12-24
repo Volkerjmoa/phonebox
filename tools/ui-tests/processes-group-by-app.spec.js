@@ -122,7 +122,10 @@ test('a Smart Stack card that allows ending processes still allows it next to a 
     await page.goto('/panel/');
     await page.locator('.tp-i').first().click();
     await expect(page.locator('#pSheet')).toBeVisible();
-    await expect(page.locator('#psList .pi .ps-btn:enabled')).toHaveCount(allowed ? await page.locator('#psList .pi').count() : 0);
+    await expect(page.locator('#psList .pi').first()).toBeVisible(); // processes to end, so the buttons are checked at all
+    const rows = await page.locator('#psList .pi').count();
+    expect(rows).toBeGreaterThan(0);
+    await expect(page.locator('#psList .pi .ps-btn:enabled')).toHaveCount(allowed ? rows : 0);
   }
 });
 
