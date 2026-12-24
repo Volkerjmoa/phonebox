@@ -89,6 +89,27 @@ public sealed class WorkBuddyDailyTests : IDisposable
         Assert.Equal(5, today.Additions);
     }
 
+    /// <summary>The skip of files written before midnight compares UTC write times with the UTC instant
+    /// of local midnight. In a +8 zone a file written at 05:00 local carries 21:00 of the day before
+    /// as its UTC time — against the wall-clock date it would be skipped, and the whole morning lost.
+    /// The zone is passed in, because a CI machine runs in UTC and would not notice.</summary>
+    [Fact]
+    public void TheEarlyMorningSurvivesTheUtcSkip()
+    {
+        var zone = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
+        // 05:00 local: its UTC write time is the evening of the day before
+        var earlyMorning = new DateTime(2026, 11, 29, 5, 0, 0, DateTimeKind.Unspecified);
+        var justBefore = Midnight(Noon).AddMinutes(-1);
+        Chat("chat", ("completed", At(earlyMorning)), ("completed", At(justBefore)));
+        Change("chat", Entry(At(earlyMorning), 1, 5, 0), Entry(At(justBefore), 9, 900, 90));
+
+        var today = WorkBuddyDaily.Read(_home, Noon, zone);
+        Assert.Equal(1, today.TasksDone); // the 05:00 one; the 23:59 of yesterday is out
+        Assert.Equal(1, today.Files);
+        Assert.Equal(5, today.Additions);
+        Assert.Equal(0, today.Deletions);
+    }
+
     [Fact]
     public void OneBrokenRecordDoesNotZeroTheDay()
     {
@@ -188,6 +209,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
         Assert.Equal(30, today.GetProperty("additions").GetInt64());
         Assert.Equal(4, today.GetProperty("deletions").GetInt64());
         Assert.Equal(1, today.GetProperty("live").GetInt32());
+        Assert.False(today.GetProperty("capped").GetBoolean());
     }
 
     /// <summary>The live count comes from the rows this frame already carries, so a card can never claim a chat the
@@ -202,6 +224,41 @@ public sealed class WorkBuddyDailyTests : IDisposable
         };
 
         Assert.Equal(2, TodayOf(WorkFeed.Build(monitor, GitHub(), cfg.Get().WorkBuddy, homeDir: _home)).GetProperty("live").GetInt32());
+    }
+
+    /// <summary>The frame's rows carry every tool's sessions, and the card sits on WorkBuddy's own
+    /// widget: a Claude chat working must not be counted as a WorkBuddy chat working.</summary>
+    [Fact]
+    public void LiveCountsWorkBuddysChatsOnly()
+    {
+        var cfg = new ConfigStore(ConfigFile(showToday: true));
+        var claude = new AgentSession("claude:1", "claude", "claude chat", "project", "busy", null, 0, 0);
+        var monitor = new SessionMonitor(NullLogger<SessionMonitor>.Instance, cfg)
+        {
+            Sessions = [claude, Row("busy")],
+        };
+
+        Assert.Equal(1, TodayOf(WorkFeed.Build(monitor, GitHub(), cfg.Get().WorkBuddy, homeDir: _home)).GetProperty("live").GetInt32());
+    }
+
+    /// <summary>A pass reads a bounded number of files; a home with more than that marks its counts
+    /// with a "+" and finishes the walk on the next pass, when the already-parsed files are skipped.</summary>
+    [Fact]
+    public void APassPastItsReadLimitCarriesAPlus()
+    {
+        // one more file than one pass reads, each a today change
+        for (var i = 0; i <= WorkBuddyDaily.MaxReadsPerPass; i++)
+            Change("chat-" + i, Entry(At(Noon), 1, 1, 0));
+
+        var today = WorkBuddyDaily.Read(_home, Noon);
+        Assert.True(today.Capped);
+        Assert.Equal(WorkBuddyDaily.MaxReadsPerPass, today.Files); // what was read so far
+
+        // the next pass reads the rest: the parsed ones are skipped, so the walk is short
+        var next = WorkBuddyDaily.Read(_home, Noon.AddMinutes(1));
+        Assert.False(next.Capped);
+        Assert.Equal(WorkBuddyDaily.MaxReadsPerPass + 1, next.Files);
+        Assert.Equal(WorkBuddyDaily.MaxReadsPerPass + 1, next.Additions);
     }
 
     /// <summary>A second walk over a home this size is two megabytes of JSON, and Build runs twice a second, so the

@@ -1022,8 +1022,8 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .wb-t-grid { display: flex; flex: 1; gap: 8px; flex-wrap: wrap; }
 .wb-t-item { display: flex; flex-direction: column; align-items: center; gap: 1px; min-width: 36px; }
 .wb-t-item strong { font-size: 13px; font-weight: 700; line-height: 1.2; color: var(--text); }
-.wb-t-item strong.add { color: #6ee7b7; }
-.wb-t-item strong.del { color: #fca5a5; }
+.wb-t-item b.add { color: #6ee7b7; }
+.wb-t-item b.del { color: #fca5a5; }
 .wb-t-item span { font-size: 8.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; white-space: nowrap; }
 /* Small widgets: drop the heading into the same row as the figures so the card stays one line and leaves
    room for the session list below. Both the phone widget and the browser panel share this stylesheet. */

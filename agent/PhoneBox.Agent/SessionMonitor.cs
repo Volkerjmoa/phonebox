@@ -2004,12 +2004,14 @@ public static class WorkFeed
         // switched-off feature means. The card is simply absent.
         if (!show) return null;
         var day = WorkBuddyDaily.Read(homeDir);
-        // a chat running a command is working as much as one writing a reply, and the phone already paints the two
-        // the same colour; "waiting" is the opposite — it is a chat stopped on a question, not one making progress
+        // the frame's rows carry Claude, Codex and the rest too — only WorkBuddy's own chats
+        // are what a WorkBuddy card counts. A chat running a command is working as much as one
+        // writing a reply, and the phone already paints the two the same colour; "waiting" is
+        // the opposite — it is a chat stopped on a question, not one making progress
         var live = 0;
         foreach (var row in rows)
-            if (row.Status is "busy" or "shell") live++;
-        return new WorkBuddyTodayCard(day.TasksDone, day.Files, day.Additions, day.Deletions, live);
+            if (row.Tool == "workbuddy" && row.Status is "busy" or "shell") live++;
+        return new WorkBuddyTodayCard(day.TasksDone, day.Files, day.Additions, day.Deletions, live, day.Capped);
     }
 
     /// <summary>
@@ -2095,5 +2097,6 @@ public static class WorkFeed
 /// a second snapshot, so it always agrees with the list drawn beneath it; the other four come from files and are
 /// therefore cached (see <see cref="WorkBuddyDaily"/>).
 /// </summary>
-/// <param name="Live">Chats working right now (busy or running a command).</param>
-public readonly record struct WorkBuddyTodayCard(int TasksDone, int Files, long Additions, long Deletions, int Live);
+/// <param name="Live">WorkBuddy chats working right now (busy or running a command).</param>
+/// <param name="Capped">True when one read pass hit its file limit, so the counts carry a "+" until the next pass.</param>
+public readonly record struct WorkBuddyTodayCard(int TasksDone, int Files, long Additions, long Deletions, int Live, bool Capped = false);

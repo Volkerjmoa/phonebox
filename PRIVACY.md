@@ -903,12 +903,13 @@ per-task usage block below shows come from that task's own transcript, not from 
 
 The **today card** above the session list is a third, whole-machine summary, and it is off until **both** *Show
 WorkBuddy sessions* and *Show today's totals* are on. It reads the same two folders as the per-chat answers —
-`~/.workbuddy/tasks` and `~/.workbuddy/changes-index`, and their 国际版 counterparts under `~/.workbuddy-ai` — and
+`~/.workbuddy/tasks` and `~/.workbuddy/changes-index`, and their international edition counterparts under
+`~/.workbuddy-ai` — and
 adds up, for the computer's local day, how many tasks reached *completed*, how many files turns changed, and the
 added and removed line totals. Only those five numbers (the four totals and how many chats are working right now)
 reach the phone: no task subject, no file path or name, and no folder is ever carried. A file last written before
-midnight is skipped with one stat, a file over 4 MB is skipped unread, and a day with more than 40 files reads as
-"40+" rather than a walk of everything; nothing is written to disk.
+midnight is skipped with one stat, a file over 4 MB is skipped unread, and one pass reads at most 300 files —
+past that the counts carry a "+" and the next pass finishes the walk; nothing is written to disk.
 
 The per-task usage block in a WorkBuddy chat's details panel is gated by two switches: until both *Show
 token and credit totals in the session details* and **Show WorkBuddy sessions** are on, the phone's `/api/work/usage`

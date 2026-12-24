@@ -2124,9 +2124,9 @@ W.sessions = {
         const today = D.work?.today || null;
         if (!today) { if (todayCard.childElementCount) todayCard.replaceChildren(); }
         else {
-          // the agent caps the two counts at 40 and the card shows the cap as "40+": a day that big is not worth
-          // counting exactly, and the figure stays readable at a glance
-          const cap = (n) => n >= 40 ? '40+' : String(n);
+          // the agent reads a bounded number of files per pass; when a pass had more than that,
+          // the "+" says the day kept going — real numbers otherwise, no rounding of its own
+          const cap = (n, more) => more ? n + '+' : String(n);
           const t0 = today.tasksDone | 0, files = today.files | 0;
           todayCard.replaceChildren(
             h('div', 'wb-t-head', h('span', 'wb-t-label', tp('Today')),
@@ -2134,8 +2134,8 @@ W.sessions = {
               // word "working" rather than in the grid: it is a state, not a total of what the day produced
               today.live > 0 ? h('span', 'wb-t-live', tpv('{n} working', { n: today.live | 0 })) : null),
             h('div', 'wb-t-grid',
-              todayStat(tp('Tasks'), cap(t0)),
-              todayStat(tp('Files'), cap(files)),
+              todayStat(tp('Tasks'), cap(t0, today.capped)),
+              todayStat(tp('Files'), cap(files, today.capped)),
               // added and removed are their own cells, not one "Lines" cell holding two figures: side by side each
               // keeps its own label and neither can be clipped away to make room for the other on a narrow card
               todayStat(tp('Added'), h('b', 'add', '+' + shortNum(today.additions))),

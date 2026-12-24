@@ -8,11 +8,8 @@ namespace PhoneBox.Agent;
 /// this computer. There is no failure figure either: a task file carries only pending | in_progress | completed,
 /// so a "failed" count would be a number nothing on disk supports.
 /// </summary>
-/// <param name="TasksDone">Tasks that reached "completed" today, capped at <see cref="WorkBuddyDaily.MaxShown"/>.</param>
-/// <param name="Files">Files a turn changed today, capped at <see cref="WorkBuddyDaily.MaxShown"/>.</param>
-/// <param name="Additions">Lines added today.</param>
-/// <param name="Deletions">Lines removed today.</param>
-public readonly record struct WorkBuddyToday(int TasksDone, int Files, long Additions, long Deletions);
+/// <param name="Capped">True when one pass hit the read limit, so the counts are short until the next pass.</param>
+public readonly record struct WorkBuddyToday(int TasksDone, int Files, long Additions, long Deletions, bool Capped = false);
 
 /// <summary>
 /// Adds up the two folders WorkBuddy already writes — ~/.workbuddy/tasks and ~/.workbuddy/changes-index — over one
@@ -23,85 +20,91 @@ public static class WorkBuddyDaily
 {
     private static readonly object Gate = new();
 
-    // WorkFeed.Build runs every other second on the live stream, and one walk here reads 275 task files plus every
-    // changes-index record — 2 MB on a real home. The answer is held per home until the day rolls over, a folder
-    // moves, or this much time passes: one walk every half minute instead of one every two seconds. Keyed by home
-    // like WorkBuddyTasks.Teams, since a caller may point at another one (a WSL home, a test's temporary folder).
+    // WorkFeed.Build runs every other second on the live stream, and one walk here reads every
+    // task file plus every changes-index record — megabytes on a real home. The answer is held
+    // for this long before one walk is spent on it again; a new day recounts at once.
     private static readonly TimeSpan Rescan = TimeSpan.FromSeconds(30);
     private static readonly Dictionary<string, Reading> Cache = new(StringComparer.OrdinalIgnoreCase);
 
-    // Per-file parse cache, the same stamp WorkBuddyChanges keeps: a task or change file whose write time and
-    // length have not moved since the last read is not parsed again. A home holds one file per chat it ever ran;
-    // a thousand chat folders is not one machine's history, it is a runaway, so the oldest entry is dropped.
+    // Parsed files are kept by their write time and length, the same stamp WorkBuddyChanges
+    // keeps, so a recount after <see cref="Rescan"/> re-reads nothing that has not moved.
     private static readonly Dictionary<string, FileCached> FileCache = new(StringComparer.Ordinal);
     private static readonly Queue<(string Path, long Ticks)> Order = new();
     private const long MaxRecordBytes = 4 * 1024 * 1024;
     private const int MaxCachedFiles = 512;
 
-    /// <summary>The cap the card shows as "40+": a day with more files than this is not worth counting exactly.</summary>
-    public const int MaxShown = 40;
+    /// <summary>How many files one pass reads before it stops and marks its counts with a "+".</summary>
+    public const int MaxReadsPerPass = 300;
 
     private sealed record Reading(DateTime Day, string Stamp, long ReadAt, WorkBuddyToday Value);
     private sealed record FileCached(DateTime Day, long Ticks, long Length, int Tasks, int Files, long Additions, long Deletions);
 
     /// <summary>The totals for the day <paramref name="now"/> falls on, read from this machine's own clock.
     /// Reads both the CN edition (~/.workbuddy) and the Global edition (~/.workbuddy-ai) and merges their
-    /// counts, so a user running both editions sees one combined today card.</summary>
-    public static WorkBuddyToday Read(string? homeDir = null, DateTime? now = null)
+    /// counts, so a user running both editions sees one combined today card. <paramref name="zone"/> exists for
+    /// the tests: a CI machine runs in UTC and would not catch a zone bug.</summary>
+    public static WorkBuddyToday Read(string? homeDir = null, DateTime? now = null, TimeZoneInfo? zone = null)
     {
         var home = homeDir ?? Environment.GetFolderPath(Environment.SpecialFolder.UserProfile);
         if (home.Length == 0) return default;
-        var day = (now ?? DateTime.Now).Date;
+        var at = now ?? DateTime.Now;
+        var day = at.Date;
         // Both editions: CN (~/.workbuddy) and Global (~/.workbuddy-ai). A user running both sees one
         // combined card; a single-edition user reads only their own folder (the missing one returns zero).
         var editions = new[] {
             (Tasks: Path.Combine(home, ".workbuddy", "tasks"), Changes: Path.Combine(home, ".workbuddy", "changes-index")),
             (Tasks: Path.Combine(home, ".workbuddy-ai", "tasks"), Changes: Path.Combine(home, ".workbuddy-ai", "changes-index")),
         };
-        // two stats per edition, cheap enough to do on every frame: this is what lets the first task of a chat that just
-        // started show up before Rescan is out
-        var stamp = string.Join("|", editions.Select(e => Moved(e.Tasks) + "|" + Moved(e.Changes)));
-        var at = DateTime.UtcNow.Ticks;
+        // the changes-index folder holds its records one level deep, so one GetFiles names them:
+        // a new record lands there and the walk is spent at once, while the Rescan cap above keeps
+        // a frame from paying for it more than twice a minute. The tasks folders are deeper
+        // (one folder per chat), so listing them every frame would cost one walk per chat —
+        // a new task waits out the Rescan instead.
+        var stamp = string.Join("|", editions.Select(e => FolderStamp(e.Changes)));
         lock (Gate)
         {
             if (Cache.TryGetValue(home, out var hit) && hit.Day == day && hit.Stamp == stamp
-                && at - hit.ReadAt < Rescan.Ticks) return hit.Value;
-            var value = Count(editions, day);
-            Cache[home] = new Reading(day, stamp, at, value);
+                && at.Ticks - hit.ReadAt < Rescan.Ticks)
+                return hit.Value;
+            var value = Count(editions, day, zone ?? TimeZoneInfo.Local);
+            Cache[home] = new Reading(day, stamp, at.Ticks, value);
             return value;
         }
     }
 
-    private static WorkBuddyToday Count((string Tasks, string Changes)[] editions, DateTime day)
+    private static WorkBuddyToday Count((string Tasks, string Changes)[] editions, DateTime day, TimeZoneInfo zone)
     {
-        var start = Midnight(day);
-        var end = Midnight(day.AddDays(1));
+        var start = Midnight(day, zone);
+        var end = Midnight(day.AddDays(1), zone);
+        // the UTC instant of local midnight: the skips below compare it with files' UTC write times
+        var midnightUtc = TimeZoneInfo.ConvertTimeToUtc(day, zone);
         var totalTasks = 0;
         var totalFiles = 0;
         long totalAdditions = 0;
         long totalDeletions = 0;
+        var reads = 0;
+        var capped = false;
         foreach (var (tasks, changes) in editions)
         {
-            totalTasks += TasksDoneBetween(tasks, start, end, day);
-            var (files, additions, deletions) = ChangesBetween(changes, start, end, day);
+            totalTasks += TasksDoneBetween(tasks, start, end, day, midnightUtc, ref reads, ref capped);
+            var (files, additions, deletions) = ChangesBetween(changes, start, end, day, midnightUtc, ref reads, ref capped);
             totalFiles += files;
             totalAdditions += additions;
             totalDeletions += deletions;
         }
-        // a day with more files than this is not worth counting exactly: the card says 40+
-        return new WorkBuddyToday(Math.Min(totalTasks, MaxShown), Math.Min(totalFiles, MaxShown), totalAdditions, totalDeletions);
+        return new WorkBuddyToday(totalTasks, totalFiles, totalAdditions, totalDeletions, capped);
     }
 
     /// <summary>
-    /// Midnight on this machine, as epoch milliseconds. "Today" is the day the person holding the phone is in: a
-    /// turn run at 00:30 belongs to the day the card puts it under, not to whichever UTC day the record lands in.
-    /// The offset is asked of the local zone rather than assumed, so the two midnights of a DST change are the real
-    /// ones and not 24 fixed hours.
+    /// Midnight in <paramref name="zone"/>, as epoch milliseconds. "Today" is the day the person holding the
+    /// phone is in: a turn run at 00:30 belongs to the day the card puts it under. The offset is asked of the
+    /// zone rather than assumed, so the two midnights of a DST change are the real ones and not 24 fixed hours.
     /// </summary>
-    private static long Midnight(DateTime local) =>
-        new DateTimeOffset(local, TimeZoneInfo.Local.GetUtcOffset(local)).ToUnixTimeMilliseconds();
+    private static long Midnight(DateTime local, TimeZoneInfo zone) =>
+        new DateTimeOffset(local, zone.GetUtcOffset(local)).ToUnixTimeMilliseconds();
 
-    private static int TasksDoneBetween(string root, long start, long end, DateTime day)
+    private static int TasksDoneBetween(string root, long start, long end, DateTime day, DateTime midnightUtc,
+        ref int reads, ref bool capped)
     {
         string[] chats;
         // no tasks folder at all means WorkBuddy never ran here: a definite zero, not a failure to report upwards
@@ -121,32 +124,32 @@ public static class WorkBuddyDaily
                 try
                 {
                     info = new FileInfo(file);
-                    // a task file last written before midnight cannot hold today's completion: one stat skips it
-                    if (info.LastWriteTimeUtc < day) continue;
-                    // above the cap the counts are not worth the walk, the same rule WorkBuddyChanges reads by
+                    // a task file last written before midnight cannot hold today's completion: one stat
+                    // skips it. The comparison is against the UTC instant of that midnight — the file's
+                    // write time is UTC, and against the wall-clock date a file written at 05:00 in
+                    // UTC+8 (21:00 of the day before, UTC) would be wrongly skipped.
+                    if (info.LastWriteTimeUtc < midnightUtc) continue;
                     if (info.Length > MaxRecordBytes) continue;
                 }
                 catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
                 var ticks = info.LastWriteTimeUtc.Ticks;
                 var length = info.Length;
-                lock (Gate)
+                // the length rides along with the time: a filesystem with coarse timestamps can land two
+                // writes in the same tick, and an edited record of the same length is rare but a rewritten one is not
+                if (FileCache.TryGetValue(file, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
                 {
-                    // the length rides along with the time: a filesystem with coarse timestamps can land two writes
-                    // in the same tick, and an edited record of the same length is rare but a rewritten one is not
-                    if (FileCache.TryGetValue(file, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
-                    {
-                        done += hit.Tasks;
-                        continue;
-                    }
+                    done += hit.Tasks;
+                    continue;
                 }
+                // one pass reads a bounded number of files, so a frame never walks a huge home: the counts
+                // so far stand and the card marks them with a "+" until the next pass finishes the walk
+                if (reads >= MaxReadsPerPass) { capped = true; continue; }
+                reads++;
                 var tasks = CountTaskFile(file, start, end);
-                lock (Gate)
-                {
-                    if (!FileCache.ContainsKey(file)) Evict();
-                    FileCache[file] = new FileCached(day, ticks, length, tasks, 0, 0, 0);
-                    Order.Enqueue((file, ticks));
-                    if (Order.Count > MaxCachedFiles * 4) Prune();
-                }
+                if (!FileCache.ContainsKey(file)) Evict();
+                FileCache[file] = new FileCached(day, ticks, length, tasks, 0, 0, 0);
+                Order.Enqueue((file, ticks));
+                if (Order.Count > MaxCachedFiles * 4) Prune();
                 done += tasks;
             }
         }
@@ -157,7 +160,7 @@ public static class WorkBuddyDaily
     {
         // one task caught mid-write must not zero the whole day
         JsonDocument doc;
-        try { doc = JsonDocument.Parse(File.ReadAllBytes(file)); }
+        try { doc = JsonDocument.Parse(SharedFile.ReadAllBytes(file)); }
         catch { return 0; }
         using (doc)
         {
@@ -170,7 +173,8 @@ public static class WorkBuddyDaily
         }
     }
 
-    private static (int Files, long Additions, long Deletions) ChangesBetween(string root, long start, long end, DateTime day)
+    private static (int Files, long Additions, long Deletions) ChangesBetween(string root, long start, long end,
+        DateTime day, DateTime midnightUtc, ref int reads, ref bool capped)
     {
         string[] records;
         try { records = Directory.GetFiles(root, "*.json"); }
@@ -185,30 +189,26 @@ public static class WorkBuddyDaily
             {
                 info = new FileInfo(record);
                 // a record last written before midnight cannot hold today's changes: one stat skips it
-                if (info.LastWriteTimeUtc < day) continue;
+                if (info.LastWriteTimeUtc < midnightUtc) continue;
                 if (info.Length > MaxRecordBytes) continue;
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { continue; }
             var ticks = info.LastWriteTimeUtc.Ticks;
             var length = info.Length;
-            lock (Gate)
+            if (FileCache.TryGetValue(record, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
             {
-                if (FileCache.TryGetValue(record, out var hit) && hit.Day == day && hit.Ticks == ticks && hit.Length == length)
-                {
-                    files += hit.Files;
-                    additions += hit.Additions;
-                    deletions += hit.Deletions;
-                    continue;
-                }
+                files += hit.Files;
+                additions += hit.Additions;
+                deletions += hit.Deletions;
+                continue;
             }
+            if (reads >= MaxReadsPerPass) { capped = true; continue; }
+            reads++;
             var (f, a, d) = CountChangeFile(record, start, end);
-            lock (Gate)
-            {
-                if (!FileCache.ContainsKey(record)) Evict();
-                FileCache[record] = new FileCached(day, ticks, length, 0, f, a, d);
-                Order.Enqueue((record, ticks));
-                if (Order.Count > MaxCachedFiles * 4) Prune();
-            }
+            if (!FileCache.ContainsKey(record)) Evict();
+            FileCache[record] = new FileCached(day, ticks, length, 0, f, a, d);
+            Order.Enqueue((record, ticks));
+            if (Order.Count > MaxCachedFiles * 4) Prune();
             files += f;
             additions += a;
             deletions += d;
@@ -220,7 +220,7 @@ public static class WorkBuddyDaily
     {
         // one record being rewritten must not cost the rest of the day its totals
         JsonDocument doc;
-        try { doc = JsonDocument.Parse(File.ReadAllBytes(record)); }
+        try { doc = JsonDocument.Parse(SharedFile.ReadAllBytes(record)); }
         catch { return (0, 0, 0); }
         using (doc)
         {
@@ -271,7 +271,8 @@ public static class WorkBuddyDaily
         return (count, additions, deletions);
     }
 
-    /// <summary>Drops the oldest entry until there is room for one more. Called under <see cref="Gate"/>.</summary>
+    /// <summary>Drops the oldest entry until there is room for one more. <see cref="Count"/> runs under
+    /// <see cref="Gate"/>, so the cache needs no lock of its own.</summary>
     private static void Evict()
     {
         while (FileCache.Count >= MaxCachedFiles && Order.TryDequeue(out var old))
@@ -283,7 +284,7 @@ public static class WorkBuddyDaily
     }
 
     /// <summary>Rebuilds <see cref="Order"/> from the live entries, newest last, so it cannot grow past what the
-    /// cache holds. Called under <see cref="Gate"/> when it has drifted.</summary>
+    /// cache holds.</summary>
     private static void Prune()
     {
         var live = Order.Where(o => FileCache.TryGetValue(o.Path, out var hit) && hit.Ticks == o.Ticks).ToList();
@@ -291,17 +292,11 @@ public static class WorkBuddyDaily
         foreach (var slot in live) Order.Enqueue(slot);
     }
 
-    /// <summary>
-    /// What the folder holds, as a stamp. WorkBuddy adding a file changes the list, which is the common case and
-    /// costs one directory walk. Rewriting a file in place does not change the list — that is a chat doing more work
-    /// in an existing record — so the stamp alone cannot be trusted and <see cref="Rescan"/> caps how long an answer
-    /// stands. The list, not the folder's LastWriteTimeUtc, is the stamp because a filesystem's directory timestamp
-    /// has coarse granularity (and on Windows a nonexistent path reports 1601-01-01 instead of failing), so it cannot
-    /// be relied on to move when a file lands inside it.
-    /// </summary>
-    private static string Moved(string dir)
+    /// <summary>The changes-index folder's file names, as a stamp. A filesystem's directory timestamp
+    /// has coarse granularity (and on Windows a nonexistent path reports 1601-01-01 instead of failing),
+    /// so the list, not the folder's write time, tells a new record from an unchanged folder.</summary>
+    private static string FolderStamp(string dir)
     {
-        // a missing edition folder (e.g. ~/.workbuddy-ai on a CN-only machine) is an empty stamp: no files, no change
         if (!Directory.Exists(dir)) return "";
         try
         {

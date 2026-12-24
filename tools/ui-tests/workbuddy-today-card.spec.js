@@ -51,6 +51,20 @@ test('the today card shows the day\'s figures and the live count', async ({ page
   await expect(card.locator('.wb-t-live')).toHaveText('2 working');
 });
 
+test('a pass past its read limit marks the counts with a +', async ({ page }) => {
+  await load(page);
+  await setToday(page, { ...DAY, tasksDone: 45, files: 51, capped: true });
+  const card = page.locator('.wb-today');
+  await expect(card.locator('.wb-t-item').nth(0)).toContainText('45+');
+  await expect(card.locator('.wb-t-item').nth(1)).toContainText('51+');
+  // the line totals are exact whatever the cap: the agent counted what it read
+  await expect(card.locator('.wb-t-item').nth(2)).toContainText('+11.3k');
+  // with the cap not reached, the numbers stay plain
+  await setToday(page, DAY);
+  await expect(card.locator('.wb-t-item').nth(0)).toContainText('18');
+  await expect(card.locator('.wb-t-item').nth(0)).not.toContainText('+');
+});
+
 test('a switched-off agent sends null, and the card is absent rather than a row of zeroes', async ({ page }) => {
   await load(page);
   await setToday(page, DAY);
