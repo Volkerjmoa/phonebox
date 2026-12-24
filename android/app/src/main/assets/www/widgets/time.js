@@ -18,7 +18,7 @@ W.analog = {
     box.innerHTML = `<svg viewBox="0 0 100 100" class="analog"><circle class="face" cx="50" cy="50" r="48.5"/>${ticks}${nums}` +
       '<line class="hh" x1="50" y1="53" x2="50" y2="27"/><line class="mh" x1="50" y1="55" x2="50" y2="12"/>' +
       (showSec ? '<line class="sh" x1="50" y1="60" x2="50" y2="8"/>' : '') + '<circle class="hub" cx="50" cy="50" r="2.4"/></svg>';
-    if (o.label) box.append(h('div', 'an-l', o.label));
+    if (o.label) { box.append(h('div', 'an-l', o.label)); box.classList.add('an-labelled'); }
     const [hh, mh, sh] = ['.hh', '.mh', '.sh'].map((s) => box.querySelector(s));
     return {
       update() {

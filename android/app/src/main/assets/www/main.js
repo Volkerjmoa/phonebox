@@ -808,7 +808,28 @@ export const r1 = (v) => (v == null ? '—' : (Math.round(v * 10) / 10).toString
 // read "0 / 0 GB".
 export const swapGb = (v) => (v == null ? '—' : v < 1 ? (Math.round(v * 100) / 100).toString() : r1(v));
 export const fmtMem = (mb) => (mb >= 1024 ? (mb / 1024).toFixed(1) + ' ' + tp('GB') : Math.round(mb) + ' ' + tp('MB'));
-export const cssVar = (name) => getComputedStyle(document.body).getPropertyValue(name).trim();
+// The panel's colours by name. Reading a style between two widgets' updates makes the browser work out the whole page's
+// styles there and then, so a value is read once and kept until the page's own classes, theme or styles change.
+const cssVars = new Map();
+new MutationObserver(() => cssVars.clear()).observe(document.documentElement, { attributes: true });
+new MutationObserver(() => cssVars.clear()).observe(document.body, { attributes: true });
+export const cssVar = (name) => {
+  if (!cssVars.has(name)) cssVars.set(name, getComputedStyle(document.body).getPropertyValue(name).trim());
+  return cssVars.get(name);
+};
+/** An element's inner size, kept by an observer: asking the element itself between two updates lays the page out each time. */
+const boxes = new WeakMap();
+const boxWatch = new ResizeObserver((entries) => { for (const { target } of entries) boxes.set(target, [target.clientWidth, target.clientHeight]); });
+export function boxOf(el) {
+  let box = boxes.get(el);
+  if (!box) {
+    box = [el.clientWidth, el.clientHeight];
+    if (box[0] && box[1] && el.nodeType === 1) { boxes.set(el, box); boxWatch.observe(el); } // not laid out yet: ask again next time
+  }
+  return box;
+}
+/** Sets a text only when it is another one: the same text again would still lay the page out anew. */
+export const setText = (el, text) => { const s = String(text ?? ''); if (el.textContent !== s) el.textContent = s; };
 export const color = (c) => (c && c.startsWith('--') ? cssVar(c) : c);
 
 export let toastTimer = 0;
@@ -985,9 +1006,9 @@ function toastChanges(line, files, total) {
 }
 
 // ---------------------------------------------------------------- charts
-export function sizeCanvas(c) {
+export function sizeCanvas(c, [cw, ch] = [c.clientWidth, c.clientHeight]) {
   const dpr = window.devicePixelRatio || 1;
-  const w = Math.max(1, Math.round(c.clientWidth * dpr)), hh = Math.max(1, Math.round(c.clientHeight * dpr));
+  const w = Math.max(1, Math.round(cw * dpr)), hh = Math.max(1, Math.round(ch * dpr));
   if (c.width !== w || c.height !== hh) { c.width = w; c.height = hh; }
   return [c.getContext('2d'), w, hh, dpr];
 }
@@ -998,8 +1019,9 @@ export function whiteChartDash(index) {
 
 /** Draws series as area charts. series: [{ data, color, max }] */
 export function chart(canvas, series, opts = {}) {
-  if (!canvas.clientWidth) return;
-  const [g, w, hh, dpr] = sizeCanvas(canvas);
+  const box = boxOf(canvas); // drawn with every state, between other widgets' updates
+  if (!box[0]) return;
+  const [g, w, hh, dpr] = sizeCanvas(canvas, box);
   g.clearRect(0, 0, w, hh);
   const white = document.body.dataset.theme === 'white';
   if (opts.grid) {
@@ -1433,6 +1455,11 @@ export function olderVersion(a, b) {
   return false;
 }
 
+// Another font or theme gives the same line another width, so it is drawn again then.
+let lookCount = 0;
+window.addEventListener('phonebox-fontstyle', () => { lookCount++; });
+document.fonts?.addEventListener?.('loadingdone', () => { lookCount++; });
+
 export function renderStatus(el, o = {}) {
   el.pbStatusOptions = o; // for onAppUpdate, which redraws the line at once
   const via = transport();
@@ -1482,6 +1509,10 @@ export function renderStatus(el, o = {}) {
       });
     }
   }
+  // the line as it is, in the same size (its height follows its font, and that the card) and look, stays: it is asked for with every state, and hardly ever changes
+  const mark = kids.map((k) => k.outerHTML).join('') + '|' + boxOf(el).join('x') + '|' + lookCount;
+  if (el.pbStatusMark === mark && el.firstChild) return;
+  el.pbStatusMark = mark;
   // the rebuild replaces the update notice: a keyboard that was on it stays on it
   const hadFocus = el.contains(document.activeElement) && document.activeElement.matches('[data-app-update]');
   el.replaceChildren(...kids);
@@ -5782,6 +5813,8 @@ let paintedTheme = null; // the palette the mounted widgets were drawn with
 function repaintWidgets(theme) {
   if (theme === paintedTheme) return;
   paintedTheme = theme;
+  cssVars.clear(); // the observers tell only after this
+  lookCount++;
   for (const m of mounted) {
     try { m.inst.theme?.(); } catch (e) { console.warn(m.ctx.w.type, e); }
     m.dirty = true; // pages out of view redraw when they come into view
@@ -5814,6 +5847,7 @@ function applyTheme() {
     document.documentElement.dataset.fontStyle = fontStyle;
     window.dispatchEvent(new Event('phonebox-fontstyle'));
   }
+  cssVars.clear(); // widgets built right after this read the new colours; the observers tell only later
   depthMotion(name === 'depth');
   return name;
 }

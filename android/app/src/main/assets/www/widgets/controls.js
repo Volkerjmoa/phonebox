@@ -362,6 +362,7 @@ function outputIcon(button, value) {
   const show = picture => {
     button.classList.add('deck-output-icon');
     button.replaceChildren(picture, h('span', '', button.textContent));
+    button.closest('.deck-chooser')?.classList.add('deck-has-icons'); // a class, as :has() would check every button at each change of the page
   };
   if (/^[a-f0-9]{64}$/.test(value)) {
     loadPanelPicture(button, API + '/shortcuts/icon?output=true&id=' + value, img => {
@@ -433,6 +434,7 @@ function chooser(box, options, which) {
       mark(b, item.id === chosen);
       return b;
     }));
+    list.classList.toggle('deck-has-icons', !!list.querySelector('.deck-output-icon'));
   };
 }
 

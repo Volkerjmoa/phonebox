@@ -1495,7 +1495,7 @@ html.beat-3 .sess.busy .st, html.beat-4 .sess.shell .st, html.beat-2 .sess.waiti
 /* ---------- analog clock ---------- */
 .w-analog { display: flex; flex-direction: column; align-items: center; justify-content: center; }
 .analog { width: min(100cqh, 100cqw); aspect-ratio: 1; flex: 0 1 auto; min-height: 0; }
-.w-analog:has(.an-l) .analog { width: min(88cqh, 100cqw); }
+.w-analog.an-labelled .analog { width: min(88cqh, 100cqw); }
 .analog .face { fill: rgba(255, 255, 255, .035); stroke: var(--line); stroke-width: .8; }
 .analog .tk { stroke: rgba(255, 255, 255, .25); stroke-width: .6; stroke-linecap: round; }
 .analog .tk.b { stroke: rgba(255, 255, 255, .7); stroke-width: 1.6; }
