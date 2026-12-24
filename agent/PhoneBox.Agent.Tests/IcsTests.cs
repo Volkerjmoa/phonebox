@@ -401,15 +401,29 @@ public class IcsTests
         Assert.Equal(new DateTime(2026, 11, 10, hour, 0, 0), Utc(Ics.Parse(ics, From, To, TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")).Single().Start));
     }
 
-    [Fact]
-    public void ATimeSkippedByATwoHourChangeKeepsTheFeed()
+    [Theory]
+    [InlineData("040000\nTZOFFSETTO:+0000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10", "-1SU", 29)]
+    [InlineData("060000\nTZOFFSETTO:+0000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3", "-1MO", 30)] // the change before it is less than a day earlier
+    public void ATimeSkippedByATwoHourChangeKeepsTheFeed(string standard, string daylightDay, int day)
     {
         const string id = "Customized Time Zone";
-        var ics = CalWithZone(id, "040000\nTZOFFSETTO:+0000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10",
-            "020000\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3", $"UID:g\nDTSTART;TZID={id}:20260329T023000\nSUMMARY:Gap");
+        var ics = CalWithZone(id, standard, $"020000\nTZOFFSETTO:+0200\nRRULE:FREQ=YEARLY;BYDAY={daylightDay};BYMONTH=3",
+            $"UID:g\nDTSTART;TZID={id}:202603{day}T023000\nSUMMARY:Gap");
         var from = new DateTime(2026, 3, 28, 0, 0, 0, DateTimeKind.Utc);
         var e = Ics.Parse(ics, from, from.AddDays(3), TimeZoneInfo.FindSystemTimeZoneById("Asia/Tokyo")).Single();
-        Assert.Equal(new DateTime(2026, 3, 29, 2, 30, 0), Utc(e.Start));
+        Assert.Equal(new DateTime(2026, 3, day, 2, 30, 0), Utc(e.Start));
+    }
+
+    [Fact]
+    public void ChangesListedByDateNextToTheYearlyOnesAreNotLeftOut()
+    {
+        // Morocco in 2017 stopped its summer time for Ramadan; without those two dates 09:00 there would be 08:00 UTC
+        const string id = "Customized Time Zone";
+        var ics = CalWithZone(id, "030000\nTZOFFSETTO:+0000\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=10\nRDATE:20170521T030000",
+            "020000\nTZOFFSETTO:+0100\nRRULE:FREQ=YEARLY;BYDAY=-1SU;BYMONTH=3\nRDATE:20170702T020000", $"UID:r\nDTSTART;TZID={id}:20170605T090000\nSUMMARY:Call");
+        var from = new DateTime(2017, 6, 1, 0, 0, 0, DateTimeKind.Utc);
+        var e = Ics.Parse(ics, from, from.AddDays(7), TimeZoneInfo.FindSystemTimeZoneById("Africa/Casablanca")).Single();
+        Assert.Equal(new DateTime(2017, 6, 5, 9, 0, 0), Utc(e.Start));
     }
 
     [Theory]

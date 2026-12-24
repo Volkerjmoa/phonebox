@@ -538,8 +538,10 @@ public static class Ics
     private static DateTime SafeToUtc(DateTime local, TimeZoneInfo zone)
     {
         local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        // skipped by a DST change: read with the offset before it, which moves it by the whole gap, also one longer than an hour
-        if (zone.IsInvalidTime(local)) return DateTime.SpecifyKind(local - zone.GetUtcOffset(local.AddDays(-1)), DateTimeKind.Utc);
+        // skipped by a DST change: read with the offset just before it, which moves it by the whole gap, also one longer than an hour
+        var before = local;
+        while (zone.IsInvalidTime(before)) before = before.AddMinutes(-15);
+        if (before != local) return DateTime.SpecifyKind(local - zone.GetUtcOffset(before), DateTimeKind.Utc);
         // iCalendar selects the earlier instant when the same wall-clock time occurs twice.
         if (zone.IsAmbiguousTime(local))
             return new DateTimeOffset(local, zone.GetAmbiguousTimeOffsets(local).Max()).UtcDateTime;
@@ -601,6 +603,10 @@ public static class Ics
                 var daylight = parts.Where(IsDaylight).MaxBy(Start);
                 var standard = parts.Where(p => !IsDaylight(p)).MaxBy(Start);
                 if (standard is null || daylight is null || Change(standard) is not { } toStandard || Change(daylight) is not { } toDaylight) return null;
+                // changes listed by date since then (Morocco's pause for Ramadan) don't fit in a yearly pair
+                var since = new[] { Value(standard, "DTSTART"), Value(daylight, "DTSTART") }.Min(StringComparer.Ordinal);
+                if (parts.SelectMany(p => p).Where(p => p.Name == "RDATE").SelectMany(p => p.Value.Split(','))
+                    .Any(d => string.CompareOrdinal(d.Trim(), since) > 0)) return null;
                 var offset = Offset(standard)!.Value;
                 var rule = TimeZoneInfo.AdjustmentRule.CreateAdjustmentRule(DateTime.MinValue.Date, DateTime.MaxValue.Date,
                     Offset(daylight)!.Value - offset, toDaylight, toStandard);
