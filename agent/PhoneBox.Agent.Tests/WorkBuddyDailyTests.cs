@@ -97,11 +97,17 @@ public sealed class WorkBuddyDailyTests : IDisposable
     public void TheEarlyMorningSurvivesTheUtcSkip()
     {
         var zone = TimeZoneInfo.FindSystemTimeZoneById("China Standard Time");
-        // 05:00 local: its UTC write time is the evening of the day before
-        var earlyMorning = new DateTime(2026, 11, 29, 5, 0, 0, DateTimeKind.Unspecified);
-        var justBefore = Midnight(Noon).AddMinutes(-1);
-        Chat("chat", ("completed", At(earlyMorning)), ("completed", At(justBefore)));
-        Change("chat", Entry(At(earlyMorning), 1, 5, 0), Entry(At(justBefore), 9, 900, 90));
+        DateTimeOffset There(int day, int hour, int minute) => new(2026, 11, day, hour, minute, 0, TimeSpan.FromHours(8));
+        // 05:00 there: the UTC write time is the evening of the day before
+        var (earlyMorning, justBefore) = (There(29, 5, 0), There(28, 23, 59));
+        foreach (var (name, at, files, additions, deletions) in new[] { ("early", earlyMorning, 1, 5, 0), ("before", justBefore, 9, 900, 90) })
+        {
+            var ms = at.ToUnixTimeMilliseconds();
+            Chat(name, ("completed", ms));
+            Change(name, Entry(ms, files, additions, deletions));
+            foreach (var file in Directory.GetFiles(_home, "*.json", SearchOption.AllDirectories).Where(f => f.Contains(name, StringComparison.Ordinal)))
+                File.SetLastWriteTimeUtc(file, at.UtcDateTime);
+        }
 
         var today = WorkBuddyDaily.Read(_home, Noon, zone);
         Assert.Equal(1, today.TasksDone); // the 05:00 one; the 23:59 of yesterday is out
@@ -161,7 +167,7 @@ public sealed class WorkBuddyDailyTests : IDisposable
     public void OnlyNumbersAreCarried()
     {
         Chat("chat", ("completed", At(Noon)));
-        Change("chat", """
+        Change("chat", $$"""
             {"id":"a","files":[{"filePath":"D:\\secret-folder\\private-plan.md","action":"create","additions":3,"deletions":0}],
              "fileCount":1,"additions":3,"deletions":0,"createdAt":{{At(Noon)}}}
             """);
@@ -170,7 +176,9 @@ public sealed class WorkBuddyDailyTests : IDisposable
             {"subject":"PRIVATE-SUBJECT","description":"PRIVATE","status":"completed","updatedAt":{{At(Noon)}}}
             """);
 
-        var json = JsonSerializer.Serialize(WorkBuddyDaily.Read(_home, Noon));
+        var today = WorkBuddyDaily.Read(_home, Noon);
+        Assert.Equal((1, 3L), (today.Files, today.Additions)); // the record with the path was read
+        var json = JsonSerializer.Serialize(today);
         Assert.DoesNotContain("secret-folder", json);
         Assert.DoesNotContain("private-plan", json);
         Assert.DoesNotContain("PRIVATE", json);

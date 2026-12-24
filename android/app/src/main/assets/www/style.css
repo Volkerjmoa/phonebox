@@ -1032,6 +1032,13 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
   .wb-t-item strong { font-size: 11px; }
   .wb-t-item span { font-size: 8px; }
 }
+/* narrow: the heading above, the four figures beside each other in one row */
+@container (max-width: 300px) {
+  .wb-t-head, .wb-t-grid { flex: 1 0 100%; min-width: 0; }
+  .wb-t-grid { flex-wrap: nowrap; }
+  .wb-t-item { flex: 1 1 0; min-width: 0; }
+  .wb-t-item span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; letter-spacing: 0; }
+}
 @container (max-width: 190px) {
   .wb-today { gap: 2px 4px; padding: 3px 6px; }
   .wb-t-grid { gap: 4px; }

@@ -133,7 +133,7 @@ test('the card is drawn in the chosen language, not left in English', async ({ p
   await load(page, 'de');
   await setToday(page, DAY);
   const card = page.locator('.wb-today');
-  await expect(card.locator('.wb-t-label')).toHaveText('Heute');
+  await expect(card.locator('.wb-t-label')).toHaveText('WorkBuddy · Heute');
   await expect(card.locator('.wb-t-item').nth(0)).toContainText('Aufgaben');
   await expect(card.locator('.wb-t-item').nth(1)).toContainText('Dateien');
   await expect(card.locator('.wb-t-item').nth(2)).toContainText('Hinzugefügt');
