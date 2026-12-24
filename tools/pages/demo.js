@@ -838,7 +838,8 @@
     if (show === 'history') {
       const history = q.get('history') || 'net', period = q.get('period') || 'day', n = 120, span = { hour: 3600e3, day: 86400e3, week: 604800e3 }[period] || 86400e3;
       const names = { net: ['rate_down', 'rate_up'], ports: ['rx_1', 'tx_1', 'rx_2', 'tx_2'], temp: ['cpum', 'sw'] }[history] || [];
-      return { history, period, times: Array.from({ length: n }, (_, i) => at - span + span * i / (n - 1)), series: names.map((name, k) => ({ name, values: Array.from({ length: n }, (_, i) => history === 'temp' ? 50 + k * -6 + 5 * Math.sin(i / 17) : Math.max(0, (k ? 4e6 : 4e7) * (1 + Math.sin(i / 9 + k)) * (1 + Math.sin(i / 23)) / 2)) })) };
+      return { history, period, times: Array.from({ length: n }, (_, i) => at - span + span * i / (n - 1)), series: names.map((name, k) => [name, Array.from({ length: n }, (_, i) => history === 'temp' ? 50 + k * -6 + 5 * Math.sin(i / 17) : Math.max(0, (k ? 4e6 : 4e7) * (1 + Math.sin(i / 9 + k)) * (1 + Math.sin(i / 23)) / 2))])
+        .map(([name, values]) => ({ name, values, last: values[n - 1], peak: Math.max(...values) * (history === 'temp' ? 1 : 1.15) })) }; // a burst is higher than the mean the line shows
     }
     return { ...line, online: 7, uptime: 1_912_000, temp: 58, model: 'Freebox Pop' };
   };

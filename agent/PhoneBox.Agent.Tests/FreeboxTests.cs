@@ -193,10 +193,22 @@ public sealed class FreeboxTests
         Assert.Equal(["rate_down", "rate_up"], d.GetProperty("series").EnumerateArray().Select(s => s.GetProperty("name").GetString()));
         Assert.Equal(200, d.GetProperty("times").GetArrayLength());
         Assert.Equal(2, d.GetProperty("series")[0].GetProperty("values")[0].GetDouble()); // the mean of 0 to 4
+        // the legend's figures are the box's own rows, not the means (the last one is 997)
+        Assert.Equal((999, 999), (d.GetProperty("series")[0].GetProperty("peak").GetInt32(), d.GetProperty("series")[0].GetProperty("last").GetInt32()));
         // a POST would ask for the right to change the box's settings
         var asked = box.Calls.Single(c => c.Path.Contains("/rrd/"));
         var m = System.Text.RegularExpressions.Regex.Match(asked.Path, @"\?db=net&date_start=(\d+)&date_end=(\d+)$");
         Assert.Equal(("GET", 7 * 86400L), (asked.Method, long.Parse(m.Groups[2].Value) - long.Parse(m.Groups[1].Value)));
+    }
+
+    [Fact]
+    public async Task A_burst_is_the_peak_and_the_last_reading_is_the_last()
+    {
+        using var box = new Box(new { show = "history" });
+        box.Answers["rrd/"] = JsonSerializer.Serialize(new { data = Enumerable.Range(0, 1000).Select(i => new { time = 1_700_000_000 + i * 60, rate_down = i == 502 ? 5000 : i == 999 ? 40 : 10 }) });
+        var s = (await box.Ask("history")).Data.GetProperty("series")[0];
+        Assert.Equal((5000, 40), (s.GetProperty("peak").GetInt32(), s.GetProperty("last").GetInt32()));
+        Assert.Equal(1008, s.GetProperty("values").EnumerateArray().Max(v => v.GetDouble()));
     }
 
     [Fact]

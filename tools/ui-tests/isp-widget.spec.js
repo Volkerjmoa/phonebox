@@ -78,6 +78,11 @@ test('the names of nearby networks show only in the widget with the option', asy
   await expect(tile(page).last()).not.toContainText('Neighbour');
 });
 
+test('the history names the real peak, not the highest mean of its line', async ({ page }) => {
+  await open(page, config({ show: 'history' }));
+  await expect(tile(page).locator('.ib-legend .down')).toContainText('max 75.1 MB/s');
+});
+
 test('an unknown view or provider falls back to what there is', async ({ page }) => {
   await open(page, config({ show: 'constructor', provider: 'constructor' }));
   await expect(tile(page).locator('.ib-body')).toHaveClass(/ib-overview/);

@@ -140,10 +140,9 @@ const VIEWS = {
     if (d.times.length < 2 || !series.length) return [h('div', 'empty', t('w.jellyfin.nothing'))];
     const cls = (s, i) => (s.name === 'rate_down' ? 'down' : s.name === 'rate_up' ? 'up' : 's' + (i % 8));
     const when = (ms) => { const at = new Date(ms); return d.period === 'week' ? at.toLocaleDateString(LOCALE, { weekday: 'short', day: 'numeric' }) : (d.period === 'day' ? at.toLocaleDateString(LOCALE, { weekday: 'short' }) + ' ' : '') + fmtHM(at); };
-    return [h('div', 'ib-legend', ...series.map((s, i) => {
-      const known = s.values.filter((v) => v != null);
-      return h('span', cls(s, i), h('b', null, name(s.name)), ' ' + show(known[known.length - 1]), h('small', null, ' · ' + t('w.isp.peak', { value: show(known.length ? Math.max(...known) : null) })));
-    })), plot(d.times, series.map((s, i) => ({ cls: cls(s, i), values: s.values })), { from: temp ? null : 0 }),
+    // the line's points are means: the peak and the last reading come from the agent
+    return [h('div', 'ib-legend', ...series.map((s, i) => h('span', cls(s, i), h('b', null, name(s.name)), ' ' + show(s.last),
+      h('small', null, ' · ' + t('w.isp.peak', { value: show(s.peak) }))))), plot(d.times, series.map((s, i) => ({ cls: cls(s, i), values: s.values })), { from: temp ? null : 0 }),
     h('div', 'ib-foot', h('span', null, when(d.times[0])), h('span', null, when(d.times[d.times.length - 1])))];
   },
 };

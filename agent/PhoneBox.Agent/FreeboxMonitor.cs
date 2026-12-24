@@ -470,10 +470,13 @@ public sealed partial class FreeboxMonitor : IDisposable
             history = kind,
             period = span,
             times = groups.Select(g => (long)(Num(g[^1], "time")!.Value * 1000)).ToList(),
-            series = names.Select(n => new
+            series = names.Select(n => (Name: n, Known: rows.Select(r => Num(r, n)).OfType<double>().ToList())).Select(x => new
             {
-                name = n,
-                values = groups.Select(g => g.Select(r => Num(r, n)).OfType<double>().ToList() is { Count: > 0 } v ? Math.Round(v.Average(), 1) : (double?)null).ToList(),
+                name = x.Name,
+                // from the box's own rows: the line's points are means, which flatten a short burst
+                peak = x.Known.Count > 0 ? x.Known.Max() : (double?)null,
+                last = x.Known.Count > 0 ? x.Known[^1] : (double?)null,
+                values = groups.Select(g => g.Select(r => Num(r, x.Name)).OfType<double>().ToList() is { Count: > 0 } v ? Math.Round(v.Average(), 1) : (double?)null).ToList(),
             }).ToList(),
         };
     }
