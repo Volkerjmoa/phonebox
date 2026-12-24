@@ -204,7 +204,7 @@ public sealed class GitHubMultiHostTests : IDisposable
     }
 
     [Fact]
-    public async Task FailureReplacesPreviouslySuccessfulHostRows()
+    public async Task FailureKeepsPreviouslySuccessfulHostRowsWithError()
     {
         var failPublicQuery = false;
         var (monitor, _) = Create(BothHosts, withNotes: true, run: (args, _) => Task.FromResult(
@@ -217,32 +217,21 @@ public sealed class GitHubMultiHostTests : IDisposable
         await monitor.PollAsync(default);
 
         var snap = monitor.Snapshot()!;
-        AssertEnterpriseRows(snap);
+        Assert.Equal(2, snap.MyPrs.Count);
+        Assert.Contains(snap.MyPrs, pr => pr.Host == "github.com" && pr.Title == "Public PR");
         Assert.Equal(new GhHostError("github.com", "GitHub request failed."), Assert.Single(snap.Errors));
         Assert.Null(snap.Error);
     }
 
-    [Theory]
-    [InlineData(false, false)]
-    [InlineData(false, true)]
-    [InlineData(true, false)]
-    [InlineData(true, true)]
-    public async Task RemovedHostLosesItsAccountAndPreviousResult(bool removeFromDiscovery, bool failedBeforeRemoval)
+    [Fact]
+    public async Task DeselectingHostLosesItsAccountAndPreviousResult()
     {
-        var (monitor, config) = Create(BothHosts, withNotes: true, run: (args, _) => Task.FromResult(
-            failedBeforeRemoval && args is ["api", "--hostname", "github.com", "graphql", ..]
-                ? new GhRun(1, "", "public query failed") : Run(args)));
+        var (monitor, config) = Create(BothHosts, withNotes: true);
         await monitor.PollAsync(default);
-        var before = monitor.Snapshot()!;
-        Assert.Equal(2, before.Hosts.Count);
-        Assert.Equal(failedBeforeRemoval ? 1 : 2, before.MyPrs.Count);
-        Assert.Equal(failedBeforeRemoval ? 1 : 0, before.Errors.Count);
+        Assert.Equal(2, monitor.Snapshot()!.Hosts.Count);
         _apiCalls.Clear();
 
-        if (removeFromDiscovery)
-            _auth = """{"hosts":{"example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]}}""";
-        else
-            Assert.Null(config.Save(ConfigJson("[\"example.ghe.com\"]", true)));
+        Assert.Null(config.Save(ConfigJson("[\"example.ghe.com\"]", true)));
         await monitor.PollAsync(default);
 
         AssertCalls("example.ghe.com");
@@ -252,6 +241,85 @@ public sealed class GitHubMultiHostTests : IDisposable
         AssertEnterpriseRows(snap);
         Assert.Empty(snap.Errors);
         Assert.Null(snap.Error);
+    }
+
+    [Fact]
+    public async Task DiscoveryOmittingSelectedHostKeepsItsRowsAndReportsSignInNeeded()
+    {
+        var (monitor, _) = Create(BothHosts, withNotes: true);
+        await monitor.PollAsync(default);
+        Assert.Equal(2, monitor.Snapshot()!.Hosts.Count);
+        _apiCalls.Clear();
+
+        _auth = """{"hosts":{"example.ghe.com":[{"state":"success","active":true,"login":"enterprise-user"}]}}""";
+        await monitor.PollAsync(default);
+
+        AssertCalls("example.ghe.com");
+        var snap = monitor.Snapshot()!;
+        Assert.Equal(2, snap.Hosts.Count);
+        Assert.Equal(2, snap.MyPrs.Count);
+        Assert.Contains(snap.MyPrs, pr => pr.Host == "github.com" && pr.Title == "Public PR");
+        Assert.Equal(new GhHostError("github.com", GitHubMonitor.SignInNeeded), Assert.Single(snap.Errors));
+        Assert.Null(snap.Error);
+    }
+
+    [Fact]
+    public async Task EmptyAuthStatusReportsSignInNeededForDefaultHost()
+    {
+        _auth = """{"hosts":{}}""";
+        var (monitor, _) = Create("null", withNotes: true);
+
+        await monitor.PollAsync(default);
+
+        Assert.Empty(_apiCalls);
+        var snap = monitor.Snapshot()!;
+        Assert.Equal(new GhHostView("github.com", null), Assert.Single(snap.Hosts));
+        Assert.Equal(new GhHostError("github.com", GitHubMonitor.SignInNeeded), Assert.Single(snap.Errors));
+        Assert.Empty(snap.MyPrs);
+    }
+
+    [Fact]
+    public async Task FailedGhVersionReportsDiscoveryError()
+    {
+        _version = "not a version";
+        var (monitor, _) = Create("null", withNotes: true);
+
+        await monitor.PollAsync(default);
+
+        Assert.Empty(_apiCalls);
+        Assert.Equal(GitHubMonitor.DiscoveryFailed, monitor.Snapshot()!.Error);
+    }
+
+    [Fact]
+    public async Task EmptyFirstDiscoveryWaitsForRefreshOnNextPoll()
+    {
+        _auth = """{"hosts":{}}""";
+        var authStarted = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var authRelease = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        var authCalls = 0;
+        var (monitor, _) = Create(BothHosts, withNotes: true, run: async (args, _) =>
+        {
+            if (args is ["auth", "status", "--json", "hosts", "--no-refresh"] && Interlocked.Increment(ref authCalls) == 2)
+            {
+                authStarted.TrySetResult();
+                await authRelease.Task;
+                _auth = """
+                    {"hosts":{"github.com":[{"state":"success","active":true,"login":"public-user"}]}}
+                    """;
+            }
+            return Run(args);
+        });
+        await monitor.PollAsync(default);
+        Assert.Empty(_apiCalls);
+
+        var second = monitor.PollAsync(default);
+        await authStarted.Task.WaitAsync(TestTimeout);
+        Assert.False(second.IsCompleted);
+        authRelease.SetResult();
+        await second.WaitAsync(TestTimeout);
+
+        Assert.Contains(_apiCalls, args => args is ["api", "--hostname", "github.com", "graphql", "-f", ..]);
+        Assert.Equal("Public PR", Assert.Single(monitor.Snapshot()!.MyPrs).Title);
     }
 
     [Fact]
@@ -343,7 +411,7 @@ public sealed class GitHubMultiHostTests : IDisposable
     }
 
     [Theory]
-    [InlineData("[\"github.com\",\"github.example.com\"]", "gh version 2.81.0", "public-user")]
+    [InlineData("[\"github.com\"]", "gh version 2.81.0", "public-user")]
     [InlineData("null", "gh version 2.80.0", null)]
     public async Task PollPreservesSingleHostSnapshot(string selected, string version, string? discoveredUser)
     {
@@ -364,13 +432,10 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Equal("Public note", Assert.Single(snap.NotificationItems).Title);
     }
 
-    [Theory]
-    [InlineData("[]", false)]
-    [InlineData("[\"github.com\"]", true)]
-    public async Task PollWithNoSelectedDiscoveredHostsPublishesEmptySnapshot(string selected, bool emptyDiscovery)
+    [Fact]
+    public async Task ExplicitEmptySelectionPublishesEmptySnapshot()
     {
-        if (emptyDiscovery) _auth = """{"hosts":{}}""";
-        var (monitor, _) = Create(selected, withNotes: true);
+        var (monitor, _) = Create("[]", withNotes: true);
 
         await monitor.PollAsync(default);
 
@@ -410,7 +475,7 @@ public sealed class GitHubMultiHostTests : IDisposable
             Assert.Null(config.Save(ConfigJson("[\"github.com\"]", true)));
             Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
             Assert.Null(config.Save(ConfigJson(BothHosts, true)));
-            Assert.Single(monitor.Snapshot()!.Hosts);
+            Assert.Equal(2, monitor.Snapshot()!.Hosts.Count);
         }
         finally { resume.SetResult(); }
         await poll.WaitAsync(TestTimeout);
@@ -683,13 +748,19 @@ public sealed class GitHubMultiHostTests : IDisposable
             _auth = """{"hosts":{"github.com":[{"state":"success","active":true,"login":"public-user"}]}}""";
             Assert.Single((await _hosts.RefreshAsync(default)).Hosts);
             if (pausedEndpoint != "graphql")
-                Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
+            {
+                var snap = monitor.Snapshot()!;
+                Assert.Equal(["github.com", "example.ghe.com"], snap.Hosts.Select(host => host.Host));
+                Assert.Equal(new GhHostError("example.ghe.com", GitHubMonitor.SignInNeeded), Assert.Single(snap.Errors));
+            }
         }
         finally { resume.SetResult(); }
         await poll.WaitAsync(TestTimeout);
         Assert.Equal(pausedEndpoint, _apiCalls.Last()[3]);
-        Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.Hosts).Host);
-        Assert.Equal("github.com", Assert.Single(monitor.Snapshot()!.MyPrs).Host);
+        var final = monitor.Snapshot()!;
+        Assert.Equal(["github.com", "example.ghe.com"], final.Hosts.Select(host => host.Host));
+        Assert.Equal("github.com", Assert.Single(final.MyPrs).Host);
+        Assert.Equal(new GhHostError("example.ghe.com", GitHubMonitor.SignInNeeded), Assert.Single(final.Errors));
     }
 
     private GitHubHosts _hosts = null!;

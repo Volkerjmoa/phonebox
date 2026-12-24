@@ -45,7 +45,7 @@ public sealed record GhSnapshot(string? User, int Notifications, IReadOnlyList<G
     public IReadOnlyList<GhHostView> Hosts { get; init; } = [];
     public IReadOnlyList<GhHostError> Errors { get; init; } = [];
 
-    /// <summary>Optional review-inbox counters.</summary>
+    /// <summary>Counter values for the GitHub widget. Null when no counter option is enabled — and not serialized at all then, so an all-off payload is exactly today's.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public GhCounters? Counters { get; init; }
 }
@@ -74,10 +74,13 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         """;
 
     private const string RequestFailed = "GitHub request failed.";
+    internal const string SignInNeeded = "Run gh auth login to sign in to GitHub.";
+    internal const string DiscoveryFailed = "Could not list GitHub hosts.";
     private volatile GhSnapshot? _snap;
     private Task? _refresh;
+    private GitHubHostsSnapshot? _lastRefresh;
     private GitHubHostsSnapshot? _publishedDiscovery;
-    private IReadOnlyList<GitHubHost>? _publishedSelected;
+    private IReadOnlyList<string>? _publishedSelected;
     private readonly GitHubHosts _hosts = hosts ?? new();
     private readonly Lock _snapshotLock = config?.GitHubSelectionLock ?? new();
     private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
@@ -112,10 +115,11 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             // A warm refresh (including Settings) or a script save can change selection after the last poll.
             if (_hosts.Latest is { } discovery && _publishedDiscovery != null && _snap is not null)
             {
-                var selected = GitHubHosts.Select(discovery, config?.Get());
+                var targets = GitHubHosts.Targets(discovery, config?.Get());
+                var names = targets.Select(target => target.Host).ToArray();
                 if (!ReferenceEquals(_publishedDiscovery, discovery) ||
-                    _publishedSelected is null || !selected.SequenceEqual(_publishedSelected))
-                    PublishSelectedSnapshot(selected);
+                    _publishedSelected is null || !names.SequenceEqual(_publishedSelected))
+                    ApplyTargets(targets);
             }
             s = _snap;
         }
@@ -189,18 +193,31 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
 
     private async Task RefreshDiscoveryAsync(CancellationToken ct)
     {
-        try { await _hosts.RefreshAsync(ct); }
+        try
+        {
+            var result = await _hosts.RefreshAsync(ct);
+            lock (_hosts.DiscoveryLock) _lastRefresh = result;
+        }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { }
         catch (Exception) { log.LogDebug("github: discovery failed"); }
     }
 
     internal async Task PollAsync(CancellationToken ct)
     {
-        // Only a cold start needs to wait: no host can be validated until discovery succeeds.
+        // Wait for discovery on a cold start, or while no requested host is signed in yet.
         if (_refresh is not { IsCompleted: false }) _refresh = RefreshDiscoveryAsync(ct);
-        bool cold;
-        lock (_hosts.DiscoveryLock) cold = _hosts.Latest == null;
-        if (cold) await _refresh;
+        bool wait;
+        lock (_snapshotLock)
+        lock (_hosts.DiscoveryLock)
+        {
+            ct.ThrowIfCancellationRequested();
+            var cfg = config?.Get();
+            var requested = GitHubHosts.SelectedHostNames(cfg);
+            wait = _hosts.Latest is null ||
+                (requested.Count > 0 && GitHubHosts.Targets(_hosts.Latest, cfg).All(target => !target.SignedIn));
+        }
+        if (wait) await _refresh;
+        ct.ThrowIfCancellationRequested();
 
         bool withNotes, withCounters;
         HostState[] states;
@@ -208,22 +225,27 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         lock (_hosts.DiscoveryLock)
         {
             ct.ThrowIfCancellationRequested();
+            if (_lastRefresh is { Error: { } refreshError } && wait)
+            {
+                _snap = BuildSnapshot(_states.Values.ToArray()) with { Error = refreshError };
+                _publishedDiscovery = null;
+                _publishedSelected = null;
+                return;
+            }
             if (_hosts.Latest is not { } discovery)
             {
-                _snap = new GhSnapshot(null, 0, [], [], null, "Could not list GitHub hosts.");
+                _snap = new GhSnapshot(null, 0, [], [], null, _lastRefresh?.Error ?? DiscoveryFailed);
+                _publishedDiscovery = null;
+                _publishedSelected = null;
                 return;
             }
             var cfg = config?.Get();
-            var selected = GitHubHosts.Select(discovery, cfg);
+            var targets = GitHubHosts.Targets(discovery, cfg);
             withNotes = NotesWantedBy(cfg);
             withCounters = CountersWantedBy(cfg);
-            states = selected.Select(host =>
-            {
-                if (!_states.TryGetValue(host.Host, out var state) || state.Host != host)
-                    _states[host.Host] = state = new HostState(host);
-                return state;
-            }).ToArray();
-            PublishSelectedSnapshot(selected);
+            ApplyTargets(targets);
+            states = targets.Where(target => target.SignedIn)
+                .Select(target => _states[target.Host]).ToArray();
         }
 
         await Task.WhenAll(states.Select(PollHostAsync));
@@ -234,7 +256,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             lock (_hosts.DiscoveryLock)
             {
                 token.ThrowIfCancellationRequested();
-                if (!Selected().Any(selected => selected.Host == host))
+                if (!CurrentTargets().Any(target => target.Host == host && target.SignedIn))
                     throw new HostDeselectedException();
                 // The runner starts the process synchronously; its completion is awaited outside this lock.
                 return GhRunner is { } runner ? runner(["api", .. apiArgs], token) : RunHostApi(host, apiArgs, token);
@@ -262,31 +284,55 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             lock (_hosts.DiscoveryLock)
             {
                 ct.ThrowIfCancellationRequested();
-                var selected = Selected();
-                if (selected.Contains(state.Host))
+                var targets = CurrentTargets();
+                var target = targets.FirstOrDefault(candidate => candidate.Host == state.Host.Host);
+                if (target is { SignedIn: true })
                 {
-                    _states.TryAdd(state.Host.Host, state);
+                    if (!_states.TryGetValue(state.Host.Host, out var current) || current.Data is null)
+                        _states[state.Host.Host] = state;
                     if (error != null) log.LogDebug("github ({Host}): {Msg}", state.Host.Host, error);
                     ct.ThrowIfCancellationRequested();
                     state.Teams = pending.Teams;
-                    state.Data = data;
-                    state.Error = error;
+                    if (error is null)
+                    {
+                        state.Data = data;
+                        state.Error = null;
+                    }
+                    else state.Error = error;
                 }
-                PublishSelectedSnapshot(selected);
+                ApplyTargets(targets);
             }
         }
     }
 
     // Called with both the configuration and discovery locks held after first discovery.
-    private IReadOnlyList<GitHubHost> Selected() => GitHubHosts.Select(_hosts.Latest!, config?.Get());
+    private IReadOnlyList<GitHubHostTarget> CurrentTargets() => GitHubHosts.Targets(_hosts.Latest!, config?.Get());
 
-    private void PublishSelectedSnapshot(IReadOnlyList<GitHubHost> selected)
+    private void ApplyTargets(IReadOnlyList<GitHubHostTarget> targets)
     {
-        foreach (var state in _states.Values.Where(s => !selected.Contains(s.Host)).ToArray())
+        var targetNames = targets.Select(target => target.Host).ToArray();
+        var names = targetNames.ToHashSet(StringComparer.Ordinal);
+        foreach (var state in _states.Values.Where(state => !names.Contains(state.Host.Host)).ToArray())
             _states.Remove(state.Host.Host);
-        _snap = BuildSnapshot(selected.Where(h => _states.ContainsKey(h.Host)).Select(h => _states[h.Host]).ToArray());
+
+        foreach (var target in targets)
+        {
+            if (target.SignedIn)
+            {
+                if (!_states.TryGetValue(target.Host, out var state) || state.Host.User != target.User)
+                    _states[target.Host] = new HostState(new GitHubHost(target.Host, target.User));
+            }
+            else
+            {
+                if (!_states.TryGetValue(target.Host, out var state))
+                    _states[target.Host] = state = new HostState(new GitHubHost(target.Host, null));
+                state.Error = SignInNeeded;
+            }
+        }
+
+        _snap = BuildSnapshot(targets.Select(target => _states[target.Host]).ToArray());
         _publishedDiscovery = _hosts.Latest;
-        _publishedSelected = selected;
+        _publishedSelected = targetNames;
     }
 
     private async Task<string> RunHostApi(string host, string[] apiArgs, CancellationToken ct) =>
