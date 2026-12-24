@@ -174,9 +174,12 @@ test('HA voice keeps a long 1x1 response inside the card', async ({ page }) => {
   const handle = await page.waitForFunction(() => {
     const card = document.querySelector('.w.ha-voice');
     const said = card?.querySelector('.dc-text');
-    if (!said || !said.textContent || !said.getClientRects().length) return null;
+    // shown as toBeVisible means it: text, a box with a size, and not hidden by style
+    if (!said || !said.textContent || !said.getClientRects().length || getComputedStyle(said).visibility !== 'visible') return null;
     const rect = (el) => { const r = el.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; };
-    return { box: rect(card), text: rect(said) };
+    const text = rect(said);
+    if (!(text.width > 0 && text.height > 0)) return null;
+    return { box: rect(card), text };
   });
   const { box, text } = await handle.jsonValue();
   expect(text.x).toBeGreaterThanOrEqual(box.x);
