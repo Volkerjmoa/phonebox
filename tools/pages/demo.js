@@ -2026,7 +2026,7 @@
       });
       return json({ error: 'code not in watchlist' }, 404);
     }
-    if (path === '/api/workbuddy/hook') return json({ installed: false, path: '~/.workbuddy/settings.json' });
+    if (path === '/api/workbuddy/hook') return json({ installed: false, path: '~/.workbuddy/settings.json', paths: [{ label: null, path: '~/.workbuddy/settings.json', exists: true, installed: false }, { label: 'Global', path: '~/.workbuddy-ai/settings.json', exists: true, installed: false }] });
     // the Pet widget's own Claude Code hook (Settings › AI), off until installed
     if (path === '/api/pet/hook') return json({ installed: false, path: '' });
     if (path === '/api/antigravity/hook') return json({ installed: false, path: '~/.gemini/config/hooks.json' });

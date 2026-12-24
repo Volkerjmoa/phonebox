@@ -1518,8 +1518,10 @@ the folder's name.
 WorkBuddy has its own controls under **Settings › General › AI coding agent permission prompts**.
 Turn on **Ask on the phone** in the WorkBuddy section. Enable **Allow WorkBuddy approvals on the phone**
 in an AI sessions widget on an enabled page. Save the settings, then click **Install hook** in the WorkBuddy
-section. The installer uses the saved timeout and writes a `PermissionRequest` hook to `~/.workbuddy/settings.json`
-and keeps the existing settings. Restart WorkBuddy after installation and use its default permission mode to see prompts.
+section. The installer uses the saved timeout and writes a `PermissionRequest` hook to each edition's
+settings file: the 中国版's `~/.workbuddy/settings.json`, and the 国际版's `~/.workbuddy-ai/settings.json`
+when that edition's folder is there — it keeps the existing settings either way. Restart WorkBuddy after
+installation and use its default permission mode to see prompts.
 To avoid duplicate prompts, remove any old PhoneBox entry you copied manually before installing this one.
 The event provides the session ID, working directory, tool name and tool input. The phone returns Allow or Deny.
 If the phone does not answer, WorkBuddy keeps its own approval flow.

@@ -9730,6 +9730,8 @@ async function loadInfo() {
     renderClaudeHookTargets(claudeHook.paths || []);
     // with other accounts, "Installed in" names the files that have it, like Cursor's
     if ((claudeHook.paths || []).length > 1) claudeHook.path = claudeHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
+    // WorkBuddy's hook covers both editions (中国版 and 国际版), like Cursor's several places
+    if ((workbuddyHook.paths || []).length > 1) workbuddyHook.path = workbuddyHook.paths.filter((p) => p.installed).map((p) => p.path).join(', ');
     for (const [name, hk] of [['claude', claudeHook], ['codex', codexHook], ['cursor', cursorHook], ['workbuddy', workbuddyHook], ['pi', piHook], ['pet', petHook], ['antigravity', antigravityHook]]) {
       $(`${name}HookState`).textContent = hk.installed ? t('s.claude.installedIn', { path: hk.path }) : t('s.claude.notInstalled');
       const btn = $(`${name}HookBtn`);
