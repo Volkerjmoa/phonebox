@@ -287,12 +287,18 @@ public static class Ics
 
         // moved or cancelled occurrences of recurring events: UID + original start
         var overrides = new HashSet<(string, long)>();
+        // without a TZID of its own, the original start is on the clock its series starts on
+        var seriesZones = new Dictionary<string, TimeZoneInfo?>();
+        foreach (var e in events.Where(e => e.All(p => p.Name != "RECURRENCE-ID")))
+            if (e.FirstOrDefault(p => p.Name == "UID")?.Value is { } id) seriesZones.TryAdd(id, e.FirstOrDefault(p => p.Name == "DTSTART")?.Zone);
         foreach (var e in events)
         {
             ct.ThrowIfCancellationRequested();
             var rid = e.FirstOrDefault(p => p.Name == "RECURRENCE-ID");
             var uid = e.FirstOrDefault(p => p.Name == "UID")?.Value;
-            if (rid is not null && uid is not null && ToUtc(rid, out _, local) is { } r) overrides.Add((uid, r.Ticks));
+            if (rid is null || uid is null) continue;
+            if (!rid.Params.ContainsKey("TZID")) rid.Zone = seriesZones.GetValueOrDefault(uid);
+            if (ToUtc(rid, out _, local) is { } r) overrides.Add((uid, r.Ticks));
         }
 
         var result = new List<CalendarEvent>();
@@ -318,12 +324,12 @@ public static class Ics
             IEnumerable<DateTime> starts = [start];
             if (rrule is not null && !isOverride)
             {
-                var exdates = new HashSet<long>(e.Where(p => p.Name == "EXDATE")
-                    .SelectMany(p => p.Value.Split(',').Select(v => ToUtc(new Prop("EXDATE", p.Params, v) { Zone = p.Zone }, out _, local)))
-                    .Where(x => x is not null).Select(x => x!.Value.Ticks));
                 // a local start (floating, or a TZID nobody knows) keeps its wall-clock time in the
                 // computer's zone, like ToUtc reads it; only a UTC start ("...Z") repeats in UTC
                 var zone = dtStart.Value.Trim().EndsWith('Z') ? null : dtStart.Zone ?? local;
+                var exdates = new HashSet<long>(e.Where(p => p.Name == "EXDATE")
+                    .SelectMany(p => p.Value.Split(',').Select(v => ToUtc(new Prop("EXDATE", p.Params, v) { Zone = p.Params.ContainsKey("TZID") ? p.Zone : zone }, out _, local)))
+                    .Where(x => x is not null).Select(x => x!.Value.Ticks));
                 // Older occurrences may still overlap the window; fast-forward from their earliest possible start.
                 var earliestStart = fromUtc.AddTicks(-Math.Min(fromUtc.Ticks, Math.Max(0, length.Ticks)));
                 starts = Expand(start, rrule, zone, allDay, earliestStart, toUtc, local, ct)
@@ -532,7 +538,8 @@ public static class Ics
     private static DateTime SafeToUtc(DateTime local, TimeZoneInfo zone)
     {
         local = DateTime.SpecifyKind(local, DateTimeKind.Unspecified);
-        if (zone.IsInvalidTime(local)) local = local.AddHours(1); // skipped by a DST change
+        // skipped by a DST change: read with the offset before it, which moves it by the whole gap, also one longer than an hour
+        if (zone.IsInvalidTime(local)) return DateTime.SpecifyKind(local - zone.GetUtcOffset(local.AddDays(-1)), DateTimeKind.Utc);
         // iCalendar selects the earlier instant when the same wall-clock time occurs twice.
         if (zone.IsAmbiguousTime(local))
             return new DateTimeOffset(local, zone.GetAmbiguousTimeOffsets(local).Max()).UtcDateTime;
@@ -613,11 +620,11 @@ public static class Ics
         private static DateTime? Start(List<Prop> part) =>
             DateTime.TryParseExact(Value(part, "DTSTART"), "yyyyMMdd'T'HHmmss", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t : null;
 
-        /// <summary>TZOFFSETTO: "+0530", "-0800".</summary>
+        /// <summary>TZOFFSETTO: "+0530", "-0800". One with seconds is read too, but no TimeZoneInfo can have it, so <see cref="Build"/> gives up.</summary>
         private static TimeSpan? Offset(List<Prop> part)
         {
             var v = Value(part, "TZOFFSETTO");
-            return v.Length >= 5 && v[0] is '+' or '-' && TimeSpan.TryParseExact(v[1..5], "hhmm", CultureInfo.InvariantCulture, out var t)
+            return v.Length > 0 && v[0] is '+' or '-' && TimeSpan.TryParseExact(v[1..], ["hhmm", "hhmmss"], CultureInfo.InvariantCulture, out var t)
                 ? v[0] == '-' ? -t : t : null;
         }
 
