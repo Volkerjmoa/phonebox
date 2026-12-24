@@ -5,7 +5,9 @@
 // :is() and :where() out as plain selector lists and :not(a, b) as :not(a):not(b); a :focus-visible rule stands alone
 // with a .pb-focus-visible twin that compat.js sets from the keyboard; :has() is kept only where losing the rule on
 // an older engine costs nothing that matters (ACCEPTED_HAS). The same selectors in a string in the panel's code would
-// throw from querySelector or closest on those engines.
+// throw from querySelector or closest on those engines. The logical shorthands margin-inline, padding-block,
+// border-inline and their kin are Chromium 87 too (their -start and -end longhands are 69), so the panel writes the
+// longhands; `inset` has its own test in legacy-css.spec.js.
 const { test, expect } = require('@playwright/test');
 const fs = require('fs');
 const path = require('path');
@@ -128,6 +130,37 @@ test('the panel\'s code passes no such selector to querySelector, closest or mat
       if (/['"`][^'"`]*(:is\(|:where\(|:has\(|:focus-visible|:not\([^()'"`]*,)/.test(code)) found.push(`${path.relative(WWW, file)}:${i + 1}`);
     });
   }
+  expect(found).toEqual([]);
+});
+
+// margin-inline, padding-block, border-inline, border-block-color, ...: not the -start/-end longhands, and not a custom
+// property such as --margin-inline
+const LOGICAL_SHORTHAND = /(^|[\s;{'"`])(margin|padding|border)-(inline|block)(-(width|style|color))?\s*:/;
+const LOGICAL_SHORTHAND_JS = /\.style\.(margin|padding|border)(Inline|Block)(Width|Style|Color)?\b/;
+
+test('the shorthand matcher tells margin-inline from its longhands and from custom properties', () => {
+  expect(LOGICAL_SHORTHAND.test('a { padding-inline: 4px 6px }')).toBe(true);
+  expect(LOGICAL_SHORTHAND.test('a{margin-block:auto}')).toBe(true);
+  expect(LOGICAL_SHORTHAND.test('a { border-inline-color: red }')).toBe(true);
+  expect(LOGICAL_SHORTHAND.test("el.style.cssText = 'padding-block: 2px'")).toBe(true);
+  expect(LOGICAL_SHORTHAND.test('a { padding-inline-start: 4px; margin-block-end: 2px; border-inline-start: 1px solid }')).toBe(false);
+  expect(LOGICAL_SHORTHAND.test('a { --margin-inline: 4px }')).toBe(false);
+  expect(LOGICAL_SHORTHAND_JS.test('el.style.paddingInline = "4px"')).toBe(true);
+  expect(LOGICAL_SHORTHAND_JS.test('el.style.paddingInlineStart = "4px"')).toBe(false);
+});
+
+test('the panel writes the logical longhands, which Chromium 80 knows, not the shorthands of Chromium 87', () => {
+  const found = [];
+  const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '));
+  for (const [name, css] of sheets())
+    strip(css).split('\n').forEach((line, i) => { if (LOGICAL_SHORTHAND.test(line)) found.push(`${name}:${i + 1}`); });
+  const files = (dir) => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
+    e.isDirectory() ? (e.name === 'fonts' ? [] : files(path.join(dir, e.name))) : e.name.endsWith('.js') && !e.name.startsWith('locale') ? [path.join(dir, e.name)] : []);
+  for (const file of files(WWW))
+    fs.readFileSync(file, 'utf8').split('\n').forEach((line, i) => {
+      const code = line.replace(/\/\/.*$/, '');
+      if (LOGICAL_SHORTHAND_JS.test(code) || /['"`][^'"`]*(margin|padding|border)-(inline|block)(-(width|style|color))?\s*:/.test(code)) found.push(`${path.relative(WWW, file)}:${i + 1}`);
+    });
   expect(found).toEqual([]);
 });
 

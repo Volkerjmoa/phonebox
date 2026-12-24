@@ -41,7 +41,7 @@
 
   // :focus-visible — Chromium 86. An older engine drops every rule that names it, and the panel's buttons that turn
   // the browser's own outline off then show no focus at all from a keyboard. Each such rule has a twin for
-  // .pb-focus-visible (legacy-css.spec.js keeps them paired), and this puts that class on what the keyboard focused.
+  // .pb-focus-visible (old-engine-css.spec.js keeps them paired), and this puts that class on what the keyboard focused.
   var focusVisible = true;
   try { document.querySelector(':focus-visible'); } catch (_) { focusVisible = false; }
   if (!focusVisible) {

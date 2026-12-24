@@ -1,4 +1,4 @@
-/* No :is(), :where() or :not(a, b) here: Chromium before 88 drops every rule that uses them (old-engine-selectors.spec.js).
+/* No :is(), :where() or :not(a, b) here: Chromium before 88 drops every rule that uses them (old-engine-css.spec.js).
    They are written out as selector lists, and :not(#_), :not(._) and :not(_), which match every element, lift a
    branch to the specificity the :is() gave it. */
 /* Opt-in overrides only: old layouts retain their exact widget-specific styling. */

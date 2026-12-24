@@ -1,4 +1,4 @@
-/* No :is(), :where() or :not(a, b) here: Chromium before 88 drops every rule that uses them (old-engine-selectors.spec.js).
+/* No :is(), :where() or :not(a, b) here: Chromium before 88 drops every rule that uses them (old-engine-css.spec.js).
    They are written out as selector lists, and :not(#_), :not(._) and :not(_), which match every element, lift a
    branch to the specificity the :is() gave it. */
 :root {
@@ -438,7 +438,7 @@ body.night.shifted #wake { right: calc(var(--pad-r) + 4vmin); transform: transla
 #navCard {
   position: fixed; z-index: 18; left: 50%; bottom: 22px; transform: translate(-50%, 30px);
   display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(760px, 94vw);
-  padding-block: 12px; padding-inline: 12px 14px; border-radius: 18px;
+  padding-block-start: 12px; padding-block-end: 12px; padding-inline-start: 12px; padding-inline-end: 14px; border-radius: 18px;
   background: rgba(16, 20, 26, .97); border: 1px solid rgba(var(--ambient), .45);
   box-shadow: 0 12px 40px rgba(0, 0, 0, .55), 0 0 0 1px rgba(0, 0, 0, .4);
   opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
@@ -465,10 +465,10 @@ body.night.shifted #wake { right: calc(var(--pad-r) + 4vmin); transform: transla
   opacity: 0; pointer-events: none; transition: opacity .3s, transform .3s;
 }
 #navChip.on { opacity: 1; transform: translate(-50%, 0); pointer-events: auto; }
-#navChip button { display: flex; align-items: center; gap: 7px; padding-block: 5px; padding-inline: 12px 6px; font-size: 12.5px; min-width: 0; }
+#navChip button { display: flex; align-items: center; gap: 7px; padding-block-start: 5px; padding-block-end: 5px; padding-inline-start: 12px; padding-inline-end: 6px; font-size: 12.5px; min-width: 0; }
 #navChip b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #navChip small { color: var(--muted); white-space: nowrap; }
-#ncX { padding-block: 5px !important; padding-inline: 6px 12px !important; color: var(--muted); }
+#ncX { padding-block-start: 5px !important; padding-block-end: 5px !important; padding-inline-start: 6px !important; padding-inline-end: 12px !important; color: var(--muted); }
 body.night #navCard, body.night #navChip { display: none; }
 
 .toast {
@@ -592,7 +592,7 @@ body.toast-bg .tchg-a.delete, body.toast-bg .tchg-c .del { color: var(--toast-er
 
 /* ---------- clock ---------- */
 .w-clock { display: flex; flex-direction: column; justify-content: center; padding-inline-start: 2px; text-align: start; }
-.w-clock.clock-centered { padding-inline: 2px; text-align: center; }
+.w-clock.clock-centered { padding-inline-start: 2px; padding-inline-end: 2px; text-align: center; }
 .w-clock.clock-centered > .status, .w-clock.clock-centered > .wx { align-self: center; width: fit-content; max-width: 100%; }
 .status { font-size: 11.5px; font-size: clamp(10px, 5cqh, 12.5px); color: var(--muted); display: flex; align-items: center; gap: 5px; letter-spacing: .02em; white-space: nowrap; overflow: hidden; }
 .status .sep { color: var(--dim); }
@@ -875,7 +875,7 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .water-quick, .water-form { display: flex; gap: 4px; min-width: 0; }
 .water-form > * { flex: 1; }
 .water-custom { width: 0; min-width: 36px; min-height: 26px; border: 1px solid var(--border);
-  border-radius: 6px; padding-inline: 5px; color: inherit; background: var(--card-bg, transparent); }
+  border-radius: 6px; padding-inline-start: 5px; padding-inline-end: 5px; color: inherit; background: var(--card-bg, transparent); }
 .w-water-intake .chip-btn { min-height: 26px; line-height: 1; margin: 0; padding: 3px 5px; }
 @container (max-height: 115px) {
   .w-water-intake { padding: 5px 7px; gap: 2px; }
@@ -899,7 +899,7 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .chips { margin-inline-start: auto; display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; overflow: hidden; }
 .chip { font-size: 11px; padding: 3px 7px; border-radius: 8px; background: rgba(255, 255, 255, .06); color: #cdd5df; white-space: nowrap; }
 .w-chart canvas { flex: 1; width: calc(100% + 24px); margin: 4px -12px 0; min-height: 0; }
-.chart-missing { margin-block: 2px 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
+.chart-missing { margin-block-start: 2px; margin-block-end: 5px; color: var(--muted); font-size: 10px; overflow-wrap: anywhere; }
 /* Evenly spread through auto margins, not justify-content: with rows taller than the card, space-evenly centres them in an
    older WebView (108 in #2227), which pushes the first one up over the header. Auto margins become 0 then, and the list
    scrolls. */
@@ -1834,7 +1834,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dcf-left { flex: 0 0 48%; min-width: 0; display: flex; flex-direction: column; gap: 14px; padding: 16px 18px; background: rgba(255, 255, 255, .03); box-sizing: border-box; }
 .dcf-right { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; padding: 16px 14px; overflow-y: auto; box-sizing: border-box; }
 .dcf-top { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.dcf-switch { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 48px; padding-block: 0; padding-inline: 5px 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); color: var(--text); font: inherit; font-size: 15px; }
+.dcf-switch { display: inline-flex; align-items: center; gap: 8px; min-width: 0; height: 48px; padding-block-start: 0; padding-block-end: 0; padding-inline-start: 5px; padding-inline-end: 12px; border-radius: 14px; border: 1px solid rgba(255, 255, 255, .12); background: rgba(255, 255, 255, .05); color: var(--text); font: inherit; font-size: 15px; }
 .dcf-switch.open { border-color: rgba(88, 101, 242, .7); background: rgba(88, 101, 242, .18); }
 .dcf-switch .ico { width: 18px; height: 18px; flex: none; }
 .dcf-sname { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1845,7 +1845,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dcf-label, .dcf-hint { font-size: 14px; color: var(--muted); }
 .dcf-name { font-size: clamp(20px, 5cqmin, 34px); font-weight: 700; line-height: 1.15; max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .dcf-chips { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; min-height: 0; flex: 0 1 auto; overflow-y: auto; } /* many members: scroll, don't cut */
-.dcf-chip { display: inline-flex; align-items: center; gap: 7px; padding-block: 4px; padding-inline: 4px 12px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 15px; }
+.dcf-chip { display: inline-flex; align-items: center; gap: 7px; padding-block-start: 4px; padding-block-end: 4px; padding-inline-start: 4px; padding-inline-end: 12px; border-radius: 999px; background: rgba(255, 255, 255, .08); font-size: 15px; }
 .dcf-chip.muted, .dcf-chip.deaf { color: var(--muted); }
 .dcf-av { flex: none; width: 28px; height: 28px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: #3b3f4a; font-size: 12px; font-weight: 700; }
 .dcf-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -2007,7 +2007,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dcb-name { font-size: clamp(15px, 22cqh, 26px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dcb-guild { flex: 0 1 auto; min-width: 0; font-size: 13px; opacity: .8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* a long server name gives way to the channel's */
 .dcb-chips { display: flex; gap: 6px; overflow: hidden; }
-.dcb-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; padding-block: 3px; padding-inline: 3px 11px; border-radius: 999px; background: rgba(0, 0, 0, .25); font-size: 14px; }
+.dcb-chip { flex: none; display: inline-flex; align-items: center; gap: 7px; padding-block-start: 3px; padding-block-end: 3px; padding-inline-start: 3px; padding-inline-end: 11px; border-radius: 999px; background: rgba(0, 0, 0, .25); font-size: 14px; }
 .dcb-av { flex: none; width: 26px; height: 26px; border-radius: 50%; overflow: hidden; display: inline-flex; align-items: center; justify-content: center; background: #3b3f4a; font-size: 11px; font-weight: 700; color: #fff; }
 .dcb-av img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .dcb-chip.speaking .dcb-av, .dcb-av.speaking { box-shadow: 0 0 0 2px var(--dcb-ring), 0 0 0 4px #23a55a; }
@@ -2103,7 +2103,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 }
 .dcb-call-buttons .ico { width: 26px; height: 26px; width: clamp(22px, 25cqmin, 48px); height: clamp(22px, 25cqmin, 48px); }
 .dcb-call-buttons .dcb-l { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-@container (max-height: 52px) { .dcb-call-buttons { padding-block: 0; } }
+@container (max-height: 52px) { .dcb-call-buttons { padding-block-start: 0; padding-block-end: 0; } }
 @container (min-width: 220px) { .dcb-call-buttons .dcb-l { display: inline; } }
 
 /* Discord quick view (discord-chat): glanceable channel messages and optional Open in Discord */
@@ -2238,7 +2238,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .kp-time span { color: var(--muted); }
 .kp-info { color: var(--muted); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .kp-tools { display: flex; flex-wrap: wrap; gap: 4px 6px; }
-.kp-tool { display: inline-flex; align-items: center; gap: 4px; padding-block: 2px; padding-inline: 4px 7px; border-radius: 10px; font-size: 12px; color: var(--muted); background: rgba(255, 255, 255, .06); border: 1px solid transparent; }
+.kp-tool { display: inline-flex; align-items: center; gap: 4px; padding-block-start: 2px; padding-block-end: 2px; padding-inline-start: 4px; padding-inline-end: 7px; border-radius: 10px; font-size: 12px; color: var(--muted); background: rgba(255, 255, 255, .06); border: 1px solid transparent; }
 .kp-tool b { color: var(--text); font-weight: 600; }
 .kp-tool.active { border-color: var(--accent, var(--ok)); color: var(--text); }
 .kp-tool-n { font-size: 10px; font-weight: 700; }
@@ -2553,7 +2553,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
    target is its ::before (a pseudo-element takes its button's taps): around the glyph, from the widget's top edge, over
    the title's end, the free space and the first row. position: relative; z-index: 1 keeps it on top of them. */
 .w-slack .st-count { margin-inline-start: auto; }
-.sl-refresh { position: relative; z-index: 1; flex-shrink: 0; height: 1em; margin-block: -.5em; margin-inline: -4px -6px; padding: 0; border: 0;
+.sl-refresh { position: relative; z-index: 1; flex-shrink: 0; height: 1em; margin-block-start: -.5em; margin-block-end: -.5em; margin-inline-start: -4px; margin-inline-end: -6px; padding: 0; border: 0;
   background: none; color: var(--muted); font: inherit; font-size: 15px; line-height: 1; cursor: pointer; }
 .sl-refresh::before { content: ''; position: absolute; top: calc(50% - 17px); left: calc(50% - 22px); width: 44px; height: 44px; }
 .sl-refresh > span { display: block; }
@@ -2620,7 +2620,7 @@ html.beat-4 .obs-pill.on .obs-led { box-shadow: 0 0 34px rgba(239, 68, 68, .9); 
 .dk-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .dk-name small { color: var(--muted); font-size: 11.5px; }
 .dk-stat { font-size: 12px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.dk-acts { display: flex; gap: 8px; padding-block: 2px 6px; padding-inline: 22px 6px; }
+.dk-acts { display: flex; gap: 8px; padding-block-start: 2px; padding-block-end: 6px; padding-inline-start: 22px; padding-inline-end: 6px; }
 .dk-btn { flex: 1; border: 1px solid rgba(255, 255, 255, .14); background: rgba(255, 255, 255, .06); color: var(--text); border-radius: 9px; padding: 7px 0; font: inherit; font-size: 13px; font-weight: 600; }
 .dk-btn.danger { color: #fca5a5; border-color: rgba(239, 68, 68, .4); }
 .dk-btn.go { color: #86efac; border-color: rgba(34, 197, 94, .4); }
@@ -2853,7 +2853,7 @@ body[data-theme="white"] .w-mail.ml-has-new .w-sub { color: color-mix(in srgb, v
 /* the title shortens itself; hidden overflow would let a tap on the period scroll the header */
 .w-computer-time .w-title { overflow: visible; }
 .cpt-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.cpt-period { flex: none; margin-block: -4px; margin-inline: auto -4px; padding: 4px 8px; border-radius: 8px; color: var(--q); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+.cpt-period { flex: none; margin-block-start: -4px; margin-block-end: -4px; margin-inline-start: auto; margin-inline-end: -4px; padding: 4px 8px; border-radius: 8px; color: var(--q); font-size: 11px; font-weight: 600; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .cpt-period:active { background: rgba(255, 255, 255, .1); }
 .cpt-body { flex: 1; min-height: 0; display: grid; gap: 6px 14px; grid-template: "total" auto "list" minmax(0, 1fr) "chart" minmax(0, 34%) / minmax(0, 1fr); }
 .cpt-total { grid-area: total; font-size: clamp(14px, min(13cqh, 13cqw), 34px); font-weight: 500; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
@@ -3343,7 +3343,7 @@ html.beat-3 .dc-mic.on { opacity: .7; }
 .w.ha-voice .dc-mic.processing { opacity: .72; }
 .w.ha-voice .dc-mic { width: min(84px, 80cqw, 80cqh); height: min(84px, 80cqw, 80cqh); }
 .w.ha-voice .dc-mic .ico { width: 45%; height: 45%; }
-.w.ha-voice .dc-text { width: calc(100% - 20px); margin-inline: 10px; max-height: 28cqh; }
+.w.ha-voice .dc-text { width: calc(100% - 20px); margin-inline-start: 10px; margin-inline-end: 10px; max-height: 28cqh; }
 .w.ha-voice .dc-note { max-height: 18cqh; overflow: hidden; }
 @container (max-height: 120px) {
   .w.ha-voice .dc-mic { width: min(84px, 64cqw, 64cqh); height: min(84px, 64cqw, 64cqh); }
@@ -4174,7 +4174,7 @@ body.e-ink .pf-cap { padding-top: 3px; background: #000; } /* a gradient bands o
 body.e-ink .key.k-cover .k-label {
   background: #222;
   border-radius: 4px;
-  padding-inline: .35em;
+  padding-inline-start: .35em; padding-inline-end: .35em;
 }
 body.e-ink .clock .colon { opacity: .55; }
 body.e-ink .clock:not(#_),
