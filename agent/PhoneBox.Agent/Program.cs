@@ -200,6 +200,7 @@ AddMonitor<FeedMonitor>(builder.Services);
 builder.Services.AddSingleton<PhotoFrame>();
 builder.Services.AddSingleton<CameraFeeds>();
 builder.Services.AddSingleton<ScreenVideo>();
+builder.Services.AddSingleton<GitHubHosts>();
 AddMonitor<GitHubMonitor>(builder.Services);
 AddMonitor<PingMonitor>(builder.Services);
 AddMonitor<ClipboardHistory>(builder.Services);
@@ -634,6 +635,9 @@ app.MapGet("/favicon.ico", () => AppPaths.Resource("phonebox.ico") is { } s ? Re
 // Safari shows no icon from an ICO whose entries are PNG, as phonebox.ico's are: the settings page names this one first (#2201)
 app.MapGet("/favicon-32.png", () => AppPaths.Resource("favicon-32.png") is { } s ? Results.Stream(s, "image/png") : Results.NotFound());
 
+app.MapGet("/api/github/hosts", async (GitHubHosts hosts, ConfigStore cfg, CancellationToken ct) =>
+    Results.Json(GitHubHostsResponse.From(await hosts.RefreshAsync(ct), cfg.Get())));
+
 // The version lets the settings page save only over what it loaded (X-Config-Version, see ConfigStore.Save).
 app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res) =>
 {
@@ -641,6 +645,7 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     var settings = JsonSerializer.SerializeToNode(config, ConfigStore.WriteOpts)!.AsObject();
     SettingsSecrets.RedactFor(settings, SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers));
     res.Headers["X-Config-Version"] = version.ToString(CultureInfo.InvariantCulture);
+    res.Headers["X-GitHub-Wanted"] = GitHubMonitor.WantedBy(config) ? "1" : "0";
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
 
@@ -944,8 +949,9 @@ app.MapPost("/api/goto/{page}", (string page, int? countdown, HttpRequest req, P
 app.MapPost("/api/goto/next", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "next" }))));
 app.MapPost("/api/goto/prev", (PushStore push) => Results.Json(push.Emit("goto", JsonSerializer.SerializeToElement(new { step = "prev" }))));
 
-app.MapPost("/api/refresh", (bool? reload, PushStore push) =>
+app.MapPost("/api/refresh", (bool? reload, PushStore push, QuotaMonitor quotas) =>
 {
+    quotas.RefreshRequested(); // whether something reads the quotas now, before the loop wakes
     Wake.Now();
     return Results.Json(push.Emit(reload == true ? "reload" : "refresh"));
 });
@@ -2241,7 +2247,12 @@ app.MapPost("/api/volume", (int? level, string? op, AudioControl audio) =>
     return ok ? Results.Json(audio.Current()) : Results.BadRequest();
 });
 
-app.MapGet("/api/quotas", (QuotaMonitor q) => Results.Json(new { providers = q.Snapshot(), overview = q.Overview() }));
+app.MapGet("/api/quotas", (QuotaMonitor q) =>
+{
+    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request
+    q.Asked();
+    return Results.Json(new { providers = q.Snapshot(), overview = q.Overview() });
+});
 app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>
 {
     // the snapshot is taken on the refresh timer, but the in-flight list and its elapsed times come straight from

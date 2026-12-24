@@ -597,6 +597,7 @@ public sealed class ConfigLoadTests : IDisposable
         ["DisplayConfig.LockPhoneWithShortcut"] = "careful",
         ["AgentConfig.IgnoredDeviceSerials"] = "strict",
         ["AgentConfig.BlockedPhoneIds"] = "strict",
+        ["GitHubConfig.Hosts"] = "a list entry: left out whole",
         ["ControlDeckConfig.HiddenOutputs"] = "which outputs the deck lists: nothing about who may connect",
         ["WidgetConfig.LandscapeHidden"] = "a widget is a list entry: left out whole",
         ["DeckLevel.Muted"] = "a list entry: left out whole",

@@ -131,6 +131,11 @@ read well by day.
 
 ## Widgets
 
+The agent pings the host in **Settings › Widgets & data › Ping** (`1.1.1.1` unless you change it; empty turns it off)
+every 5 seconds, but only while something shows or uses the ping: a **Metric tile** or **Gauge** with the ping or the
+network, a **Chart** with the ping or the network in it, a **Custom HTML** widget, an enabled **ping high** rule or a
+plugin that reads `ping`. Add one, and the first value is there within a few seconds.
+
 In **Settings › Widgets & data › Ping**, set **Network speed units** to **Bits per second** for readings like 176 Kbps.
 The default **Bytes per second** shows the same rate as 22 KB/s. The minimum network chart scale is always entered in KB/s.
 
@@ -360,7 +365,7 @@ of the time, for example a reminder that should replace a CPU stat only while so
 shows a web page by address gets no `phonebox` object, so it cannot ask, and its settings do not offer the option.
 Outside a stack, the call does nothing.
 
-**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
+**CodexBar** is an optional source: install its `codexbar` CLI on the computer and the agent reads `usage --json` every 3 minutes, only while something reads the quotas: an AI quotas, CodexBar or Quota ring widget, a Clock with its status line, a pet that reacts to quotas or a Custom HTML widget on an enabled page, an enabled quota rule, or a request for `/api/quotas` (the settings page, a script) in the last 10 minutes. A script that asks now and then keeps it running; the first answer after a quiet time may be the last kept reading or empty, and the CLI runs at once (never sooner than 3 minutes after its last run, 1 after a failure). With nothing reading, its last reading is dropped. On Windows, PhoneBox checks `codexbar-cli.exe` on `PATH`, then `%LOCALAPPDATA%\Programs\CodexBar\codexbar-cli.exe` (the default [Win-CodexBar](https://github.com/nesszer/Win-CodexBar) installer location; `codexbar.exe` is the tray app and is not started). PhoneBox asks Win-CodexBar for its enabled providers and reads each one except Claude, whose quota always comes from PhoneBox's own read-only reader.
 The CodexBar template and quota widget can show every provider reported by the CLI, with configurable provider rotation.
 An optional cost overview shows the last 30 days of spend and tokens; it is off by default.
 Local Claude, Codex, Antigravity, Grok and Ollama sources keep refreshing when CodexBar is absent, fails, or reports stale data. General settings
@@ -730,6 +735,18 @@ printer in LAN mode. Press **Test** to pin the printer's certificate and again t
 agent connects to a printer only while a widget shows it. The widget's **Camera** option shows the printer's camera as
 well (on the X1, H2, P2S and X2D series, with LAN Mode Liveview on the printer and ffmpeg on the computer, and on the A1
 and P1 series without either): a picture now and then, or live pictures. More in [BAMBU.md](BAMBU.md).
+
+### GitHub tasks
+
+The **GitHub** widget shows your pull requests, review requests and unread notifications. With `gh` 2.81.0 or later,
+PhoneBox discovers signed-in hosts with `gh auth status --json hosts --no-refresh`, retrying without `--no-refresh`
+if `gh` rejects the flag. During discovery, `gh` may check authentication against any host it knows, including
+unchecked hosts. In **Settings › General › GitHub**, tick the discovered hosts you want to read. Task requests use
+`gh api --hostname` and go only to those checked hosts. Only `github.com` is selected by default, and older versions
+of `gh` only support `github.com` for this widget. PhoneBox does not read, store or send GitHub tokens for this widget.
+The widget combines results and labels rows by host when more than one is selected. Pull request links open on their
+own host. When no enabled page widget or rule uses GitHub, **Settings › General › GitHub** shows **Find hosts** to
+discover or refresh hosts on demand.
 
 ### GitHub stars
 
@@ -1903,7 +1920,7 @@ normal night schedule applies independently.
 **Battery care** (Settings › General) keeps the phone's battery between two levels, 50–80 % by default, so a panel
 that is always plugged in lasts longer. Phones cannot stop charging without root, so PhoneBox switches the power
 where it comes from: a smart plug in Home Assistant, or two shortcuts (for example `uhubctl` for a USB hub with
-switchable ports). The panel keeps running over Wi-Fi while the USB power is off.
+switchable ports). A shortcut that locks the computer or switches its screens or sound cannot be a power shortcut, nor one that reaches such a shortcut through a macro or a cycle: the pickers leave it out, the settings refuse to save it, and one already saved is refused instead of running. The panel keeps running over Wi-Fi while the USB power is off.
 
 If the phone limits charging itself (a Pixel's **Limit to 80%** in its battery settings), you don't need this: leave
 Battery care off. With the phone on adb, the settings menu then says **By Android** instead of Off.

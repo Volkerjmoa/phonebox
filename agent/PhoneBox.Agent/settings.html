@@ -1869,6 +1869,20 @@ codex</pre>
         </div>
       </div>
 
+      <div class="card" data-area="ai">
+        <h3 data-i18n="s.github.title">GitHub</h3>
+        <p class="hint" style="margin:0 0 12px" data-i18n="s.github.lead">Choose which hosts signed in with the GitHub CLI (gh) to show in GitHub tasks.</p>
+        <div class="field">
+          <label id="githubHostsLabel" data-i18n="s.github.hosts">GitHub hosts</label>
+          <div class="row" id="githubHosts" role="group" aria-labelledby="githubHostsLabel"></div>
+          <div role="status">
+            <span class="hint" id="githubHostsOldGh" data-i18n="s.github.oldGh" hidden>GitHub CLI (gh) 2.81.0 or later is required to select multiple hosts.</span>
+            <span class="hint" id="githubHostsError" data-i18n="s.github.discoveryError" hidden>Could not discover GitHub hosts.</span>
+          </div>
+          <button class="btn sm" id="githubHostsFind" type="button" data-i18n="s.github.findHosts" hidden>Find hosts</button>
+        </div>
+      </div>
+
       <div class="card" data-area="system">
         <h3 data-i18n="s.conn.title">Phone connection</h3>
         <div id="usbUntrusted" role="group" aria-labelledby="usbUntrustedHint" hidden style="margin:0 0 12px">
@@ -7794,10 +7808,36 @@ function chargeNeedsSetup() {
     const ha = cfg.homeAssistant || {};
     return !chargeHaAddress(ha.url) || !ha.token?.trim() || !c.entity?.trim().includes('.');
   }
-  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim() && !actsOnComputer(s)));
+  return [c.onShortcut, c.offShortcut].some((id) => !id || !(cfg.shortcuts || []).some((s) => s.id === id && String(s.cmd || '').trim() && !actsOnComputer(cfg, id)));
 }
-/** A key that locks this computer, or switches its screens or sound, can't switch the phone's power (ChargeGuard.ActsOnComputer, #2289). */
-const actsOnComputer = (s) => [s.cmd, s.toggle ? s.offCmd : ''].some((c) => ['builtin:lock', 'builtin:monitor-off', 'builtin:screens', 'builtin:mute'].includes(String(c || '').trim().toLowerCase()));
+// .NET's char.IsWhiteSpace (what string.Trim removes): ASCII white space, U+0085, Zs, Zl and Zp; U+FEFF is not white space in .NET
+const NET_SPACE = '\t-\r \u0085\u00A0\u1680\u2000-\u200A\u2028\u2029\u202F\u205F\u3000';
+const netTrim = (t) => String(t ?? '').replace(new RegExp(`^[${NET_SPACE}]+|[${NET_SPACE}]+$`, 'g'), '');
+/** A key that locks this computer, or switches its screens or sound, can't switch the phone's power (ChargeGuard.ActsOnComputer, #2289): not itself, nor one reached through a macro step or a cycle. */
+const actsDirectlyOnComputer = (s) => [s.cmd, s.toggle ? s.offCmd : ''].some((c) => ['builtin:lock', 'builtin:monitor-off', 'builtin:screens', 'builtin:mute'].includes(netTrim(c).toLowerCase()));
+function actsOnComputer(cfg, id) {
+  const byId = new Map((cfg?.shortcuts || []).map((s) => [s.id, s]));
+  const seen = new Map();
+  // read like Execute reads a macro step: split at the first colon and trim the kind
+  const macroTarget = (step) => {
+    const x = String(step), i = x.indexOf(':');
+    if (i <= 0 || netTrim(x.slice(0, i)).toLowerCase() !== 'shortcut') return '';
+    return netTrim(x.slice(i + 1));
+  };
+  const walk = (key, depth) => {
+    const s = byId.get(key);
+    // a deeper visit can stop at the hop limit before reaching the key, so a shorter one must still be checked
+    if (!s || depth > 4 || (seen.has(key) && seen.get(key) <= depth)) return false;
+    seen.set(key, depth);
+    if (actsDirectlyOnComputer(s)) return true;
+    // only the list the command itself runs: a macro's steps, a cycle's keys; leftovers on another command never run
+    const targets = [];
+    if (s.cmd === 'builtin:macro') targets.push(...(s.steps || []).map(macroTarget).filter(Boolean));
+    if (s.cmd === 'builtin:cycle') targets.push(...(s.cycle || []));
+    return targets.some((t) => walk(t, depth + 1));
+  };
+  return !!id && walk(id, 0);
+}
 // .NET's Uri, which the agent switches with, takes an IPv6 zone id ([fe80::1%12]); the browser's URL parser throws on it
 function chargeHaAddress(u) { try { return ['http:', 'https:'].includes(new URL(String(u || '').trim().replace(/(\[[^\]%]*)%[^\]]*\]/, '$1]')).protocol); } catch (_) { return false; } }
 // the last /api/charge answer: an edit that changes what the card says is missing redraws its line at once
@@ -7810,13 +7850,17 @@ function renderChargeSetup() {
   $('chargeAndroid').textContent = t(cfg?.charge?.enabled ? 's.battery.androidToo' : 's.battery.androidOnly');
   drawChargeState();
 }
+function renderChargeShortcuts() {
+  if (cfg.charge?.method !== 'shortcuts') return;
+  for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
+    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).filter((s) => !actsOnComputer(cfg, s.id) || s.id === cfg.charge[key]) // a saved wrong one stays visible, with the warning below
+      .map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+}
 function renderCharge() {
   cfg.charge ??= { enabled: false, min: 50, max: 80, method: 'ha' };
   const sc = cfg.charge.method === 'shortcuts';
   $('chargeHa').hidden = sc; $('chargeOn').hidden = $('chargeOff').hidden = !sc;
-  for (const [id, key] of [['chargeOnSel', 'onShortcut'], ['chargeOffSel', 'offShortcut']])
-    $(id).replaceChildren(h('option', { value: '' }, t('s.r.pickShortcut')), ...(cfg.shortcuts || []).filter((s) => !actsOnComputer(s) || s.id === cfg.charge[key]) // a saved wrong one stays visible, with the warning below
-      .map((s) => h('option', { value: s.id, selected: s.id === cfg.charge[key] }, plain(`${s.icon || ''} ${s.label}`) || s.id)));
+  renderChargeShortcuts();
   renderChargeSetup();
 }
 // typed answers are offered only while the phone answers Claude Code's questions at all (the agent checks both too)
@@ -8318,9 +8362,10 @@ function renderEditor() {
     const kind = kindOf(s);
     if (ownState(cmd)) { delete s.stateKey; delete s.offCmd; delete s.offArgs; }
     upd('cmd', cmd, false);
+    renderChargeShortcuts();
     if (kindOf(s) === kind) return;
     clearForKind(s, kindOf(s));
-    changed(); renderEditor();
+    changed(); renderEditor(); renderChargeShortcuts();
   };
   const cmdIn = h('input', { type: 'text', id: 'keyCmd', class: 'technical-input', value: s.cmd || '', placeholder: t('s.k.cmdPlaceholder'), oninput: (e) => setCmd(e.target.value) });
   const preset = h('select', { onchange: (e) => {
@@ -8479,7 +8524,7 @@ function actionFields(s, upd, text, cmdIn, preset) {
       const k = e.target.value;
       s.cmd = k === 'run' || k === 'folder' ? '' : 'builtin:' + k;
       clearForKind(s, k);
-      changed(); renderEditor(); renderDeckKeysOnly();
+      changed(); renderEditor(); renderDeckKeysOnly(); renderChargeShortcuts();
       // a key opens a folder or a sub page, not both: with a page chosen below, a folder is not offered
     } }, ...Object.entries(KINDS()).map(([k, l]) => h('option', { value: k, selected: k === kind, disabled: k === 'folder' && !!s.subPage }, l))))];
   if (kind === 'folder') return [...fields, ...folderFields(s)];
@@ -8499,16 +8544,16 @@ function actionFields(s, upd, text, cmdIn, preset) {
     const choices = cfg.shortcuts.filter((o) => o !== s && o.id && !o.folder);
     const rows = (s.cycle ??= []).map((id, i) => h('div', { class: 'row', style: { alignItems: 'center', gap: '8px', marginBottom: '6px' } },
       h('span', { class: 'hint' }, (i + 1) + '.'),
-      h('select', { onchange: (e) => { s.cycle[i] = e.target.value; changed(); } },
+      h('select', { onchange: (e) => { s.cycle[i] = e.target.value; changed(); renderChargeShortcuts(); } },
         ...choices.map((o) => h('option', { value: o.id, selected: o.id === id }, o.label || o.id))),
-      h('button', { class: 'btn sm', type: 'button', 'aria-label': t('s.k.remove'), onclick: () => { s.cycle.splice(i, 1); changed(); renderEditor(); } }, '×')));
+      h('button', { class: 'btn sm', type: 'button', 'aria-label': t('s.k.remove'), onclick: () => { s.cycle.splice(i, 1); changed(); renderEditor(); renderChargeShortcuts(); } }, '×')));
     fields.push(h('div', { class: 'field' }, h('label', {}, t('s.k.cycleKeys')), ...rows,
-      h('button', { class: 'btn sm', type: 'button', disabled: !choices.length || s.cycle.length >= 20, onclick: () => { s.cycle.push(choices[0].id); changed(); renderEditor(); } }, t('s.k.cycleAdd')),
+      h('button', { class: 'btn sm', type: 'button', disabled: !choices.length || s.cycle.length >= 20, onclick: () => { s.cycle.push(choices[0].id); changed(); renderEditor(); renderChargeShortcuts(); } }, t('s.k.cycleAdd')),
       h('span', { class: 'hint' }, t('s.k.cycleHint')),
       ...(s.cycle.length < 2 ? [h('span', { class: 'hint' }, t('s.k.cycleFew'))] : [])));
   } else {
     fields.push(h('div', { class: 'field' }, h('label', {}, t('s.k.steps')),
-      area((s.steps || []).join('\n'), 'keys:ctrl+c\nwait:200\ntext:Hello\nshortcut:terminal', 6, (e) => upd('steps', e.target.value.split('\n').map((x) => x.trim()).filter(Boolean), false)),
+      area((s.steps || []).join('\n'), 'keys:ctrl+c\nwait:200\ntext:Hello\nshortcut:terminal', 6, (e) => { upd('steps', e.target.value.split('\n').map((x) => x.trim()).filter(Boolean), false); renderChargeShortcuts(); }),
       h('span', { class: 'hint macro-help' }, t('s.k.macroHint')), h('span', { class: 'hint' }, t('s.k.clipboardWarn'))));
   }
   if (osName === 'macos' && kind !== 'run' && kind !== 'cycle') fields.push(h('p', { class: 'hint' }, t('s.k.macosPermission')));
@@ -9966,6 +10011,82 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
   return draft;
 }
 
+let githubHostsDraft = null;
+let githubHostsDirty = false;
+let githubHostsWanted = false;
+function draftGitHubHosts({ github }) {
+  if (github === undefined) return undefined;
+  if (github === null || typeof github !== 'object' || Array.isArray(github)) return [];
+  return github.hosts;
+}
+
+function updateGitHubHostsFromBoxes() {
+  if (githubHostsDraft !== cfg) return;
+  githubHostsDirty = true;
+  const hosts = [...$('githubHosts').querySelectorAll('input:checked')].map(input => input.value);
+  cfg.github = { ...(cfg.github && typeof cfg.github === 'object' && !Array.isArray(cfg.github) ? cfg.github : {}), hosts };
+}
+
+function resetGitHubHosts() {
+  githubHostsDraft = null;
+  githubHostsDirty = false;
+  $('githubHosts').replaceChildren();
+  $('githubHosts').onchange = null;
+  $('githubHostsOldGh').hidden = true;
+  $('githubHostsError').hidden = true;
+  $('githubHostsFind').hidden = false;
+}
+
+async function loadGitHubHosts(useDraft = false) {
+  githubHostsDraft = null;
+  githubHostsDirty = false;
+  const current = cfg;
+  const list = $('githubHosts');
+  const oldGh = $('githubHostsOldGh');
+  const error = $('githubHostsError');
+  const find = $('githubHostsFind');
+  list.replaceChildren();
+  list.onchange = null;
+  oldGh.hidden = error.hidden = find.hidden = true;
+
+  let data;
+  try {
+    const response = await fetch('/api/github/hosts');
+    if (response.ok) data = await response.json();
+  } catch (_) { /* show discovery error below */ }
+  if (cfg !== current) return;
+  if (!data || data.error != null || typeof data.supported !== 'boolean' || !Array.isArray(data.hosts) || !data.defaultHost) {
+    error.hidden = false;
+    find.hidden = false;
+    return;
+  }
+
+  const selected = useDraft ? draftGitHubHosts(current) : data.selected;
+  const choices = selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected.filter(host => typeof host === 'string') : [];
+  const checked = new Set(choices.map(host => host.toLowerCase()));
+  const shown = data.supported ? data.hosts : [{
+    host: data.defaultHost,
+    user: data.hosts.find(({ host }) => host === data.defaultHost)?.user,
+  }];
+  const shownNames = new Set(shown.map(({ host }) => host.toLowerCase()));
+  const missing = choices.filter(host => !shownNames.has(host.toLowerCase()));
+  const rows = [
+    ...shown.map(({ host, user }) => ({ host, user, missing: false })),
+    ...missing.map(host => ({ host: host.toLowerCase(), user: null, missing: true })),
+  ];
+  oldGh.hidden = data.supported;
+  list.replaceChildren(...rows.map(({ host, user, missing }) => h('label', { class: 'check' },
+    h('input', { type: 'checkbox', value: host, checked: checked.has(host) }),
+    h('bdi', {}, host),
+    user ? h('span', {}, '(', h('span', { 'data-i18n': 's.github.account' }, t('s.github.account')), ': ', h('bdi', {}, `@${user}`), ')') : null,
+    missing ? h('span', { class: 'hint', 'data-i18n': 's.github.notSignedIn' }, t('s.github.notSignedIn')) : null)));
+  githubHostsDraft = current;
+  list.onchange = () => {
+    updateGitHubHostsFromBoxes();
+    changed();
+  };
+}
+
 function renderSettings() {
   fillDefaults();
   // the saved language must be active before the first render: the settings page is built in JavaScript, so a browser
@@ -9988,6 +10109,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
   const edits = submitted !== undefined && JSON.stringify(cfg) !== submitted ? cfg : null;
   const selection = [selPage, selWidget];
   cfgVersion = res.headers.get('X-Config-Version');
+  githubHostsWanted = res.headers.get('X-GitHub-Wanted') === '1';
   cfg = fresh;
   takeMailSaved(cfg); // before the Mail rows are drawn
   forgetDeckPics();
@@ -10007,6 +10129,9 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
     [selPage, selWidget] = selection;
     renderSettings();
   }
+  if (githubHostsWanted)
+    loadGitHubHosts(!sameSettingsValue(draftGitHubHosts(cfg), draftGitHubHosts(fresh)));
+  else resetGitHubHosts();
   changed(); loadInfo(); loadPhones(); refreshSoundRevs(); pollCharge(true); // the settings menu names Android's charge limit from any section
   // the Appearance and Control Deck cards are drawn by their editors, so the index is rebuilt once they exist
   settingsLoaded = true;
@@ -10500,7 +10625,7 @@ function trDrawList() {
 
 $('save').onclick = save;
 // one step in the pictures' queue: a picture chosen while it waits is uploaded after it, never halfway through
-$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); return restorePictures(); });
+$('revert').onclick = () => !phoneActionPending && queuePicture(() => { cfg = JSON.parse(saved); forgetDeckPics(); renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); if (githubHostsWanted) loadGitHubHosts(true); else resetGitHubHosts(); changed(); return restorePictures(); });
 // With two or more phones connected, the arrow next to Open on phone lists them (#1320). The ticks last until the page
 // is reloaded and are never saved: nothing ticked opens on every phone, as before.
 let openPhoneIds = new Set();
@@ -11361,10 +11486,11 @@ $('applyJson').onclick = () => {
     fillDefaults();
     $('jsonErr').textContent = '';
     forgetDeckPics();
-    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); changed(); toast(t('s.jsonLoaded'));
+    renderPages(); renderDeck(); renderRules(); renderCalendars(); renderFeeds(); renderCameras(); renderConsole(); renderNetAdapters(); renderPhones(); renderCharge(); renderTranslations(); bindForm(); if (githubHostsWanted) loadGitHubHosts(true); else resetGitHubHosts(); changed(); toast(t('s.jsonLoaded'));
   }
   catch (e) { $('jsonErr').textContent = e instanceof SyntaxError ? tc('Invalid settings JSON.') : e.message; }
 };
+$('githubHostsFind').onclick = () => loadGitHubHosts(true);
 $('save').title = (/Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl+') + 'S';
 document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !$('modal').hidden) closeModal(); });
 // / jumps to the widget search of the layout editor, as in many lists, unless a field already has the keys
