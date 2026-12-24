@@ -642,6 +642,20 @@ app.MapGet("/api/settings", (HttpRequest req, ConfigStore cfg, HttpResponse res)
     return Results.Text(settings.ToJsonString(ConfigStore.WriteOpts), "application/json; charset=utf-8");
 });
 
+// What the settings file holds that the agent could not use: values of the wrong type it left out (ConfigLoad), and
+// whether an earlier file that could not be read, or only in part, is kept next to it (ConfigStore.UnreadableCopy).
+// Paths and line numbers only, never a value, and only to the settings page on this computer: not over Wi-Fi, not to
+// the phone or a browser panel.
+app.MapGet("/api/settings/file", (HttpRequest req, ConfigStore cfg) =>
+{
+    if (!SettingsSecrets.IsSettingsPage(req.HttpContext.Connection.LocalPort == Port, req.Headers)) return Results.NotFound();
+    return Results.Json(new
+    {
+        ignored = cfg.Ignored.Select(i => new { path = i.Path, line = i.Line, expected = i.Expected, entry = i.Entry }),
+        kept = File.Exists(cfg.UnreadableCopy) ? Path.GetFileName(cfg.UnreadableCopy) : null,
+    });
+});
+
 app.MapPut("/api/settings", async (HttpRequest req, ConfigStore cfg, ControlDeck deck, PhotoFrame photos, CameraFeeds cameras, ShortcutIconUploads icons, OutputIcons outputIcons, PagePictures pagePictures, ILogger<Program> log, CancellationToken ct) =>
 {
     if (req.ContentType?.StartsWith("application/json") != true) return Results.StatusCode(415);

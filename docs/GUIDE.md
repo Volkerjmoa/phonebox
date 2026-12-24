@@ -934,6 +934,13 @@ the phone picks up changes within a few seconds.
 Each save keeps the previous file as `config.json.bak` next to it. A key, token or password you remove or replace
 (write-only ones too, such as the AI quota keys) stays in that copy until the next successful save, or until you delete
 `config.json.bak`.
+A value of the wrong type in a hand edit (text where a number belongs, a single item where a list belongs) does not stop
+the rest of the file from loading: that setting keeps its default, and an entry of a list with such a value anywhere in
+it (a shortcut, a rule, a widget) is left out whole, so it never runs with half of what you wrote. Settings that decide
+who may connect stay strict: a wrong value there makes the whole file unreadable, and the agent keeps running on the
+settings it had. Either way the settings page names what it could not use, by its place and line in the file, and the
+next save first keeps the file as you left it as `config.json.unreadable` next to it (owner-only, like
+`config.json.bak`); only the next such file replaces that copy.
 Use UTF-8 when editing this file externally. Saved page and shortcut icons use JSON Unicode escapes to survive
 ANSI-based editors; the settings editor displays the actual symbols. On startup, known double-encoded forms of
 the four affected default icons are repaired, with the original file kept in `config.json.bak`.

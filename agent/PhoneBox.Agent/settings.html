@@ -781,6 +781,11 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
 .usb-banner:not([hidden]) { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin: 0 0 14px; padding: 10px 14px;
   border: 1px solid var(--warn); border-radius: 10px; font-size: 14px; }
 .usb-banner span { flex: 1 1 260px; overflow-wrap: anywhere; }
+.settings-file { display: block; }
+.settings-file:not([hidden]) { display: block; }
+.settings-file p { margin: 0; }
+.settings-file ul { margin: 6px 0; padding-inline-start: 20px; }
+.settings-file code { overflow-wrap: anywhere; }
 .usb-untrusted-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
 .usb-untrusted-row b { flex: 1 1 220px; overflow-wrap: anywhere; font-weight: 600; }
 </style>
@@ -824,6 +829,7 @@ body.solo #general > h2, body.solo #general > .lead { display: none; }
   <main>
     <div class="usb-banner" id="usbTrustBanner" role="alert" hidden><span id="usbTrustBannerText"></span>
       <button type="button" class="btn sm primary" id="usbTrustReview" data-i18n="s.conn.untrustedReview">Review</button></div>
+    <div class="usb-banner settings-file" id="settingsFileBanner" role="status" hidden></div>
     <p id="crumb" hidden></p>
     <section id="pages" class="on">
       <h2 data-i18n="s.nav.pages">Pages</h2>
@@ -2076,6 +2082,7 @@ codex</pre>
 <script src="../panel/locale-zz-klipper.js"></script>
 <script src="../panel/locale-zz-octoprint.js"></script>
 <script src="../panel/locale-zz-truenas.js"></script>
+<script src="../panel/locale-zz-settings-file.js"></script>
 <script src="../panel/locale-zz-upright-only.js"></script>
 <script src="../panel/locale-zz-websites.js"></script>
 <script src="../panel/locale-zz-hide-empty.js"></script>
@@ -9159,6 +9166,7 @@ function applyLanguageUi(langPref) {
   I18n.applyDom();
   renderLhmSetup();
   renderPlugins();
+  drawSettingsFile();
   updateStageText();
   renderGuide(true);
   $('chargeRangeAnd').textContent = tc('and');
@@ -9400,6 +9408,34 @@ function renderIgnoredNames() {
   }).filter(Boolean);
   box.hidden = !named.length;
   box.textContent = named.length ? t('s.conn.ignoredNow', { devices: named.join(', ') }) : '';
+}
+
+// What the agent could not use in config.json (ConfigLoad): the values of the wrong type it left out, by path and line,
+// and an earlier file it kept as config.json.unreadable. One card on every section; the agent answers only this page.
+var settingsFileInfo = null; // var: applyLanguageUi may draw the card before this line has run
+async function loadSettingsFile() {
+  try { const r = await fetch('/api/settings/file'); settingsFileInfo = r.ok ? await r.json() : null; } catch (_) { settingsFileInfo = null; }
+  drawSettingsFile();
+}
+function drawSettingsFile() {
+  const info = settingsFileInfo;
+  const box = $('settingsFileBanner');
+  const ignored = Array.isArray(info?.ignored) ? info.ignored.filter((i) => i && typeof i.path === 'string') : [];
+  const kept = typeof info?.kept === 'string' ? info.kept : '';
+  box.hidden = !ignored.length && !kept;
+  if (box.hidden) { box.replaceChildren(); return; }
+  const kinds = ['bool', 'number', 'text', 'list', 'object', 'entry', 'value'];
+  const item = (i) => {
+    const where = [i.line ? t('s.file.line', { line: i.line }) : null,
+      kinds.includes(i.expected) ? t('s.file.kind.' + i.expected) : null].filter(Boolean).join(', ');
+    const entry = typeof i.entry === 'string' && i.entry !== i.path ? ' ' + t('s.file.entry', { entry: i.entry }) : '';
+    return h('li', {}, h('code', {}, i.path), where ? ` (${where})` : '', entry);
+  };
+  box.replaceChildren(
+    ...(ignored.length ? [h('p', {}, t('s.file.ignored')), h('ul', {}, ...ignored.slice(0, 20).map(item)),
+      ignored.length > 20 ? h('p', {}, t('s.file.more', { n: ignored.length - 20 })) : '',
+      h('p', {}, t('s.file.keepNext', { file: 'config.json.unreadable' }))] : []),
+    kept && !ignored.length ? h('p', {}, t('s.file.kept', { file: kept })) : '');
 }
 
 // USB phones that wait for Trust on this computer (UsbTrust): a banner on every section, and Trust or Ignore in Phone
@@ -9872,6 +9908,7 @@ async function load({ keepView = false, submitted, submittedRows = null } = {}) 
   // preview shows the ones being edited
   window.PhoneBoxI18n?.setOverrides?.(cfg.translations);
   renderSettings();
+  loadSettingsFile();
   // the editors fill in the sections and fields they own (feeds, cameras, an action's "enabled", ...), so the
   // baseline is taken after they ran: otherwise a freshly loaded page already counts as unsaved, and Revert can never
   // get back to a clean state

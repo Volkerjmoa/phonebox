@@ -99,7 +99,7 @@ internal static class InstallerPort
             foreach (var key in settings.Select(p => p.Key).Where(k => k.Equals("port", StringComparison.OrdinalIgnoreCase)).ToList())
                 settings.Remove(key);
             // as the agent reads them: a "lan": null or a Wi-Fi port out of range is put back first, as ConfigStore does
-            current = ConfigStore.Normalize(settings.Deserialize<AgentConfig>(ConfigStore.ReadOpts) ?? new());
+            current = ConfigStore.Normalize(ConfigLoad.Read(settings.ToJsonString()).Config);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException)
         {

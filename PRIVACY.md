@@ -17,6 +17,10 @@ Last updated: 2026-12-23 (PhoneBox 0.13.0).
   On macOS and Linux these files are readable only by your user (0600). Each save keeps the previous `config.json` next
   to it as `config.json.bak` (also 0600). A key, token or password you remove or replace in Settings, write-only ones
   included, stays in that copy until the next successful save, or until you delete `config.json.bak`.
+  A `config.json` the agent could not read, or read only in part (a hand edit with a value of the wrong type), is kept
+  as `config.json.unreadable` (also 0600) before the next save, with whatever keys it held, until the next such file
+  replaces it or you delete it. What the agent could not use is reported to the settings page by its place and line
+  only, never by its value, and not to the phone or over Wi-Fi.
   The local settings API gives the keys and tokens
   in them (the Wi-Fi and webhook keys, Home Assistant, OBS, Discord, Steam, Spotify, Plex and Immich, and IP camera
   addresses, which usually hold the camera's password) only to the settings page in your browser; other requests get
