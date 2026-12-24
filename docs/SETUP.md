@@ -126,6 +126,10 @@ curl -fsSL https://raw.githubusercontent.com/ersinkoc/phonebox/main/setup.sh | b
   xdotool reaches only XWayland windows, so it uses `ydotool` **1.x** (Ubuntu 26.04, Debian 13, Fedora and Arch
   package it), whose `ydotoold` service must be running: 0.1.x can't hold a button or turn the wheel, so drag and
   scroll would not work, and the agent's log says why. The same `/dev/uinput` access as above applies.
+  The Trackpad's multi-finger gestures (X11 and Wayland) need that access too: the agent plays them on a virtual
+  touchpad, "PhoneBox Trackpad", which is there while the Trackpad is in use, so the desktop's own touchpad gestures
+  run. PhoneBox doesn't change any permission itself: without the access the gestures are ignored, with one line in
+  the agent's log.
 - **On macOS**, the agent is signed with PhoneBox's own certificate, not an Apple Developer ID. The first time,
   macOS may ask whether it may control Music or Spotify (for Now Playing), or accept incoming connections (with Wi-Fi
   on). Shortcuts that press keys, and the Trackpad widget (its mouse events and its gestures), need *System Settings ›
@@ -316,7 +320,7 @@ already off, turn *Stay awake* back on in the phone's Developer options, or run
 | Control Deck: display brightness | ✓ (DDC/CI, laptop panel) | KDE Plasma 6.2 or later (its own brightness service: laptop panel and external monitors) | — |
 | Processes, end one / all | ✓ | ✓ (your own) | ✓ (your own) |
 | App icons | ✓ | ✓ (icon theme; SVG-only icons, as most KDE and GNOME apps have, need `rsvg-convert` from `librsvg2-bin` or ImageMagick) | ✓ (app bundles) |
-| Shortcuts, lock, screen off | ✓ (and `builtin:screens`: off and back on from one key, per monitor over DDC/CI) | ✓ (`loginctl`; screen off: `xset` on X11, `kscreen-doctor` on KDE Plasma Wayland, Mutter over D-Bus on GNOME Wayland) | ✓ (`open`, `pmset`) |
+| Shortcuts, lock, screen off | ✓ (and `builtin:screens`: off and back on from one key, per monitor over DDC/CI) | ✓ (`loginctl`; screen off: `xset` on X11, `kscreen-doctor` on KDE Plasma Wayland, Mutter over D-Bus on GNOME Wayland, `hyprctl` on Hyprland) | ✓ (`open`, `pmset`) |
 | Command widgets | PowerShell | bash | zsh |
 | Claude / Codex quotas & sessions, GitHub, webhooks | ✓ | ✓ | ✓ (Claude token from the Keychain) |
 | Tray icon | ✓ | — (settings in the browser) | Menu bar icon when run as `PhoneBox.app`; none for the agent `setup.sh` starts |
@@ -566,7 +570,7 @@ With some monitors and graphics drivers, Windows' own DDC/CI read of a monitor's
 (stop code `0x139`, in `win32kfull.sys`, `DdcciGetVCPFeature`). The agent reads it only while a **Display brightness**
 widget is on an enabled page. When the computer restarts in the middle of a DDC/CI call, the agent turns DDC/CI off at
 its next start and writes why in `agent.log`: the Display brightness widget then shows no level, and turning the screens
-off from the phone covers them with a black window instead. To try DDC/CI again, for example after a driver update,
+off from the phone covers them with a black window instead. An ordinary shutdown or restart does not count. To try DDC/CI again, for example after a driver update,
 delete `ddc-off` in `%LOCALAPPDATA%\PhoneBox` and restart the agent. Removing the Display brightness widget stops the
 brightness reads only: a key that turns the screens off still writes DDC/CI, so keep `ddc-off` to avoid DDC/CI
 altogether.

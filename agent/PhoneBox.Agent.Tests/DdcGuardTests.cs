@@ -9,6 +9,8 @@ public sealed class DdcGuardTests : IDisposable
     private DateTimeOffset _now = Start;
     private TimeSpan _uptime = TimeSpan.FromHours(2);
     private string? _boot = "217";
+    private DateTimeOffset? _shutdown = Start.AddDays(-1);
+    private bool _ending;
     // the agent processes running now, by pid, with their start time
     private readonly Dictionary<int, long> _running = [];
     private int _nextPid = 100;
@@ -21,7 +23,8 @@ public sealed class DdcGuardTests : IDisposable
     {
         var pid = _nextPid++;
         _running[pid] = 1000 + pid;
-        return new DdcGuard(_dir, () => _now, () => _uptime, () => _boot, pid, p => _running.TryGetValue(p, out var s) ? s : null);
+        return new DdcGuard(_dir, () => _now, () => _uptime, () => _boot, pid, p => _running.TryGetValue(p, out var s) ? s : null,
+            () => _shutdown, () => _ending);
     }
     private static string State(DdcGuard guard) => File.ReadAllText(guard.StatePath);
     private bool Off => File.Exists(Path.Combine(_dir, DdcGuard.OffName));
@@ -71,6 +74,70 @@ public sealed class DdcGuardTests : IDisposable
         // and it stays off at the starts after that
         RestartComputer();
         Assert.False(Agent().Allowed);
+    }
+
+    [Theory]
+    [InlineData("217")]
+    [InlineData(null)] // told by the boot time
+    public void AnOrdinaryShutdownDuringACallIsNotACrash(string? boot)
+    {
+        _boot = boot;
+        StopDuringCall(Agent());
+        _shutdown = _now += TimeSpan.FromSeconds(5);
+        RestartComputer();
+        Assert.True(Agent().Allowed);
+        Assert.False(Off);
+        Assert.Empty(StateFiles);
+    }
+
+    [Fact]
+    public void WhileTheSessionEndsNoCallStartsAndTheOneUnderWayIsNoCrash()
+    {
+        var guard = Agent();
+        string? left = null;
+        guard.Run(() =>
+        {
+            guard.SessionEnds();
+            left = State(guard);
+            _ending = true;
+            Assert.Equal(-1, guard.Run(() => 1, -1));
+            // the shutdown was called off: a call made now is noted again, beside the one still running
+            _ending = false;
+            Assert.Equal(1, guard.Run(() => { Assert.StartsWith("running ", State(guard)); return 1; }, -1));
+            return 0;
+        }, 0);
+        Assert.Equal("idle", left);
+        Assert.Equal("idle", State(guard));
+    }
+
+    [Fact]
+    public void ACallThatCannotBeNotedIsNotMade()
+    {
+        var guard = Agent();
+        Directory.CreateDirectory(guard.StatePath); // a folder where the state file goes
+        Assert.Equal(-1, guard.Run(() => 1, -1));
+        Directory.Delete(guard.StatePath);
+        Assert.Equal(1, guard.Run(() => 1, -1));
+    }
+
+    [Fact]
+    public void AStateFileThatCannotBeReadDoesNotHideACrash()
+    {
+        if (!OperatingSystem.IsWindows()) return; // a lock that keeps readers out
+        StopDuringCall(Agent());
+        File.WriteAllText(Path.Combine(_dir, DdcGuard.StatePrefix + "999-1"), "idle"); // read after the crash's
+        RestartComputer();
+        using var held = new FileStream(Path.Combine(_dir, DdcGuard.StatePrefix + "999-1"), FileMode.Open, FileAccess.Read, FileShare.None);
+        Assert.False(Agent().Allowed);
+        Assert.True(Off);
+    }
+
+    [Fact]
+    public void AnOffFileWrittenByAnotherAgentDuringTheCheckCounts()
+    {
+        var guard = new DdcGuard(_dir, () => _now, () => _uptime, () => _boot, 1, _ => 1,
+            () => { File.WriteAllText(Path.Combine(_dir, DdcGuard.OffName), "off"); return null; }, () => false);
+        Assert.False(guard.Allowed);
     }
 
     [Fact]

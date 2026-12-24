@@ -10,7 +10,9 @@ namespace PhoneBox.Agent;
 /// in a state file of its own (an isolated development agent can run beside the installed one). When an agent starts and
 /// finds a call that was still running in an earlier boot of the computer, that call never returned, so DDC/CI stays off
 /// until the user deletes the off file. A call cut short by an agent's own exit, with no restart of the computer, is not
-/// one. The boot is told by the system's boot id where there is one, so a clock correction is not taken for a restart.
+/// one, nor is one that an ordinary shutdown ended: Windows notes the time of each, and never after a blue screen; and no
+/// call starts while the session is ending. The boot is told by the system's boot id where there is one, so a clock
+/// correction is not taken for a restart.
 /// </summary>
 internal sealed class DdcGuard
 {
@@ -25,19 +27,28 @@ internal sealed class DdcGuard
     private readonly Func<TimeSpan> _uptime;
     private readonly Func<string?> _bootId;
     private readonly Func<int, long?> _processStart;
+    private readonly Func<DateTimeOffset?> _lastShutdown;
+    private readonly Func<bool> _ending;
     private readonly ILogger? _log;
     private readonly Lock _gate = new();
     private bool? _allowed;
     private int _calls;
+    private bool _marked; // the state file says running
 
     internal static ILogger? Log;
-    private static readonly Lazy<DdcGuard> SharedGuard = new(() => new DdcGuard(AppPaths.LocalDir,
-        () => DateTimeOffset.UtcNow, () => TimeSpan.FromMilliseconds(Environment.TickCount64), SystemBootId,
-        Environment.ProcessId, ProcessStart, Log));
+    private static readonly Lazy<DdcGuard> SharedGuard = new(() =>
+    {
+        var guard = new DdcGuard(AppPaths.LocalDir, () => DateTimeOffset.UtcNow, () => TimeSpan.FromMilliseconds(Environment.TickCount64),
+            SystemBootId, Environment.ProcessId, ProcessStart, LastShutdown, () => AdbReverse.SessionEnding, Log);
+#if WINDOWS
+        Microsoft.Win32.SystemEvents.SessionEnding += (_, _) => guard.SessionEnds();
+#endif
+        return guard;
+    });
     internal static DdcGuard Shared => SharedGuard.Value;
 
     internal DdcGuard(string dir, Func<DateTimeOffset> now, Func<TimeSpan> uptime, Func<string?> bootId, int pid,
-        Func<int, long?> processStart, ILogger? log = null)
+        Func<int, long?> processStart, Func<DateTimeOffset?> lastShutdown, Func<bool> ending, ILogger? log = null)
     {
         _dir = dir;
         _state = Path.Combine(dir, $"{StatePrefix}{pid}-{processStart(pid) ?? 0}");
@@ -46,6 +57,8 @@ internal sealed class DdcGuard
         _uptime = uptime;
         _bootId = bootId;
         _processStart = processStart;
+        _lastShutdown = lastShutdown;
+        _ending = ending;
         _log = log;
     }
 
@@ -58,19 +71,33 @@ internal sealed class DdcGuard
         get { lock (_gate) return _allowed ??= Check(); }
     }
 
-    /// <summary>Runs one DDC/CI call, or returns <paramref name="off"/> without running it while DDC/CI is off.</summary>
+    /// <summary>Runs one DDC/CI call, or returns <paramref name="off"/> without running it while DDC/CI is off, while the
+    /// session is ending, or when the call cannot be noted on the disk first.</summary>
     internal T Run<T>(Func<T> call, T off)
     {
         lock (_gate)
         {
             if (!(_allowed ??= Check())) return off;
-            if (_calls++ == 0) Write(_state, $"{Running} {_now().UtcTicks} {_bootId() ?? "-"}");
+            if (_ending()) return off;
+            if (!_marked && !Write(_state, $"{Running} {_now().UtcTicks} {_bootId() ?? "-"}")) return off;
+            _marked = true;
+            _calls++;
         }
         try { return call(); }
         finally
         {
-            lock (_gate) if (--_calls == 0) Write(_state, Idle);
+            lock (_gate) if (--_calls == 0) Unmark();
         }
+    }
+
+    /// <summary>Windows is shutting down or signing out: a call under way that it cuts short is no crash.</summary>
+    internal void SessionEnds() { lock (_gate) Unmark(); }
+
+    private void Unmark()
+    {
+        if (!_marked) return;
+        _marked = false;
+        Write(_state, Idle);
     }
 
     private bool Check()
@@ -80,22 +107,29 @@ internal sealed class DdcGuard
             if (File.Exists(_off)) { _log?.LogInformation("DDC/CI is off since a call stopped the computer; delete {Path} to try it again", _off); return false; }
             var boot = _bootId();
             var bootTime = _now() - _uptime();
+            var shutdown = _lastShutdown();
             var crashed = new List<(string Path, DateTimeOffset Started)>();
-            foreach (var path in Directory.EnumerateFiles(_dir, StatePrefix + "*"))
+            foreach (var path in Directory.GetFiles(_dir, StatePrefix + "*"))
             {
                 if (path == _state) continue;
                 var alive = Owner(Path.GetFileName(path)) is { } owner && _processStart(owner.Pid) == owner.Start;
-                if (Read(path) is { } call)
+                (DateTimeOffset Started, string? Boot)? read;
+                // one file that cannot be read (its agent is just deleting it) says nothing about the others
+                try { read = Read(path); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { _log?.LogDebug(ex, "DDC/CI guard could not read {Path}", path); continue; }
+                if (read is { } call)
                 {
                     // the boot id when both sides have one; else the call against the time this boot began
                     var earlierBoot = boot is not null && call.Boot is not null ? call.Boot != boot : call.Started < bootTime;
-                    if (earlierBoot) { crashed.Add((path, call.Started)); continue; }
+                    // a shutdown Windows completed after the call began ended it: only a crash leaves none
+                    if (earlierBoot && !(shutdown > call.Started)) { crashed.Add((path, call.Started)); continue; }
                     if (alive) continue; // another agent's call is running now
                 }
                 else if (alive) continue;
                 TryDelete(path); // the call ended, or its agent exited without a restart
             }
-            if (crashed.Count == 0) return true;
+            // once more: another agent starting now may have found the crash, written the off file and deleted the evidence
+            if (crashed.Count == 0) return !File.Exists(_off);
 
             var started = crashed.Min(c => c.Started);
             var text = $"DDC/CI was turned off: the computer restarted during a DDC/CI call (monitor brightness or screen power) that started at {started:u}.{Environment.NewLine}Delete this file and restart PhoneBox to use DDC/CI again.{Environment.NewLine}";
@@ -167,6 +201,21 @@ internal sealed class DdcGuard
         {
             return null;
         }
+    }
+
+    /// <summary>When Windows last completed a shutdown or restart; null elsewhere, or when it cannot be read.</summary>
+    private static DateTimeOffset? LastShutdown()
+    {
+#if WINDOWS
+        try
+        {
+            using var key = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SYSTEM\CurrentControlSet\Control\Windows");
+            return key?.GetValue("ShutdownTime") is byte[] { Length: 8 } time ? DateTimeOffset.FromFileTime(BitConverter.ToInt64(time)) : null;
+        }
+        catch { return null; }
+#else
+        return null;
+#endif
     }
 
     /// <summary>A value that changes at every start of the computer: Windows' BootId, Linux's boot_id; null elsewhere.</summary>

@@ -119,7 +119,9 @@ public static class Lan
         foreach (var host in hosts ?? [])
         {
             if (host is null) continue;
-            if (!IPAddress.TryParse(host.Trim(), out var address) || !AcceptedExtraAddress(address)) continue;
+            var typed = host.Trim();
+            // TryParse also takes "192.168.1" (192.168.0.1) and "010" (octal 8), keep only what reads back the same
+            if (!IPAddress.TryParse(typed, out var address) || address.ToString() != typed || !AcceptedExtraAddress(address)) continue;
             var normalized = address.ToString();
             if (!result.Contains(normalized)) result.Add(normalized);
             if (result.Count == MaxExtraHosts) break;
@@ -205,8 +207,15 @@ public static class Lan
         // is sent as free text to the local Agent and then to this user's Home Assistant conversation API. /api/ha/test
         // stays local; this is the paired phone operation that needs the allow-list entry.
         || path == "/api/conversation/process"
+        // OpenCode chat send: the paired phone hands a prompt to the local OpenCode service. Only the phone's key opens
+        // it (browser panels are cut by the Origin check, the webhook key is not an IsWebhook path), never the URL body.
+        || path == "/api/opencode/chat"
         // the Synced lyrics widget: the playing track's lyrics (LRCLIB is asked only for a widget with its lookup on)
         || path == "/api/lyrics" || path == "/api/wallpaper" || path == "/api/font" || path == "/api/llamaswap"
+        // the Basalt widget: the engine's status and its own numbers (speed, slot and cache pressure, totals,
+        // the expert map) - aggregates only, nothing from a chat. The address and API key stay on this computer;
+        // the engine is asked for its metrics by the agent alone.
+        || path == "/api/basalt"
         // a plugin's bundle (#40): its widget documents, declared reads and strings, served only for a plugin that is on, whose
         // files match what the user approved and that a widget on an enabled page uses, with one uniform 404 otherwise. An
         // exact path: /api/plugins/* (installing, approving, switching) stays local
@@ -230,8 +239,8 @@ public static class Lan
         // the OctoPrint printer widget: the printers' names, connection states and print states (read-only; /api/octoprint/test stays local)
         || path == "/api/octoprint"
         // the TrueNAS widget: the servers' names, connection states, system, pools and live figures (read-only; never the
-        // address, the user or the key; /api/truenas/test stays local)
-        || path == "/api/truenas"
+        // address, the user or the key; /api/truenas/test stays local), and an Unraid container's picture by an id from that answer
+        || path == "/api/truenas" || path == "/api/truenas/icon"
         // the Website status widget: each site's id, name and last result (read-only; never the address; /api/websites/test stays local)
         || path == "/api/websites"
         // the Task board widget: card titles, due dates, board, list and label names (read-only; never the key, the token or a
@@ -246,6 +255,10 @@ public static class Lan
         // the Jellyfin widget: titles, progress and who plays on what (read-only; never the address or the key), and a poster
         // by an id from that answer, so the phone never talks to the server itself; /api/jellyfin/test stays local
         || path == "/api/jellyfin" || path == "/api/jellyfin/poster"
+        // the Internet box widget: the connection, and the devices' names and rates (read-only; never the
+        // token, a MAC address or a serial number; the public addresses only with the widget's option). Connecting the box,
+        // /api/isp/freebox/pair, stays local
+        || path == "/api/isp"
         // the Computer time widget: the totals and the top apps' names that one widget shows (read-only; off unless switched
         // on in Settings). The list of all recorded apps and Clear, /api/computer-time/apps and /clear, stay local
         || path == "/api/computer-time"
@@ -255,6 +268,9 @@ public static class Lan
         // the phone app's own update for a phone without a USB data connection (#1274): the APK of the latest release, as
         // checked against its SHA256SUMS, only for an Android app older than it. No parameters, so nothing else is served
         || path == "/api/app/apk"
+        // spoken notifications: the voice clip a notification names, by its 32-character id (read-only; a clip is only ever
+        // put there by a program on this computer, and there is no list of them)
+        || path.StartsWithSegments("/api/voice")
         || path.StartsWithSegments("/api/work") || path.StartsWithSegments("/api/procs") || path.StartsWithSegments("/api/run")
         || path.StartsWithSegments("/api/apps") || path.StartsWithSegments("/api/shortcuts/icon") || path.StartsWithSegments("/api/sound") || path.StartsWithSegments("/api/console") || path == "/api/dictate"
         // the Camera widget that controls the screen: GET copies this computer's text to the phone, POST pastes the phone's
