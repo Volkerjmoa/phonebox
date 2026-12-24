@@ -43,9 +43,9 @@ internal sealed record SiteAddress(string Host, string Port, string Path)
             || (!want.Host.Contains('.') && !want.Host.All(char.IsAsciiDigit) && open.Host.Split('.').Contains(want.Host, StringComparer.OrdinalIgnoreCase));
         if (!host || (want.Port != "*" && want.Port != open.Port)) return false;
         if (want.Path.Length == 0) return true;
-        // "/Docker" is not "/Dockerfile"
-        return open.Path.StartsWith(want.Path, ci) && (open.Path.Length == want.Path.Length || !char.IsLetterOrDigit(want.Path[^1])
-            || !char.IsLetterOrDigit(open.Path[want.Path.Length]) && open.Path[want.Path.Length] is not ('-' or '_'));
+        // whole parts of the path: "/Docker" is not "/Dockerfile" or "/Docker.json"
+        return open.Path.StartsWith(want.Path, ci) && (open.Path.Length == want.Path.Length
+            || want.Path[^1] is '/' or '?' or '#' or '&' or '=' || open.Path[want.Path.Length] is '/' or '?' or '#' or '&');
     }
 }
 

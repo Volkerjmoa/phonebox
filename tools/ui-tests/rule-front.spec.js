@@ -21,3 +21,30 @@ test('the title and the website are two conditions of their own, and either can 
   await expect(card.locator(':scope > .rsentence')).toHaveText(
     'When the window in front has a title (matching Tower) or a website is open in front (matching 192.168.1.50), show a notification.');
 });
+
+test('the website condition is offered on Windows only, and a saved one stays', async ({ page }) => {
+  await page.goto('/panel/');
+  await page.evaluate(async () => {
+    localStorage.clear();
+    const config = await (await fetch('/api/settings')).json();
+    config.rules = [{ id: 'a', name: 'A', enabled: true, when: 'idle', value: 5, then: 'notify', whileActive: false },
+      { id: 'b', name: 'B', enabled: true, when: 'url-in-front', match: 'example.com', then: 'notify', whileActive: false }];
+    localStorage.setItem('pb-demo-config', JSON.stringify(config));
+  });
+  await page.goto('/settings/#rules');
+  const cards = page.locator('#ruleList > .rule');
+  const website = (i) => cards.nth(i).locator('select').first().locator('option[value="url-in-front"]');
+  await expect(website(0)).toHaveCount(1);
+  await page.evaluate(async () => {
+    const real = window.fetch;
+    window.fetch = async (input, init) => {
+      const r = await real(input, init);
+      if (!String(input).endsWith('/api/info')) return r;
+      return new Response(JSON.stringify({ ...await r.json(), os: 'linux' }), { headers: { 'Content-Type': 'application/json' } });
+    };
+    await loadInfo();
+  });
+  await expect(website(0)).toHaveCount(0);
+  await expect(cards.nth(0).locator('select').first().locator('option[value="title-in-front"]')).toHaveCount(1);
+  await expect(cards.nth(1).locator('select').first()).toHaveValue('url-in-front');
+});

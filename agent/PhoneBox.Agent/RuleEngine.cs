@@ -98,6 +98,7 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         var rules = all.Where(r => r.Enabled).ToList();
         var keys = rules.ToDictionary(r => JsonSerializer.Serialize(r), r => r);
         var paused = PausedUntil() is not null;
+        NewFrontPass(!paused && rules.Any(r => r.Uses("title-in-front") || r.Uses("url-in-front")));
 
         foreach (var (key, st) in _states.Where(kv => paused || !keys.ContainsKey(kv.Key)).ToList())
         {
@@ -869,35 +870,46 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     /// <summary>For tests: a fake window title and browser address instead of the OS probes.</summary>
     internal Func<string?>? TitleProbe, UrlProbe;
 
-    private string? _title, _url;
-    private long _titleAt, _urlAt;
-
-    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
-    private string? FrontTitle()
+    /// <summary>
+    /// A new pass looks at the window in front afresh; while no rule asks for its title or address, neither is kept.
+    /// </summary>
+    private void NewFrontPass(bool asked)
     {
-        if (TitleProbe is not null) return TitleProbe();
-        if (_titleAt != 0 && Environment.TickCount64 - _titleAt < 1500) return _title;
-        _title = FrontTitleOs();
-        _titleAt = Environment.TickCount64;
-        return _title;
-    }
-
-    /// <summary>The address in the browser in front (Windows only), or null.</summary>
-    private string? FrontUrl()
-    {
-        if (UrlProbe is not null) return UrlProbe();
 #if WINDOWS
-        if (_urlAt != 0 && Environment.TickCount64 - _urlAt < 1500) return _url;
-        _url = _browser.Current();
-        _urlAt = Environment.TickCount64;
+        _sample = null;
+        if (!asked) _browser.Forget();
+#else
+        if (!asked) (_title, _titleAt) = (null, 0);
 #endif
-        return _url;
     }
 
 #if WINDOWS
     private readonly FrontBrowser _browser = new();
+    // one look at the window per pass, so a title and an address in the same rule are of the same window
+    private (FrontWindow.Owner? Front, string Title)? _sample;
+    private string? _url;
+    private bool _urlRead;
 
-    private static string? FrontTitleOs() => FrontWindow.Current() is { } front ? FrontWindow.Title(front.Window) : null;
+    private (FrontWindow.Owner? Front, string Title) Sample()
+    {
+        if (_sample is { } known) return known;
+        var front = FrontWindow.Current();
+        (_url, _urlRead) = (null, false);
+        _sample = (front, front is null ? "" : FrontWindow.Title(front.Window));
+        return _sample.Value;
+    }
+
+    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
+    private string? FrontTitle() => TitleProbe is not null ? TitleProbe() : Sample() is { Front: not null } s ? s.Title : null;
+
+    /// <summary>The address in the browser in front, or null.</summary>
+    private string? FrontUrl()
+    {
+        if (UrlProbe is not null) return UrlProbe();
+        var (front, title) = Sample();
+        if (!_urlRead) (_url, _urlRead) = (_browser.Address(front, title), true);
+        return _url;
+    }
 
     private static string? FrontAppOs() => FrontWindow.Current()?.Process;
 #else
@@ -915,6 +927,22 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
         }
         return _kwin;
     }
+
+    private string? _title;
+    private long _titleAt;
+
+    /// <summary>The title of the window in front, or null when it cannot be told.</summary>
+    private string? FrontTitle()
+    {
+        if (TitleProbe is not null) return TitleProbe();
+        if (_titleAt != 0 && Environment.TickCount64 - _titleAt < 1500) return _title;
+        _title = FrontTitleOs();
+        _titleAt = Environment.TickCount64;
+        return _title;
+    }
+
+    /// <summary>The address in the browser in front: Windows only.</summary>
+    private string? FrontUrl() => UrlProbe?.Invoke();
 
     private static string? FrontTitleOs()
     {

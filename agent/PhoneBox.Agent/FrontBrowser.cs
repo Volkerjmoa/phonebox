@@ -11,16 +11,12 @@ namespace PhoneBox.Agent;
 internal sealed class FrontBrowser
 {
     private const int AutomationId = 30011, ClassName = 30012, HasKeyboardFocus = 30008, Value = 30045, Descendants = 4;
-    /// <summary>A browser that answers slower than this is left for the next pass, so it cannot hold up the other rules.</summary>
-    private const int WaitMs = 1000;
     private const int WakeMs = 30_000;
 
     // each browser family's address bar: the property that finds it, and whether the browser shows it only once asked
     private static readonly Dictionary<string, (int Property, string Name, bool Wake)> Bars = Families();
 
-    private Task<AddressBar?>? _read;
-    private (nint Window, string Title) _readOf, _keptOf;
-    private string? _kept;
+    private readonly AddressWatch _watch = new();
     private nint _wokenWindow;
     private long _wokenAt;
 
@@ -33,25 +29,17 @@ internal sealed class FrontBrowser
         return bars;
     }
 
-    /// <summary>The address of the page in front, or null when no known browser is in front or it cannot be told.</summary>
-    public string? Current()
+    /// <summary>The address in this window in front, or null when it is no known browser or it cannot be told.</summary>
+    public string? Address(FrontWindow.Owner? front, string title)
     {
-        if (FrontWindow.Current() is not { } front || !Bars.TryGetValue(front.Process, out var bar)) return null;
-        var of = (front.Window, FrontWindow.Title(front.Window));
-        if (_read is null)
-        {
-            _readOf = of;
-            _read = Task.Run(() => Read(front.Window, bar));
-        }
-        try { if (!_read.Wait(WaitMs)) return _keptOf == of ? _kept : null; }
-        catch (AggregateException) { } // the window closed, or the browser refused
-        var seen = _read.IsCompletedSuccessfully ? _read.Result : null;
-        _read = null;
-        if (_readOf != of) return _keptOf == of ? _kept : null; // a late answer about another window or tab
-        _kept = AddressBar.Next(_keptOf == of ? _kept : null, seen);
-        _keptOf = of;
-        return _kept;
+        if (front is null || !Bars.TryGetValue(front.Process, out var bar)) { Forget(); return null; }
+        var address = _watch.Look(front.Window, title, () => Read(front.Window, bar));
+        // another window may have come to the front during the look
+        return FrontWindow.Current()?.Window == front.Window ? address : null;
     }
+
+    /// <summary>Drops what is known about the last page: another app is in front, or no rule asks any more.</summary>
+    public void Forget() => _watch.Forget();
 
     private AddressBar? Read(nint window, (int Property, string Name, bool Wake) bar)
     {

@@ -9656,6 +9656,7 @@ async function loadInfo() {
     const osBefore = osName;
     osName = i.os || 'windows';
     if (osName !== osBefore) {
+      if (cfg?.pages) renderRules(); // some conditions are per system
       if ($('controlSettings')?.childElementCount) renderControlSettings(); // the listening switch is per system
       if (selWidget >= 0) {
         // Commit an uncommitted inspector edit before the inspector is rebuilt.
