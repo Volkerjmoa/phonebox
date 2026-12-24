@@ -77,6 +77,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
     private volatile GhSnapshot? _snap;
     private Task? _refresh;
     private GitHubHostsSnapshot? _publishedDiscovery;
+    private IReadOnlyList<GitHubHost>? _publishedSelected;
     private readonly GitHubHosts _hosts = hosts ?? new();
     private readonly Lock _snapshotLock = config?.GitHubSelectionLock ?? new();
     private readonly Dictionary<string, HostState> _states = new(StringComparer.Ordinal);
@@ -108,9 +109,14 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         lock (_snapshotLock)
         lock (_hosts.DiscoveryLock)
         {
-            // A warm refresh (including Settings) can finish after all task calls.
-            if (_publishedDiscovery != null && !ReferenceEquals(_publishedDiscovery, _hosts.Latest))
-                PublishSelectedSnapshot(Selected());
+            // A warm refresh (including Settings) or a script save can change selection after the last poll.
+            if (_hosts.Latest is { } discovery && _publishedDiscovery != null && _snap is not null)
+            {
+                var selected = GitHubHosts.Select(discovery, config?.Get());
+                if (!ReferenceEquals(_publishedDiscovery, discovery) ||
+                    _publishedSelected is null || !selected.SequenceEqual(_publishedSelected))
+                    PublishSelectedSnapshot(selected);
+            }
             s = _snap;
         }
         if (s == null || !Wanted) return null;
@@ -157,7 +163,14 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         {
             if (!Wanted)
             {
-                _snap = null;
+                lock (_snapshotLock)
+                lock (_hosts.DiscoveryLock)
+                {
+                    _snap = null;
+                    _states.Clear();
+                    _publishedDiscovery = null;
+                    _publishedSelected = null;
+                }
                 await Task.Delay(DemandCheck, ct); // a widget or a rule added later is filled within seconds
                 continue;
             }
@@ -272,6 +285,7 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
             _states.Remove(state.Host.Host);
         _snap = BuildSnapshot(selected.Where(h => _states.ContainsKey(h.Host)).Select(h => _states[h.Host]).ToArray());
         _publishedDiscovery = _hosts.Latest;
+        _publishedSelected = selected;
     }
 
     private async Task<string> RunHostApi(string host, string[] apiArgs, CancellationToken ct) =>

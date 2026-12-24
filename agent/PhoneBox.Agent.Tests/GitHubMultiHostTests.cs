@@ -70,6 +70,63 @@ public sealed class GitHubMultiHostTests : IDisposable
         Assert.Empty(monitor.Snapshot()!.NotificationItems);
     }
 
+    [Fact]
+    public async Task SnapshotDropsDeselectedHostsBeforeNextPoll()
+    {
+        var (monitor, config) = Create(BothHosts, withNotes: true);
+        await monitor.PollAsync(default);
+        Assert.Equal(2, monitor.Snapshot()!.MyPrs.Count);
+
+        Assert.Null(config.Save(ConfigJson("[\"github.com\"]", true)));
+
+        var snap = monitor.Snapshot()!;
+        Assert.Equal("github.com", Assert.Single(snap.Hosts).Host);
+        Assert.Equal("github.com", Assert.Single(snap.MyPrs).Host);
+        Assert.Equal("github.com", Assert.Single(snap.ReviewRequests).Host);
+        Assert.Equal("github.com", Assert.Single(snap.NotificationItems).Host);
+    }
+
+    [Fact]
+    public async Task ReEnablingDemandDoesNotRestoreRetainedHostRows()
+    {
+        const string noDemand = """
+            {"github":{"hosts":["github.com","example.ghe.com"]},"pages":[{"id":"p","title":"p","enabled":true,"widgets":[
+              {"id":"w","type":"clock","x":0,"y":0,"w":4,"h":3}]}]}
+            """;
+        var pause = false;
+        var release = new TaskCompletionSource<GhRun>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var (monitor, config) = Create(BothHosts, withNotes: true, run: (args, ct) =>
+            pause && args is ["api", "--hostname", "github.com", "graphql", ..]
+                ? release.Task.WaitAsync(ct) : Task.FromResult(Run(args)),
+            startDelay: TimeSpan.Zero, demandCheck: TimeSpan.FromMilliseconds(20));
+        await monitor.StartAsync(CancellationToken.None);
+        try
+        {
+            await WaitFor(() => monitor.Snapshot()?.MyPrs.Count == 2);
+            pause = true;
+            Assert.Null(config.Save(noDemand));
+            await WaitFor(() => !monitor.HoldsSummary);
+            _apiCalls.Clear();
+
+            Assert.Null(config.Save(ConfigJson(BothHosts, true)));
+            await WaitFor(() => monitor.Snapshot() is not null);
+            var snap = monitor.Snapshot()!;
+            Assert.DoesNotContain(snap.MyPrs, pr => pr.Host == "github.com");
+            Assert.DoesNotContain(snap.NotificationItems, note => note.Title == "Public note");
+        }
+        finally
+        {
+            release.TrySetResult(new GhRun(0, GraphQl("Public", "public-user", 1, 2), ""));
+            await monitor.StopAsync(CancellationToken.None);
+        }
+    }
+
+    private static async Task WaitFor(Func<bool> condition)
+    {
+        for (var i = 0; i < 400 && !condition(); i++) await Task.Delay(25);
+        Assert.True(condition());
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -442,8 +499,9 @@ public sealed class GitHubMultiHostTests : IDisposable
         }
 
         Assert.True(saveContended);
-        // The failure publication won the race and was already visible when the save replaced the config.
-        Assert.Equal("example.ghe.com", Assert.Single(atSave!.Errors).Host);
+        // Snapshot revalidates the new selection during the save: the deselected host's error is already gone.
+        Assert.Equal("github.com", Assert.Single(atSave!.Hosts).Host);
+        Assert.Empty(atSave.Errors);
         var snap = monitor.Snapshot()!;
         Assert.Equal("github.com", Assert.Single(snap.Hosts).Host);
         Assert.Equal("github.com", Assert.Single(snap.MyPrs).Host);
@@ -603,13 +661,17 @@ public sealed class GitHubMultiHostTests : IDisposable
 
     private GitHubHosts _hosts = null!;
     private (GitHubMonitor, ConfigStore) Create(string selected, bool withNotes, Func<string[], CancellationToken, Task<GhRun>>? run = null,
-        ILogger<GitHubMonitor>? log = null)
+        ILogger<GitHubMonitor>? log = null, TimeSpan? startDelay = null, TimeSpan? demandCheck = null)
     {
         var path = Path.Combine(_dir.FullName, "config.json");
         File.WriteAllText(path, ConfigJson(selected, withNotes));
         var config = new ConfigStore(path);
         _hosts = new GitHubHosts { Run = run ?? ((args, _) => Task.FromResult(Run(args))) };
-        return (new GitHubMonitor(log ?? NullLogger<GitHubMonitor>.Instance, config, _hosts), config);
+        return (new GitHubMonitor(log ?? NullLogger<GitHubMonitor>.Instance, config, _hosts)
+        {
+            StartDelay = startDelay ?? TimeSpan.FromSeconds(3),
+            DemandCheck = demandCheck ?? TimeSpan.FromSeconds(3),
+        }, config);
     }
 
     private static string ConfigJson(string selected, bool withNotes) => $$"""

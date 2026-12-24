@@ -71,7 +71,7 @@ public sealed class GitHubNotificationTests
             await Task.Delay(300);
             Assert.Equal(0, Volatile.Read(ref asked));
             Assert.Null(store.Save(without.Replace("clock", "github")));
-            for (var i = 0; i < 400 && gh.Snapshot() is null; i++) await Task.Delay(25);
+            for (var i = 0; i < 400 && (gh.Snapshot() is null || Volatile.Read(ref asked) == 0); i++) await Task.Delay(25);
             Assert.True(Volatile.Read(ref asked) > 0);
             Assert.NotNull(gh.Snapshot());
             Assert.Null(store.Save(without));
