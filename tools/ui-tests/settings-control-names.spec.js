@@ -17,6 +17,9 @@ test('every control that can be reached has a name', async ({ page }) => {
   const numbers = await page.evaluate(() => [...document.querySelectorAll('.rgroup input[type=number]')].map((e) => e.getAttribute('aria-label')));
   expect(numbers.length).toBe(3);
   for (const name of numbers) expect(name).toMatch(/(CPU|quota).*%|no update for seconds/i);
+  // a field with an example text keeps it as its name instead of taking the row's "When"
+  expect(await page.evaluate(() => [...document.querySelectorAll('.line input[placeholder]:not([placeholder=""])')]
+    .filter((e) => e.getAttribute('aria-labelledby')).map((e) => e.placeholder))).toEqual([]);
   const nameless = await page.evaluate(() => {
     const said = (e) => e.getAttribute('aria-label')
       || (e.getAttribute('aria-labelledby') || '').split(/\s+/).map((id) => document.getElementById(id)?.textContent || '').join(' ').trim()
