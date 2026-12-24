@@ -67,6 +67,8 @@ public sealed class GitHubNotificationTests
             Assert.NotNull(gh.Snapshot());
             Assert.Null(store.Save(without));
             Assert.Null(gh.Snapshot());
+            for (var i = 0; i < 400 && gh.HoldsSummary; i++) await Task.Delay(25);
+            Assert.False(gh.HoldsSummary); // forgotten, not only hidden
         }
         finally { await gh.StopAsync(CancellationToken.None); }
     }

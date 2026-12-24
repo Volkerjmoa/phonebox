@@ -90,6 +90,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
         return s;
     }
 
+    /// <summary>Whether a summary is kept, shown or not (for the tests).</summary>
+    internal bool HoldsSummary => _snap is not null;
+
     /// <summary>Whether anything uses the summary: GitHub is asked only then (PRIVACY.md).</summary>
     internal bool Wanted => config is null || WantedBy(config.Get());
 
@@ -134,7 +137,9 @@ public sealed class GitHubMonitor(ILogger<GitHubMonitor> log, ConfigStore? confi
                 log.LogDebug("github: {Msg}", ex.Message);
                 _snap = (_snap ?? new GhSnapshot(null, 0, [], [], null, null)) with { Error = ex.Message };
             }
-            await Wake.Delay(TimeSpan.FromMinutes(3), ct);
+            // the next reading in 3 minutes, or at once after a refresh; when nothing wants it any more, it is forgotten above
+            var (wake, next) = (Wake.Pending, Environment.TickCount64 + (long)TimeSpan.FromMinutes(3).TotalMilliseconds);
+            while (Wanted && !wake.IsCompleted && Environment.TickCount64 < next) await Wake.Delay(DemandCheck, ct, wake);
         }
     }
 
