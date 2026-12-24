@@ -3537,13 +3537,15 @@ W.inbox = {
     const me = {};
     if (ctx.o.tellUnread === true && ctx.page) noteTellers.set(me, ctx.page);
     list.addEventListener('click', () => { if (!PREVIEW) markNotesRead(); });
-    // what is new counts as read once this widget has been in sight for about three seconds with it
-    let inSight = null, newest = null;
+    // a new one counts as read once it has been in sight here for about three seconds: the ticks it was seen at are
+    // counted, one a second, so neither the time behind the night screen nor the next notification changes its count
+    const seenTicks = new WeakMap();
     const readInSight = () => {
       const seen = !PREVIEW && !idle() && !nightOn && !dimmed && pages[curPage] === ctx.page && !box.closest('.stack-item:not(.active)');
-      if (!seen || !D.notes.some((n) => n.isNew)) { inSight = null; return; }
-      if (inSight === null || newest !== D.notes[0]) { inSight = performance.now(); newest = D.notes[0]; return; }
-      if (performance.now() - inSight >= 2900) markNotesRead();
+      if (!seen) return;
+      const fresh = D.notes.filter((n) => n.isNew);
+      for (const n of fresh) seenTicks.set(n, (seenTicks.get(n) || 0) + 1);
+      markNotesRead(fresh.filter((n) => seenTicks.get(n) >= 4));
     };
     const paintNew = () => {
       const n = PREVIEW ? 0 : D.notes.filter((x) => x.isNew).length;

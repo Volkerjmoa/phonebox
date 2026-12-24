@@ -75,7 +75,7 @@ test('with the option on, unread warnings and errors show on the page\'s dot and
   await expect(dot).toHaveClass(/has-alert/);
   await expect(dot).toHaveAttribute('aria-label', '2 · News · 2 unread');
   await expect(page.locator('#dots .dot').first()).not.toHaveClass(/has-alert/);
-  await page.evaluate(async () => (await import('/panel/main.js')).setNight(true));
+  await page.evaluate(async () => (await import('/panel/main.js')).setAod(true));
   await expect(night).toBeVisible();
   await expect(night).toHaveText('2'); // the number only, never what a notification says
   // a widget in sight behind the night screen is not seen
@@ -83,7 +83,7 @@ test('with the option on, unread warnings and errors show on the page\'s dot and
   await page.waitForTimeout(3500);
   await expect(night).toHaveText('2');
 
-  await page.evaluate(async () => (await import('/panel/main.js')).setNight(false));
+  await page.evaluate(async () => (await import('/panel/main.js')).setAod(false));
   await expect(dot).not.toHaveClass(/has-alert/, { timeout: 8000 });
   await expect(dot).toHaveAttribute('aria-label', '2 · News');
   await expect(night).toBeHidden();
@@ -97,4 +97,20 @@ test('a level that is not a word does not stop the panel, sent now or kept from 
   await expect(page.locator('#dots .dot').nth(1)).toHaveAttribute('aria-label', '2 · News · 1 unread');
   await start(page);
   await expect(page.locator('.w-inbox .ib-wrap')).toHaveCount(3);
+});
+
+test('each notification has its own time in sight, and the night screen is not part of it', async ({ page }) => {
+  await open(page);
+  await send(page, { title: 'First' });
+  await go(page, 1);
+  await page.waitForTimeout(1500);
+  await page.evaluate(async () => (await import('/panel/main.js')).setAod(true));
+  await page.waitForTimeout(3500);
+  await page.evaluate(async () => { const m = await import('/panel/main.js'); m.setAod(false); m.emit('tick'); });
+  await expect(page.locator('.w-inbox .ib-n')).toHaveText('1');
+  // notifications that keep coming do not hold the earlier one back
+  await send(page, { title: 'Second' });
+  await expect(page.locator('.w-inbox .ib-n')).toHaveText('2');
+  await expect(page.locator('.w-inbox .ib-n')).toHaveText('1', { timeout: 6000 });
+  await expect(page.locator('.w-inbox .ib-wrap.ib-new')).toContainText('Second');
 });

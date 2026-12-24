@@ -2767,9 +2767,10 @@ export function notesChanged() {
   paintNoteAlerts();
 }
 
-export function markNotesRead() {
-  if (!D.notes.some((n) => n.isNew)) return;
-  for (const n of D.notes) delete n.isNew;
+export function markNotesRead(which = D.notes) {
+  const fresh = which.filter((n) => n.isNew);
+  if (!fresh.length) return;
+  for (const n of fresh) delete n.isNew;
   notesChanged();
 }
 
