@@ -944,6 +944,39 @@ public sealed class ClaudeQuotaScheduleTests : IDisposable
         Assert.False(agent.ClaudeRead());
     }
 
+    [Fact]
+    public async Task ThePanelsOwnRequestsForAPageWithoutClaudeSendNothingAndAnotherRequestDoes()
+    {
+        SignIn("token-1", _t0 + 3_600_000);
+        _api.Respond(HttpStatusCode.OK, Usage);
+        long ticks = 5_000_000;
+        const string CodexOnly = """{"id":"q","title":"Q","widgets":[{"id":"w","type":"quotas","x":0,"y":0,"w":6,"h":4,"options":{"providers":["codex"]}}]}""";
+        var agent = new QuotaMonitor(Shown(CodexOnly), NullLogger<QuotaMonitor>.Instance)
+        {
+            ClaudeCachePath = Path.Combine(_dir, "claude-quota.json"),
+            CredentialsPath = Creds,
+            HttpHandler = _api,
+            ClaudeClock = _clock,
+            ReadKeychain = () => _keychain,
+            Ticks = () => ticks,
+        };
+        // the panel shows the Codex card and asks for the quotas every few seconds, for ten minutes
+        for (var t = 0L; t < 10 * Minute; t += 30_000)
+        {
+            agent.Asked(panel: true);
+            ticks += 30_000;
+            await agent.ClaudeReadTickAsync(_t0 + t, default);
+        }
+        Assert.True(agent.QuotasRead()); // CodexBar still counts the panel's requests
+        Assert.Equal(0, _api.Calls);
+        Assert.Equal(0, agent._claudeCredentialsText.Opens);
+
+        // the settings page or a script asks: Claude is read
+        agent.Asked();
+        await agent.ClaudeReadTickAsync(_t0 + 10 * Minute, default);
+        Assert.Equal(1, _api.Calls);
+    }
+
     [Theory]
     [InlineData("""{"pages":[{"id":"q","title":"Q","widgets":[{"id":"r","type":"quotaring","x":0,"y":0,"w":2,"h":2}]}]}""", true)] // a ring with no provider is Claude's
     [InlineData("""{"pages":[{"id":"q","title":"Q","widgets":[{"id":"r","type":"quotaring","x":0,"y":0,"w":2,"h":2,"options":{"provider":"codex"}}]}]}""", false)]

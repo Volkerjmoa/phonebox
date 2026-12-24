@@ -290,6 +290,7 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     private int _claudeFailures;          // consecutive failed requests, for the back-off
     private long _nextCodexBar;
     private long _quotasAskedAt = -1;     // Environment.TickCount64 of the last GET /api/quotas, -1 before the first
+    private long _quotasAskedByOthersAt = -1; // the same, for a request that is not the panel's own (?panel=1)
     private volatile TaskCompletionSource _askedWake = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private long _nextAntigravity;
 
@@ -313,12 +314,19 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
         return config is null || config.Get().ReadsQuotas() || (asked >= 0 && TicksNow - asked < AskedKeepsMs);
     }
 
-    /// <summary>GET /api/quotas was asked: the quotas are read from now on for a while, and at once if they were not.</summary>
-    public void Asked()
+    /// <summary>
+    /// GET /api/quotas was asked: the quotas are read from now on for a while, and at once if they were not. A request
+    /// marked as the panel's own (<paramref name="panel"/>) does not open the Claude check: the panel asks as long as
+    /// any quota widget is on screen, and what it shows is already what the Claude check follows (ClaudeRead).
+    /// </summary>
+    public void Asked(bool panel = false)
     {
-        var was = QuotasRead();
-        Interlocked.Exchange(ref _quotasAskedAt, TicksNow);
-        if (!was) _askedWake.TrySetResult();
+        var wasQuotas = QuotasRead();
+        var wasClaude = ClaudeRead();
+        var now = TicksNow;
+        Interlocked.Exchange(ref _quotasAskedAt, now);
+        if (!panel) Interlocked.Exchange(ref _quotasAskedByOthersAt, now);
+        if ((!wasQuotas && QuotasRead()) || (!wasClaude && ClaudeRead())) _askedWake.TrySetResult();
     }
     private volatile IReadOnlyList<QuotaProvider> _external = [];
     private volatile QuotaOverview? _overview;
@@ -808,12 +816,12 @@ public sealed partial class QuotaMonitor(ConfigStore config, ILogger<QuotaMonito
     /// Whether anything reads Claude's quota, so it is asked for at all (the request carries the user's Claude token):
     /// a widget that shows Claude or one of its extra accounts, a pet or Custom HTML widget, an enabled quota rule that
     /// can match Claude (<see cref="AgentConfig.ReadsClaudeQuota"/>), or a GET /api/quotas in the last
-    /// <see cref="AskedKeepsMs"/>. Unit tests without a config read it.
+    /// <see cref="AskedKeepsMs"/> that is not the panel's own. Unit tests without a config read it.
     /// </summary>
     internal bool ClaudeRead()
     {
         if (config is null) return true;
-        var asked = Interlocked.Read(ref _quotasAskedAt);
+        var asked = Interlocked.Read(ref _quotasAskedByOthersAt);
         return (asked >= 0 && TicksNow - asked < AskedKeepsMs) || config.Get().ReadsClaudeQuota();
     }
 

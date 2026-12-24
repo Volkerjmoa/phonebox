@@ -2242,10 +2242,12 @@ app.MapPost("/api/volume", (int? level, string? op, AudioControl audio) =>
     return ok ? Results.Json(audio.Current()) : Results.BadRequest();
 });
 
-app.MapGet("/api/quotas", (QuotaMonitor q) =>
+app.MapGet("/api/quotas", (QuotaMonitor q, bool? panel) =>
 {
-    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request
-    q.Asked();
+    // the settings page and scripts read them too: the CodexBar CLI runs for a while after each request, and so does
+    // the Claude check after one that is not the panel's own (?panel=1: the panel asks for what it shows, which the
+    // Claude check already follows)
+    q.Asked(panel == true);
     return Results.Json(new { providers = q.Snapshot(), overview = q.Overview() });
 });
 app.MapGet("/api/llamaswap", (LlamaSwapMonitor m) =>

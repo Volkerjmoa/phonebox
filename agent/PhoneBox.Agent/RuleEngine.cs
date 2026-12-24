@@ -523,10 +523,6 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
             ? (true, $"{PcBatteryName} {pc.Percent}%") : (false, "");
     }
 
-    /// <param name="latched">A push comparison with a release value crossed its threshold on the last pass and still holds
-    /// until the value comes back over the release value.</param>
-    /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
-    /// events), the things that hold it now, each with its own detail; null for the rest.</param>
     /// <summary>A condition's names ("claude|codex"): what it watches, empty for everything.</summary>
     internal static string[] RuleNames(string? match) =>
         (match ?? "").Trim().Split('|', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -539,6 +535,10 @@ public sealed class RuleEngine(ConfigStore config, PushStore push, SessionMonito
     internal static bool QuotaNamesMatch(string[] names, string id, string name) =>
         names.Length == 0 || names.Any(n => id.Contains(n, StringComparison.OrdinalIgnoreCase) || name.Contains(n, StringComparison.OrdinalIgnoreCase));
 
+    /// <param name="latched">A push comparison with a release value crossed its threshold on the last pass and still holds
+    /// until the value comes back over the release value.</param>
+    /// <param name="subjects">For conditions that can move from one thing to another while they hold (the calendar's next
+    /// events), the things that hold it now, each with its own detail; null for the rest.</param>
     private (bool Holds, string Detail) Check(RuleCondition r, RuleState st, bool latched, out IReadOnlyList<(string Key, string Detail)>? subjects)
     {
         subjects = null;

@@ -5844,7 +5844,9 @@ export async function loadCalendar() {
 }
 
 export async function loadQuotas() {
-  try { D.quotas = await api('/quotas'); emit('quotas'); } catch (_) {}
+  // marked as the panel's: the agent reads Claude for what the panel shows, not because the panel asks (the settings page
+  // and scripts ask unmarked)
+  try { D.quotas = await api('/quotas?panel=1'); emit('quotas'); } catch (_) {}
 }
 
 let llamaSwapEpoch = 0;
