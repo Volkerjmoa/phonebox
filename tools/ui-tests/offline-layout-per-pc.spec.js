@@ -28,14 +28,25 @@ function stubApp(page) {
     };
     // the active computer's agent does not answer: every call to it fails, as through the app's bridge then. The demo
     // puts its own fetch in place later, so this one wraps whatever is assigned.
+    // The fetch underneath is the one in place when the page reads window.fetch: the demo keeps the first one it reads
+    // for the requests it does not answer, and must not get its own handler back from it.
     let inner = window.fetch;
     Object.defineProperty(window, 'fetch', {
       configurable: true,
-      get: () => (input, init) => (localStorage.getItem('test-offline') === '1' && String(typeof input === 'string' ? input : input.url).includes('/api/')
-        ? Promise.reject(new TypeError('the computer does not answer'))
-        : inner(input, init)),
+      get: () => {
+        const under = inner;
+        return (input, init) => (localStorage.getItem('test-offline') === '1' && String(typeof input === 'string' ? input : input.url).includes('/api/')
+          ? Promise.reject(new TypeError('the computer does not answer'))
+          : under(input, init));
+      },
       set: (f) => { inner = f; },
     });
+    // a full storage (test-full): a computer's copy can't be written
+    const setItem = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (k, v) {
+      if (this.getItem('test-full') === '1' && String(k).startsWith('cfg:')) throw new DOMException('full', 'QuotaExceededError');
+      return setItem.call(this, k, v);
+    };
   });
 }
 
@@ -99,6 +110,16 @@ test.describe('in the app', () => {
     expect(await copies(page)).toEqual(['cfg:windows']);
   });
 
+  test('the old copy stays when it can\'t be moved, and moves at the next start', async ({ page }) => {
+    await open(page, { 'test-active': 'windows', 'test-offline': '1', 'test-full': '1', cfg: config('Before the update') }, { clear: true });
+    await offline(page);
+    expect(await copies(page)).toEqual(['cfg']);
+
+    await open(page, { 'test-full': null });
+    await expect(note(page)).toHaveText('Before the update');
+    expect(await copies(page)).toEqual(['cfg:windows']);
+  });
+
   test('the copy of a computer the phone no longer has goes at the next start', async ({ page }) => {
     await open(page, { 'test-active': 'ubuntu', 'test-offline': '1',
       'cfg:ubuntu': config('Ubuntu desktop'), 'cfg:windows': config('Windows desktop') }, { clear: true });
@@ -121,6 +142,38 @@ test.describe('in the app', () => {
     await expect(note(page)).toHaveText('Windows desktop');
     const kept = await page.evaluate(() => ['ubuntu', 'windows'].map((id) => JSON.parse(localStorage.getItem('cfg:' + id)).pages[0].widgets[0].options.text));
     expect(kept).toEqual(['Ubuntu desktop', 'Windows desktop']);
+  });
+
+  test('a computer made active without a reload gets its own copy even when its layout is the same', async ({ page }) => {
+    await open(page, { 'test-active': 'ubuntu', 'pb-demo-config': config('Same pages'), 'cfg:windows': config('Old Windows pages') }, { clear: true });
+    await expect(note(page)).toHaveText('Same pages');
+    const windows = await page.evaluate(async () => {
+      localStorage.setItem('test-active', 'windows');
+      await (await import('/panel/main.js')).loadConfig();
+      return JSON.parse(localStorage.getItem('cfg:windows')).pages[0].widgets[0].options.text;
+    });
+    expect(windows).toBe('Same pages');
+  });
+
+  test('an answer that arrives after another computer became active is not kept under that computer', async ({ page }) => {
+    await open(page, { 'test-active': 'ubuntu', 'pb-demo-config': config('Ubuntu desktop') }, { clear: true });
+    await expect(note(page)).toHaveText('Ubuntu desktop');
+    const kept = await page.evaluate(async (late) => {
+      const panel = await import('/panel/main.js');
+      const original = window.fetch;
+      let answer;
+      window.fetch = (url, ...rest) => (String(url).endsWith('/config') ? new Promise((resolve) => { answer = resolve; }) : original(url, ...rest));
+      try {
+        const pending = panel.loadConfig(); // asks Ubuntu
+        localStorage.setItem('test-active', 'windows'); // a USB cable makes Windows active meanwhile
+        answer(Response.json({ version: 99, config: late }));
+        await pending;
+      } finally {
+        window.fetch = original;
+      }
+      return { windows: localStorage.getItem('cfg:windows'), ubuntu: JSON.parse(localStorage.getItem('cfg:ubuntu')).pages[0].widgets[0].options.text };
+    }, config('The late answer'));
+    expect(kept).toEqual({ windows: null, ubuntu: 'Ubuntu desktop' });
   });
 });
 
