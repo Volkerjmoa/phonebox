@@ -533,6 +533,17 @@ public sealed class ConfigLoadTests : IDisposable
         File.WriteAllText(FilePath, infinite);
         Assert.Contains("Could not save the settings", InstallerPort.Save(FilePath, 18766));
         Assert.Equal(infinite, File.ReadAllText(FilePath));
+
+        // the save's own checks see the file's rows, not what normalizing them would keep
+        const string twice = """{"quotaAccounts":[{"provider":"zai","label":"work","apiKey":"k"},{"provider":"zai","label":"Work","apiKey":"k2"}],"trustedUsbSerials":[]}""";
+        File.WriteAllText(FilePath, twice);
+        Assert.NotNull(InstallerPort.Save(FilePath, 18766));
+        Assert.Equal(twice, File.ReadAllText(FilePath));
+
+        // and what the save puts back itself still saves (a "lan": null)
+        File.WriteAllText(FilePath, """{"lan":null,"trustedUsbSerials":[]}""");
+        Assert.Null(InstallerPort.Save(FilePath, 18767));
+        Assert.Equal(18767, AgentEndpoint.SavedPort(FilePath));
     }
 
     [Fact]
