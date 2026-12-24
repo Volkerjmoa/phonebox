@@ -255,17 +255,6 @@ people who proposed or prototyped something are credited in the [changelog](../C
   in the Camera widget. Off by default behind a switch in Settings on the computer (the phone cannot turn it on),
   only while the widget is on screen, and PhoneBox lets go of the camera a few seconds after the last request (its
   light stays on only if another app is using it). Frames are not stored or logged.
-- **WorkBuddy follow-ups** ([#700](https://github.com/ersinkoc/phonebox/issues/700)): the trustworthy session status
-  and self-check ([#777](https://github.com/ersinkoc/phonebox/pull/777)) and the approval countdown with high-risk
-  marking ([#771](https://github.com/ersinkoc/phonebox/pull/771)) are in; next, off by default, notifications and a rule
-  trigger when a WorkBuddy chat fails or finishes (a fresh pull request from current `main`, after
-  [#703](https://github.com/ersinkoc/phonebox/pull/703)).
-- **Reliable WorkBuddy finish detection**: with WorkBuddy 5.11.3 the agent reads each chat's own files, and a file
-  without an explicit completion state is shown as busy or unknown — the finish and failed
-  toasts only fire when the file carries a `status` or `outcome` of `completed`, `stopped` or `failed`, so a row that
-  is still running does not toast "finished". When WorkBuddy writes such a state, the toast can fire from it without a
-  second source of truth ([#700](https://github.com/ersinkoc/phonebox/issues/700)).
-
 - **Popup pages** ([#941](https://github.com/ersinkoc/phonebox/issues/941), with
   [#942](https://github.com/ersinkoc/phonebox/issues/942)): a page shown over the current one, opened by a tap on a
   widget (a per-widget option, off by default, only on widgets without a tap action) or by a rule's existing `goto`

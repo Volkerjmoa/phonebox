@@ -1719,6 +1719,7 @@ codex</pre>
         <div class="row" style="margin:14px 0 8px"><b style="min-width:92px">WorkBuddy</b><button class="btn" id="workbuddyHookBtn" data-i18n="s.claude.installHook">Install hook</button><span class="hint" id="workbuddyHookState"></span></div>
         <label class="check"><input type="checkbox" data-bind="workBuddy.phoneApprovals"> <span data-i18n="s.claude.askOnPhone">Ask on the phone</span></label>
         <label class="check"><input type="checkbox" data-bind="workBuddy.answerElicitations"> <span data-i18n="s.workbuddy.answerElicitations">Answer WorkBuddy's forms on the phone</span></label>
+        <p class="hint" style="margin:-4px 0 0 28px" data-i18n="s.workbuddy.answerElicitationsHint">Both switches must be on; the hook is added to settings.json by hand.</p>
         <label class="check"><input type="checkbox" data-bind="workBuddy.onlyWhenAway"> <span data-i18n="s.claude.onlyWhenAway">Only when I am away from the PC (no keyboard or mouse for a minute)</span></label>
         <div class="field" style="max-width:260px;margin-top:12px"><label for="workBuddyTimeout" data-i18n="s.claude.timeout">Seconds to answer before the terminal takes over</label><input id="workBuddyTimeout" type="number" min="10" max="3600" data-bind="workBuddy.timeoutSec" data-type="int"></div>
         <p class="hint" data-i18n="s.claude.timeoutReinstall">Each hook keeps the seconds it was installed with: after changing them, remove the hook and install it again.</p>

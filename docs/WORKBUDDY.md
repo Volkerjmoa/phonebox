@@ -66,11 +66,11 @@ the row. It also needs **Show WorkBuddy sessions** on, because the number is dra
 row's details — without rows the transcript is not opened.
 
 A row that is busy or unknown — for example, a chat whose status file does not say it has finished — does **not**
-show a finish or failed toast. The toast only fires when the WorkBuddy file carries a `status` or `outcome` of
-`completed`, `stopped` or `failed`. With WorkBuddy 5.11.3's files those fields are not written, so the rows say
-honestly that they are busy or unknown, and reliable finish detection has its own line on the
-[roadmap](ROADMAP.md#contributions-in-progress). When WorkBuddy writes such a state, the toast can fire from it without
-a second source of truth.
+show a finish or failed toast. The toast only fires when the TurnOutcome reads a terminal state from the
+transcript's own records — `acp-terminal-state`'s `stopReason` (error → failed, anything else → completed) or
+an assistant message marked `incomplete` (failed). The 90-second threshold is only a gate for whether the file
+is still being written, not the source of truth for completion. When WorkBuddy writes such a state, the toast
+can fire from it without a second source of truth.
 
 ## The chat history fold-out
 
