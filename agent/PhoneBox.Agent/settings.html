@@ -9948,20 +9948,23 @@ function rebaseSettings(submitted, draft, server, submittedRows = null, path = '
 }
 
 let githubHostsDraft = null;
+let githubHostsDirty = false;
 function draftGitHubHosts({ github }) {
   if (github === undefined) return undefined;
   if (github === null || typeof github !== 'object' || Array.isArray(github)) return [];
   return github.hosts;
 }
 
-function saveGitHubHosts() {
+function updateGitHubHostsFromBoxes() {
   if (githubHostsDraft !== cfg) return;
+  githubHostsDirty = true;
   const hosts = [...$('githubHosts').querySelectorAll('input:checked')].map(input => input.value);
-  cfg.github = { hosts };
+  cfg.github = { ...(cfg.github && typeof cfg.github === 'object' && !Array.isArray(cfg.github) ? cfg.github : {}), hosts };
 }
 
 async function loadGitHubHosts(useDraft = false) {
   githubHostsDraft = null;
+  githubHostsDirty = false;
   const current = cfg;
   const list = $('githubHosts');
   const oldGh = $('githubHostsOldGh');
@@ -9982,20 +9985,27 @@ async function loadGitHubHosts(useDraft = false) {
   }
 
   const selected = useDraft ? draftGitHubHosts(current) : data.selected;
-  const choices = selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected : [];
-  const checked = new Set(choices.filter(host => typeof host === 'string').map(host => host.toLowerCase()));
-  const hosts = data.supported ? data.hosts : [{
+  const choices = selected == null ? [data.defaultHost] : Array.isArray(selected) ? selected.filter(host => typeof host === 'string') : [];
+  const checked = new Set(choices.map(host => host.toLowerCase()));
+  const shown = data.supported ? data.hosts : [{
     host: data.defaultHost,
     user: data.hosts.find(({ host }) => host === data.defaultHost)?.user,
   }];
+  const shownNames = new Set(shown.map(({ host }) => host.toLowerCase()));
+  const missing = choices.filter(host => !shownNames.has(host.toLowerCase()));
+  const rows = [
+    ...shown.map(({ host, user }) => ({ host, user, missing: false })),
+    ...missing.map(host => ({ host: host.toLowerCase(), user: null, missing: true })),
+  ];
   oldGh.hidden = data.supported;
-  list.replaceChildren(...hosts.map(({ host, user }) => h('label', { class: 'check' },
+  list.replaceChildren(...rows.map(({ host, user, missing }) => h('label', { class: 'check' },
     h('input', { type: 'checkbox', value: host, checked: checked.has(host) }),
     h('bdi', {}, host),
-    user ? h('span', {}, '(', h('span', { 'data-i18n': 's.github.account' }, t('s.github.account')), ': ', h('bdi', {}, `@${user}`), ')') : null)));
+    user ? h('span', {}, '(', h('span', { 'data-i18n': 's.github.account' }, t('s.github.account')), ': ', h('bdi', {}, `@${user}`), ')') : null,
+    missing ? h('span', { class: 'hint', 'data-i18n': 's.github.notSignedIn' }, t('s.github.notSignedIn')) : null)));
   githubHostsDraft = current;
   list.onchange = () => {
-    saveGitHubHosts();
+    updateGitHubHostsFromBoxes();
     changed();
   };
 }
@@ -10086,7 +10096,6 @@ async function doSave() {
   if (translationsBlockSave()) return false;
   const headers = { 'Content-Type': 'application/json' };
   if (cfgVersion) headers['X-Config-Version'] = cfgVersion;
-  saveGitHubHosts();
   const submitted = JSON.stringify(cfg);
   const submittedRows = captureSettingsRows(cfg);
   let r;

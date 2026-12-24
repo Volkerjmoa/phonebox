@@ -43,6 +43,17 @@ public class GitHubHostsSettingsTests
     }
 
     [Fact]
+    public void SavingOtherSettingsDoesNotRewriteGitHubSelection()
+    {
+        var html = Resource("settings.html");
+        var save = Regex.Match(html, @"(?s)async function doSave\(\) \{(.*?)\n\}");
+        Assert.True(save.Success);
+        Assert.DoesNotContain("saveGitHubHosts(", save.Groups[1].Value);
+        Assert.Contains("githubHostsDirty", html);
+        Assert.Contains("s.github.notSignedIn", html);
+    }
+
+    [Fact]
     public void EveryLocaleIncludesTheGitHubSettingsStringsAndMinimumVersion()
     {
         var js = Resource("www/locale-zz-copilot.js");
@@ -50,7 +61,7 @@ public class GitHubHostsSettingsTests
         var end = js.LastIndexOf("}));", StringComparison.Ordinal);
         Assert.True(start >= 0 && end > start);
         using var doc = JsonDocument.Parse(js[start..(end + 1)]);
-        var keys = new[] { "title", "lead", "hosts", "account", "oldGh", "discoveryError" };
+        var keys = new[] { "title", "lead", "hosts", "account", "oldGh", "discoveryError", "notSignedIn" };
         foreach (var language in doc.RootElement.EnumerateObject())
         {
             var strings = language.Value.GetProperty("strings");
