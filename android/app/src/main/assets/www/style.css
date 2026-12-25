@@ -936,6 +936,7 @@ body.offline .w-media.phone-song .offline-msg { display: none; }
 .q-head { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex: none; font-size: 15px; font-size: clamp(14px, calc(9px + 2cqmin), 21px); }
 /* Page dots sit on the card header. Leave them that room so the provider name ends before the first dot. */
 .q-card.q-paged .q-head { gap: 4px; padding-inline-end: calc(var(--q-dots, 3) * 11px - 2px); }
+.q-card.q-short.q-paged .q-logo { display: none; } /* the whole name says more than the sign and half of it */
 .q-card.q-short .q-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; word-break: normal; }
 .q-logo { font-size: 1.13em; color: var(--q); line-height: 1; align-self: center; }
 .q-name { font-size: 1em; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

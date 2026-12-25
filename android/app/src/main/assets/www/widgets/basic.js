@@ -1243,7 +1243,7 @@ function quotaCard(p, { flex, sessionDetails, showRemaining = false, shortLabels
     dial.appendChild(h('div', 'q-pct', String(Math.round(shownPct)), h('small', null, '%')));
     const fullLabel = quotaText(l.label);
     const label = h('div', 'q-label', shortLabels ? shortQuotaLabel(l.label) : fullLabel);
-    if (shortLabels) label.setAttribute('aria-label', fullLabel);
+    if (shortLabels) { label.setAttribute('role', 'img'); label.setAttribute('aria-label', fullLabel); } // a plain div takes no name
     rings.appendChild(h('div', 'q-ring', dial, h('div', 'q-meta', label, p.id === 'codex' || showRemaining ? h('div', 'q-left', tpv('{n}% left', { n: Math.round(remPct) })) : null, h('div', 'q-reset', fmtReset(l.resetsAt, baseProviderId(p.id) === 'copilot' && p.source === 'local') || quotaText(l.resetDescription) || ''),
       pace ? h('div', 'q-pace ' + pace.cls, pace.text) : null)));
   }
@@ -1413,7 +1413,7 @@ W.quotas = {
           continue;
         }
         const card = quotaCard(p, { flex: needsPaging && ps === 2 ? '1 1 0' : String(Math.max(1, (p.limits || []).length) + 0.3), sessionDetails: isSessionDetailsEnabled(), showRemaining: isShowRemaining(), shortLabels: compactTile() });
-        if (needsPaging) {
+        if (needsPaging && compactTile()) { // the one card lies under the dots
           card.classList.add('q-paged');
           card.style.setProperty('--q-dots', String(list.length));
         }
