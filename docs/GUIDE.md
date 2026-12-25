@@ -394,6 +394,8 @@ widget, or a Clock status line, that includes Grok). A live SuperGrok (`auth.x.a
 sign-in in `cursor::session`; that token is not a billing bearer. **Read Grok Build quotas with the Grok CLI** is
 off by default. Turn it on in **Settings › General › AI quotas & CodexBar** to run `grok usage --json` when only a
 Grok Build sign-in is live, or when Grok refuses a live xAI token, and show the plan window the CLI prints.
+**Run these command-line tools every (minutes)** sets how often that command runs after a successful reading (3 to 60, default 3). The same interval is used for the Codex CLI. After Grok refuses a live xAI token, the CLI runs only when that interval has ended. A refresh from the phone still reads at once, except while Grok has asked the billing check to wait.
+A live xAI token still uses the billing host every 3 minutes.
 PhoneBox looks for the CLI in `GROK_HOME/bin` or `~/.grok/bin` first, then on PATH. If that file exists but cannot
 be started, PATH is not used.
 It does not refresh either token, and it does not send a token to the phone. When the
@@ -506,10 +508,11 @@ Native polling runs at most every 5 minutes per host and only while an enabled p
 
 **Codex live quotas** are off by default (normally PhoneBox reads Codex's local session logs without running `codex`).
 Turn on **Read live Codex quotas with the Codex CLI** in **Settings › General › AI quotas & CodexBar** to query
-account-wide limits through `codex app-server` even when no Codex session is active. It runs every few minutes while
-Codex is selected in the provider list and fresh CodexBar data is unavailable. A custom widget reading `/api/quotas`
+account-wide limits through `codex app-server` even when no Codex session is active. **Run these command-line tools every (minutes)**
+sets how often it runs after a successful reading (3 to 60, default 3) while Codex is selected in the provider list
+and fresh CodexBar data is unavailable. The same interval is used for the Grok CLI. A custom widget reading `/api/quotas`
 works without a built-in quota widget. On Windows the agent also looks for the CLI bundled with the Microsoft Store
-Codex app when it cannot find the CLI on PATH. Failed polls back off.
+Codex app when it cannot find the CLI on PATH. After a failure it waits the greater of that interval and a back-off of up to 30 minutes.
 Because it starts the Codex CLI, Codex may refresh its own sign-in in `~/.codex/auth.json`.
 
 If **Claude Code quotas** stay stale because the CLI sign-in expired, run `claude auth status` under the same
@@ -2083,8 +2086,8 @@ Bytes are hexadecimal, offsets start at zero and unspecified bytes are zero.
   what it shows). Coming back never asks sooner than the wait above allows.
 - **Codex quota and sessions** are read from local files in `~/.codex/sessions`. With the opt-in
   **Read live Codex quotas with the Codex CLI** setting (**Settings › General › AI quotas & CodexBar**, off by
-  default), PhoneBox also queries `codex app-server` about every 3 minutes (backing off on failures) while Codex is
-  selected in the provider list and fresh CodexBar data is unavailable. No coding session or inference prompt is
+  default), PhoneBox also queries `codex app-server` at the **Run these command-line tools every (minutes)** interval (3 to 60, default 3;
+  after a failure it waits the greater of that interval and a back-off of up to 30 minutes) while Codex is selected in the provider list and fresh CodexBar data is unavailable. No coding session or inference prompt is
   required, and local session quota stays as fallback. Claude Code sessions come from
   `~/.claude/sessions`. Grok sessions come from local files under `~/.grok/sessions` (or `GROK_HOME`): the project
   folder, status, model, reasoning effort and token counters. The chat, its title and the cost stay on this computer.
