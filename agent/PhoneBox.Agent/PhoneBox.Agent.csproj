@@ -48,13 +48,13 @@
 
   <ItemGroup>
     <!-- QR codes for pairing a phone over Wi-Fi (settings page) -->
-    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="11.0.1" />
     <PackageReference Include="QRCoder" Version="1.10.0" />
     <!-- the MQTT client (Settings › General › MQTT); exact version, the broker package is test-only -->
     <PackageReference Include="MQTTnet" Version="[5.2.0.1603]" />
     <PackageReference Include="MailKitLite" Version="[4.18.1]" />
     <!-- DSH writes its session logs as zstd frames and .NET has no built-in decoder; pure managed, MIT -->
-    <PackageReference Include="ZstdSharp.Port" Version="[0.8.6]" />
+    <PackageReference Include="ZstdSharp.Port" Version="[0.9.1]" />
   </ItemGroup>
 
   <ItemGroup>
